@@ -33,7 +33,7 @@ object AiResponses {
         val body = JSONObject().put("model", chat.getString("model")).put("stream", true).put("store", false)
             .put("max_output_tokens", maxTokens).put("input", input(chat.getJSONArray("messages")))
         for (key in chat.keys()) when (key) {
-            "model", "stream", "messages", "max_tokens", "max_completion_tokens" -> {}
+            "model", "stream", "stream_options", "messages", "max_tokens", "max_completion_tokens" -> {}
             "reasoning_effort" -> body.put("reasoning", JSONObject().put("effort", chat.get(key)))
             "tools" -> body.put("tools", tools(chat.getJSONArray(key)))
             else -> body.put(key, chat.get(key))
@@ -103,6 +103,8 @@ object AiResponses {
         private val items = mutableListOf<JSONObject>()
         private val calls = mutableListOf<AiToolCall>()
         private var size = 0
+        private var usage: AiUsage? = null
+        private var truncated = false
         var finished = false; private set
 
         /** The answer text this event carries, ""; throws through [fail] on an error event. */
@@ -110,7 +112,12 @@ object AiResponses {
             when (event.optString("type")) {
                 "response.output_text.delta" -> return (event.opt("delta") as? String).orEmpty().also { grow(it.length) }
                 "response.output_item.done" -> event.optJSONObject("item")?.let(::keep)
-                "response.completed", "response.incomplete" -> finished = true
+                "response.completed", "response.incomplete" -> {
+                    finished = true
+                    val response = event.optJSONObject("response")
+                    usage = AiUsage.fromResponses(response?.optJSONObject("usage"))
+                    truncated = response?.optJSONObject("incomplete_details")?.opt("reason") == "max_output_tokens"
+                }
                 "response.failed" -> fail(JSONObject().put("error", event.optJSONObject("response")?.optJSONObject("error") ?: JSONObject()).toString())
                 "error" -> fail(JSONObject().put("error", event).toString())
             }
@@ -138,6 +145,6 @@ object AiResponses {
         fun grow(by: Int) { size += by; check(size <= limit) { AiText.t(AiMsg.ANSWER_TOO_LONG) } }
 
         fun reply(content: String) = AiReply(content, calls = calls.filter { it.name.isNotEmpty() },
-            items = if (calls.isEmpty()) emptyList() else items.toList())
+            items = if (calls.isEmpty()) emptyList() else items.toList(), usage = usage, truncated = truncated)
     }
 }

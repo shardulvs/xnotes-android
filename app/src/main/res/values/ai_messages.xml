@@ -73,6 +73,8 @@
     <string name="ai_msg_progress_searching_web">Searching the web: %1$s</string>
     <string name="ai_msg_progress_generating">Generating answer</string>
     <string name="ai_msg_no_text_returned">The model returned no text</string>
+    <string name="ai_msg_truncated_before_answer">The model used up the output limit while thinking and wrote no answer. Raise “Max output tokens” in AI settings, or lower the thinking level, and try again.</string>
+    <string name="ai_msg_answer_truncated">The answer reached the output limit and is incomplete. You can raise “Max output tokens” in AI settings.</string>
     <string name="ai_msg_stopped_by_user">Generation stopped</string>
     <string name="ai_msg_request_failed">Request failed</string>
     <string name="ai_msg_network_error">Network or server error. Check your connection and AI settings.</string>

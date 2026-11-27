@@ -1370,6 +1370,57 @@ private fun AiComposer(sessions: AiSessions, chat: AiChat, modifier: Modifier, o
                 }
             }
         }
+        AiUsageRow(chat)
+    }
+}
+
+/** 1234 → "1.2k", 12345 → "12.3k", 1234567 → "1.2M": a quiet reading under the composer. */
+private fun compactTokens(n: Long): String = when {
+    n < 1000 -> n.toString()
+    n < 1_000_000 -> String.format(java.util.Locale.ROOT, "%.1fk", n / 1000.0)
+    else -> String.format(java.util.Locale.ROOT, "%.1fM", n / 1_000_000.0)
+}
+
+/**
+ * The chat's billed tokens and cache hit under the composer, as DSH's usage pill shows them; it moves
+ * as each request of a running answer ends, and a tap opens the breakdown. Hidden until a provider
+ * reports usage.
+ */
+@Composable
+private fun AiUsageRow(chat: AiChat) {
+    val palette = LocalPalette.current
+    val usage = chat.turns.mapNotNull { it.usage }.takeIf { it.isNotEmpty() }?.reduce(AiUsage::plus) ?: return
+    if (usage.isEmpty) return
+    var open by remember { mutableStateOf(false) }
+    // "+" while some request reported nothing, so a partial total never reads as the whole bill.
+    val total = stringResource(R.string.ai_usage_tokens, compactTokens(usage.total) + if (usage.missing > 0) "+" else "")
+    val label = usage.cacheHitPercent()?.takeIf { usage.cached > 0 }?.let { total + " · " + stringResource(R.string.ai_usage_cache_hit, it) } ?: total
+    val exact = java.text.NumberFormat.getIntegerInstance()
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+        Box {
+            Row(Modifier.heightIn(min = MinTouchTarget).clip(MaterialTheme.shapes.small).clickable(onClickLabel = stringResource(R.string.ai_usage_title)) { open = true }
+                .padding(horizontal = Space.s8), verticalAlignment = Alignment.CenterVertically) {
+                // Tabular digits keep the reading from shifting as it updates during an answer.
+                Text(label, color = palette.textDim.toComposeColor(), fontSize = TextSize.label, maxLines = 1, style = TextStyle(fontFeatureSettings = "tnum"))
+                Icon(XnotesIcons.chevronDown, null, Modifier.padding(start = Space.s4).size(12.dp), tint = palette.textDim.toComposeColor())
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                Column(Modifier.widthIn(min = 220.dp).padding(horizontal = Space.s16, vertical = Space.s8), verticalArrangement = Arrangement.spacedBy(Space.s8)) {
+                    Text(stringResource(R.string.ai_usage_title), color = palette.text.toComposeColor(), fontSize = TextSize.body, fontWeight = FontWeight.Bold)
+                    @Composable fun line(name: Int, value: Long, indent: Boolean = false) = Row(Modifier.fillMaxWidth().padding(start = if (indent) Space.s12 else 0.dp)) {
+                        Text(stringResource(name), Modifier.weight(1f), color = (if (indent) palette.textDim else palette.text).toComposeColor(), fontSize = TextSize.label)
+                        Text(exact.format(value), color = palette.text.toComposeColor(), fontSize = TextSize.label, style = TextStyle(fontFeatureSettings = "tnum"))
+                    }
+                    line(R.string.ai_usage_input, usage.input)
+                    if (usage.cached > 0) line(R.string.ai_usage_cached, usage.cached, indent = true)
+                    line(R.string.ai_usage_output, usage.output)
+                    if (usage.reasoning > 0) line(R.string.ai_usage_reasoning, usage.reasoning, indent = true)
+                    HorizontalDivider(color = palette.border.toComposeColor())
+                    line(R.string.ai_usage_total, usage.total)
+                    if (usage.missing > 0) Text(pluralStringResource(R.plurals.ai_usage_missing, usage.missing, usage.missing), color = palette.textDim.toComposeColor(), fontSize = TextSize.label)
+                }
+            }
+        }
     }
 }
 

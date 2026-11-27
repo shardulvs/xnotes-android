@@ -111,8 +111,20 @@
     <string name="ai_effort_medium">Medium</string>
     <string name="ai_effort_high">High</string>
     <string name="ai_effort_xhigh">Extra high</string>
+    <string name="ai_usage_tokens">%1$s tokens</string>
+    <string name="ai_usage_cache_hit">%1$d%% cache hit</string>
+    <string name="ai_usage_title">Usage in this chat (tokens)</string>
+    <string name="ai_usage_input">Input</string>
+    <string name="ai_usage_cached">Incl. cached</string>
+    <string name="ai_usage_output">Output</string>
+    <string name="ai_usage_reasoning">Incl. thinking</string>
+    <string name="ai_usage_total">Total</string>
+    <plurals name="ai_usage_missing">
+        <item quantity="one">%1$d more request didn’t report usage and isn’t counted</item>
+        <item quantity="other">%1$d more requests didn’t report usage and aren’t counted</item>
+    </plurals>
     <string name="ai_api">API format</string>
-    <string name="ai_api_note">Auto uses Responses for the official OpenAI API, so the model keeps thinking while it reads PDFs or searches; other providers use Chat Completions</string>
+    <string name="ai_api_note">Leave on Auto unless needed. Auto uses Responses for the official OpenAI API (keeping thinking across PDF reading and web searches) and Chat Completions for other providers.</string>
     <string name="ai_api_auto">Auto</string>
     <string name="ai_api_chat">Chat Completions</string>
     <string name="ai_api_responses">Responses</string>
@@ -138,7 +150,7 @@
     <string name="ai_thinking_format">Parameter format</string>
     <string name="ai_thinking_format_note">The request field that carries the thinking level</string>
     <string name="ai_max_tokens">Max output tokens</string>
-    <string name="ai_max_tokens_note">%1$d–%2$d. Thinking models need more room.</string>
+    <string name="ai_max_tokens_note">%1$d–%2$d. Thinking counts toward this limit, so thinking models need more room.</string>
     <string name="ai_settings_personal">Personalisation</string>
     <string name="ai_instructions">Custom instructions</string>
     <string name="ai_instructions_hint">e.g. Answer in Chinese and derive formulas step by step.</string>
@@ -164,7 +176,7 @@
     <string name="ai_instructions_default_en">Default (English)</string>
     <string name="ai_instructions_clear">Clear</string>
     <string name="ai_settings_providers">Model providers</string>
-    <string name="ai_settings_providers_note">Each provider has its own URL, API key and models; chats pick a provider and model from the input bar. Providers must speak OpenAI Chat Completions with image input. Nothing is uploaded until you tap Send.</string>
+    <string name="ai_settings_providers_note">Each provider has its own URL, API key and models; chats pick a provider and model from the input bar. Providers must speak OpenAI Chat Completions or Responses with image input. Nothing is uploaded until you tap Send.</string>
     <string name="ai_providers_empty">No providers yet. Add one to start using AI.</string>
     <string name="ai_provider_add">Add model provider</string>
     <string name="ai_provider_edit">Edit provider</string>

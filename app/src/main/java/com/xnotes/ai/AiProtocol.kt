@@ -247,7 +247,7 @@ object AiProtocol {
             items.put(JSONObject().put("role", message.role).put("content", content))
         }
         tail.forEach(items::put)
-        return JSONObject().put("model", model).put("stream", true).put(config.effectiveTokenField(), config.maxTokens.coerceIn(MIN_MAX_TOKENS, MAX_MAX_TOKENS)).put("messages", items)
+        return JSONObject().put("model", model).put("stream", true).put("stream_options", JSONObject().put("include_usage", true)).put(config.effectiveTokenField(), config.maxTokens.coerceIn(MIN_MAX_TOKENS, MAX_MAX_TOKENS)).put("messages", items)
             .also { body -> thinking?.keys()?.forEach { key ->
                 require(key !in AiThinking.RESERVED_REQUEST_KEYS) { AiText.t(AiMsg.CONFIG_THINKING_PAYLOAD_INVALID, config.effort, key) }
                 body.put(key, thinking.get(key))

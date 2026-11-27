@@ -90,6 +90,8 @@ enum class AiMsg(val zh: String) {
     PROGRESS_SEARCHING_WEB("正在联网搜索：%1\$s"),
     PROGRESS_GENERATING("正在生成回答"),
     NO_TEXT_RETURNED("模型未返回文字"),
+    TRUNCATED_BEFORE_ANSWER("思考已用完输出上限，未能写出回答。请在 AI 设置中调大「最大输出长度」，或调低思考深度后重试"),
+    ANSWER_TRUNCATED("回答已达输出上限，未能写完。可在 AI 设置中调大「最大输出长度」"),
     STOPPED_BY_USER("已主动停止生成"),
     REQUEST_FAILED("请求失败"),
     NETWORK_ERROR("网络连接或服务器响应出错，请检查网络和 AI 设置"),

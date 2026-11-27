@@ -109,8 +109,19 @@
     <string name="ai_effort_medium">中</string>
     <string name="ai_effort_high">高</string>
     <string name="ai_effort_xhigh">超高</string>
+    <string name="ai_usage_tokens">%1$s tokens</string>
+    <string name="ai_usage_cache_hit">缓存命中 %1$d%%</string>
+    <string name="ai_usage_title">本会话用量（tokens）</string>
+    <string name="ai_usage_input">输入</string>
+    <string name="ai_usage_cached">其中缓存命中</string>
+    <string name="ai_usage_output">输出</string>
+    <string name="ai_usage_reasoning">其中思考</string>
+    <string name="ai_usage_total">合计</string>
+    <plurals name="ai_usage_missing">
+        <item quantity="other">另有 %1$d 次请求供应商未返回用量，未计入</item>
+    </plurals>
     <string name="ai_api">接口格式</string>
-    <string name="ai_api_note">自动：OpenAI 官方用 Responses，读 PDF、联网时模型也能持续思考；其他供应商用 Chat Completions</string>
+    <string name="ai_api_note">一般保持「自动」即可：OpenAI 官方用 Responses，读 PDF、联网时保留思考过程；其他供应商用 Chat Completions。</string>
     <string name="ai_api_auto">自动</string>
     <string name="ai_api_chat">Chat Completions</string>
     <string name="ai_api_responses">Responses</string>
@@ -136,7 +147,7 @@
     <string name="ai_thinking_format">参数格式</string>
     <string name="ai_thinking_format_note">思考深度通过哪个请求字段发送</string>
     <string name="ai_max_tokens">最大输出长度（tokens）</string>
-    <string name="ai_max_tokens_note">%1$d–%2$d。思考模型需要更多余量。</string>
+    <string name="ai_max_tokens_note">%1$d–%2$d。思考过程也计入此上限，思考模型要留足余量。</string>
     <string name="ai_settings_personal">个性化</string>
     <string name="ai_instructions">自定义提示词</string>
     <string name="ai_instructions_hint">例如：用中文回答，公式逐步推导。</string>
@@ -161,7 +172,7 @@
     <string name="ai_instructions_default_en">默认（英文）</string>
     <string name="ai_instructions_clear">清空</string>
     <string name="ai_settings_providers">模型供应商</string>
-    <string name="ai_settings_providers_note">每个供应商单独设置接口地址、API Key 与模型；会话在输入栏选择供应商和模型。供应商需兼容 OpenAI Chat Completions 并支持图片输入。点击发送前不会上传任何内容。</string>
+    <string name="ai_settings_providers_note">每个供应商单独设置接口地址、API Key 与模型；会话在输入栏选择供应商和模型。供应商需兼容 OpenAI Chat Completions 或 Responses，并支持图片输入。点击发送前不会上传任何内容。</string>
     <string name="ai_providers_empty">尚未添加模型供应商。添加一个即可开始使用 AI。</string>
     <string name="ai_provider_add">添加模型供应商</string>
     <string name="ai_provider_edit">编辑供应商</string>

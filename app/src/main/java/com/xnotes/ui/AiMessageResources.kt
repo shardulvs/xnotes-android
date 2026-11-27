@@ -91,6 +91,8 @@ internal fun AiMsg.resId(): Int = when (this) {
     AiMsg.PROGRESS_SEARCHING_WEB -> R.string.ai_msg_progress_searching_web
     AiMsg.PROGRESS_GENERATING -> R.string.ai_msg_progress_generating
     AiMsg.NO_TEXT_RETURNED -> R.string.ai_msg_no_text_returned
+    AiMsg.TRUNCATED_BEFORE_ANSWER -> R.string.ai_msg_truncated_before_answer
+    AiMsg.ANSWER_TRUNCATED -> R.string.ai_msg_answer_truncated
     AiMsg.STOPPED_BY_USER -> R.string.ai_msg_stopped_by_user
     AiMsg.REQUEST_FAILED -> R.string.ai_msg_request_failed
     AiMsg.NETWORK_ERROR -> R.string.ai_msg_network_error
