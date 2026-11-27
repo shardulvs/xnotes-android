@@ -86,7 +86,7 @@
     <string name="ai_settings_no_model">未填写模型</string>
     <string name="ai_settings_web_on">可联网搜索</string>
     <string name="ai_settings_web_off">未启用联网搜索</string>
-    <string name="ai_settings_chat_note">兼容 Chat Completions，需支持图片。点击发送前不会上传任何内容。</string>
+    <string name="ai_settings_chat_note">兼容 Chat Completions 或 Responses，需支持图片。点击发送前不会上传任何内容。</string>
     <string name="ai_settings_url">供应商 URL（含 /v1 等前缀）</string>
     <string name="ai_settings_key">API Key</string>
     <string name="ai_settings_search">联网搜索（可选）</string>
@@ -109,6 +109,11 @@
     <string name="ai_effort_medium">中</string>
     <string name="ai_effort_high">高</string>
     <string name="ai_effort_xhigh">超高</string>
+    <string name="ai_api">接口格式</string>
+    <string name="ai_api_note">自动：OpenAI 官方用 Responses，读 PDF、联网时模型也能持续思考；其他供应商用 Chat Completions</string>
+    <string name="ai_api_auto">自动</string>
+    <string name="ai_api_chat">Chat Completions</string>
+    <string name="ai_api_responses">Responses</string>
     <string name="ai_format_auto">自动（按供应商）</string>
     <string name="ai_format_openai">OpenAI（reasoning_effort）</string>
     <string name="ai_format_openrouter">OpenRouter（reasoning）</string>

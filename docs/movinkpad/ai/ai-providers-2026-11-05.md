@@ -14,7 +14,7 @@
 | DSH | XNotes |
 |---|---|
 | 用户输入的小写 Provider ID，永久不变 | 自动生成、不显示的 UUID，同样永久不变；用户只编辑显示名称 |
-| 三种协议（Chat Completions / Responses / Anthropic Messages） | 只支持 OpenAI Chat Completions（含图片），设置说明中写明 |
+| 三种协议（Chat Completions / Responses / Anthropic Messages） | 支持 OpenAI Chat Completions 与 Responses（含图片），每个供应商可选「接口格式」；「自动」对 api.openai.com 用 Responses（不在服务端存储，加密思考随工具轮次带回），其余用 Chat Completions。不支持 Anthropic Messages |
 | 内置供应商目录 | 预设菜单只填名称与 URL（DeepSeek、OpenAI、OpenRouter、阿里云百炼、Kimi、智谱、硅基流动、Gemini），Key 与模型仍需自己填 |
 | `compat.thinkingFormat` 按路由 | 思考参数格式移到每个供应商；默认思考深度、最大输出长度、提示词、联网密钥仍为全局 |
 | 在选择器选模型同时改变默认 | 保持本项目原约定：会话内的选择只影响本会话，默认在设置中修改 |

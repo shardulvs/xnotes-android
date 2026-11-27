@@ -62,7 +62,7 @@ object AiConfigFile {
 
     internal fun providerJson(p: AiProvider, forStorage: Boolean): JSONObject {
         val json = JSONObject().put("id", p.id).put("name", p.name.trim()).put("url", p.url.trim()).put("key", p.key.trim())
-            .put("models", JSONArray(p.modelChoices)).put("thinkingFormat", p.thinkingFormat).put("imageModels", JSONArray(p.imageChoices))
+            .put("models", JSONArray(p.modelChoices)).put("thinkingFormat", p.thinkingFormat).put("api", p.api).put("imageModels", JSONArray(p.imageChoices))
         p.thinkingLevels?.let { json.put("thinkingLevels", writeLevels(it, forStorage)) }
         val overrides = JSONObject()
         for ((model, override) in p.modelOverrides) {
@@ -85,6 +85,7 @@ object AiConfigFile {
             id = id, name = json.string("name", previous?.name.orEmpty()), url = json.string("url", previous?.url.orEmpty()),
             key = json.string("key"), models = json.strings("models", previous?.models.orEmpty()),
             thinkingFormat = json.string("thinkingFormat", previous?.thinkingFormat ?: AiThinking.AUTO),
+            api = json.string("api", previous?.api ?: AiApi.AUTO),
             imageModels = json.strings("imageModels", previous?.imageModels.orEmpty()),
             thinkingLevels = readLevels(json, previous?.thinkingLevels), modelOverrides = overrides,
         )

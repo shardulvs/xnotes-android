@@ -424,7 +424,7 @@ class AiSessions(
                         if (results[n] == null) results[n] = org.json.JSONObject().put("role", "tool").put("tool_call_id", call.id)
                             .put("content", "工具调用失败：" + AiText.t(AiMsg.WEB_TOOL_UNKNOWN))
                     }
-                    tail += AiWebTools.assistantMessage(reply)
+                    tail += AiWebTools.handback(reply)
                     // The next request withholds tools; the model is told why in the results it reads.
                     val messages = results.filterNotNull()
                     tail += if (rounds >= maxRounds) AiWebTools.withLimitNotice(messages, if (reader != null) AiPdfTools.LIMIT_NOTICE else AiWebTools.LIMIT_NOTICE) else messages

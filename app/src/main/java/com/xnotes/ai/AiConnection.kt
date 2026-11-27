@@ -23,13 +23,15 @@ data class AiModelOverride(
 /**
  * One model provider, configured as DeepSeek Harness configures a route: its own endpoint, key, model
  * list and thinking-field format. [id] is permanent — chats and the default name a provider by it — so
- * it is generated once and never shown; [name] is the editable label. Only OpenAI Chat Completions is spoken.
+ * it is generated once and never shown; [name] is the editable label. [api] is the OpenAI format it speaks
+ * (see [AiApi]): Chat Completions or Responses.
  */
 data class AiProvider(
     val id: String = java.util.UUID.randomUUID().toString(),
     val name: String = "", val url: String = "", val key: String = "",
     val models: List<String> = emptyList(),
     val thinkingFormat: String = AiThinking.AUTO,
+    val api: String = AiApi.AUTO,
     /** Models this provider paints pictures with (its Images API), kept apart from the chat [models]. */
     val imageModels: List<String> = emptyList(),
     val thinkingLevels: Map<String, String>? = null,
@@ -47,7 +49,7 @@ data class AiProvider(
 
 /**
  * The AI setup, resolved to one route. [providers] are the configured providers and [provider] the
- * default one's ID; [url], [key], [models] and [thinkingFormat] belong to the route in use and are
+ * default one's ID; [url], [key], [models], [thinkingFormat] and [api] belong to the route in use and are
  * filled by [route]. A config without providers (tests, the request builder) is a single bare route.
  * [model] is the default for new chats, [effort] the default thinking level ("" leaves it to the
  * provider), [instructions] the user's own system prompt for answers. [searchByDefault] and
@@ -58,6 +60,7 @@ data class AiConfig(
     val models: List<String> = emptyList(),
     val effort: String = "",
     val thinkingFormat: String = AiThinking.AUTO,
+    val api: String = AiApi.AUTO,
     val maxTokens: Int = AiProtocol.DEFAULT_MAX_TOKENS,
     val instructions: String = "",
     val searchByDefault: Boolean = false,
@@ -72,13 +75,15 @@ data class AiConfig(
     fun imageRoute(): AiConfig? {
         val model = imageModel.trim().takeIf { it.isNotEmpty() } ?: return null
         val p = providerOf(imageProvider) ?: return null
-        return copy(provider = p.id, url = p.url, key = p.key, models = p.modelChoices, thinkingFormat = p.thinkingFormat, model = model)
+        return copy(provider = p.id, url = p.url, key = p.key, models = p.modelChoices, thinkingFormat = p.thinkingFormat, api = p.api, model = model)
     }
     /** The saved pick list in the user's order, always holding the default model. */
     val modelChoices: List<String> get() = (if (model.trim() in models.map(String::trim)) models else listOf(model) + models).map(String::trim).filter(String::isNotEmpty).distinct()
     /** PDF tool steps must return bare JSON: no thinking, no user prompt. */
     fun forTools(): AiConfig = copy(effort = "", instructions = "")
     fun providerOf(id: String): AiProvider? = providers.firstOrNull { it.id == id }
+    /** The API this route's answers go through, resolved for its endpoint. */
+    fun api(): String = AiApi.resolve(api, url)
 
     fun effectiveThinkingLevels(providerId: String = provider, modelName: String = model): Map<String, String> {
         val p = providerOf(providerId)
@@ -103,8 +108,8 @@ data class AiConfig(
      */
     fun route(id: String, model: String): AiConfig {
         if (providers.isEmpty()) return copy(model = model)
-        val p = providerOf(id) ?: return copy(provider = id, url = "", key = "", models = emptyList(), thinkingFormat = AiThinking.AUTO, model = model)
-        return copy(provider = p.id, url = p.url, key = p.key, models = p.modelChoices, thinkingFormat = p.thinkingFormat, model = model)
+        val p = providerOf(id) ?: return copy(provider = id, url = "", key = "", models = emptyList(), thinkingFormat = AiThinking.AUTO, api = AiApi.AUTO, model = model)
+        return copy(provider = p.id, url = p.url, key = p.key, models = p.modelChoices, thinkingFormat = p.thinkingFormat, api = p.api, model = model)
     }
     /**
      * After providers were edited or deleted: the default stays where it was if it still exists, else
@@ -234,6 +239,7 @@ class AiConfigStore(context: Context) {
             require(p.modelChoices.size <= AiProtocol.MAX_MODELS && p.imageChoices.size <= AiProtocol.MAX_MODELS) { AiText.t(AiMsg.CONFIG_TOO_MANY_MODELS, AiProtocol.MAX_MODELS) }
             require((p.modelChoices + p.imageChoices).all { it.length <= 200 && it.none { c -> c == '\n' || c == '\r' } }) { AiText.t(AiMsg.CONFIG_IMAGE_MODEL_INVALID) }
             require(p.thinkingFormat in AiThinking.FORMATS) { AiText.t(AiMsg.CONFIG_THINKING_INVALID) }
+            require(p.api in AiApi.ALL) { AiText.t(AiMsg.CONFIG_PROVIDERS_INVALID) }
             fun validateLevels(levels: Map<String, String>?) {
                 if (levels == null) return
                 require(levels.size <= AiThinking.MAX_CUSTOM_LEVELS) { AiText.t(AiMsg.CONFIG_THINKING_INVALID) }
@@ -445,9 +451,10 @@ class AiConnection(private val openConnection: (String) -> HttpURLConnection = {
     }
 
     private suspend fun send(config: AiConfig, messages: List<AiMessage>, tail: List<JSONObject>, tools: org.json.JSONArray?, toolChoice: String, delta: suspend (String) -> Unit): AiReply {
-        val endpoint = AiProtocol.endpoint(config.url)
+        val responses = config.api() == AiApi.RESPONSES
+        val endpoint = AiProtocol.endpoint(config)
         val thinking = AiThinking.resolvePayload(config)
-        val sentKeys = thinking?.keys()?.asSequence()?.toSet().orEmpty()
+        val sentKeys = thinking?.keys()?.asSequence()?.toSet().orEmpty().let { if (responses) AiResponses.sentKeys(it) else it }
         val secrets = listOf(config.key, config.searchKey)
         fun fail(status: Int, body: String): Nothing {
             val detail = AiProtocol.providerError(body, secrets)
@@ -472,13 +479,16 @@ class AiConnection(private val openConnection: (String) -> HttpURLConnection = {
             conn.setRequestProperty("Authorization", "Bearer ${config.key}")
             conn.setRequestProperty("Content-Type", "application/json")
             conn.setRequestProperty("Accept", "text/event-stream")
-            val bytes = AiProtocol.request(config, messages, tail, tools, toolChoice, thinking).toString().toByteArray(Charsets.UTF_8)
+            val chat = AiProtocol.request(config, messages, tail, tools, toolChoice, thinking)
+            val body = if (responses) AiResponses.request(chat, config.maxTokens.coerceIn(AiProtocol.MIN_MAX_TOKENS, AiProtocol.MAX_MAX_TOKENS)) else chat
+            val bytes = body.toString().toByteArray(Charsets.UTF_8)
             require(bytes.size <= 12 * 1024 * 1024) { AiText.t(AiMsg.REQUEST_TOO_LARGE) }
             conn.setFixedLengthStreamingMode(bytes.size)
             conn.outputStream.use { it.write(bytes) }
             val status = conn.responseCode
             if (status !in 200..299) fail(status, errorBody(conn))
             val calls = AiToolCallAssembler(AiProtocol.replyBudget(config.maxTokens))
+            val events = AiResponses.Assembler(AiProtocol.replyBudget(config.maxTokens))
             val streamLimit = AiProtocol.streamBudget(config.maxTokens)
             val content = StringBuilder()
             var received = 0L
@@ -495,7 +505,11 @@ class AiConnection(private val openConnection: (String) -> HttpURLConnection = {
                         if (value.startsWith("data:")) {
                             val data = value.substring(5).trim()
                             if (data == "[DONE]") { finished = true; break }
-                            if (data.isNotEmpty()) {
+                            if (data.isNotEmpty() && responses) {
+                                val text = events.accept(JSONObject(data)) { fail(status, it) }
+                                if (text.isNotEmpty()) { content.append(text); delta(text) }
+                                if (events.finished) { finished = true; break }
+                            } else if (data.isNotEmpty()) {
                                 val json = JSONObject(data)
                                 if (json.has("error")) fail(status, data)
                                 calls.accept(json)
@@ -507,7 +521,7 @@ class AiConnection(private val openConnection: (String) -> HttpURLConnection = {
                 }
             }
             check(!cancelled && finished) { if (cancelled) AiText.t(AiMsg.CONNECTION_STOPPED) else AiText.t(AiMsg.CONNECTION_ENDED_EARLY) }
-            return calls.reply(content.toString())
+            return if (responses) events.reply(content.toString()) else calls.reply(content.toString())
         } finally { conn.disconnect(); connection = null }
     }
 }

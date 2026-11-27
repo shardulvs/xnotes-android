@@ -48,12 +48,12 @@ class AiHttpErrorTest {
     @Test fun failedRequestSaysWhatTheProviderRejected() {
         val fake = Fake(400, """{"error":{"message":"Unsupported value: 'reasoning_effort' does not support 'none' with this model."}}""")
         val error = assertThrows(IllegalStateException::class.java) {
-            runBlocking { AiConnection { fake }.complete(AiConfig("https://api.openai.com/v1", "gpt", key), user, emptyList(), null, "auto") {} }
+            runBlocking { AiConnection { fake }.complete(AiConfig("https://api.openai.com/v1", "gpt", key, api = AiApi.CHAT), user, emptyList(), null, "auto") {} }
         }
         assertTrue(error.message!!.contains("HTTP 400")); assertTrue(error.message!!.contains("reasoning_effort"))
         assertTrue(JSONObject(fake.sent.toString()).has("max_completion_tokens"))
         val silent = assertThrows(IllegalStateException::class.java) {
-            runBlocking { AiConnection { Fake(500, "oops") }.complete(AiConfig("https://api.openai.com/v1", "gpt", key), user, emptyList(), null, "auto") {} }
+            runBlocking { AiConnection { Fake(500, "oops") }.complete(AiConfig("https://api.openai.com/v1", "gpt", key, api = AiApi.CHAT), user, emptyList(), null, "auto") {} }
         }
         assertEquals(AiText.t(AiMsg.REQUEST_HTTP_FAILED, 500), silent.message)
     }
@@ -61,7 +61,7 @@ class AiHttpErrorTest {
     @Test fun refusedToolsCarryTheReasonToo() {
         val fake = Fake(400, """{"error":{"message":"tools are not supported for this model"}}""")
         val error = assertThrows(AiToolsUnsupported::class.java) {
-            runBlocking { AiConnection { fake }.complete(AiConfig("https://api.openai.com/v1", "gpt", key), user, emptyList(), AiWebTools.definitions(), "auto") {} }
+            runBlocking { AiConnection { fake }.complete(AiConfig("https://api.openai.com/v1", "gpt", key, api = AiApi.CHAT), user, emptyList(), AiWebTools.definitions(), "auto") {} }
         }
         assertEquals(400, error.status); assertTrue(error.message!!.contains("tools are not supported"))
     }

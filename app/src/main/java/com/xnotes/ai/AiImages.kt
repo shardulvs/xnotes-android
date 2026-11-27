@@ -18,7 +18,7 @@ object AiImages {
     const val MAX_RESPONSE = 24 * 1024 * 1024
 
     /** `…/images/generations` beside `…/chat/completions`, under the same validated base URL. */
-    fun endpoint(url: String): String = AiProtocol.endpoint(url).removeSuffix("/chat/completions") + "/images/generations"
+    fun endpoint(url: String): String = AiProtocol.base(url) + "/images/generations"
 
     /** A portrait size the model takes: gpt-image's 2:3, DALL·E 3's 4:7; DALL·E 2 paints squares only. */
     fun size(model: String): String = when {

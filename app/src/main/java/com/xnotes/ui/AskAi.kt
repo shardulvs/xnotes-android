@@ -149,6 +149,12 @@ private fun effortSummary(context: android.content.Context, level: String): Stri
     else -> level
 }
 
+private fun apiRes(api: String): Int = when (api) {
+    AiApi.CHAT -> R.string.ai_api_chat
+    AiApi.RESPONSES -> R.string.ai_api_responses
+    else -> R.string.ai_api_auto
+}
+
 private fun formatRes(format: String): Int = when (format) {
     AiThinking.OPENAI -> R.string.ai_format_openai
     AiThinking.OPENROUTER -> R.string.ai_format_openrouter
@@ -702,6 +708,7 @@ private fun AiProviderEditor(initial: AiProvider, isNew: Boolean, close: () -> U
     var error by remember { mutableStateOf("") }
     var newModel by remember { mutableStateOf("") }
     var formatMenu by remember { mutableStateOf(false) }
+    var apiMenu by remember { mutableStateOf(false) }
     var presetMenu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var configuringModel by remember { mutableStateOf<String?>(null) }
@@ -798,6 +805,20 @@ private fun AiProviderEditor(initial: AiProvider, isNew: Boolean, close: () -> U
                         label = { Text(stringResource(R.string.ai_provider_name)) }, supportingText = { Text(stringResource(R.string.ai_provider_name_hint)) })
                     OutlinedTextField(provider.url, { provider = provider.copy(url = it) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ai_settings_url)) }, singleLine = true)
                     OutlinedTextField(provider.key, { provider = provider.copy(key = it) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.ai_settings_key)) }, singleLine = true, visualTransformation = PasswordVisualTransformation())
+                    Box {
+                        Row(Modifier.fillMaxWidth().heightIn(min = MinTouchTarget).clip(MaterialTheme.shapes.small).clickable { apiMenu = true }.padding(horizontal = Space.s4),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            SettingsLabel(stringResource(R.string.ai_api), stringResource(R.string.ai_api_note), Modifier.weight(1f))
+                            Text(stringResource(apiRes(provider.api)), color = palette.text.toComposeColor(), fontSize = TextSize.body)
+                            Icon(XnotesIcons.chevronDown, null, Modifier.padding(start = Space.s4).size(16.dp), tint = palette.textDim.toComposeColor())
+                        }
+                        DropdownMenu(expanded = apiMenu, onDismissRequest = { apiMenu = false }) {
+                            AiApi.ALL.forEach { a ->
+                                DropdownMenuItem(text = { Text(stringResource(apiRes(a))) }, onClick = { provider = provider.copy(api = a); apiMenu = false },
+                                    trailingIcon = { if (a == provider.api) Icon(XnotesIcons.check, null, Modifier.size(16.dp)) })
+                            }
+                        }
+                    }
                 }
                 SettingsGroup(stringResource(R.string.ai_settings_models),
                     stringResource(R.string.ai_provider_models_note) + " " + stringResource(R.string.ai_models_saved_count, choices().size, AiProtocol.MAX_MODELS)) {

@@ -34,7 +34,7 @@ class AiThinkingFallbackTest {
         fun body(i: Int) = JSONObject(used[i].sent.toString())
     }
 
-    private fun config(model: String, effort: String = "high", url: String = "https://api.openai.com/v1") = AiConfig(url, model, "sk-test-0123456789", effort = effort)
+    private fun config(model: String, effort: String = "high", url: String = "https://api.openai.com/v1") = AiConfig(url, model, "sk-test-0123456789", effort = effort, api = AiApi.CHAT)
 
     @Test fun refusedThinkingIsSentAgainWithoutItAndRemembered() = runBlocking {
         val script = Script(Fake(400, gpt4o), Fake(200, stream), Fake(200, stream))

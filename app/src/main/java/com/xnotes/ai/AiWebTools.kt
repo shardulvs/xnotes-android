@@ -10,10 +10,13 @@ data class AiToolCall(val id: String, val name: String, val arguments: String)
 
 /**
  * One streamed completion: its text, reasoning to hand back alongside tool calls, and the calls.
- * [thinkingDropped] when it went without the chosen thinking level, which the model refuses.
+ * [items] are a Responses reply's output (reasoning, text, calls) to hand back in place of a Chat
+ * Completions assistant message. [thinkingDropped] when it went without the chosen thinking level,
+ * which the model refuses.
  */
 data class AiReply(val content: String = "", val reasoning: String = "", val calls: List<AiToolCall> = emptyList(),
-                   val thinkingDropped: Boolean = false, val thinkingFallbackDetail: String = "")
+                   val thinkingDropped: Boolean = false, val thinkingFallbackDetail: String = "",
+                   val items: List<JSONObject> = emptyList())
 
 /** The provider rejected a request that offered tools: the model or API cannot take tool calls. */
 class AiToolsUnsupported(val status: Int, detail: String = "", val rawError: String = "") : IllegalStateException(AiConnection.httpFailure(status, detail))
@@ -115,6 +118,9 @@ object AiWebTools {
     private fun function(name: String, description: String, properties: JSONObject, required: String) = JSONObject().put("type", "function").put("function",
         JSONObject().put("name", name).put("description", description)
             .put("parameters", JSONObject().put("type", "object").put("properties", properties).put("required", JSONArray().put(required))))
+
+    /** What the next request repeats of the turn that asked for [reply]'s calls, in the reply's own API. */
+    fun handback(reply: AiReply): List<JSONObject> = reply.items.ifEmpty { listOf(assistantMessage(reply)) }
 
     /** The assistant turn that asked for [reply]'s calls, as the next request must repeat it. */
     fun assistantMessage(reply: AiReply): JSONObject {

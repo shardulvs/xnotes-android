@@ -88,7 +88,7 @@
     <string name="ai_settings_no_model">No model</string>
     <string name="ai_settings_web_on">Web search on</string>
     <string name="ai_settings_web_off">No web search</string>
-    <string name="ai_settings_chat_note">Chat Completions compatible, with image input. Nothing is uploaded until you tap Send.</string>
+    <string name="ai_settings_chat_note">Chat Completions or Responses compatible, with image input. Nothing is uploaded until you tap Send.</string>
     <string name="ai_settings_url">Provider URL (including /v1)</string>
     <string name="ai_settings_key">API key</string>
     <string name="ai_settings_search">Web search (optional)</string>
@@ -111,6 +111,11 @@
     <string name="ai_effort_medium">Medium</string>
     <string name="ai_effort_high">High</string>
     <string name="ai_effort_xhigh">Extra high</string>
+    <string name="ai_api">API format</string>
+    <string name="ai_api_note">Auto uses Responses for the official OpenAI API, so the model keeps thinking while it reads PDFs or searches; other providers use Chat Completions</string>
+    <string name="ai_api_auto">Auto</string>
+    <string name="ai_api_chat">Chat Completions</string>
+    <string name="ai_api_responses">Responses</string>
     <string name="ai_format_auto">Auto (by provider)</string>
     <string name="ai_format_openai">OpenAI (reasoning_effort)</string>
     <string name="ai_format_openrouter">OpenRouter (reasoning)</string>
