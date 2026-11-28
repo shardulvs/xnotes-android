@@ -829,6 +829,10 @@
     <string name="pin_to_top">Pin to top</string>
     <string name="unpin_from_top">Unpin from top</string>
     <string name="err_pin_note">Couldn’t pin the note.</string>
+    <string name="folder_description">Description</string>
+    <string name="folder_description_title">Folder description</string>
+    <string name="folder_description_placeholder">e.g. Maths, physics, chemistry</string>
+    <string name="err_folder_description">Couldn\'t save the description.</string>
     <string name="pref_backup">Backup</string>
     <string name="pref_backup_help">Your pens and tools, toolbars, colours, theme, gestures and stylus buttons, the defaults for new notes, canvases and tables, explorer views, imported fonts and code theme, in one file to carry to another device. The notes folder, pins, recents and this device’s performance settings stay behind.</string>
     <string name="export_settings">Export settings…</string>

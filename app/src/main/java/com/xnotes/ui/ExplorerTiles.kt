@@ -100,6 +100,7 @@ internal class TileHost(
 @Stable
 internal class EntryActions(
     val rename: (BrowseEntry) -> Unit,
+    val describe: (BrowseEntry) -> Unit,
     val copy: (BrowseEntry) -> Unit,
     val cut: (BrowseEntry) -> Unit,
     val moveTo: (BrowseEntry) -> Unit,
@@ -166,10 +167,10 @@ internal class ExplorerBody(
     fun whenText(e: BrowseEntry, withTime: Boolean = view.showTime): String =
         formatWhen(words, if (view.sortKey == ExplorerSortKey.CREATED) e.created else e.modified, now, dateStyle, withTime, clock24, zone)
 
-    /** The line under a tile's name: its date, and its size when tiles show sizes. */
+    /** The line under a tile's name: its date, and its size when tiles show sizes; a folder's item count and description. */
     fun metaText(e: BrowseEntry): String {
         metaOverride?.invoke(e)?.let { return it }
-        if (e.isDir) return counts[e.documentUri]?.let { itemsLabel(words, it) } ?: whenText(e)
+        if (e.isDir) return listOfNotNull(counts[e.documentUri]?.let { itemsLabel(words, it) } ?: whenText(e), e.description).joinToString(" · ")
         return listOfNotNull(whenText(e).ifEmpty { null }, formatSize(e.size).takeIf { view.showSize }).joinToString(" · ")
     }
 
@@ -355,7 +356,7 @@ internal fun EntryMenuFor(b: ExplorerBody, e: BrowseEntry, expanded: Boolean, on
     val readOnly = DocumentKind.ofName(e.name) == null
     EntryMenu(
         expanded, onDismiss,
-        onRename = { m.rename(e) }, onCopy = { m.copy(e) }, onCut = { m.cut(e) }, onDelete = { m.delete(e) },
+        onRename = { m.rename(e) }, onDescribe = if (e.isDir) ({ m.describe(e) }) else null, onCopy = { m.copy(e) }, onCut = { m.cut(e) }, onDelete = { m.delete(e) },
         onShare = if (e.isDir || readOnly) null else ({ m.share(e) }),
         onSaveCopy = { m.saveCopy(e) },
         onExportPdf = { m.exportPdf(e) },
@@ -522,8 +523,9 @@ internal fun FolderChipTile(b: ExplorerBody, e: BrowseEntry, height: Dp = 60.dp)
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(b.label(e), color = if (active) onAccent else palette.text.toComposeColor(), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val meta = b.metaOverride?.invoke(e) ?: b.counts[e.documentUri]?.let { itemsLabel(b.words, it) }
-            if (meta != null) Text(meta, color = if (active) onAccent else palette.textDim.toComposeColor(), fontSize = 11.5.sp, maxLines = 1)
+            val meta = b.metaOverride?.invoke(e)
+                ?: listOfNotNull(b.counts[e.documentUri]?.let { itemsLabel(b.words, it) }, e.description).joinToString(" · ").ifEmpty { null }
+            if (meta != null) Text(meta, color = if (active) onAccent else palette.textDim.toComposeColor(), fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (b.host.isPinned(e)) Icon(XnotesIcons.pin, stringResource(R.string.pinned_to_sidebar), tint = if (active) onAccent else palette.textDim.toComposeColor(), modifier = Modifier.size(14.dp))
         // Kept in select mode so the chip never changes width; there it only ends the selection.
@@ -576,7 +578,7 @@ internal fun FolderCardTile(b: ExplorerBody, e: BrowseEntry) {
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(b.label(e), color = palette.text.toComposeColor(), fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(b.metaText(e), color = palette.textDim.toComposeColor(), fontSize = 11.5.sp, maxLines = 1)
+                Text(b.metaText(e), color = palette.textDim.toComposeColor(), fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (!selecting) EntryMenuButton(b, e, palette.textDim.toComposeColor())
         }
@@ -629,7 +631,9 @@ internal fun ListRow(b: ExplorerBody, e: BrowseEntry, wide: Boolean) {
                 ConflictMarked(e) { Text(b.label(e), color = fg, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 val where = b.whereOf?.invoke(e)
                 if (!wide && !compact) Text(listOfNotNull(where, b.metaText(e).ifEmpty { null }).joinToString(" · "), color = dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                else if (where != null && !compact) Text(where, color = dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                else if (!compact) listOfNotNull(where, e.description).joinToString(" · ").ifEmpty { null }?.let {
+                    Text(it, color = dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             if (code != null && !e.isDir) Box(Modifier.size(8.dp).clip(CircleShape).background(code))
             if (b.host.isPinned(e)) Icon(XnotesIcons.pin, stringResource(R.string.pinned_to_sidebar), tint = dim, modifier = Modifier.size(14.dp))

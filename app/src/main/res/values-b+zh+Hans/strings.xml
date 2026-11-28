@@ -748,6 +748,10 @@
     <string name="pin_to_top">固定到顶部</string>
     <string name="unpin_from_top">取消固定到顶部</string>
     <string name="err_pin_note">无法固定笔记。</string>
+    <string name="folder_description">描述</string>
+    <string name="folder_description_title">文件夹描述</string>
+    <string name="folder_description_placeholder">例如：数学、物理、化学</string>
+    <string name="err_folder_description">无法保存描述。</string>
     <string name="pref_backup">备份</string>
     <string name="pref_backup_help">你的笔和工具、工具栏、颜色、主题、手势和手写笔按键、新笔记、画布和表格的默认设置、浏览器视图、导入的字体和代码主题，打包成一个文件，带到另一台设备上。笔记文件夹、固定项、最近项和这台设备的性能设置不会带走。</string>
     <string name="export_settings">导出设置…</string>

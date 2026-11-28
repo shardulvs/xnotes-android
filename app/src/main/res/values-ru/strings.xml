@@ -848,6 +848,10 @@
     <string name="pin_to_top">Закрепить вверху</string>
     <string name="unpin_from_top">Открепить сверху</string>
     <string name="err_pin_note">Не удалось закрепить заметку.</string>
+    <string name="folder_description">Описание</string>
+    <string name="folder_description_title">Описание папки</string>
+    <string name="folder_description_placeholder">например, Математика, физика, химия</string>
+    <string name="err_folder_description">Не удалось сохранить описание.</string>
     <string name="pref_backup">Резервная копия</string>
     <string name="pref_backup_help">Ваши перья и инструменты, панели инструментов, цвета, тема, жесты и кнопки стилуса, значения по умолчанию для новых заметок, холстов и таблиц, виды проводника, импортированные шрифты и тема кода, всё в одном файле для переноса на другое устройство. Папка заметок, закреплённые, недавние и настройки производительности этого устройства не включаются.</string>
     <string name="export_settings">Экспорт настроек…</string>
