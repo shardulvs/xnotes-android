@@ -55,13 +55,20 @@ fun BoxScope.ZoomBar(
     var size by remember { mutableStateOf(IntSize.Zero) }
     var savedOpen by remember { mutableStateOf(false) }
     var dragging by remember { mutableStateOf(false) }
+    // Kept on this device as fractions of the room it moves in, so it holds its place when the pane resizes.
+    val placeStore = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("zoombar", android.content.Context.MODE_PRIVATE)
+    var rel by remember { mutableStateOf(Offset(placeStore.getFloat("x", 0f), placeStore.getFloat("y", 0f))) }
+    fun room() = Offset((area.width - size.width).coerceAtLeast(0).toFloat(), (area.height - size.height).coerceAtLeast(0).toFloat())
+    fun shown() = if (dragging) offset else Offset(-rel.x * room().x, rel.y * room().y)
     val reach = with(androidx.compose.ui.platform.LocalDensity.current) { SNAP_REACH.toPx() }
-    fun landing() = snapToEdges(
-        offset,
-        -(area.width - size.width).coerceAtLeast(0).toFloat()..0f,
-        0f..(area.height - size.height).coerceAtLeast(0).toFloat(),
-        reach,
-    )
+    fun landing() = snapToEdges(offset, -room().x..0f, 0f..room().y, reach)
+    fun settle() {
+        val at = landing()
+        val r = room()
+        rel = Offset(if (r.x > 0f) -at.x / r.x else 0f, if (r.y > 0f) at.y / r.y else 0f)
+        placeStore.edit().putFloat("x", rel.x).putFloat("y", rel.y).apply()
+        dragging = false
+    }
     val current = zoomPercent / 100f
     val saved = favorites.any { isSameZoom(it, current) }
 
@@ -70,18 +77,18 @@ fun BoxScope.ZoomBar(
         Surface(
             Modifier
                 .align(Alignment.TopEnd)
-                .offset { IntOffset(offset.x.roundToInt(), offset.y.roundToInt()) }
+                .offset { shown().let { IntOffset(it.x.roundToInt(), it.y.roundToInt()) } }
                 .onSizeChanged { size = it }
                 .pointerInput(Unit) {
                     detectDragGesturesAfterLongPress(
-                        onDragStart = { dragging = true },
-                        onDragEnd = { offset = landing(); dragging = false },
-                        onDragCancel = { offset = landing(); dragging = false },
+                        onDragStart = { offset = shown(); dragging = true },
+                        onDragEnd = { settle() },
+                        onDragCancel = { settle() },
                     ) { change, drag ->
                         change.consume()
                         offset = Offset(
-                            (offset.x + drag.x).coerceIn(-(area.width - size.width).coerceAtLeast(0).toFloat(), 0f),
-                            (offset.y + drag.y).coerceIn(0f, (area.height - size.height).coerceAtLeast(0).toFloat()),
+                            (offset.x + drag.x).coerceIn(-room().x, 0f),
+                            (offset.y + drag.y).coerceIn(0f, room().y),
                         )
                     }
                 },
