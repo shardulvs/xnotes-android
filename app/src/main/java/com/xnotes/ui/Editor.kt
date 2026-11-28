@@ -4994,7 +4994,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                         val pw = (sw * scale).toInt().coerceAtLeast(1)
                         val ph = (sh * scale).toInt().coerceAtLeast(1)
                         com.xnotes.platform.PdfSource.withPriority(com.xnotes.platform.PdfPriority.THUMBNAIL) {
-                            src.renderPage(pi, pw, ph, filter.onPaper(page.resolvedPageColor(doc, null)), page.markups)
+                            src.renderPage(pi, pw, ph, filter.onPaper(page.resolvedPageColor(doc, state.pageColorOverride)), page.markups)
                         }?.let { bg ->
                             com.xnotes.core.model.Rooms.drawBanded(r, bg, Rect(0.0, 0.0, sw, sh), page.rooms, sw, sh)
                             bg.recycle()
@@ -7858,7 +7858,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     /** The open note's PDF colour filter on [page], whose own page colour, if it has one, its white takes. */
     private fun pdfPageFilter(page: Page): com.xnotes.canvas.PdfPageFilter =
-        pdfPageFilter().onPaper(page.resolvedPageColor(state.document, null))
+        pdfPageFilter().onPaper(state.effectivePageColor(page))
 
     private fun pdfPageFilterFor(vs: com.xnotes.canvas.ViewSettings): com.xnotes.canvas.PdfPageFilter =
         com.xnotes.canvas.PdfPageFilter.of(
@@ -9166,7 +9166,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             val paper = state.paperColor(page)
             // A PDF page shows its paper through the View menu's filter, an invert turning white dark.
             // With a page colour of its own, its white shows as that colour.
-            val filter = if (page.pdfPage != null && page.resolvedPageColor(state.document, null) == null) pdfPageFilter().pageMatrix else null
+            val filter = if (page.pdfPage != null && state.effectivePageColor(page) == null) pdfPageFilter().pageMatrix else null
             return filter?.let { com.xnotes.canvas.PdfColorFilter.apply(it, paper) } ?: paper
         }
     override val hostZoom: Double get() = state.zoom
