@@ -384,6 +384,9 @@ private val sharedTabs = androidx.compose.runtime.mutableStateOf<List<com.xnotes
  */
 enum class Pane { PRIMARY, SECONDARY }
 
+/** How far each next image of a batch steps down-right, as a share of the page or view width. */
+internal const val IMAGE_BATCH_STEP = 0.04
+
 @Stable
 class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, SelectionMenuHost, LongPressMenuHost, TextEditHost, ToastHost, SwatchStore, ColorDropHost, AudioHost, CropHost {
 
@@ -2926,8 +2929,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         insertImageAt(bytes, null)
     }
 
-    /** Insert an image, centred on [atContent] (or on the current page when null); null when it would not read. */
-    fun insertImageAt(bytes: ByteArray, atContent: com.xnotes.core.geometry.Pt?): ImageItem? {
+    /** Insert an image, centred on [atContent] (or on the current page when null), stepped [nudge] times down-right
+     *  so a batch fans out; null when it would not read. */
+    fun insertImageAt(bytes: ByteArray, atContent: com.xnotes.core.geometry.Pt?, nudge: Int = 0): ImageItem? {
         val file = runCatching {
             java.io.File.createTempFile("img", null, imageDir).apply { writeBytes(bytes) }
         }.getOrNull()
@@ -2951,12 +2955,15 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val h = ih * scale
         // Placed anywhere on the paper, margins included, but never hanging off it.
         val cover = state.footprint(page)
+        val step = nudge * page.width * IMAGE_BATCH_STEP
         val rect = if (atContent != null && pr != null) {
             Rect(
-                (atContent.x - pr.left - w / 2 + cover.left).coerceIn(cover.left, cover.right - w),
-                (atContent.y - pr.top - h / 2 + cover.top).coerceIn(cover.top, cover.bottom - h),
+                (atContent.x - pr.left - w / 2 + cover.left + step).coerceIn(cover.left, cover.right - w),
+                (atContent.y - pr.top - h / 2 + cover.top + step).coerceIn(cover.top, cover.bottom - h),
                 w, h,
             )
+        } else if (nudge > 0) {
+            Rect(((page.width - w) / 2.0 + step).coerceIn(cover.left, cover.right - w), ((page.height - h) / 2.0 + step).coerceIn(cover.top, cover.bottom - h), w, h)
         } else {
             Rect((page.width - w) / 2.0, (page.height - h) / 2.0, w, h)
         }

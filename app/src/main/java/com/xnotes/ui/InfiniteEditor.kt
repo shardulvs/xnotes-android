@@ -1872,7 +1872,7 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
      * written to a file and the item keeps only that path, so a canvas full of photographs never
      * holds their pixels: each is decoded when drawn, at the size the screen can show.
      */
-    fun insertImage(bytes: ByteArray, atContent: com.xnotes.core.geometry.Pt? = null): Boolean {
+    fun insertImage(bytes: ByteArray, atContent: com.xnotes.core.geometry.Pt? = null, nudge: Int = 0): Boolean {
         val dir = imageDir ?: return false
         val file = runCatching {
             java.io.File.createTempFile("img", null, dir).apply { writeBytes(bytes) }
@@ -1892,7 +1892,8 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         val scale = minOf(1.0, maxW / iw, maxH / ih)
         val w = iw * scale
         val h = ih * scale
-        val centre = atContent ?: viewport.centerContent
+        val step = nudge * visible.w * IMAGE_BATCH_STEP
+        val centre = (atContent ?: viewport.centerContent) + com.xnotes.core.geometry.Pt(step, step)
         val rect = Rect(centre.x - w / 2.0, centre.y - h / 2.0, w, h)
         commitItem(ImageItem(ImageData(file, size.width, size.height), rect, orientation = turn))
         return true

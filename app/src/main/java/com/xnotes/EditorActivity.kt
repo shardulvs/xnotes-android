@@ -565,11 +565,11 @@ private fun EditorScreen(
         }
     }
 
-    val insertImageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val insertImageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val pending = pendingInsert; pendingInsert = null
-        if (uri != null && pending != null) {
+        if (pending != null) uris.forEachIndexed { i, uri ->
             runCatching {
-                resolver.openInputStream(uri)?.use { s -> pending.editor.insertImageAt(s.readBytes(), pending.at) }
+                resolver.openInputStream(uri)?.use { s -> pending.editor.insertImageAt(s.readBytes(), pending.at, i) }
             }.onFailure { editor.message = context.getString(R.string.err_read_image) }
         }
     }
@@ -670,12 +670,14 @@ private fun EditorScreen(
     }
 
     // A picked image as a page of its own.
-    val imagePageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val imagePageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val pending = pendingImagePage; pendingImagePage = null
-        if (uri == null || pending == null) return@rememberLauncherForActivityResult
-        val name = displayNameOf(resolver, uri) ?: "image"
+        if (pending == null) return@rememberLauncherForActivityResult
         scope.launch {
-            if (!pending.editor.insertImagePage(uri, name, pending.at)) editor.message = context.getString(R.string.err_read_image)
+            uris.forEachIndexed { i, uri ->
+                val name = displayNameOf(resolver, uri) ?: "image"
+                if (!pending.editor.insertImagePage(uri, name, pending.at + i)) editor.message = context.getString(R.string.err_read_image)
+            }
         }
     }
 
@@ -845,15 +847,17 @@ private fun EditorScreen(
 
     // An image picked for the infinite canvas: read the bytes and hand them straight over.
     val insertCanvasImageLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
         val pending = pendingCanvasInsert; pendingCanvasInsert = null
-        if (uri == null || pending == null) return@rememberLauncherForActivityResult
+        if (pending == null) return@rememberLauncherForActivityResult
         scope.launch {
-            val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { resolver.openInputStream(uri)?.use { input -> input.readBytes() } }.getOrNull()
+            uris.forEachIndexed { i, uri ->
+                val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { resolver.openInputStream(uri)?.use { input -> input.readBytes() } }.getOrNull()
+                }
+                if (bytes != null) pending.editor.infinite.insertImage(bytes, pending.at, i)
             }
-            if (bytes != null) pending.editor.infinite.insertImage(bytes, pending.at)
         }
     }
 
