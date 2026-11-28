@@ -325,7 +325,7 @@ internal fun ReaderScreen(
                                     else -> (part + a / (n - 1f)) / chunks.size
                                 }.coerceIn(0f, 1f)
                             },
-                            onZoom = { zoomNow = it },
+                            onZoom = { zoomNow = it; if (it !in zoomRange) setZoom("$it") },
                             onPinch = { zoomSpec = it },
                         ) { url ->
                             // A link inside the book may lead to a part not loaded yet.
@@ -1007,6 +1007,11 @@ private fun ReaderWebView(
                 @SuppressLint("ClickableViewAccessibility")
                 setOnTouchListener { v, e ->
                     if (pinching(e)) {
+                        // The first finger's press is let go, so lifting it after the pinch fires no tap or link and leaves no half-slid page.
+                        if (!pinched) {
+                            MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }.also { taps.onTouchEvent(it); v.onTouchEvent(it) }.recycle()
+                            if (swiping && !curling) turn(0, downPage)
+                        }
                         if (curling) { curling = false; settleCurl(false) }
                         swiping = false
                         pinched = true

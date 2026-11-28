@@ -352,9 +352,9 @@ private fun ColumnScope.FileHomePage(
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FitTile(stringResource(R.string.fit_page_short), XnotesIcons.fitPage, Modifier.weight(1f)) { c.setZoom("page") }
-                FitTile(stringResource(R.string.fit_width_short), XnotesIcons.fitWidth, Modifier.weight(1f)) { c.setZoom("width") }
-                FitTile(stringResource(R.string.fit_height_short), XnotesIcons.fitHeight, Modifier.weight(1f)) { c.setZoom("height") }
+                FitTile(stringResource(R.string.fit_page_short), XnotesIcons.fitPage, Modifier.weight(1f), enabled = !c.zoomLocked) { c.setZoom("page") }
+                FitTile(stringResource(R.string.fit_width_short), XnotesIcons.fitWidth, Modifier.weight(1f), enabled = !c.zoomLocked) { c.setZoom("width") }
+                FitTile(stringResource(R.string.fit_height_short), XnotesIcons.fitHeight, Modifier.weight(1f), enabled = !c.zoomLocked) { c.setZoom("height") }
             }
             SavedZooms(editor, zoom, c.zoomLocked, zoomBar = false) { c.setZoom("$it") }
         }

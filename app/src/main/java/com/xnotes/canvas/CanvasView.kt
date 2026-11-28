@@ -49,7 +49,11 @@ class CanvasView @JvmOverloads constructor(
                     if (ex != null && !ex.isShutdown) ex.execute(work) else work()
                 }
                 st.postToMain = { work -> mainHandler.post(work) }
-                st.onCacheReady = { turnStale = true; requestRender() }
+                // Only a page the turn shows makes its pictures stale; null is the row in view.
+                st.onCacheReady = { page ->
+                    if (page == null || turnRows.any { r -> r.any { st.document.pages.getOrNull(it) === page } }) turnStale = true
+                    requestRender()
+                }
             }
             invalidate()
         }
@@ -62,6 +66,7 @@ class CanvasView @JvmOverloads constructor(
     private var turnNew: Bitmap? = null
     private var turnKey: Any? = null
     private var turnStale = false
+    private var turnRows = emptyList<IntRange>()
 
     /** Single background thread that builds page caches; lives while the view is attached. */
     private var cacheExecutor: ExecutorService? = null
@@ -618,6 +623,7 @@ class CanvasView @JvmOverloads constructor(
             turnOld = snapshotRow(st, current, rest, st.zoom, turnOld)
             turnNew = snapshotRow(st, rows[target], landing, landingZoom, turnNew)
             turnKey = key
+            turnRows = listOf(current, rows[target])
         }
         val oldPages = screenRects(st, current, rest, st.zoom)
         val sheet = oldPages.fold(null as RectF?) { acc, r -> acc?.apply { union(r) } ?: RectF(r) } ?: return false
@@ -653,8 +659,9 @@ class CanvasView @JvmOverloads constructor(
         val w = st.viewportW.coerceAtLeast(1)
         val h = st.viewportH.coerceAtLeast(1)
         val bmp = reuse?.takeIf { it.width == w && it.height == h } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        // Erased, not drawn over: that moves its generation on, so PageCurl's crops of the old picture are dropped.
+        bmp.eraseColor(st.palette.bg.toArgb())
         val c = Canvas(bmp)
-        c.drawColor(st.palette.bg.toArgb())
         val r = AndroidRenderer(c).apply { mathPace = MathRendering.Pace.LIVE }
         val visible = Rect.fromPoints(
             Pt(-origin.x / z, -origin.y / z),

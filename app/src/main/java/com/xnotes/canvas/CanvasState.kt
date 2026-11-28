@@ -335,7 +335,7 @@ class CanvasState(
 
     /** The zoom a turn to [row] lands at: a held fit takes the new row's size, else the zoom stays. */
     fun flipLandingZoom(row: Int): Double {
-        if (!fitWidthActive && !fitHeightActive) return zoom
+        if (zoomLocked || (!fitWidthActive && !fitHeightActive)) return zoom
         val keep = currentRow
         currentRow = row
         val z = if (fitHeightActive) fitHeightZoom() else fitWidthZoom()
@@ -755,7 +755,7 @@ class CanvasState(
      */
     var runAsync: (work: () -> Unit) -> Unit = { it() }
     var postToMain: (work: () -> Unit) -> Unit = { it() }
-    var onCacheReady: (() -> Unit)? = null
+    var onCacheReady: ((page: com.xnotes.core.model.Page?) -> Unit)? = null
 
     // --- sharp viewport (past the resolution cap) ---
 
@@ -1571,7 +1571,7 @@ class CanvasState(
                 // generation on every tick) is discarded here, and the draw loop is what schedules
                 // its replacement — but every frame while this one was in flight was turned away by
                 // [Layers.pending], so without this the page would sit blank until something else drew.
-                onCacheReady?.invoke()
+                onCacheReady?.invoke(page)
                 // Made room for before the next is begun, so builds landing between frames never pile up over the budget.
                 if (stamp > 0) prune()
                 pump()
@@ -2425,7 +2425,7 @@ class CanvasState(
                     sharpFrame = SharpFrame(base, ink, sx, sy, z, gen, row, seq)
                     // Replay edits committed during the build; the item snapshot predates them.
                     for ((p, rect) in pendingSharpEdits) repairSharpInk(p, rect)
-                    onCacheReady?.invoke()
+                    onCacheReady?.invoke(null)
                 }
                 pendingSharpEdits.clear()
                 if (sharpAgain) {

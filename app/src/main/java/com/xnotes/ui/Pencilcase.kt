@@ -163,6 +163,7 @@ fun BoxScope.Pencilcase(
 
     var rel by remember { mutableStateOf(Offset.Zero) }
     var placedIn by remember { mutableStateOf(IntSize.Zero) }
+    var placedVertical by remember { mutableStateOf(false) }
     fun room() = Offset((area.width - size.width).coerceAtLeast(0).toFloat(), (area.height - size.height).coerceAtLeast(0).toFloat())
 
     fun settle() {
@@ -170,13 +171,15 @@ fun BoxScope.Pencilcase(
         offset = landing()
         val r = room()
         rel = Offset(if (r.x > 0f) offset.x / r.x else 0f, if (r.y > 0f) offset.y / r.y else 0f)
+        placedVertical = vertical
         placeStore.edit().putFloat("rx", rel.x).putFloat("ry", rel.y).putString("dock", dock.name).apply()
     }
 
-    // Placed again from its fractions whenever the area changes, so a centred bar stays centred in split-screen.
+    // Placed again from its fractions whenever the area or the bar's orientation changes, so a centred bar stays centred.
     LaunchedEffect(area, size) {
-        if (moving || area == IntSize.Zero || size == IntSize.Zero || (placed && area == placedIn)) return@LaunchedEffect
+        if (moving || area == IntSize.Zero || size == IntSize.Zero || (placed && area == placedIn && vertical == placedVertical)) return@LaunchedEffect
         placedIn = area
+        placedVertical = vertical
         val r = room()
         if (!placed) {
             placed = true
