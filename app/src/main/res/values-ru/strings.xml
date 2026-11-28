@@ -203,6 +203,7 @@
     <string name="caption_switch_back">Возвращаться</string>
     <string name="caption_erase_markups">Стирать разметку текста PDF</string>
     <string name="caption_scribble_erase">Стирать зачёркиванием</string>
+    <string name="caption_dynamic_erase">Увеличивать со скоростью</string>
     <string name="caption_erasable_kinds">Что стирать</string>
     <string name="title_select">Выбор</string>
     <string name="title_shape">Фигура</string>

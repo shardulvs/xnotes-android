@@ -89,6 +89,7 @@ import com.xnotes.core.stroke.Stabilizer
 import com.xnotes.core.stroke.StrokeSimplify
 import com.xnotes.core.text.FlowRange
 import com.xnotes.core.tools.EraseMode
+import com.xnotes.core.tools.EraserSpeed
 import com.xnotes.core.tools.InkPalette
 import com.xnotes.core.tools.ShapeConfig
 import com.xnotes.core.shapes.ShapeKind
@@ -1832,8 +1833,11 @@ class InteractionController(
     // radius as you zoom in (both the hit-test and the cursor circle derive from this).
     private fun eraserRadius(): Double {
         val cfg = configFor(Tool.ERASER)
-        return if (cfg.scale) cfg.baseWidth else cfg.baseWidth / state.zoom
+        val grow = if (cfg.dynamicErase) eraserSpeed.factor else 1.0
+        return grow * if (cfg.scale) cfg.baseWidth else cfg.baseWidth / state.zoom
     }
+
+    private val eraserSpeed = EraserSpeed()
 
     private fun areaErase(): Boolean = configFor(Tool.ERASER).eraseMode == EraseMode.AREA
 
@@ -1845,6 +1849,7 @@ class InteractionController(
         mode = PointerMode.ERASE
         lassoErasing = configFor(Tool.ERASER).eraseMode == EraseMode.LASSO
         if (lassoErasing) lassoPoints.clear()
+        eraserSpeed.reset()
         eraseAt(vx, vy)
     }
 
@@ -1852,6 +1857,7 @@ class InteractionController(
         val content = state.viewportToContent(Pt(vx, vy))
         if (lassoErasing) return extendLasso(content)
         eraserCursor = Pt(vx, vy)
+        eraserSpeed.move(Pt(vx, vy) / state.devicePxPerDp, System.nanoTime())
         val radius = eraserRadius()
         val eraserBox = Rect(content.x - radius, content.y - radius, radius * 2, radius * 2)
         val area = areaErase()
@@ -1966,6 +1972,7 @@ class InteractionController(
     }
 
     private fun endErase() {
+        eraserSpeed.reset()
         if (lassoErasing) return endLassoErase()
         val cmds = ArrayList<Command>()
         // A fill came off before any cut or removal of its shape, so it goes back after them.

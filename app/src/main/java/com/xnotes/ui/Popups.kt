@@ -509,6 +509,7 @@ fun EraserConfigPopup(editor: ToolPopupHost, onDismiss: () -> Unit) {
     var scale by remember { mutableStateOf(base.scale) }
     var markups by remember { mutableStateOf(base.eraseMarkups) }
     var scribble by remember { mutableStateOf(base.scribbleErase) }
+    var dynamic by remember { mutableStateOf(base.dynamicErase) }
     var kinds by remember { mutableStateOf(base.erasableKinds) }
 
     fun emit() = editor.updateToolConfig(
@@ -520,6 +521,7 @@ fun EraserConfigPopup(editor: ToolPopupHost, onDismiss: () -> Unit) {
             scale = scale,
             eraseMarkups = markups,
             scribbleErase = scribble,
+            dynamicErase = dynamic,
             erasableKinds = kinds,
         ),
     )
@@ -543,6 +545,7 @@ fun EraserConfigPopup(editor: ToolPopupHost, onDismiss: () -> Unit) {
         MenuCard(buildList<MenuGroup> {
             // SCALE off: the eraser holds a constant on-screen size whatever zoom you are at.
             add { MenuSwitch(stringResource(R.string.caption_scale), scale) { scale = it; emit() } }
+            add { MenuSwitch(stringResource(R.string.caption_dynamic_erase), dynamic) { dynamic = it; emit() } }
             // Re-arm the previous pen/highlighter once an erase lifts, so a quick fix doesn't strand
             // you in the eraser.
             add { MenuSwitch(stringResource(R.string.caption_switch_back), switchBack) { switchBack = it; emit() } }

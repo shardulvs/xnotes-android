@@ -186,6 +186,7 @@
     <string name="caption_switch_back">Volver a la herramienta anterior</string>
     <string name="caption_erase_markups">Borrar marcado de texto PDF</string>
     <string name="caption_scribble_erase">Garabatear para borrar</string>
+    <string name="caption_dynamic_erase">Crecer con la velocidad</string>
     <string name="caption_erasable_kinds">Qué borrar</string>
     <string name="title_select">Seleccionar</string>
     <string name="title_shape">Forma</string>

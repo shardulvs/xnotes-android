@@ -148,6 +148,8 @@ data class ToolConfig(
     val panGlide: Boolean = true,
     /** Eraser: a pen scribbled over ink erases what it touches. Only used by [Tool.ERASER]. */
     val scribbleErase: Boolean = false,
+    /** Eraser: grows with how fast it moves, back to its size when slowed. Only used by [Tool.ERASER]. */
+    val dynamicErase: Boolean = false,
     /** Eraser: the kinds of item it may take off the page. Only used by [Tool.ERASER]. */
     val erasableKinds: Set<SelectKind> = SelectKind.ERASER_DEFAULT,
     /** Tape: what a drag lays, a straight strip, a rectangle or a freehand band. Only used by [Tool.TAPE]. */

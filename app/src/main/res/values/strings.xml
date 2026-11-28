@@ -202,6 +202,7 @@
     <string name="caption_switch_back">Switch back</string>
     <string name="caption_erase_markups">Erase PDF text markups</string>
     <string name="caption_scribble_erase">Scribble to erase</string>
+    <string name="caption_dynamic_erase">Grow with speed</string>
     <string name="caption_erasable_kinds">What to erase</string>
     <string name="title_select">Select</string>
     <string name="title_shape">Shape</string>

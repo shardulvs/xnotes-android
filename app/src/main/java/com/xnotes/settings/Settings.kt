@@ -595,6 +595,7 @@ data class Settings(
             .put("switch_back_after_erase", c.switchBackAfterErase)
             .put("erase_markups", c.eraseMarkups)
             .put("scribble_erase", c.scribbleErase)
+            .put("dynamic_erase", c.dynamicErase)
             .put("erasable_kinds_off", kindsJson(SelectKind.ALL - c.erasableKinds))
             .put("lock_pan_x", c.lockPanX)
             .put("lock_pan_y", c.lockPanY)
@@ -648,6 +649,7 @@ data class Settings(
                 switchBackAfterErase = o.optBoolean("switch_back_after_erase", d.switchBackAfterErase),
                 eraseMarkups = o.optBoolean("erase_markups", d.eraseMarkups),
                 scribbleErase = o.optBoolean("scribble_erase", d.scribbleErase),
+                dynamicErase = o.optBoolean("dynamic_erase", d.dynamicErase),
                 erasableKinds = (kindsOff(o, "erasable_kinds_off") ?: kinds(o, "erasable_kinds"))?.takeIf { it.isNotEmpty() } ?: d.erasableKinds,
                 switchBackAfterSelect = o.optBoolean("switch_back_after_select", d.switchBackAfterSelect),
                 selectWholeItems = o.optBoolean("select_whole_items", d.selectWholeItems),

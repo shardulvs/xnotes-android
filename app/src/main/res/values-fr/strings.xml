@@ -186,6 +186,7 @@
     <string name="caption_switch_back">Revenir à l\'outil précédent</string>
     <string name="caption_erase_markups">Effacer les annotations de texte PDF</string>
     <string name="caption_scribble_erase">Gribouiller pour effacer</string>
+    <string name="caption_dynamic_erase">Grossir avec la vitesse</string>
     <string name="caption_erasable_kinds">Éléments à effacer</string>
     <string name="title_select">Sélection</string>
     <string name="title_shape">Forme</string>

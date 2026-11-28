@@ -183,6 +183,7 @@
     <string name="caption_switch_back">切换回去</string>
     <string name="caption_erase_markups">擦除 PDF 文本标注</string>
     <string name="caption_scribble_erase">涂抹擦除</string>
+    <string name="caption_dynamic_erase">随速度变大</string>
     <string name="caption_erasable_kinds">擦除内容</string>
     <string name="title_select">选择</string>
     <string name="title_shape">形状</string>

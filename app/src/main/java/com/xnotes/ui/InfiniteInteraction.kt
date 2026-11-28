@@ -41,6 +41,7 @@ import com.xnotes.core.stroke.Stabilizer
 import com.xnotes.core.stroke.StrokeSimplify
 import com.xnotes.core.tape.TapeGeometry
 import com.xnotes.core.tools.EraseMode
+import com.xnotes.core.tools.EraserSpeed
 import com.xnotes.core.tools.InkPalette
 import com.xnotes.core.tools.ShapeConfig
 import com.xnotes.core.tools.Tool
@@ -1942,8 +1943,11 @@ class InfiniteInteraction(
     /** Eraser radius in content pixels: the tool's width, or a constant on-screen size when off. */
     fun eraserRadius(): Double {
         val cfg = configFor(Tool.ERASER)
-        return if (cfg.scale) cfg.baseWidth else cfg.baseWidth / viewport.zoom
+        val grow = if (cfg.dynamicErase) eraserSpeed.factor else 1.0
+        return grow * if (cfg.scale) cfg.baseWidth else cfg.baseWidth / viewport.zoom
     }
+
+    private val eraserSpeed = EraserSpeed()
 
     private fun areaErase(): Boolean = configFor(Tool.ERASER).eraseMode == EraseMode.AREA
 
@@ -1952,6 +1956,7 @@ class InfiniteInteraction(
         mode = CanvasPointerMode.ERASE
         lassoErasing = configFor(Tool.ERASER).eraseMode == EraseMode.LASSO
         if (lassoErasing) lassoPoints.clear()
+        eraserSpeed.reset()
         eraseAt(vx, vy)
     }
 
@@ -1969,6 +1974,7 @@ class InfiniteInteraction(
     private fun eraseAt(vx: Double, vy: Double) {
         val session = eraseSession ?: return
         if (lassoErasing) return extendLasso(vx, vy)
+        eraserSpeed.move(Pt(vx, vy) / devicePxPerDp(), System.nanoTime())
         onEraserCursor(Pt(vx, vy), eraserRadius() * viewport.zoom)
         val content = viewport.viewportToContent(Pt(vx, vy))
         session.erase(content.x, content.y, eraserRadius(), areaErase(), configFor(Tool.ERASER).erasableKinds)
@@ -1976,6 +1982,7 @@ class InfiniteInteraction(
     }
 
     private fun endErase() {
+        eraserSpeed.reset()
         val session = eraseSession ?: return
         eraseSession = null
         if (lassoErasing && lassoPoints.size >= 3) {

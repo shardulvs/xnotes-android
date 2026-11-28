@@ -203,6 +203,7 @@
     <string name="caption_switch_back">Повертатися назад</string>
     <string name="caption_erase_markups">Стирати розмітку тексту PDF</string>
     <string name="caption_scribble_erase">Закреслити, щоб стерти</string>
+    <string name="caption_dynamic_erase">Збільшувати зі швидкістю</string>
     <string name="caption_erasable_kinds">Що стирати</string>
     <string name="title_select">Виділення</string>
     <string name="title_shape">Фігура</string>

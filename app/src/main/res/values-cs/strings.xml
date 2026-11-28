@@ -186,6 +186,7 @@
     <string name="caption_switch_back">Přepnout zpět</string>
     <string name="caption_erase_markups">Mazat značení textu v PDF</string>
     <string name="caption_scribble_erase">Mazat čmáráním</string>
+    <string name="caption_dynamic_erase">Zvětšovat s rychlostí</string>
     <string name="caption_erasable_kinds">Co mazat</string>
     <string name="title_select">Výběr</string>
     <string name="title_shape">Tvar</string>
