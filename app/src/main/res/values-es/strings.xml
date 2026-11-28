@@ -817,6 +817,10 @@
     <string name="pin_to_top">Anclar arriba</string>
     <string name="unpin_from_top">Desanclar de arriba</string>
     <string name="err_pin_note">No se pudo anclar la nota.</string>
+    <string name="folder_description">Descripción</string>
+    <string name="folder_description_title">Descripción de la carpeta</string>
+    <string name="folder_description_placeholder">p. ej. Matemáticas, física, química</string>
+    <string name="err_folder_description">No se pudo guardar la descripción.</string>
     <string name="pref_backup">Copia de seguridad</string>
     <string name="pref_backup_help">Tus plumas y herramientas, barras de herramientas, colores, tema, gestos y botones del lápiz, los valores predeterminados para notas, lienzos y tablas nuevos, las vistas del explorador, las fuentes importadas y el tema de código, en un solo archivo para llevar a otro dispositivo. La carpeta de notas, los anclados, los recientes y los ajustes de rendimiento de este dispositivo no se incluyen.</string>
     <string name="export_settings">Exportar ajustes…</string>

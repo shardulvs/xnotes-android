@@ -808,6 +808,10 @@
     <string name="pin_to_top">Épingler en haut</string>
     <string name="unpin_from_top">Détacher du haut</string>
     <string name="err_pin_note">Impossible d\'épingler la note.</string>
+    <string name="folder_description">Description</string>
+    <string name="folder_description_title">Description du dossier</string>
+    <string name="folder_description_placeholder">p. ex. Maths, physique, chimie</string>
+    <string name="err_folder_description">Impossible d\'enregistrer la description.</string>
     <string name="pref_backup">Sauvegarde</string>
     <string name="pref_backup_help">Vos stylos et outils, barres d\'outils, couleurs, thème, gestes et boutons du stylet, les valeurs par défaut des nouvelles notes, des canevas et des tableaux, les vues de l\'explorateur, les polices importées et le thème du code, dans un seul fichier à emporter sur un autre appareil. Le dossier de notes, les épingles, les éléments récents et les réglages de performances de cet appareil restent en place.</string>
     <string name="export_settings">Exporter les réglages…</string>

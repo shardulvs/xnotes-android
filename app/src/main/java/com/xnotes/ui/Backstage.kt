@@ -1168,6 +1168,7 @@ private fun ExplorerSection(
     var refreshKey by remember(root) { mutableIntStateOf(0) }
     var fieldError by remember(root) { mutableStateOf<String?>(null) }
     var renaming by remember(root) { mutableStateOf<BrowseEntry?>(null) }
+    var describing by remember(root) { mutableStateOf<BrowseEntry?>(null) }
     val selection = remember(root) { mutableStateListOf<BrowseEntry>() }
     // Notes picked for Merge, in pick order, while its review dialog is up.
     var merging by remember(root) { mutableStateOf<List<BrowseEntry>?>(null) }
@@ -1565,6 +1566,7 @@ private fun ExplorerSection(
             },
             menu = EntryActions(
                 rename = { renaming = it },
+                describe = { describing = it },
                 copy = { clipboard = ClipItem(listOf(it), false) },
                 cut = { clipboard = ClipItem(listOf(it), true) },
                 moveTo = { moving = listOf(it) },
@@ -2319,6 +2321,26 @@ private fun ExplorerSection(
         }
     }
     namingColor?.let { c -> ColorNameDialog(editor, c) { namingColor = null } }
+    describing?.let { entry ->
+        fun save(text: String?) {
+            describing = null
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { editor.setItemDescriptions(root, entry.parentDocId, mapOf(entry.name to text)) }
+                if (!ok) opError = context.getString(R.string.err_folder_description)
+                refreshKey++
+            }
+        }
+        NameDialog(
+            title = stringResource(R.string.folder_description_title),
+            initial = entry.description.orEmpty(),
+            confirmLabel = stringResource(R.string.save),
+            placeholder = stringResource(R.string.folder_description_placeholder),
+            allowEmpty = true,
+            onConfirm = { save(it) },
+            onDismiss = { describing = null },
+            onRemove = if (entry.description == null) null else ({ save(null) }),
+        )
+    }
     if (converting != null) com.xnotes.SpinnerDialog(stringResource(R.string.converting_to_note)) { converting?.cancel(); converting = null }
 
     renaming?.let { entry ->
@@ -2341,9 +2363,12 @@ private fun ExplorerSection(
                 renaming = null
                 if (ok) {
                     // Carry the colour code to the new name (sidecar is keyed by name), then re-list.
-                    if (entry.color != null) {
+                    if (entry.color != null || entry.description != null) {
                         scope.launch {
-                            withContext(Dispatchers.IO) { editor.moveItemColor(root, entry.parentDocId, entry.name, newName) }
+                            withContext(Dispatchers.IO) {
+                                if (entry.color != null) editor.moveItemColor(root, entry.parentDocId, entry.name, newName)
+                                entry.description?.let { editor.moveItemDescription(root, entry.parentDocId, entry.name, newName, it) }
+                            }
                             refreshKey++
                         }
                     } else {
@@ -2396,6 +2421,7 @@ private fun ExplorerSection(
                                     // Drop its colour entry from the parent sidecar (a deleted folder's
                                     // own sidecar goes with it).
                                     if (e.color != null) editor.setItemColor(root, e.parentDocId, e.name, null)
+                                    if (e.description != null) editor.setItemDescriptions(root, e.parentDocId, mapOf(e.name to null))
                                 } else {
                                     ok = false
                                 }
@@ -2525,6 +2551,7 @@ internal fun EntryMenu(
     expanded: Boolean,
     onDismiss: () -> Unit,
     onRename: (() -> Unit)?,
+    onDescribe: (() -> Unit)? = null,
     onCopy: (() -> Unit)?,
     onCut: (() -> Unit)?,
     onDelete: (() -> Unit)?,
@@ -2597,6 +2624,7 @@ internal fun EntryMenu(
                 if (onPreview != null) MenuItem(stringResource(R.string.preview), XnotesIcons.eye, onClick = run(onPreview))
                 if (onInfo != null) MenuItem(stringResource(R.string.file_info), XnotesIcons.info, onClick = run(onInfo))
                 MenuItem(stringResource(R.string.rename), XnotesIcons.edit, onClick = run { onRename?.invoke() })
+                if (onDescribe != null) MenuItem(stringResource(R.string.folder_description), XnotesIcons.text, onClick = run(onDescribe))
                 if (onShare != null) MenuItem(stringResource(R.string.share), XnotesIcons.share, onClick = run(onShare))
                 // A group with a single entry shows that entry itself rather than a submenu of one.
                 for ((title, entries) in groups) when (entries.size) {

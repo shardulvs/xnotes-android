@@ -826,6 +826,10 @@
     <string name="pin_to_top">Připnout nahoru</string>
     <string name="unpin_from_top">Odepnout shora</string>
     <string name="err_pin_note">Poznámku se nepodařilo připnout.</string>
+    <string name="folder_description">Popis</string>
+    <string name="folder_description_title">Popis složky</string>
+    <string name="folder_description_placeholder">např. Matematika, fyzika, chemie</string>
+    <string name="err_folder_description">Popis se nepodařilo uložit.</string>
     <string name="pref_backup">Záloha</string>
     <string name="pref_backup_help">Tvoje pera a nástroje, panely nástrojů, barvy, motiv, gesta a tlačítka stylusu, výchozí nastavení nových poznámek, pláten a tabulek, zobrazení průzkumníka, importovaná písma a motiv kódu v jednom souboru, který přeneseš do jiného zařízení. Složka s poznámkami, připnuté a nedávné položky a nastavení výkonu tohoto zařízení zůstanou tady.</string>
     <string name="export_settings">Exportovat nastavení…</string>
