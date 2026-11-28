@@ -126,7 +126,7 @@ internal object Outline {
     }
 
     /** One line cut by the eraser circle: whether it was touched, and the runs left outside it. */
-    private fun cutRun(verts: List<Pt>, closed: Boolean, c: Pt, radius: Double): Pair<Boolean, List<List<Pt>>> {
+    internal fun cutRun(verts: List<Pt>, closed: Boolean, c: Pt, radius: Double): Pair<Boolean, List<List<Pt>>> {
         val pts = if (closed) verts + verts.first() else verts
         var touched = false
         val runs = mutableListOf<MutableList<Pt>>()

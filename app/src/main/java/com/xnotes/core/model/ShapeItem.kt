@@ -524,7 +524,8 @@ class ShapeItem(
      * AREA-erase: what survives an eraser circle (page-local [cx], [cy], [radius]), with the same
      * contract as [Stroke.erasedBy]: `null` when untouched, an empty list to remove the whole
      * shape, else the stroked lines left outside the circle, cut cleanly at its edge, as ordinary ink.
-     * A cut shape stops being a shape: its pieces are pen strokes in its colour and width, dashed
+     * A cut line or arrow stays one: its pieces are shorter lines, a head kept on the piece that still
+     * has that end. Any other cut shape stops being a shape: its pieces are pen strokes in its colour and width, dashed
      * where it was dashed (a solid's hidden edges too) and neon where it glowed. A fill cannot
      * survive a cut, so it goes; an eraser that only crosses the fill leaves the shape alone here,
      * and takes just the fill instead (see [EraseRule]). A filled head keeps its outline. A
@@ -534,9 +535,21 @@ class ShapeItem(
         val c = Pt(cx, cy)
         if (bounds().distanceTo(c) > radius) return null
         if (isFill || shape == ShapeKind.GLYPHS) return if (intersectsCircle(cx, cy, radius)) emptyList() else null
+        if (shape.isEndpointShape) return cutLine(c, radius)
         val (hit, ink) = Outline.cut(paths(), pen(), neon, neonStrength, c, radius)
             ?: return if (outlineMeets(cx, cy, radius)) emptyList() else null
         return if (hit) ink else null
+    }
+
+    private fun cutLine(c: Pt, radius: Double): List<CanvasItem>? {
+        val (hit, runs) = Outline.cutRun(listOf(start, end), false, c, radius)
+        if (!hit) return null
+        return runs.map { (a, b) ->
+            ShapeItem(
+                shape, a, b, strokeRgba, strokeWidth, fillRgba, neon, neonStrength, path, dashed, dashLength, dashGap, rotation, adj.copyOf(), n,
+                if (a == start) headStart else Head.NONE, if (b == end) headEnd else Head.NONE,
+            )
+        }
     }
 
     /** True when an eraser circle at ([cx], [cy]) with [radius] touches the outline itself; never the fill or label. */

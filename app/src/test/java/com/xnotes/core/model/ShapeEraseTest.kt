@@ -32,44 +32,32 @@ class ShapeEraseTest {
         assertNull(line().erasedBy(-40.0, 0.0, 10.0))
     }
 
-    @Test fun aCutShapeBecomesInkSplitAtTheCircle() {
-        val frags = line().erasedBy(50.0, 0.0, 10.0)!!
+    @Test fun aCutLineStaysALineSplitAtTheCircle() {
+        val frags = line().erasedBy(50.0, 0.0, 10.0)!!.map { it as ShapeItem }
         assertEquals(2, frags.size)
-        assertTrue(frags.all { it is Stroke && it.tool == Tool.PEN })
-        assertEquals(Pt(0.0, 0.0), approx(ends(frags[0]).first))
-        assertEquals(Pt(40.0, 0.0), approx(ends(frags[0]).second))
-        assertEquals(Pt(60.0, 0.0), approx(ends(frags[1]).first))
-        assertEquals(Pt(100.0, 0.0), approx(ends(frags[1]).second))
+        assertTrue(frags.all { it.shape == ShapeKind.LINE })
+        assertEquals(Pt(0.0, 0.0), approx(frags[0].start))
+        assertEquals(Pt(40.0, 0.0), approx(frags[0].end))
+        assertEquals(Pt(60.0, 0.0), approx(frags[1].start))
+        assertEquals(Pt(100.0, 0.0), approx(frags[1].end))
     }
 
-    @Test fun theInkKeepsTheShapesColourAndWidthHeldConstant() {
-        val s = line().erasedBy(50.0, 0.0, 10.0)!!.first() as Stroke
-        assertEquals(red, s.config.rgba)
-        assertEquals("the ribbon is as wide as the outline was", 4.0, s.config.baseWidth, 1e-9)
-        assertFalse(s.config.pressureEnabled)
-        assertFalse(s.config.taperEnabled)
-        assertEquals("never smoothed, so corners stay sharp", 0.0, s.smoothScale, 0.0)
+    @Test fun thePiecesKeepTheLinesStyle() {
+        val s = line(dashed = true).erasedBy(50.0, 0.0, 10.0)!!.first() as ShapeItem
+        assertEquals(red, s.strokeRgba)
+        assertEquals(4.0, s.strokeWidth, 1e-9)
+        assertTrue(s.dashed)
+        assertEquals(12.0, s.dashLength, 1e-9)
+        assertEquals(5.0, s.dashGap, 1e-9)
     }
 
-    @Test fun theInkCanBeErasedFurtherAnywhereAlongIt() {
-        val piece = line().erasedBy(90.0, 0.0, 5.0)!!.first() as Stroke
-        val again = piece.erasedBy(40.0, 0.0, 5.0)
-        assertNotNull("samples close enough for a cut in the middle of a straight run", again)
-        assertEquals(2, again!!.size)
+    @Test fun aPieceCanBeErasedFurther() {
+        val piece = line().erasedBy(90.0, 0.0, 5.0)!!.first()
+        assertEquals(2, piece.let { it as ShapeItem }.erasedBy(40.0, 0.0, 5.0)!!.size)
     }
 
     @Test fun coveredLineErasesWhole() {
         assertEquals(0, line().erasedBy(50.0, 0.0, 200.0)!!.size)
-    }
-
-    @Test fun aDashedShapeBecomesDashedInk() {
-        val frags = line(dashed = true).erasedBy(50.0, 0.0, 10.0)!!
-        frags.forEach {
-            val s = it as Stroke
-            assertEquals(Tool.DASHED, s.tool)
-            assertEquals(12.0, s.config.dashLength, 1e-9)
-            assertEquals(5.0, s.config.dashGap, 1e-9)
-        }
     }
 
     @Test fun rectEdgeCutMergesAcrossTheSeam() {
@@ -123,26 +111,20 @@ class ShapeEraseTest {
         assertTrue("hidden edges as dashed ink", frags.any { (it as Stroke).tool == Tool.DASHED })
     }
 
-    @Test fun aCutArrowKeepsItsChevronAsSolidInk() {
-        val arrow = ShapeItem(ShapeKind.ARROW, Pt(0.0, 0.0), Pt(100.0, 0.0), red, 2.0, dashed = true)
-        val frags = arrow.erasedBy(30.0, 0.0, 5.0)!!.map { it as Stroke }
-        assertEquals("both pieces of the shaft stay dashed", 2, frags.count { it.tool == Tool.DASHED })
-        val chevron = frags.single { it.tool == Tool.PEN }
-        assertTrue("its tip half a width past the end", chevron.samples.any { it.pos.distanceTo(Pt(101.0, 0.0)) < 1e-4 })
+    @Test fun aCutArrowKeepsItsHeadOnThePieceWithThatEnd() {
+        val arrow = ShapeItem(ShapeKind.ARROW, Pt(0.0, 0.0), Pt(100.0, 0.0), red, 2.0, headStart = Head.FILLED, headEnd = Head.OPEN)
+        val (a, b) = arrow.erasedBy(30.0, 0.0, 5.0)!!.map { it as ShapeItem }
+        assertEquals(ShapeKind.ARROW, a.shape)
+        assertEquals(Head.FILLED, a.headStart)
+        assertEquals(Head.NONE, a.headEnd)
+        assertEquals(Head.NONE, b.headStart)
+        assertEquals(Head.OPEN, b.headEnd)
     }
 
-    @Test fun aFilledHeadKeepsItsOutline() {
-        val line = ShapeItem(ShapeKind.LINE, Pt(0.0, 0.0), Pt(100.0, 0.0), red, 2.0, headEnd = Head.FILLED)
-        val frags = line.erasedBy(30.0, 0.0, 5.0)!!.map { it as Stroke }
-        assertEquals(3, frags.size)
-        val ring = frags.single { ends(it).let { (a, b) -> a.distanceTo(b) < 1e-4 } }
-        assertTrue("the triangle at the end", ring.samples.all { it.pos.x >= 100.0 - Head.length(2.0) - 1e-4 })
-    }
-
-    @Test fun aNeonShapeBecomesNeonInk() {
+    @Test fun aNeonLineStaysNeon() {
         val neon = ShapeItem(ShapeKind.LINE, Pt(0.0, 0.0), Pt(100.0, 0.0), red, 4.0, neon = true, neonStrength = 0.8)
-        val s = neon.erasedBy(50.0, 0.0, 10.0)!!.first() as Stroke
-        assertTrue(s.config.neon)
-        assertEquals(0.8, s.config.neonStrength, 1e-9)
+        val s = neon.erasedBy(50.0, 0.0, 10.0)!!.first() as ShapeItem
+        assertTrue(s.neon)
+        assertEquals(0.8, s.neonStrength, 1e-9)
     }
 }
