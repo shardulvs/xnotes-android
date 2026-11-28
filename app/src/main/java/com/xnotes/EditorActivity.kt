@@ -1891,6 +1891,7 @@ private fun SplitHost(
             )
 
             // Swapped, the second pane takes the first place and the first pane the second.
+            // Both panes always carry an offset, even 0: dropping it on a swap left the pane on the left deaf to touch.
             val swapped = split && editor.splitSwapped && second?.noteOpen == true
             if (editor.noteOpen) {
                 EditorPane(
@@ -1898,7 +1899,7 @@ private fun SplitHost(
                     app = editor,
                     actions = actions,
                     closable = split,
-                    modifier = if (swapped) paneOffset(firstExtent).then(paneSize(secondExtent)) else paneSize(firstExtent),
+                    modifier = if (swapped) paneOffset(firstExtent).then(paneSize(secondExtent)) else paneOffset(0.dp).then(paneSize(firstExtent)),
                 )
             }
             if (second?.noteOpen == true) {
@@ -1907,7 +1908,7 @@ private fun SplitHost(
                     app = editor,
                     actions = actions,
                     closable = split,
-                    modifier = if (swapped) paneSize(firstExtent) else paneOffset(if (split) firstExtent else 0.dp).then(paneSize(secondExtent)),
+                    modifier = if (swapped) paneOffset(0.dp).then(paneSize(firstExtent)) else paneOffset(if (split) firstExtent else 0.dp).then(paneSize(secondExtent)),
                 )
             }
             if (besideReader != null) reader(besideReader, paneOffset(firstExtent).then(paneSize(secondExtent)))
