@@ -273,11 +273,7 @@ private fun Modifier.drifting(alpha: State<Float>, drift: State<Float>, toward: 
     translationY = toward.toPx() * drift.value
 }
 
-/**
- * The islands over a read-only file: back with [home] beside it (the side panel, as on a note) and its
- * name, [actions] by the gear along the top, [bottom] below. A tap shows or hides them, and they stay while [held].
- * Floating, they keep [start] free on the left, where a full-height side panel lies.
- */
+/** The islands over a read-only file: back, side panel and name on top with [actions], [bottom] below; floating, they keep [start] free. */
 @Composable
 internal fun BoxScope.FileReadingIslands(
     name: String,

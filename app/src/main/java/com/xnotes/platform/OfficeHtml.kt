@@ -428,7 +428,7 @@ object OfficeHtml {
         if (out.isBlank()) return empty(labels)
         val page = looks.master?.let { looks.layouts[it] }
         fun cm(i: Int, fallback: Double) = ReaderHtml.odfCm(page?.getOrNull(i))?.takeIf { it >= 0 } ?: fallback
-        return ReaderHtml.docPage(cm(0, 21.0) to cm(1, 29.7), listOf(cm(2, 2.0), cm(3, 2.0), cm(4, 2.0), cm(5, 2.0)), looks.base(), out.toString())
+        return ReaderHtml.docPage(cm(0, 21.0) to cm(1, 29.7), listOf(cm(2, 2.0), cm(3, 2.0), cm(4, 2.0), cm(5, 2.0)), ReaderHtml.esc(looks.base()), out.toString())
     }
 
     private const val MAX_IMAGE_TOTAL = 40L * 1024 * 1024

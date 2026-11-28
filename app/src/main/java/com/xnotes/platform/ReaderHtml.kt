@@ -59,21 +59,10 @@ object ReaderHtml {
 
     // --- page shell ---
 
-    /**
-     * How the reader dresses a file beyond its colours: [around] fills what is behind the content and
-     * keeps the app's theme; [docFilter] tints a document's own white pages to the reader's theme
-     * ("" leaves them), [imageFilter] undoes it on pictures; [paperLook] is the CSS backgrounds a book's
-     * pages are printed on ("" for plain). [docPaper] instead gives a document's pages the reader's own paper and text.
-     */
+    /** How the reader dresses a file beyond its colours: what is behind it, tints for a document's pages and pictures, and the paper a book is printed on. */
     class Look(val around: String, val docFilter: String = "", val imageFilter: String = "", val paperLook: String = "", val docPaper: Boolean = false)
 
-    /**
-     * [body] as the reader shows it, with the reader's own script, the only one the page lets run ([nonce]).
-     * [view] is "scroll" (one flowing column), "slides" (a deck, each slide counted as a page), or pages
-     * cut to [paper] laid out "vertical", "horizontal", "single", "double" or "cover". [paper] is the page
-     * size and margins in cm ("w h top right bottom left") or "screen"; a document's own page ([docPage])
-     * wins over it. [smooth] slides a page turn across rather than jumping.
-     */
+    /** [body] as the reader shows it in [view], cut to [paper] ("w h top right bottom left" in cm, or "screen") unless it has its own page. */
     fun readerPage(body: String, c: Colors, view: String, paper: String, nonce: String, look: Look, wide: Boolean = false, smooth: Boolean = true): String {
         val attrs = " class=\"$view\" data-view=\"$view\" data-paper=\"$paper\"${if (smooth) " data-smooth" else ""}"
         val script = "<script nonce=\"$nonce\">$PAGER_JS</script>"
@@ -134,8 +123,8 @@ object ReaderHtml {
     fun plainText(html: String): String = html.replace(Regex("<[^>]*>"), "").replace(Regex("&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z]+);")) { m ->
         val e = m.groupValues[1]
         when {
-            e.startsWith("#x") || e.startsWith("#X") -> e.substring(2).toIntOrNull(16)?.let { String(Character.toChars(it)) }
-            e.startsWith("#") -> e.substring(1).toIntOrNull()?.let { String(Character.toChars(it)) }
+            e.startsWith("#x") || e.startsWith("#X") -> e.substring(2).toIntOrNull(16)?.takeIf(Character::isValidCodePoint)?.let { String(Character.toChars(it)) }
+            e.startsWith("#") -> e.substring(1).toIntOrNull()?.takeIf(Character::isValidCodePoint)?.let { String(Character.toChars(it)) }
             else -> entityNames[e]
         } ?: m.value
     }
@@ -174,12 +163,7 @@ object ReaderHtml {
         else -> ""
     }
 
-    /**
-     * [body] cut into parts of about [max] characters at chapter, slide or paragraph ends, so the
-     * WebView lays out one part at a time. A whole book at once takes it minutes. Pictures' data is not
-     * counted: it costs the layout nothing, and counted, a chapter's opening picture alone filled a part.
-     * Only a chapter longer than [longest] is cut.
-     */
+    /** [body] cut into parts of about [max] characters at chapter, slide or paragraph ends, since a whole book takes the WebView minutes to lay out. */
     fun pageChunks(body: String, max: Int = 100_000, longest: Int = max): List<String> {
         // A document's parts each keep its page and look.
         Regex("^<article class=\"doc\"[^>]*>").find(body)?.takeIf { body.endsWith("</article>") }?.let { open ->
@@ -264,7 +248,7 @@ object ReaderHtml {
         var view=b.getAttribute('data-view'),smooth=b.hasAttribute('data-smooth'),cm=96/2.54;
         var flowing=view==='scroll'||view==='slides',paired=view==='double'||view==='cover',whole=view==='single'||paired;
         // The app's side panel lies over the left [inset] px, which the page leaves free (R.inset).
-        var inset=+(b.getAttribute('data-inset')||0),ran=false;de.style.paddingLeft=inset+'px';
+        var inset=+(b.getAttribute('data-inset')||0),first=+(b.getAttribute('data-first')||0),ran=false;de.style.paddingLeft=inset+'px';
         var doc=src&&src.querySelector('article.doc'),spec=(doc&&doc.getAttribute('data-page'))||b.getAttribute('data-paper')||'screen',W,H,M;
         if(spec==='screen'){W=de.clientWidth-inset;H=de.clientHeight;M=[76,22,84,22];}
         else{var v=spec.split(' ').map(Number);W=v[0]*cm;H=v[1]*cm;M=v.slice(2).map(function(x){return x*cm;});}
@@ -300,21 +284,29 @@ object ReaderHtml {
           if(!WHOLE.test(n.tagName)&&(yield* cut(n)))return;
           target().appendChild(n);placed++;yield;
         }
+        // The last break in [el] whose text above still fits the page: after a space, or with [any] after any character (text without spaces).
+        function lastFit(el,limit,any){
+          var w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),pts=[],n,k;
+          while((n=w.nextNode()))for(var i=0;i<n.data.length;i++){k=n.data.charCodeAt(i);if(any?(k<0xD800||k>0xDBFF):k===32)pts.push([n,i+1]);}
+          var r=document.createRange(),lo=0,hi=pts.length-1,best=-1;
+          while(lo<=hi){var m=(lo+hi)>>1;r.setStart(el,0);r.setEnd(pts[m][0],pts[m][1]);var rs=r.getClientRects(),bot=rs.length?rs[rs.length-1].bottom:0;if(bot<=limit){best=m;lo=m+1;}else hi=m-1;}
+          return best<0?null:pts[best];
+        }
         // Splits a block too tall for an empty page after the last word that still fits; the rest is marked as a continuation.
         function* cut(el){
           target().appendChild(el);
-          var limit=c.getBoundingClientRect().top+c.clientHeight,w=document.createTreeWalker(el,NodeFilter.SHOW_TEXT),pts=[],n;
-          while((n=w.nextNode()))for(var i=0;i<n.data.length;i++)if(n.data.charCodeAt(i)===32)pts.push([n,i+1]);
-          var r=document.createRange(),lo=0,hi=pts.length-1,best=-1;
-          while(lo<=hi){var m=(lo+hi)>>1;r.setStart(el,0);r.setEnd(pts[m][0],pts[m][1]);var rs=r.getClientRects(),bot=rs.length?rs[rs.length-1].bottom:0;if(bot<=limit){best=m;lo=m+1;}else hi=m-1;}
-          if(best<0){el.parentNode.removeChild(el);return false;}
-          r.setStart(pts[best][0],pts[best][1]);r.setEndAfter(el.lastChild);
+          var limit=c.getBoundingClientRect().top+c.clientHeight,at=lastFit(el,limit,false)||lastFit(el,limit,true);
+          if(!at){el.parentNode.removeChild(el);return false;}
+          var r=document.createRange();r.setStart(at[0],at[1]);r.setEndAfter(el.lastChild);
           var k=el.cloneNode(false);k.removeAttribute('id');k.classList.add('r-cont');k.appendChild(r.extractContents());k.style.textIndent='0';
           placed++;newPage();yield* flow(k);return true;
         }
         // Which spread a page is on and the first page of a spread: single, pairs, or the cover alone then pairs.
-        function spreadOf(i){return view==='single'?i:view==='double'?Math.floor(i/2):(i===0?0:Math.floor((i+1)/2));}
-        function firstOf(s){return view==='single'?s:view==='double'?2*s:(s===0?0:2*s-1);}
+        // A part after the first starts on the file's page [first], so its spreads pair up as the whole file's do.
+        function sg(i){return view==='single'?i:view==='double'?Math.floor(i/2):(i===0?0:Math.floor((i+1)/2));}
+        function fg(s){return view==='single'?s:view==='double'?2*s:(s===0?0:2*s-1);}
+        function spreadOf(i){return sg(first+i)-sg(first);}
+        function firstOf(s){return Math.max(0,fg(s+sg(first))-first);}
         var z=1,vw=de.clientWidth-inset,vh=de.clientHeight;
         function fit(){
           vw=de.clientWidth-inset;vh=de.clientHeight;
@@ -345,6 +337,8 @@ object ReaderHtml {
         }
         // Turns [d] spreads on from page [p] (the page in view when left out), or reports running past an end.
         function turn(d,p){
+          // While the part is still being cut there is nothing to turn to, and no end to run past.
+          if(!ran)return;
           var from=p==null?at():p,s=whole?spreadOf(from)+d:from+d,last=whole?spreads-1:pages.length-1;
           if(s<0||s>last){document.title=pages.length+'|'+at()+'|'+d+'|'+(++edges);return;}
           go(whole?firstOf(s):s,true);

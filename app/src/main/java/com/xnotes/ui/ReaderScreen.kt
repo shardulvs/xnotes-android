@@ -146,6 +146,9 @@ internal fun ReaderScreen(
     val starts = remember(slides, slideStarts, partPages) { if (slides) slideStarts else partPages.runningFold(0, Int::plus) }
     // Pages in the whole file as the reader lays it out now; 0 while not known.
     val pages = when { counted -> starts.last(); paged && chunks.size == 1 -> count; else -> 0 }
+    // Where the part shown starts in the file's spreads, so a double or cover view pairs its pages as the whole file does.
+    val first = if (counted && (view == "double" || view == "cover")) starts[chunk.coerceIn(0, chunks.lastIndex)].let { if (view == "cover" && it > 0) 2 - it % 2 else it % 2 } else 0
+    val firstNow = rememberUpdatedState(first)
     /** Go to [f] of the whole file; [live] (while scrubbing) loads another part only once the one shown is ready, so a drag never queues loads. */
     fun showBook(f: Float, live: Boolean = false) {
         val (target, within) = if (counted) {
@@ -172,6 +175,7 @@ internal fun ReaderScreen(
     fun inPart(part: Int, script: String) {
         val wv = webView ?: return
         if (part == chunk && wv.ready) wv.evaluateJavascript(script, null)
+        else if (part == chunk) wv.pendingScript = script
         else { wv.pendingScript = script; enterAt = 0f; chunk = part }
     }
     // The file opens where it was left, once its parts are known.
@@ -221,7 +225,7 @@ internal fun ReaderScreen(
                         held += if (slides) speed * (t - last) / 1e9f else px
                         if (held >= if (slides) SLIDE_HOLD else wv.height.toFloat()) {
                             held = 0f
-                            if (spreadOf(view, at) < spreadOf(view, count - 1) || chunk < chunks.lastIndex) wv.turn(1) else autoscroll = false
+                            if (spreadOf(view, firstNow.value + at) < spreadOf(view, firstNow.value + count - 1) || chunk < chunks.lastIndex) wv.turn(1) else autoscroll = false
                         }
                     } else {
                         carry += px
@@ -280,11 +284,13 @@ internal fun ReaderScreen(
                             PageCounter(countPage, c.zip, prefs.readerTextZoom, view, sideRoom.value.roundToInt()) { n -> if (partPages.size == next) partPages = partPages + n }
                         }
                         val smooth = prefs.readerTurnAnimation
-                        val html = remember(c, colors, look, view, part, paper, smooth) {
-                            ReaderHtml.readerPage(chunks[part], colors, view, paper, nonce, look, c.wide, smooth)
+                        val html = remember(c, colors, look, view, part, paper, smooth, first) {
+                            ReaderHtml.readerPage(chunks[part], colors, view, paper, nonce, look, c.wide, smooth).replaceFirst("<body", "<body data-first=\"$first\"")
                         }
+                        // Pages cut to the screen are cut for its width less the side panel, so either changing cuts them again.
+                        val cutFor = if (paged && !slides && paper == "screen" && "<article class=\"doc\" data-page=" !in chunks[part]) "${sideRoom.value}|$pageBox" else ""
                         ReaderWebView(
-                            html, c.zip, appPalette.bg, prefs.readerTextZoom, view, prefs.readerTapToTurn, smooth, enterAt, sideRoom.value.roundToInt(),
+                            html, c.zip, appPalette.bg, prefs.readerTextZoom, view, prefs.readerTapToTurn, smooth, enterAt, sideRoom.value.roundToInt(), cutFor,
                             modifier = Modifier.fillMaxSize(),
                             onCreated = { webView = it },
                             onEntered = { enterAt = null },
@@ -371,7 +377,7 @@ internal fun ReaderScreen(
                 }
                 Label(label, Modifier.widthIn(min = 64.dp))
                 scrubber()
-                ToolbarIcon(XnotesIcons.next, stringResource(R.string.next_page), enabled = spreadOf(view, at) < spreadOf(view, count - 1) || chunk < chunks.lastIndex) { webView?.turn(1) }
+                ToolbarIcon(XnotesIcons.next, stringResource(R.string.next_page), enabled = spreadOf(view, first + at) < spreadOf(view, first + count - 1) || chunk < chunks.lastIndex) { webView?.turn(1) }
             } else {
                 Label("${(scrubTo ?: (bookAt * PERMILLE).roundToInt()) / 10}%", Modifier.padding(start = 12.dp).widthIn(min = 44.dp))
                 scrubber()
@@ -588,6 +594,7 @@ private fun ReaderWebView(
     smooth: Boolean,
     enterAt: Float?,
     inset: Int,
+    cutFor: String,
     modifier: Modifier,
     onCreated: (ReaderWebView) -> Unit,
     onEntered: () -> Unit,
@@ -713,7 +720,7 @@ private fun ReaderWebView(
             if (wv.settings.textZoom != textZoom) wv.settings.textZoom = textZoom
             wv.settings.setSupportZoom(view == "scroll" || view == "vertical" || view == "slides")
             // Pages are cut for one text size, so a new size cuts them again.
-            val tag = if (view == "scroll") "$view|$html" else "$view|$textZoom|$html"
+            val tag = if (view == "scroll") "$view|$html" else "$view|$textZoom|$cutFor|$html"
             if (wv.tag != tag) {
                 wv.restoreAt = enterAt ?: if (wv.tag != null) wv.fraction() else null
                 onEntered()

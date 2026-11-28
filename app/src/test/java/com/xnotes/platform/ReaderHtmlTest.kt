@@ -346,4 +346,9 @@ class ReaderHtmlTest {
     fun docxStylesAreEscaped() {
         assertEquals("font-family:x&quot;&gt;&lt;a;", ReaderHtml.cssOf(mapOf("font-family" to "x\"><a")))
     }
+
+    @Test
+    fun plainTextKeepsInvalidCodePoints() {
+        assertEquals("a&#x110000;b&#9999999;&#65;", ReaderHtml.plainText("a&#x110000;b&#9999999;&#x41;").replace("A", "&#65;"))
+    }
 }

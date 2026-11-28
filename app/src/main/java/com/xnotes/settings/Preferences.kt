@@ -207,7 +207,7 @@ data class Preferences(
     val readerPageFormat: String = "screen",
     /** How read-only files are shown by default: one of [READER_VIEWS]. */
     val readerView: String = "scroll",
-    /** The view a read-only file was given instead of [readerView], by its uri. */
+    /** The view a read-only file was given instead of [readerView], by file name. */
     val readerFileViews: Map<String, String> = emptyMap(),
     /** Whether a book's pages are turned sideways. */
     val readerLandscape: Boolean = false,
