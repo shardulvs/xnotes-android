@@ -91,7 +91,7 @@ private fun CanvasHome(editor: InfiniteEditor, owner: Editor, fullscreen: Boolea
         }
         Spacer(Modifier.height(8.dp))
         FitTile(stringResource(R.string.fit_all), XnotesIcons.fitAll, Modifier.fillMaxWidth(), enabled = !editor.zoomLocked, shortcut = Keys.FIT_ALL) { editor.zoomToFit() }
-        SavedZooms(owner, editor.zoomPercent, editor.zoomLocked, editor::setZoom)
+        SavedZooms(owner, editor.zoomPercent, editor.zoomLocked, onPick = editor::setZoom)
     }
     Spacer(Modifier.height(10.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

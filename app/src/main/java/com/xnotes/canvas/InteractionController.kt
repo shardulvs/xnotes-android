@@ -5141,7 +5141,7 @@ class InteractionController(
         val dx = pan.x
         var dy = pan.y
         if (!state.verticalScroll) {
-            extendPanPaginated(dx, dy)
+            extendPanPaginated(dx, dy, vy)
             lastPan = Pt(vx, vy)
             onViewChanged()
             requestRender()
@@ -5191,9 +5191,11 @@ class InteractionController(
      * existing and incoming rows attached to the finger without elastic resistance.
      * Only the document ends retain a damped pull.
      */
-    private fun extendPanPaginated(dx0: Double, dy: Double) {
+    private fun extendPanPaginated(dx0: Double, dy: Double, fingerY: Double) {
         var dx = dx0
         val pull = state.flipOffsetX
+        // A curling page is held by the finger: up and down tilt the curl instead of scrolling.
+        val curling = state.curling()
         if (pull != 0.0 && dx * pull < 0.0) {
             // Retracting unwinds at the rate the pull was built, so dragging back to the start lands where it began.
             val (relaxed, rest) = PaginatedFlipPolicy.retract(pull, dx, pullGain(if (pull > 0.0) 1 else -1))
@@ -5201,7 +5203,7 @@ class InteractionController(
             dx = rest
         }
         val beforeX = state.scrollX
-        state.scrollBy(dx, dy)
+        state.scrollBy(dx, if (curling) 0.0 else dy)
         val leftover = dx - (state.scrollX - beforeX)
         if (leftover != 0.0) {
             val direction = if (leftover > 0.0) 1 else -1
@@ -5219,6 +5221,8 @@ class InteractionController(
             } else pageFlipThreshold()
             if (abs(previous) < threshold && abs(state.flipOffsetX) >= threshold) onHaptic()
         }
+        if (pull == 0.0 && state.flipOffsetX != 0.0) state.flipGrabY = fingerY
+        state.flipFingerY = fingerY
     }
 
     /** Share of finger travel past the row edge that becomes pull: all of it toward a neighbour, damped at the note's ends. */
@@ -5286,6 +5290,8 @@ class InteractionController(
     /** Continue the existing drag until the linked neighbouring row fully occupies the viewport. */
     private fun flipTo(rowIndex: Int) {
         stopFling()
+        // A turn no finger holds is taken by the free edge a little below the middle.
+        if (state.flipOffsetX == 0.0) { state.flipGrabY = Double.NaN; state.flipFingerY = Double.NaN }
         if (!animateTurns) {
             stopPageFlipAnimation()
             pageFlipDestinationRow = rowIndex
@@ -5332,7 +5338,9 @@ class InteractionController(
         // transition. A near-complete pull settles almost immediately; a shorter flick
         // uses a longer but still brisk ease-out.
         val remainingFraction = abs(to - from) / maxOf(abs(to), state.viewportW * 0.5)
-        pageFlipDurationMs = (75.0 + remainingFraction * 125.0).coerceIn(80.0, 205.0)
+        pageFlipDurationMs = if (state.pageCurl && (destination != null || state.curling())) {
+            (140.0 + remainingFraction * 280.0).coerceIn(150.0, 420.0) // paper needs a moment to roll over
+        } else (75.0 + remainingFraction * 125.0).coerceIn(80.0, 205.0)
         pageFlipAnimating = true
         state.pageFlipAnimating = true
         choreographer.postFrameCallback(pageFlipFrame)

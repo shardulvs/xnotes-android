@@ -7798,8 +7798,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private fun applyResolvedViewSettings() {
         val prev = viewSettings
         val resolved = if (readOnly) readerSettings.resolved else viewOverrides.resolve(viewDefaults)
-        val strip = readOnly && readerSettings.pageMode == com.xnotes.canvas.ReaderPageMode.HORIZONTAL
-        controller.animateTurns = !readOnly || readerSettings.turnAnimation
+        val strip = resolved.verticalScroll && resolved.horizontal
+        controller.animateTurns = resolved.turnAnimation
+        state.pageCurl = resolved.pageCurl
         if (prev == resolved && state.horizontalStrip == strip) return
         viewSettings = resolved
         onViewSettingsChanged(prev, resolved, strip)

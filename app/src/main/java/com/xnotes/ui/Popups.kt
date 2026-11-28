@@ -425,7 +425,7 @@ internal fun StyleCaption(text: String) {
  * jumps back to one with [onPick], and the optional zoom bar shows them on the page.
  */
 @Composable
-internal fun SavedZooms(owner: Editor, zoomPercent: Int, locked: Boolean, onPick: (Float) -> Unit) {
+internal fun SavedZooms(owner: Editor, zoomPercent: Int, locked: Boolean, zoomBar: Boolean = true, onPick: (Float) -> Unit) {
     val current = zoomPercent / 100f
     val favorites = owner.favoriteZooms
     val starred = favorites.any { isSameZoom(it, current) }
@@ -434,7 +434,7 @@ internal fun SavedZooms(owner: Editor, zoomPercent: Int, locked: Boolean, onPick
         PanelChip(stringResource(R.string.zoom_save, zoomPercent), starred, XnotesIcons.bookmark) { owner.toggleFavoriteZoom(current) }
     }
     if (favorites.isNotEmpty()) SavedZoomChips(favorites, current, locked, onPick, owner::toggleFavoriteZoom)
-    PanelToggle(stringResource(R.string.zoom_show_bar), owner.showZoomBar, owner::setShowZoomBar)
+    if (zoomBar) PanelToggle(stringResource(R.string.zoom_show_bar), owner.showZoomBar, owner::setShowZoomBar)
 }
 
 internal fun isSameZoom(a: Float, b: Float) = abs(a - b) <= ZOOM_MATCH_TOLERANCE

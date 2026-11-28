@@ -97,6 +97,8 @@ data class Preferences(
     /** Horizontal margin (px) on each side of the page column; 0 ⇒ fit-width fills the screen. */
     /** Whether the hairline outline around every page is left undrawn. */
     val hidePageBorders: Boolean = false,
+    /** Whole pages of read-only files roll over like paper; notes keep theirs in their View settings. */
+    val pageCurl: Boolean = false,
     /** Whether the floating zoom bar is drawn over the page or canvas. */
     val showZoomBar: Boolean = false,
     /** Whether the floating pencilcase bar of saved tools is drawn over the page or canvas. */
@@ -273,6 +275,7 @@ data class Preferences(
         .put("check_updates_on_startup", checkUpdatesOnStartup)
         .put("prefs_categories", prefsCategories)
         .put("hide_page_borders", hidePageBorders)
+        .put("page_curl", pageCurl)
         .put("show_zoom_bar", showZoomBar)
         .put("show_pencilcase", showPencilcase)
         .put("pencilcase_width_mark", pencilcaseWidthMark)
@@ -488,6 +491,7 @@ data class Preferences(
                 checkUpdatesOnStartup = o.optBoolean("check_updates_on_startup", true),
                 prefsCategories = o.optBoolean("prefs_categories", true),
                 hidePageBorders = o.optBoolean("hide_page_borders", false),
+                pageCurl = o.optBoolean("page_curl", false),
                 showZoomBar = o.optBoolean("show_zoom_bar", false),
                 showPencilcase = o.optBoolean("show_pencilcase", false),
                 pencilcaseWidthMark = o.optString("pencilcase_width_mark", "number").let { if (it == "none" || it == "dot") it else "number" },

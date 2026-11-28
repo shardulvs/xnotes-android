@@ -1,6 +1,7 @@
 package com.xnotes.canvas
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
@@ -48,12 +49,19 @@ class CanvasView @JvmOverloads constructor(
                     if (ex != null && !ex.isShutdown) ex.execute(work) else work()
                 }
                 st.postToMain = { work -> mainHandler.post(work) }
-                st.onCacheReady = { requestRender() }
+                st.onCacheReady = { turnStale = true; requestRender() }
             }
             invalidate()
         }
 
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    // The page curl: both rows of a turn held as bitmaps of the viewport, drawn again when a cache lands.
+    private val pageCurl = PageCurl()
+    private var turnOld: Bitmap? = null
+    private var turnNew: Bitmap? = null
+    private var turnKey: Any? = null
+    private var turnStale = false
 
     /** Single background thread that builds page caches; lives while the view is attached. */
     private var cacheExecutor: ExecutorService? = null
@@ -404,6 +412,11 @@ class CanvasView @JvmOverloads constructor(
         // Room made and its page's caches rebuilt to hold it: the page draws as any other again.
         st.roomView?.let { v -> if (!v.live && st.roomSettled(v.page)) st.roomView = null }
         val room = st.roomView
+        if (drawTurn(canvas, st)) {
+            drawScrollbar(canvas, st)
+            st.prefetchAndPrune()
+            return
+        }
 
         val r = AndroidRenderer(canvas).apply { mathPace = MathRendering.Pace.LIVE }
         val origin = st.origin()
@@ -431,20 +444,20 @@ class CanvasView @JvmOverloads constructor(
 
         // Draw the adjacent spread throughout the gesture and settlement animation,
         // with clipping to the actual viewport and no stale sharp overlay.
-        val neighbour = st.linkedNeighbourRow()?.let { it to st.linkedNeighbourOffset(it) }
-        neighbour?.let { (neighbourRow, offset) ->
+        val neighbour = st.linkedNeighbourRow()?.let { slideNeighbour(st, it, origin) }
+        neighbour?.let { (neighbourRow, neighbourOrigin, nz) ->
             // The neighbour is positioned relative to the current page and viewport;
             // clipping here avoids painting the offscreen part of the strip.
             canvas.save()
             canvas.clipRect(0f, 0f, st.viewportW.toFloat(), st.viewportH.toFloat())
             r.save()
-                r.translate(origin.x + offset.x, origin.y + offset.y)
-                r.scale(st.zoom, st.zoom)
-                val neighbourOriginX = origin.x + offset.x
-                val neighbourOriginY = origin.y + offset.y
+                r.translate(neighbourOrigin.x, neighbourOrigin.y)
+                r.scale(nz, nz)
+                val neighbourOriginX = neighbourOrigin.x
+                val neighbourOriginY = neighbourOrigin.y
                 val neighbourVisible = Rect.fromPoints(
-                    Pt(-neighbourOriginX / st.zoom, -neighbourOriginY / st.zoom),
-                    Pt((st.viewportW - neighbourOriginX) / st.zoom, (st.viewportH - neighbourOriginY) / st.zoom),
+                    Pt(-neighbourOriginX / nz, -neighbourOriginY / nz),
+                    Pt((st.viewportW - neighbourOriginX) / nz, (st.viewportH - neighbourOriginY) / nz),
                 )
                 for (i in st.rowRanges()[neighbourRow]) {
                     val pr = st.pageRects.getOrNull(i) ?: continue
@@ -508,42 +521,7 @@ class CanvasView @JvmOverloads constructor(
         // their MULTIPLY blend darkens against everything beneath instead of washing it out —
         // matching the live preview. They're few and drawn at screen resolution (so crisp at
         // any zoom); pen/calligraphy ink stays cached underneath.
-        r.withSave {
-            r.translate(origin.x, origin.y)
-            r.scale(st.zoom, st.zoom)
-            for (i in drawable) {
-                val pr = st.pageRects.getOrNull(i) ?: continue
-                if (!pr.intersects(visible)) continue
-                val page = st.document.pages[i]
-                // Page-space visible rect, so off-band highlighters on a tall page skip the composite.
-                val visLocal = st.displayRectToPage(page, visible.translate(-pr.left, -pr.top))
-                if (room != null && room.live && room.page === page) {
-                    drawRoomHighlighters(r, st, page, pr, room)
-                    continue
-                }
-                r.withSave {
-                    r.clipRect(pr)
-                    r.translate(pr.left, pr.top)
-                    st.applyPageTransform(r, page)
-                    for ((k, item) in page.items.withIndex()) {
-                        if (item is Stroke && item.isHighlighterInk() && !st.isLiftedItem(item) &&
-                            item.bounds().intersects(visLocal)
-                        ) {
-                            // Blit the pre-rendered opaque ribbon at the ink's alpha and blend,
-                            // instead of re-tessellating the ribbon every frame.
-                            val hc = st.highlighterCacheFor(item, page)
-                            val faint = if (st.fade?.fades(item) == true) com.xnotes.core.audio.InkFade.ALPHA else 1.0
-                            // Composited over the finished page, so tape laid over it has to be cut out by hand.
-                            val covers = coveringTapes(st, page.items, k, item.bounds())
-                            r.withSave {
-                                if (covers != null) r.clipOutPolygons(covers)
-                                r.drawRasterBlended(hc.surface, hc.cover, item.renderColor.a / 255.0 * faint, item.blendMode)
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        drawHighlighters(r, st, drawable, origin, visible, room)
 
         // Animated GIFs play over the page, their first frame held in its caches.
         var playing = false
@@ -578,9 +556,9 @@ class CanvasView @JvmOverloads constructor(
                 val pr = st.pageRects.getOrNull(i) ?: continue
                 if (pr.intersects(visible)) drawPageBorder(canvas, pr, st.zoom, origin)
             }
-            neighbour?.let { (row, offset) ->
+            neighbour?.let { (row, neighbourOrigin, nz) ->
                 for (i in st.rowRanges()[row]) {
-                    st.pageRects.getOrNull(i)?.let { drawPageBorder(canvas, it, st.zoom, origin + offset) }
+                    st.pageRects.getOrNull(i)?.let { drawPageBorder(canvas, it, nz, neighbourOrigin) }
                 }
             }
         }
@@ -604,6 +582,142 @@ class CanvasView @JvmOverloads constructor(
 
         // A formula still being set shimmers in its place; keep the sweep moving until it lands.
         if (r.standIns > 0) postInvalidateDelayed(SHIMMER_FRAME_MS)
+    }
+
+    /**
+     * Where the sliding neighbour [row] draws, and at what zoom. A turn that keeps the zoom puts it beside
+     * the current row; one that lands at another zoom (a held fit, a page of another size) brings it in
+     * already at its landing size and place, so the slide ends where it lands.
+     */
+    private fun slideNeighbour(st: CanvasState, row: Int, origin: Pt): Triple<Int, Pt, Double> {
+        val z = st.flipLandingZoom(row)
+        if (z == st.zoom) return Triple(row, origin + st.linkedNeighbourOffset(row), st.zoom)
+        val landing = st.flipLandingScroll(row)
+        val left = st.linkedPageTravel(row) - kotlin.math.abs(st.flipOffsetX)
+        val dir = if (row > st.currentRow) 1.0 else -1.0
+        return Triple(row, Pt(-landing.x + dir * left, -landing.y), z)
+    }
+
+    /** Draw a paginated turn as a page curl when one is under way; false leaves the frame to the usual drawing. */
+    private fun drawTurn(canvas: Canvas, st: CanvasState): Boolean {
+        val target = if (st.pageCurl && !st.verticalScroll) st.linkedNeighbourRow() else null
+        if (target == null) {
+            if (turnKey != null) {
+                turnOld = null
+                turnNew = null
+                turnKey = null
+                pageCurl.release()
+            }
+            return false
+        }
+        val rows = st.rowRanges()
+        val current = rows[st.currentRow.coerceIn(0, rows.lastIndex)]
+        val o = st.origin()
+        val rest = Pt(o.x + st.flipOffsetX, o.y)
+        val landing = st.flipLandingScroll(target).let { Pt(-it.x, -it.y) }
+        val landingZoom = st.flipLandingZoom(target)
+        val key = listOf(current, target, rest, landing, st.zoom, landingZoom, st.viewportW, st.viewportH)
+        if (key != turnKey || turnStale || turnOld == null || turnNew == null) {
+            turnStale = false
+            turnOld = snapshotRow(st, current, rest, st.zoom, turnOld)
+            turnNew = snapshotRow(st, rows[target], landing, landingZoom, turnNew)
+            turnKey = key
+        }
+        val oldPages = screenRects(st, current, rest, st.zoom)
+        val sheet = oldPages.fold(null as RectF?) { acc, r -> acc?.apply { union(r) } ?: RectF(r) } ?: return false
+        val grabY = st.flipGrabY
+        val grab = if (grabY.isNaN()) 0.62f else ((grabY - sheet.top) / sheet.height()).toFloat()
+        val lift = if (grabY.isNaN() || st.flipFingerY.isNaN()) 0f else ((st.flipFingerY - grabY) / sheet.height()).toFloat()
+        val progress = (kotlin.math.abs(st.flipOffsetX) / st.linkedPageTravel(target).coerceAtLeast(1.0)).toFloat()
+        pageCurl.draw(
+            canvas,
+            PageCurl.View(turnOld!!, oldPages),
+            PageCurl.View(turnNew!!, screenRects(st, rows[target], landing, landingZoom)),
+            forward = target > st.currentRow,
+            progress = progress,
+            grab = grab,
+            lift = lift,
+            paper = st.paperColor(st.document.pages[current.first]).toArgb(),
+        )
+        return true
+    }
+
+    /** Where [row]'s pages show on screen with the content at [origin], cut to the viewport. */
+    private fun screenRects(st: CanvasState, row: IntRange, origin: Pt, z: Double): List<RectF> = row.mapNotNull { i ->
+        val pr = st.pageRects.getOrNull(i) ?: return@mapNotNull null
+        val r = RectF(
+            (pr.left * z + origin.x).toFloat(), (pr.top * z + origin.y).toFloat(),
+            (pr.right * z + origin.x).toFloat(), (pr.bottom * z + origin.y).toFloat(),
+        )
+        r.takeIf { it.intersect(0f, 0f, st.viewportW.toFloat(), st.viewportH.toFloat()) }
+    }
+
+    /** [row] drawn as the screen would show it with the content at [origin], into [reuse] when it fits. */
+    private fun snapshotRow(st: CanvasState, row: IntRange, origin: Pt, z: Double, reuse: Bitmap?): Bitmap {
+        val w = st.viewportW.coerceAtLeast(1)
+        val h = st.viewportH.coerceAtLeast(1)
+        val bmp = reuse?.takeIf { it.width == w && it.height == h } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(st.palette.bg.toArgb())
+        val r = AndroidRenderer(c).apply { mathPace = MathRendering.Pace.LIVE }
+        val visible = Rect.fromPoints(
+            Pt(-origin.x / z, -origin.y / z),
+            Pt((w - origin.x) / z, (h - origin.y) / z),
+        )
+        r.save()
+        r.translate(origin.x, origin.y)
+        r.scale(z, z)
+        for (i in row) {
+            val pr = st.pageRects.getOrNull(i) ?: continue
+            if (pr.intersects(visible)) drawPage(r, st, st.document.pages[i], pr, visible)
+        }
+        r.restore()
+        drawHighlighters(r, st, row, origin, visible, null, z)
+        if (st.pageBorders) {
+            borderPaint.color = st.palette.paperBorder.toArgb()
+            for (i in row) st.pageRects.getOrNull(i)?.let { drawPageBorder(c, it, z, origin) }
+        }
+        return bmp
+    }
+
+    /** The highlighters of [pages], composited over the finished pages so their blend darkens what is under them. */
+    private fun drawHighlighters(r: AndroidRenderer, st: CanvasState, pages: IntRange, origin: Pt, visible: Rect, room: RoomView?, z: Double = st.zoom) {
+        r.withSave {
+            r.translate(origin.x, origin.y)
+            r.scale(z, z)
+            for (i in pages) {
+                val pr = st.pageRects.getOrNull(i) ?: continue
+                if (!pr.intersects(visible)) continue
+                val page = st.document.pages[i]
+                // Page-space visible rect, so off-band highlighters on a tall page skip the composite.
+                val visLocal = st.displayRectToPage(page, visible.translate(-pr.left, -pr.top))
+                if (room != null && room.live && room.page === page) {
+                    drawRoomHighlighters(r, st, page, pr, room)
+                    continue
+                }
+                r.withSave {
+                    r.clipRect(pr)
+                    r.translate(pr.left, pr.top)
+                    st.applyPageTransform(r, page)
+                    for ((k, item) in page.items.withIndex()) {
+                        if (item is Stroke && item.isHighlighterInk() && !st.isLiftedItem(item) &&
+                            item.bounds().intersects(visLocal)
+                        ) {
+                            // Blit the pre-rendered opaque ribbon at the ink's alpha and blend,
+                            // instead of re-tessellating the ribbon every frame.
+                            val hc = st.highlighterCacheFor(item, page)
+                            val faint = if (st.fade?.fades(item) == true) com.xnotes.core.audio.InkFade.ALPHA else 1.0
+                            // Composited over the finished page, so tape laid over it has to be cut out by hand.
+                            val covers = coveringTapes(st, page.items, k, item.bounds())
+                            r.withSave {
+                                if (covers != null) r.clipOutPolygons(covers)
+                                r.drawRasterBlended(hc.surface, hc.cover, item.renderColor.a / 255.0 * faint, item.blendMode)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /**

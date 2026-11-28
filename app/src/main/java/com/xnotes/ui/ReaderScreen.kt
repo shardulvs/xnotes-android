@@ -122,6 +122,16 @@ internal fun ReaderScreen(
         else -> READER_SIDE_PANEL_WIDTH.dp
     }
     var autoscroll by remember(file.uri) { mutableStateOf(false) }
+    // The pages' zoom (see ReaderWebView.applyZoom) and their scale now; a scroll or a deck has none.
+    var zoomSpec by remember(file.uri) { mutableStateOf("auto") }
+    var zoomNow by remember(file.uri) { mutableFloatStateOf(1f) }
+    var zoomLocked by remember { mutableStateOf(false) }
+    val zoomRange = (if (prefs.minZoomEnabled) prefs.minZoomPercent / 100f else 0.12f).let { lo ->
+        lo..(if (prefs.maxZoomEnabled) prefs.maxZoomPercent / 100f else 16f).coerceAtLeast(lo)
+    }
+    fun setZoom(spec: String) { zoomSpec = spec.toFloatOrNull()?.let { String.format(java.util.Locale.ROOT, "%.4f", it.coerceIn(zoomRange)) } ?: spec }
+    // New limits pull the zoom inside them at once, as a note's do.
+    LaunchedEffect(zoomRange) { if (zoomNow !in zoomRange) setZoom("$zoomNow") }
     var scrubbing by remember { mutableStateOf(false) }
     var scrubTo by remember { mutableStateOf<Int?>(null) }
     // Paged, the page in view of [count] in the part shown; else how far down, in thousandths.
@@ -283,14 +293,17 @@ internal fun ReaderScreen(
                             val countPage = remember(c, colors, look, view, next, paper) { ReaderHtml.readerPage(chunks[next], colors, view, paper, nonce, look, c.wide, false) }
                             PageCounter(countPage, c.zip, prefs.readerTextZoom, view, sideRoom.value.roundToInt()) { n -> if (partPages.size == next) partPages = partPages + n }
                         }
-                        val smooth = prefs.readerTurnAnimation
+                        // A curl is the turn's animation, so the page script turns at once under it.
+                        val curl = prefs.pageCurl && prefs.readerTurnAnimation && (view == "single" || view == "double" || view == "cover")
+                        val smooth = prefs.readerTurnAnimation && !curl
                         val html = remember(c, colors, look, view, part, paper, smooth, first) {
                             ReaderHtml.readerPage(chunks[part], colors, view, paper, nonce, look, c.wide, smooth).replaceFirst("<body", "<body data-first=\"$first\"")
                         }
                         // Pages cut to the screen are cut for its width less the side panel, so either changing cuts them again.
                         val cutFor = if (paged && !slides && paper == "screen" && "<article class=\"doc\" data-page=" !in chunks[part]) "${sideRoom.value}|$pageBox" else ""
                         ReaderWebView(
-                            html, c.zip, appPalette.bg, prefs.readerTextZoom, view, prefs.readerTapToTurn, smooth, enterAt, sideRoom.value.roundToInt(), cutFor,
+                            html, c.zip, appPalette.bg, prefs.readerTextZoom, view, prefs.readerTapToTurn, smooth, curl, colors.background, enterAt, sideRoom.value.roundToInt(), cutFor,
+                            zoomSpec, zoomLocked, zoomRange,
                             modifier = Modifier.fillMaxSize(),
                             onCreated = { webView = it },
                             onEntered = { enterAt = null },
@@ -312,6 +325,8 @@ internal fun ReaderScreen(
                                     else -> (part + a / (n - 1f)) / chunks.size
                                 }.coerceIn(0f, 1f)
                             },
+                            onZoom = { zoomNow = it },
+                            onPinch = { zoomSpec = it },
                         ) { url ->
                             // A link inside the book may lead to a part not loaded yet.
                             val id = Uri.decode(url.substringAfter("about:blank#", ""))
@@ -339,7 +354,19 @@ internal fun ReaderScreen(
                 ToolbarIcon(XnotesIcons.search, stringResource(R.string.find_in_page), active = side == FileSideTab.SEARCH) {
                     if (side == FileSideTab.SEARCH) editor.sidebarVisible = false else { sideTab = FileSideTab.SEARCH; editor.sidebarVisible = true }
                 }
-                FileReaderSettingsButton(editor, file, fullscreen, onToggleFullscreen, autoscroll, { autoscroll = it }) { panelOpen = it }
+                val pageNow = if (counted) starts.getOrElse(chunk) { 0 } + at else at
+                val controls = FileControls(
+                    page = pageNow,
+                    pages = if (paged) pages else 0,
+                    prev = { webView?.turn(-1) },
+                    next = { webView?.turn(1) },
+                    goTo = { n -> if (pages > 1) showBook(n / (pages - 1f)) },
+                    zoom = if (paged && !slides && content is ReaderContent.Html) (zoomNow * 100).roundToInt() else null,
+                    zoomLocked = zoomLocked,
+                    setZoom = ::setZoom,
+                    toggleZoomLock = { zoomLocked = !zoomLocked },
+                )
+                FileReaderSettingsButton(editor, file, fullscreen, onToggleFullscreen, autoscroll, { autoscroll = it }, controls) { panelOpen = it }
             },
         ) {
             val scrub = Modifier.weight(1f).padding(horizontal = SCRUBBER_ROOM)
@@ -535,7 +562,13 @@ internal class ReaderWebView(context: Context) : WebView(context) {
     fun showPage(page: Int) = evaluateJavascript("window.R&&R.go(${page.coerceIn(0, pageCount() - 1)})", null)
 
     /** Turn [by] pages or spreads on from [from] (the page in view by default); past either end the script reports an edge. */
-    fun turn(by: Int, from: Int? = null) = evaluateJavascript("window.R&&R.turn($by${from?.let { ",$it" } ?: ""})", null)
+    fun turn(by: Int, from: Int? = null) {
+        if (from == null && abs(by) == 1 && startCurl(by, null)) {
+            settleCurl(true)
+            return
+        }
+        evaluateJavascript("window.R&&R.turn($by${from?.let { ",$it" } ?: ""})", null)
+    }
 
     fun showPermille(p: Int) = scrollTo(0, ((rangeY - height).coerceAtLeast(0).toLong() * p / PERMILLE).toInt())
 
@@ -549,7 +582,265 @@ internal class ReaderWebView(context: Context) : WebView(context) {
     }
 
     /** A new page is loading: its pages are not counted yet. */
-    fun reset() { pages = 0; pageAt = 0; ready = false }
+    fun reset() { pages = 0; pageAt = 0; ready = false; loads++ }
+
+    // --- page zoom ---
+    // Pages on paper zoom as a whole in the page script (R.zoom); a scroll and a deck flow, and zoom as the WebView does.
+
+    /** Whether the page script zooms the pages, rather than the WebView. */
+    val zoomsPages get() = paged && view != "slides"
+
+    /** The zoom the page script was last asked for: "auto", "page", "width", "height" or a scale. */
+    var zoomSpec = "auto"
+    var zoomLocked = false
+    var zoomRange = 0.12f..16f
+
+    /** The pages' scale now, and whether a whole page's spread is larger than the screen, so a drag pans it rather than turns. */
+    var pageZoom = 1f
+        private set
+    var pannable = false
+        private set
+    var onZoom: (Float) -> Unit = {}
+
+    /** A pinch set the zoom to this scale. */
+    var onPinch: (String) -> Unit = {}
+
+    fun applyZoom(spec: String) {
+        zoomSpec = spec
+        evaluateJavascript("window.R&&R.zoom?R.zoom(${JSONObject.quote(spec)}):null", ::readZoom)
+    }
+
+    fun queryZoom() = evaluateJavascript("window.R&&R.zoom?R.zoom():null", ::readZoom)
+
+    private fun readZoom(json: String?) {
+        val a = runCatching { org.json.JSONArray(json) }.getOrNull() ?: return
+        pageZoom = a.getDouble(0).toFloat()
+        pannable = a.getBoolean(1)
+        onZoom(pageZoom)
+    }
+
+    private val pinch = android.view.ScaleGestureDetector(context, object : android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScale(d: android.view.ScaleGestureDetector): Boolean {
+            if (!zoomsPages || zoomLocked || !ready) return true
+            val z = (pageZoom * d.scaleFactor).coerceIn(zoomRange)
+            if (z == pageZoom) return true
+            pageZoom = z
+            val spec = String.format(java.util.Locale.ROOT, "%.4f", z)
+            applyZoom(spec)
+            onPinch(spec)
+            return true
+        }
+    })
+
+    /** Feeds [e] to the pinch; true while two fingers zoom the pages, which then neither scroll nor turn them. */
+    fun pinching(e: MotionEvent): Boolean {
+        if (!zoomsPages) return false
+        pinch.onTouchEvent(e)
+        return pinch.isInProgress || e.pointerCount > 1
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        super.onSizeChanged(w, h, ow, oh)
+        if (ready) postDelayed({ queryZoom() }, 250)
+    }
+
+    // --- page curl ---
+    // The page script turns at once; the turn shows as the old screen, caught as a bitmap, rolling
+    // over onto the new one, caught once the WebView has drawn it.
+
+    /** Whole pages roll over like paper (the page curl preference). */
+    var curl = false
+
+    /** The colour of a page's back. */
+    var paper = android.graphics.Color.WHITE
+
+    private val pageCurl = com.xnotes.canvas.PageCurl()
+    private var curlOld: com.xnotes.canvas.PageCurl.View? = null
+    private var curlNew: com.xnotes.canvas.PageCurl.View? = null
+    private var curlForward = true
+    private var curlProgress = 0f
+    private var curlGrab = 0.62f
+    private var curlLift = 0f
+    private var curlFrom = 0
+    private var curlLoads = 0
+    private var loads = 0
+    private var curlTicket = 0
+    private var captureTicket = 0
+    /** The turn is asked of the page script; the screen it turns to is not caught yet. */
+    private var curlWaits = false
+    /** The turn was let go short: the page goes back to [curlFrom], from [revertLoads] loads on when it crossed into another part. */
+    private var curlReverting = false
+    private var revertAsked = false
+    private var revertLoads = -1
+    private var curlAnim: android.animation.ValueAnimator? = null
+    /** How fast the finger rolls the page on (positive) or back (negative), in turns a second. */
+    private var curlSpeed = 0f
+    private var curlDragAt = 0L
+    private var capturing = false
+
+    /** Begin a curl turning [by] (1 or -1), held at [grabY] or, with none, a little below the middle. False when pages do not curl. */
+    fun startCurl(by: Int, grabY: Float?): Boolean {
+        if (!curl || !turnsWhole || !ready || width == 0 || height == 0) return false
+        endCurlNow()
+        curlForward = by > 0
+        curlFrom = pageAt
+        curlLoads = loads
+        curlGrab = grabY?.let { it / height } ?: 0.62f
+        curlLift = 0f
+        curlProgress = 0f
+        curlSpeed = 0f
+        curlDragAt = android.os.SystemClock.uptimeMillis()
+        curlWaits = true
+        val ticket = ++curlTicket
+        readBox { rects ->
+            if (ticket != curlTicket) return@readBox
+            curlOld = com.xnotes.canvas.PageCurl.View(capture(), rects)
+            evaluateJavascript("window.R&&R.turn($by)", null)
+            // Past the file's first or last page nothing turns: the page settles back.
+            postDelayed({
+                if (ticket == curlTicket && curlWaits && !curlMoved()) {
+                    curlWaits = false
+                    settleCurl(false)
+                }
+            }, 450)
+            invalidate()
+        }
+        return true
+    }
+
+    /** The finger moved [dx], [dy] from where it went down. */
+    fun dragCurl(dx: Float, dy: Float) {
+        if (curlAnim != null) return
+        val next = if ((dx < 0) == curlForward) (abs(dx) / (width * 0.85f)).coerceIn(0f, 1f) else 0f
+        val now = android.os.SystemClock.uptimeMillis()
+        val dt = (now - curlDragAt).coerceAtLeast(1L) / 1000f
+        curlSpeed = curlSpeed * 0.5f + (next - curlProgress) / dt * 0.5f
+        curlDragAt = now
+        curlProgress = next
+        curlLift = dy / height
+        invalidate()
+    }
+
+    /**
+     * The finger let go. A flick on turns the page and a flick back uncurls it; a finger that stopped
+     * turns it once it is a quarter of the way over.
+     */
+    fun releaseCurl() {
+        val speed = if (android.os.SystemClock.uptimeMillis() - curlDragAt > 150) 0f else curlSpeed
+        val on = when {
+            speed < -0.4f -> false
+            speed > 0.4f -> curlProgress > 0.04f
+            else -> curlProgress > 0.25f
+        }
+        settleCurl(on && (curlWaits || curlMoved()))
+    }
+
+    fun settleCurl(turnOver: Boolean) {
+        curlAnim?.cancel()
+        val to = if (turnOver) 1f else 0f
+        val ticket = curlTicket
+        curlAnim = android.animation.ValueAnimator.ofFloat(curlProgress, to).apply {
+            duration = (150 + 280 * abs(to - curlProgress)).toLong().coerceIn(150L, 420L)
+            interpolator = android.view.animation.DecelerateInterpolator(1.4f)
+            addUpdateListener { curlProgress = it.animatedValue as Float; invalidate() }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (ticket != curlTicket || curlAnim !== animation) return
+                    curlAnim = null
+                    if (turnOver) {
+                        if (!curlWaits) clearCurl()
+                    } else {
+                        curlReverting = true
+                        curlReport()
+                        postDelayed({ if (ticket == curlTicket) clearCurl() }, 1500)
+                    }
+                }
+            })
+            start()
+        }
+    }
+
+    /** Whether the page script has left the page the curl began on. */
+    private fun curlMoved(): Boolean =
+        if (revertLoads >= 0) !(loads > revertLoads && pageAt == curlFrom) else pageAt != curlFrom || loads != curlLoads
+
+    /** The page script reported where it is: catch the screen turned to, or take a short turn back. */
+    private fun curlReport() {
+        if (curlOld == null || !ready) return
+        val moved = curlMoved()
+        when {
+            curlReverting && !moved -> if (!curlWaits) captureSoon { clearCurl() } else Unit
+            curlReverting -> if (!revertAsked) {
+                revertAsked = true
+                curlWaits = false
+                if (loads != curlLoads) {
+                    revertLoads = loads
+                    onEdge(if (curlForward) -1 else 1)
+                } else showPage(curlFrom)
+            }
+            curlWaits && moved -> captureSoon { v ->
+                curlNew = v
+                curlWaits = false
+                if (curlProgress >= 1f && curlAnim == null) clearCurl() else invalidate()
+            }
+        }
+    }
+
+    private fun clearCurl() {
+        curlTicket++
+        curlAnim?.cancel()
+        curlAnim = null
+        curlOld = null
+        curlNew = null
+        curlWaits = false
+        curlReverting = false
+        revertAsked = false
+        revertLoads = -1
+        pageCurl.release()
+        invalidate()
+    }
+
+    /** Land a curl still running at once, as it was going. */
+    private fun endCurlNow() {
+        curlAnim?.end()
+        if (curlOld != null) clearCurl()
+    }
+
+    /** Catch the screen once the WebView has drawn what the page script just did. */
+    private fun captureSoon(then: (com.xnotes.canvas.PageCurl.View) -> Unit) {
+        val ticket = ++captureTicket
+        postVisualStateCallback(ticket.toLong(), object : VisualStateCallback() {
+            override fun onComplete(requestId: Long) {
+                if (requestId.toInt() != captureTicket) return
+                readBox { rects -> if (ticket == captureTicket) then(com.xnotes.canvas.PageCurl.View(capture(), rects)) }
+            }
+        })
+    }
+
+    /** The screen as the WebView draws it now. */
+    private fun capture(): android.graphics.Bitmap {
+        val bmp = android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        c.translate(-scrollX.toFloat(), -scrollY.toFloat())
+        capturing = true
+        try { draw(c) } finally { capturing = false }
+        return bmp
+    }
+
+    /** Where the spread in view shows its pages, in view px; empty when the page script cannot tell. */
+    private fun readBox(then: (List<android.graphics.RectF>) -> Unit) =
+        evaluateJavascript("window.R&&R.box?R.box():[]") { json ->
+            val d = resources.displayMetrics.density
+            val rects = runCatching {
+                val all = org.json.JSONArray(json)
+                (0 until all.length()).mapNotNull { i ->
+                    val r = all.getJSONArray(i)
+                    android.graphics.RectF(r.getDouble(0).toFloat() * d, r.getDouble(1).toFloat() * d, r.getDouble(2).toFloat() * d, r.getDouble(3).toFloat() * d)
+                        .takeIf { it.intersect(0f, 0f, width.toFloat(), height.toFloat()) }
+                }
+            }.getOrDefault(emptyList())
+            then(rects)
+        }
 
     /** The page has loaded: go where a pending script or the restore asks. */
     fun landed() {
@@ -570,10 +861,20 @@ internal class ReaderWebView(context: Context) : WebView(context) {
         onPosition(pageAt, pages)
         if (!ready) landed()
         if (parts.size >= 4) onEdge(parts[2])
+        curlReport()
+        queryZoom()
     }
 
     override fun onDraw(canvas: android.graphics.Canvas) {
         super.onDraw(canvas)
+        // The curl covers the whole view; the WebView still draws beneath, so it keeps reporting what it shows.
+        val old = curlOld
+        if (old != null && !capturing) {
+            canvas.save()
+            canvas.translate(scrollX.toFloat(), scrollY.toFloat())
+            pageCurl.draw(canvas, old, curlNew, curlForward, curlProgress, curlGrab, curlLift, paper)
+            canvas.restore()
+        }
         // Each frame may follow a scroll or a relayout; the callback only changes state when the numbers do.
         if (!paged) {
             val max = rangeY - height
@@ -592,9 +893,14 @@ private fun ReaderWebView(
     view: String,
     tapToTurn: Boolean,
     smooth: Boolean,
+    curl: Boolean,
+    paper: String,
     enterAt: Float?,
     inset: Int,
     cutFor: String,
+    zoom: String,
+    zoomLocked: Boolean,
+    zoomRange: ClosedFloatingPointRange<Float>,
     modifier: Modifier,
     onCreated: (ReaderWebView) -> Unit,
     onEntered: () -> Unit,
@@ -602,8 +908,12 @@ private fun ReaderWebView(
     onTap: () -> Unit,
     onMove: () -> Unit,
     onPositionChange: (Int, Int) -> Unit,
+    onZoom: (Float) -> Unit,
+    onPinch: (String) -> Unit,
     onLink: (String) -> Unit,
 ) {
+    val onZoomNow = rememberUpdatedState(onZoom)
+    val onPinchNow = rememberUpdatedState(onPinch)
     val onLinkNow = rememberUpdatedState(onLink)
     val onTapNow = rememberUpdatedState(onTap)
     val onMoveNow = rememberUpdatedState(onMove)
@@ -627,6 +937,8 @@ private fun ReaderWebView(
                 settings.displayZoomControls = false
                 this.onPosition = { a, n -> onPositionNow.value(a, n) }
                 this.onEdge = { onEdgeNow.value(it) }
+                this.onZoom = { onZoomNow.value(it) }
+                this.onPinch = { onPinchNow.value(it) }
                 webChromeClient = object : android.webkit.WebChromeClient() {
                     override fun onReceivedTitle(view: WebView, title: String?) = pagesReported(title)
                 }
@@ -650,6 +962,7 @@ private fun ReaderWebView(
                 var downY = 0f
                 var downPage = 0
                 var swiping = false
+                var curling = false
                 var moved = false
                 var atTop = false
                 var atBottom = false
@@ -669,6 +982,11 @@ private fun ReaderWebView(
                 })
                 @SuppressLint("ClickableViewAccessibility")
                 setOnTouchListener { v, e ->
+                    if (pinching(e)) {
+                        if (curling) { curling = false; settleCurl(false) }
+                        swiping = false
+                        return@setOnTouchListener true
+                    }
                     taps.onTouchEvent(e)
                     when (e.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
@@ -680,15 +998,20 @@ private fun ReaderWebView(
                         MotionEvent.ACTION_MOVE -> {
                             val dx = e.x - downX
                             if (!moved && (abs(dx) > slop || abs(e.y - downY) > slop)) { moved = true; onMoveNow.value() }
-                            if (turnsWhole && !swiping && abs(dx) > slop && abs(dx) > abs(e.y - downY)) {
+                            if (turnsWhole && !pannable && !swiping && abs(dx) > slop && abs(dx) > abs(e.y - downY)) {
                                 swiping = true
+                                curling = startCurl(if (dx < 0) 1 else -1, downY)
                                 // Without the slide, the page under the finger lets go of the press, so no link fires on lifting.
                                 if (!smoothNow.value) MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }.also { v.onTouchEvent(it) }.recycle()
                             }
+                            if (curling) dragCurl(dx, e.y - downY)
                         }
                         MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                             touching = false
-                            if (e.actionMasked == MotionEvent.ACTION_UP) when {
+                            if (curling) {
+                                curling = false
+                                if (e.actionMasked == MotionEvent.ACTION_UP) releaseCurl() else settleCurl(false)
+                            } else if (e.actionMasked == MotionEvent.ACTION_UP) when {
                                 swiping -> {
                                     // The page followed the finger; a short drag springs back, a longer one turns from where it began.
                                     val dx = e.x - downX
@@ -701,7 +1024,7 @@ private fun ReaderWebView(
                         }
                     }
                     when {
-                        !turnsWhole -> false
+                        !turnsWhole || pannable -> false
                         // Sliding, the page follows the finger, but lifting it never flings on past the turn.
                         smoothNow.value -> if (swiping && e.actionMasked == MotionEvent.ACTION_UP) {
                             MotionEvent.obtain(e).apply { action = MotionEvent.ACTION_CANCEL }.also { v.onTouchEvent(it) }.recycle()
@@ -717,8 +1040,12 @@ private fun ReaderWebView(
         update = { wv ->
             wv.zip = zip
             wv.setBackgroundColor(background.toComposeColor().toArgb())
+            wv.curl = curl
+            wv.paper = runCatching { android.graphics.Color.parseColor(paper) }.getOrDefault(background.toComposeColor().toArgb())
             if (wv.settings.textZoom != textZoom) wv.settings.textZoom = textZoom
-            wv.settings.setSupportZoom(view == "scroll" || view == "vertical" || view == "slides")
+            wv.settings.setSupportZoom(view == "scroll" || view == "slides")
+            wv.zoomLocked = zoomLocked
+            wv.zoomRange = zoomRange
             // Pages are cut for one text size, so a new size cuts them again.
             val tag = if (view == "scroll") "$view|$html" else "$view|$textZoom|$cutFor|$html"
             if (wv.tag != tag) {
@@ -728,10 +1055,14 @@ private fun ReaderWebView(
                 wv.view = view
                 wv.reset()
                 wv.inset = inset
-                wv.loadDataWithBaseURL(null, html.replaceFirst("<body", "<body data-inset=\"$inset\""), "text/html", "utf-8", null)
-            } else if (wv.inset != inset) {
-                wv.inset = inset
-                wv.evaluateJavascript("window.R&&R.inset($inset)", null)
+                wv.zoomSpec = zoom
+                wv.loadDataWithBaseURL(null, html.replaceFirst("<body", "<body data-inset=\"$inset\" data-zoom=\"$zoom\""), "text/html", "utf-8", null)
+            } else {
+                if (wv.inset != inset) {
+                    wv.inset = inset
+                    wv.evaluateJavascript("window.R&&R.inset($inset)", null)
+                }
+                if (wv.zoomSpec != zoom) wv.applyZoom(zoom)
             }
         },
         onRelease = { it.destroy() },

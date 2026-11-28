@@ -37,6 +37,8 @@
     <string name="reader_horizontal">横向</string>
     <string name="reader_single_page">单页</string>
     <string name="caption_turn_animation">翻页动画</string>
+    <string name="caption_page_curl">卷页效果</string>
+    <string name="caption_page_turns">翻页</string>
     <string name="caption_tap_to_turn">点按边缘翻页</string>
     <string name="markup_highlight">高亮</string>
     <string name="markup_squiggly">波浪线</string>
@@ -440,6 +442,7 @@
     <string name="orientation_portrait">纵向</string>
     <string name="orientation_landscape">横向</string>
     <string name="pref_hide_page_borders">隐藏页面边框</string>
+    <string name="pref_page_curl">翻页时页面像纸一样卷曲</string>
     <string name="pref_page_colour">页面颜色</string>
     <string name="pref_page_colour_follows_theme">页面颜色跟随主题</string>
     <string name="pref_pdf_export">PDF 导出</string>

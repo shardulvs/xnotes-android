@@ -31,6 +31,8 @@ data class ViewSettings(
     val mode: ViewingMode = ViewingMode.SINGLE,
     /** True = continuous vertical scroll; false = paginated horizontal page-flip. */
     val verticalScroll: Boolean = true,
+    /** With [verticalScroll], the pages run left to right in one strip instead of top down. */
+    val horizontal: Boolean = false,
     /** Pinches never snap to a fit. Vertical scroll: any page edge can reach the viewport centre. Paginated: pages move up and down freely. */
     val freeMovement: Boolean = false,
     val contrast: Int = 100, // 0..200, 100 = untouched
@@ -49,6 +51,10 @@ data class ViewSettings(
     val scrollbar: Boolean = false,
     /** Space in content px around the pages: beside them, between them and above and below. */
     val pageGap: Int = 16,
+    /** Paginated turns animate; off, a turn lands at once, the e-ink way. */
+    val turnAnimation: Boolean = true,
+    /** Paginated turns roll the page over like paper instead of sliding it. */
+    val pageCurl: Boolean = false,
 ) {
     /** Whether any colour filter changes the PDF page. */
     val filtersOn: Boolean
@@ -59,10 +65,13 @@ data class ViewSettings(
     fun withLayoutOf(o: ViewSettings): ViewSettings = copy(
         mode = o.mode,
         verticalScroll = o.verticalScroll,
+        horizontal = o.horizontal,
         freeMovement = o.freeMovement,
         rotation = o.rotation,
         scrollbar = o.scrollbar,
         pageGap = o.pageGap,
+        turnAnimation = o.turnAnimation,
+        pageCurl = o.pageCurl,
     )
 
     companion object {
@@ -99,7 +108,11 @@ data class ReaderSettings(
     val tapToTurn: Boolean = true,
 ) {
     /** The settings the canvas runs on while reading. */
-    val resolved: ViewSettings get() = view.copy(verticalScroll = pageMode != ReaderPageMode.SINGLE)
+    val resolved: ViewSettings get() = view.copy(
+            verticalScroll = pageMode != ReaderPageMode.SINGLE,
+            horizontal = pageMode == ReaderPageMode.HORIZONTAL,
+            turnAnimation = turnAnimation,
+        )
 }
 
 /**
@@ -112,6 +125,7 @@ data class ReaderSettings(
 data class ViewOverrides(
     val mode: ViewingMode? = null,
     val verticalScroll: Boolean? = null,
+    val horizontal: Boolean? = null,
     val freeMovement: Boolean? = null,
     val contrast: Int? = null,
     val invert: Int? = null,
@@ -123,11 +137,14 @@ data class ViewOverrides(
     val rotation: Int? = null,
     val scrollbar: Boolean? = null,
     val pageGap: Int? = null,
+    val turnAnimation: Boolean? = null,
+    val pageCurl: Boolean? = null,
 ) {
     /** The note's effective settings: every null falls back to [defaults]. */
     fun resolve(defaults: ViewSettings): ViewSettings = ViewSettings(
         mode = mode ?: defaults.mode,
         verticalScroll = verticalScroll ?: defaults.verticalScroll,
+        horizontal = horizontal ?: defaults.horizontal,
         freeMovement = freeMovement ?: defaults.freeMovement,
         contrast = contrast ?: defaults.contrast,
         invert = invert ?: defaults.invert,
@@ -139,5 +156,7 @@ data class ViewOverrides(
         rotation = rotation ?: defaults.rotation,
         scrollbar = scrollbar ?: defaults.scrollbar,
         pageGap = pageGap ?: defaults.pageGap,
+        turnAnimation = turnAnimation ?: defaults.turnAnimation,
+        pageCurl = pageCurl ?: defaults.pageCurl,
     )
 }

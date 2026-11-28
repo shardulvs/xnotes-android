@@ -323,6 +323,38 @@ class CanvasState(
     /** True only while an incoming paginated row or cancelled edge-pull is animating. */
     var pageFlipAnimating: Boolean = false
 
+    /** Paginated turns roll the page over like paper instead of sliding it (the page curl preference). */
+    var pageCurl: Boolean = false
+
+    /** Where the finger took hold of a turn and where it is now (viewport y); NaN while no finger drives it. */
+    var flipGrabY: Double = Double.NaN
+    var flipFingerY: Double = Double.NaN
+
+    /** True while a turn shows as a page curl: [pageCurl] on and a row to turn to. */
+    fun curling(): Boolean = pageCurl && linkedNeighbourRow() != null
+
+    /** The zoom a turn to [row] lands at: a held fit takes the new row's size, else the zoom stays. */
+    fun flipLandingZoom(row: Int): Double {
+        if (!fitWidthActive && !fitHeightActive) return zoom
+        val keep = currentRow
+        currentRow = row
+        val z = if (fitHeightActive) fitHeightZoom() else fitWidthZoom()
+        currentRow = keep
+        return z.takeIf { it > 0.0 } ?: zoom
+    }
+
+    /** The scroll a turn to [row] lands at, at [flipLandingZoom], as [landFlip] puts it. */
+    fun flipLandingScroll(row: Int): Pt {
+        val z = flipLandingZoom(row)
+        if (z == zoom) return rowClampedScroll(row, rowTargetScroll(row).x, flipLandingScrollY(row))
+        val keep = zoom
+        zoom = z
+        val t = rowTargetScroll(row)
+        val landing = rowClampedScroll(row, t.x, t.y)
+        zoom = keep
+        return landing
+    }
+
     /**
      * Whole-file clockwise page rotation (0/90/180/270), applied by the view: pages lay
      * out with their rotated footprints ([displayW]/[displayH]) and their page-space
@@ -1169,9 +1201,15 @@ class CanvasState(
     fun landFlip(row: Int) {
         val rows = rowRanges()
         if (row !in rows.indices) return
-        val landing = flipLandingScrollY(row)
+        val z = flipLandingZoom(row)
+        val landing = flipLandingScroll(row)
+        if (z != zoom) {
+            zoom = z
+            invalidateCachesForZoom()
+        }
         goToPage(rows[row].first)
-        scrollY = landing
+        scrollX = landing.x
+        scrollY = landing.y
         clampScroll()
         clearSharpViewport()
     }

@@ -234,14 +234,15 @@ object ReaderHtml {
         .page table{display:table;overflow:visible}
         body.horizontal #pages,body.single #pages,body.double #pages,body.cover #pages{flex-direction:row;align-items:center;min-width:0}
         body.single #pages,body.double #pages,body.cover #pages{gap:0}
-        .spread{display:flex;flex:none;align-items:center;justify-content:center;gap:12px;box-sizing:border-box}
+        .spread{display:flex;flex:none;gap:12px;box-sizing:border-box;overflow:auto;overscroll-behavior:contain}
+        .spread>.page{margin:auto 0}.spread>.page:first-child{margin-left:auto}.spread>.page:last-child{margin-right:auto}
         body.horizontal #pages{box-sizing:border-box}
     """.trimIndent()
 
     // Moves the content into fixed-size pages, splitting lists, tables and long paragraphs between
     // them, then fits the pages to the screen; a scroll or a deck is left as it flows. It tells the
     // app through the title: "count|page", and "count|page|edge|n" when a turn runs past either end.
-    // The app drives it with R.go(page), R.turn(by), R.heading(n), R.find(text, nth), R.anchor(id) and R.inset(px).
+    // The app drives it with R.go(page), R.turn(by), R.heading(n), R.find(text, nth), R.anchor(id), R.inset(px) and R.zoom(spec), and reads R.box().
     private val PAGER_JS = """
         (function(){
         var b=document.body,de=document.documentElement,src=document.getElementById('src'),out=document.getElementById('pages');
@@ -307,16 +308,16 @@ object ReaderHtml {
         function fg(s){return view==='single'?s:view==='double'?2*s:(s===0?0:2*s-1);}
         function spreadOf(i){return sg(first+i)-sg(first);}
         function firstOf(s){return Math.max(0,fg(s+sg(first))-first);}
-        var z=1,vw=de.clientWidth-inset,vh=de.clientHeight;
+        // The pages' zoom: 'auto' as the view fits them, 'page', 'width', 'height', or a scale of CSS px.
+        var z=1,zp=1,zs=b.getAttribute('data-zoom')||'auto',vw=de.clientWidth-inset,vh=de.clientHeight;
         function fit(){
           vw=de.clientWidth-inset;vh=de.clientHeight;
-          var per=paired?2:1;
-          if(view==='vertical')z=Math.min(1,(vw-24)/W);
-          else if(view==='horizontal')z=Math.min(1,(vh-160)/H);
-          else z=Math.min((vw-24-(per-1)*12)/(per*W),(vh-160)/H);
+          var per=paired?2:1,zw=view==='vertical'?(vw-24)/W:view==='horizontal'?(vw-32)/W:(vw-24-(per-1)*12)/(per*W),zh=(vh-160)/H;
+          zp=Math.min(zw,zh);
+          z=zs==='page'?zp:zs==='width'?zw:zs==='height'?zh:zs!=='auto'?+zs:view==='vertical'?Math.min(1,zw):view==='horizontal'?Math.min(1,zh):zp;
           out.style.zoom=z;
           if(view==='vertical')out.style.padding=(76/z)+'px 0 '+(84/z)+'px';
-          else if(view==='horizontal'){out.style.height=(vh/z)+'px';out.style.padding=(76/z)+'px '+(16/z)+'px '+(84/z)+'px';}
+          else if(view==='horizontal'){out.style.height=Math.max(vh/z,H+160/z)+'px';out.style.padding=(76/z)+'px '+(16/z)+'px '+(84/z)+'px';}
           else Array.prototype.forEach.call(out.children,function(s){s.style.width=(vw/z)+'px';s.style.height=(vh/z)+'px';s.style.padding=(76/z)+'px 0 '+(84/z)+'px';});
         }
         function at(){
@@ -404,7 +405,31 @@ object ReaderHtml {
           else scrollTo(scrollX,frac*Math.max(0,de.scrollHeight-innerHeight));
         }
         function setInset(p){inset=p;de.style.paddingLeft=p+'px';relayout();}
-        window.R={go:go,turn:turn,heading:heading,find:find,anchor:anchor,inset:setInset};
+        // Sets the zoom to [s], keeping the middle of the screen in place; left out, only tells it.
+        // Answers [zoom, whether a whole page's spread is now larger than the screen and pans].
+        function zoom(s){
+          if(s!=null&&!flowing){
+            zs=String(s);
+            if(ran){
+              var sp=whole?out.children[spreadOf(cur)]:null;
+              var m=sp?[(sp.scrollLeft+sp.clientWidth/2)/sp.scrollWidth,(sp.scrollTop+sp.clientHeight/2)/sp.scrollHeight]:[(scrollX+innerWidth/2)/de.scrollWidth,(scrollY+innerHeight/2)/de.scrollHeight];
+              fit();
+              if(sp){go(cur);sp.scrollLeft=m[0]*sp.scrollWidth-sp.clientWidth/2;sp.scrollTop=m[1]*sp.scrollHeight-sp.clientHeight/2;}
+              else scrollTo(m[0]*de.scrollWidth-innerWidth/2,m[1]*de.scrollHeight-innerHeight/2);
+              report();
+            }
+          }
+          return flowing?null:[z,whole&&z>zp*1.01];
+        }
+        // Where the spread in view shows its pages, in CSS px of the screen, for the app's page curl. Older
+        // WebViews give a zoomed box in unzoomed px; the spread, a screen wide, tells which.
+        function box(){
+          if(!whole||!ran)return[];
+          var s=out.children[spreadOf(at())];if(!s)return[];
+          var k=Math.abs(s.getBoundingClientRect().width-vw)<2?1:z;
+          return Array.prototype.map.call(s.children,function(p){var r=p.getBoundingClientRect();return[r.left*k,r.top*k,r.right*k,r.bottom*k];});
+        }
+        window.R={go:go,turn:turn,heading:heading,find:find,anchor:anchor,inset:setInset,box:box,zoom:zoom};
         if(document.readyState==='complete')run();else addEventListener('load',run);
         })();
     """.trimIndent()

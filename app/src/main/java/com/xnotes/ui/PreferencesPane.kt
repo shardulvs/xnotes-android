@@ -520,6 +520,9 @@ fun PreferencesPane(
                 CheckRow(stringResource(R.string.pref_hide_page_borders), prefs.hidePageBorders) {
                     update(prefs.copy(hidePageBorders = it))
                 }
+                CheckRow(stringResource(R.string.pref_page_curl), editor.viewDefaults.pageCurl) {
+                    editor.updateViewDefaults(editor.viewDefaults.copy(pageCurl = it))
+                }
                 CheckRow(stringResource(R.string.caption_free_movement), editor.viewDefaults.freeMovement) {
                     editor.updateViewDefaults(editor.viewDefaults.copy(freeMovement = it))
                 }

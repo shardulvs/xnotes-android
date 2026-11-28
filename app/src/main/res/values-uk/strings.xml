@@ -37,6 +37,8 @@
     <string name="reader_horizontal">Горизонтально</string>
     <string name="reader_single_page">Одна сторінка</string>
     <string name="caption_turn_animation">Анімація гортання</string>
+    <string name="caption_page_curl">Згин сторінки</string>
+    <string name="caption_page_turns">Гортання</string>
     <string name="caption_tap_to_turn">Гортати торканням країв</string>
     <string name="markup_highlight">Виділення</string>
     <string name="markup_squiggly">Хвиляста лінія</string>
@@ -520,6 +522,7 @@
     <string name="orientation_portrait">Книжкова</string>
     <string name="orientation_landscape">Альбомна</string>
     <string name="pref_hide_page_borders">Приховати межі сторінок</string>
+    <string name="pref_page_curl">Сторінки згинаються як папір під час гортання</string>
     <string name="pref_page_colour">Колір сторінки</string>
     <string name="pref_page_colour_follows_theme">Колір сторінки відповідає темі</string>
     <string name="pref_pdf_export">Експорт у PDF</string>

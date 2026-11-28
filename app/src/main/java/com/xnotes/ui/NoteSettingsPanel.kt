@@ -157,7 +157,7 @@ private fun NotePanel(editor: Editor, fullscreen: Boolean, onToggleFullscreen: (
 private fun ColumnScope.HomePage(editor: Editor, fullscreen: Boolean, onToggleFullscreen: () -> Unit, go: (NotePage) -> Unit, close: () -> Unit) {
     val vs = editor.viewSettings
     PanelCloseRow(close)
-    PageCard(editor)
+    PageCard(editor.pageIndex, editor.pageCount, editor::prevPage, editor::nextPage, editor::goToPage)
     Spacer(Modifier.height(10.dp))
     PanelCard {
         val prefs = editor.preferences
@@ -174,7 +174,7 @@ private fun ColumnScope.HomePage(editor: Editor, fullscreen: Boolean, onToggleFu
             FitTile(stringResource(R.string.fit_width_short), XnotesIcons.fitWidth, Modifier.weight(1f), shortcut = Keys.FIT_ALL) { editor.fitWidth() }
             FitTile(stringResource(R.string.fit_height_short), XnotesIcons.fitHeight, Modifier.weight(1f)) { editor.fitHeight() }
         }
-        SavedZooms(editor, editor.zoomPercent, editor.zoomLocked, editor::setZoom)
+        SavedZooms(editor, editor.zoomPercent, editor.zoomLocked, onPick = editor::setZoom)
     }
     Spacer(Modifier.height(10.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -199,7 +199,7 @@ private fun ColumnScope.HomePage(editor: Editor, fullscreen: Boolean, onToggleFu
             if (editor.autoScrollOn) speed else stringResource(R.string.off),
             editor.autoScrollOn,
             Modifier.weight(1f),
-            enabled = vs.verticalScroll,
+            enabled = vs.verticalScroll && !vs.horizontal,
         ) { editor.setAutoScroll(!editor.autoScrollOn) }
     }
     // While reading, the islands keep one button of the user's choosing left of the gear.
@@ -264,6 +264,7 @@ internal fun FileReaderSettingsButton(
     onToggleFullscreen: () -> Unit,
     autoscroll: Boolean?,
     onAutoscroll: (Boolean) -> Unit,
+    controls: FileControls,
     onOpenChange: (Boolean) -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -271,11 +272,29 @@ internal fun FileReaderSettingsButton(
         onOpenChange(open)
         onDispose { if (open) onOpenChange(false) }
     }
-    SettingsButton(open, { open = it }) { FileReaderPanel(editor, file, fullscreen, onToggleFullscreen, autoscroll, onAutoscroll) { open = false } }
+    SettingsButton(open, { open = it }) { FileReaderPanel(editor, file, fullscreen, onToggleFullscreen, autoscroll, onAutoscroll, controls) { open = false } }
 }
 
-/** The file's colours and paper, the bars docked or floating, its view and page turning, autoscroll and the text's size. */
-@OptIn(ExperimentalLayoutApi::class)
+/** What the file panel's page and zoom cards drive in the reader. [pages] is 0 while unknown or where the file scrolls; [zoom] is null where it flows. */
+internal class FileControls(
+    val page: Int,
+    val pages: Int,
+    val prev: () -> Unit,
+    val next: () -> Unit,
+    val goTo: (Int) -> Unit,
+    val zoom: Int?,
+    val zoomLocked: Boolean,
+    /** "page", "width", "height", or a scale. */
+    val setZoom: (String) -> Unit,
+    val toggleZoomLock: () -> Unit,
+)
+
+private enum class FilePage(val depth: Int) { HOME(0), LOOK(1), VIEW(1), LIMITS(1) }
+
+/**
+ * A read-only file's gear panel, laid out as a note's: the text's size and the quick tiles up front, then
+ * its look and its view each on a page of their own. What a file shown in a WebView cannot do is left out.
+ */
 @Composable
 private fun ColumnScope.FileReaderPanel(
     editor: Editor,
@@ -284,39 +303,110 @@ private fun ColumnScope.FileReaderPanel(
     onToggleFullscreen: () -> Unit,
     autoscroll: Boolean?,
     onAutoscroll: (Boolean) -> Unit,
+    controls: FileControls,
+    close: () -> Unit,
+) {
+    var page by remember { mutableStateOf(FilePage.HOME) }
+    PanelPages(page, { it.depth }) { p ->
+        when (p) {
+            FilePage.HOME -> FileHomePage(editor, file, fullscreen, onToggleFullscreen, autoscroll, onAutoscroll, controls, { page = it }, close)
+            FilePage.LIMITS -> LimitsPage(editor) { page = FilePage.HOME }
+            FilePage.LOOK -> FileLookPage(editor, file) { page = FilePage.HOME }
+            FilePage.VIEW -> FileViewPage(editor, file, autoscroll, onAutoscroll) { page = FilePage.HOME }
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.FileHomePage(
+    editor: Editor,
+    file: ReaderFile,
+    fullscreen: Boolean,
+    onToggleFullscreen: () -> Unit,
+    autoscroll: Boolean?,
+    onAutoscroll: (Boolean) -> Unit,
+    c: FileControls,
+    go: (FilePage) -> Unit,
     close: () -> Unit,
 ) {
     val p = remember(editor.prefsVersion) { editor.preferences }
-    val openedDefault = remember { p.readerView }
     fun set(next: com.xnotes.settings.Preferences) = editor.applyHomePreferences(next)
-    val kind = com.xnotes.core.util.ReaderKind.ofName(file.name)
-    val deck = kind in READER_SLIDE_KINDS
-    val view = readerViewOf(p, file)
     PanelCloseRow(close)
+    if (c.pages > 0) {
+        PageCard(c.page, c.pages, c.prev, c.next, c.goTo)
+        Spacer(Modifier.height(10.dp))
+    }
+    // Pages on paper zoom as a note's do; the text's size is set apart, and is all a flowing file has.
+    c.zoom?.let { zoom ->
+        PanelCard {
+            PanelCaption(stringResource(R.string.title_zoom)) {
+                LimitsLink(p.minZoomEnabled || p.maxZoomEnabled) { go(FilePage.LIMITS) }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ZoomStepper(
+                    zoom, enabled = !c.zoomLocked,
+                    onOut = { c.setZoom("${zoom / 100f / 1.25f}") }, onIn = { c.setZoom("${zoom / 100f * 1.25f}") },
+                    modifier = Modifier.weight(1f),
+                )
+                ZoomLockButton(c.zoomLocked, c.toggleZoomLock)
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FitTile(stringResource(R.string.fit_page_short), XnotesIcons.fitPage, Modifier.weight(1f)) { c.setZoom("page") }
+                FitTile(stringResource(R.string.fit_width_short), XnotesIcons.fitWidth, Modifier.weight(1f)) { c.setZoom("width") }
+                FitTile(stringResource(R.string.fit_height_short), XnotesIcons.fitHeight, Modifier.weight(1f)) { c.setZoom("height") }
+            }
+            SavedZooms(editor, zoom, c.zoomLocked, zoomBar = false) { c.setZoom("$it") }
+        }
+        Spacer(Modifier.height(10.dp))
+    }
+    PanelCard {
+        // A file's zoom is the size of its text.
+        PanelCaption(stringResource(R.string.reader_text_size))
+        val zoom = p.readerTextZoom
+        ZoomStepper(
+            zoom,
+            enabled = true,
+            onOut = { if (zoom > 50) set(p.copy(readerTextZoom = (zoom - 10).coerceAtLeast(50))) },
+            onIn = { if (zoom < 200) set(p.copy(readerTextZoom = (zoom + 10).coerceAtMost(200))) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    Spacer(Modifier.height(10.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         QuickTile(XnotesIcons.fullscreen, stringResource(R.string.toolbar_fullscreen), fullscreenState(fullscreen), fullscreen, Modifier.weight(1f)) { onToggleFullscreen() }
+        val speed = stringResource(R.string.speed_mm_s, tenths(p.autoScrollSpeed))
         QuickTile(
             XnotesIcons.autoscroll,
             stringResource(R.string.caption_autoscroll),
-            stringResource(if (autoscroll == true) R.string.on else R.string.off),
+            if (autoscroll == true) speed else stringResource(R.string.off),
             autoscroll == true,
             Modifier.weight(1f),
             enabled = autoscroll != null,
         ) { onAutoscroll(autoscroll != true) }
     }
-    if (autoscroll == true) {
-        Spacer(Modifier.height(10.dp))
-        PanelCard {
-            val speed = p.autoScrollSpeed
-            PanelSlider(
-                stringResource(R.string.caption_autoscroll_speed),
-                stringResource(R.string.speed_mm_s, tenths(speed)),
-                speed.toFloat(),
-                com.xnotes.settings.Preferences.AUTOSCROLL_MIN.toFloat()..com.xnotes.settings.Preferences.AUTOSCROLL_MAX.toFloat(),
-            ) { v -> v.roundToInt().let { if (it != speed) set(p.copy(autoScrollSpeed = it)) } }
-        }
-    }
     Spacer(Modifier.height(10.dp))
+    PanelCard(padding = PaddingValues(0.dp)) {
+        val theme = readerThemeLabel(p.readerTheme)
+        val kind = com.xnotes.core.util.ReaderKind.ofName(file.name)
+        val paper = if (kind !in READER_SLIDE_KINDS && kind !in READER_DOC_KINDS) " · " + readerPaperLabel(p.readerPaperLook) else ""
+        NavRow(stringResource(R.string.pref_appearance), theme + paper, onClick = { go(FilePage.LOOK) }) {
+            Icon(XnotesIcons.contrast, null, tint = LocalPalette.current.accent.toComposeColor(), modifier = Modifier.size(22.dp))
+        }
+        CardDivider(60.dp)
+        val view = readerViewOf(p, file)
+        NavRow(stringResource(R.string.title_view), fileViewSubtitle(p, view), onClick = { go(FilePage.VIEW) }) { ViewPreview(fileViewingMode(view)) }
+    }
+}
+
+/** The file's colours and paper, and the bars docked or floating. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ColumnScope.FileLookPage(editor: Editor, file: ReaderFile, onBack: () -> Unit) {
+    val p = remember(editor.prefsVersion) { editor.preferences }
+    fun set(next: com.xnotes.settings.Preferences) = editor.applyHomePreferences(next)
+    val kind = com.xnotes.core.util.ReaderKind.ofName(file.name)
+    PanelHeader(stringResource(R.string.pref_appearance), onBack)
     PanelCard {
         // The file's own colours; behind it the app keeps its theme.
         PanelCaption(stringResource(R.string.reader_theme))
@@ -333,7 +423,7 @@ private fun ColumnScope.FileReaderPanel(
                 ThemeColour(stringResource(R.string.reader_text_colour), p.readerCustomText) { set(editor.preferences.copy(readerCustomText = it)) }
             }
         }
-        if (!deck && kind !in READER_DOC_KINDS) {
+        if (kind !in READER_SLIDE_KINDS && kind !in READER_DOC_KINDS) {
             Spacer(Modifier.height(4.dp))
             PanelCaption(stringResource(R.string.reader_paper_look))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -353,52 +443,104 @@ private fun ColumnScope.FileReaderPanel(
             PanelChip(stringResource(R.string.toolbar_floating), selected = floating) { editor.placeToolbar(p.toolbarLook.position, true) }
         }
     }
-    Spacer(Modifier.height(10.dp))
-    // A deck's slides are its pages already, so it only scrolls.
-    if (deck) PanelCard {
-        PanelToggle(stringResource(R.string.caption_tap_to_turn), p.readerTapToTurn) { set(p.copy(readerTapToTurn = it)) }
+}
+
+/** The file's view as a note's View page has it: viewing mode, how pages turn, the switches, then the page size. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ColumnScope.FileViewPage(editor: Editor, file: ReaderFile, autoscroll: Boolean?, onAutoscroll: (Boolean) -> Unit, onBack: () -> Unit) {
+    val p = remember(editor.prefsVersion) { editor.preferences }
+    val openedDefault = remember { p.readerView }
+    fun set(next: com.xnotes.settings.Preferences) = editor.applyHomePreferences(next)
+    val kind = com.xnotes.core.util.ReaderKind.ofName(file.name)
+    val deck = kind in READER_SLIDE_KINDS
+    // A book is only read a page at a time; a deck's slides are its pages already, so it only scrolls.
+    val choosesView = !deck && !com.xnotes.core.util.ReaderKind.isBook(file.name)
+    val view = readerViewOf(p, file)
+    val paged = view == "single" || view == "double" || view == "cover"
+    // This file keeps its own view, by name so it follows the file to other devices.
+    fun withFileView(v: String) = (p.readerFileViews - file.name + (file.name to v)).entries.toList().takeLast(300).associate { it.key to it.value }
+    fun setView(v: String) = set(p.copy(readerFileViews = withFileView(v)))
+
+    PanelHeader(stringResource(R.string.reader_settings), onBack, onReset = {
+        set(p.copy(readerFileViews = p.readerFileViews - file.name, readerTurnAnimation = true, readerTapToTurn = true, readerPageFormat = "screen", readerLandscape = false))
+    })
+    if (choosesView) {
+        PanelCaption(stringResource(R.string.caption_viewing_mode))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (m in ViewingMode.entries) {
+                ModeCard(m, stringResource(modeLabel(m)), paged && fileViewingMode(view) == m, Modifier.weight(1f)) { setView(m.id) }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        PanelCaption(stringResource(R.string.caption_page_turning))
+        val turning = listOf("scroll", "vertical", "horizontal", "paged")
+        PanelSegmented(
+            listOf(stringResource(R.string.reader_scroll), stringResource(R.string.reader_vertical), stringResource(R.string.reader_horizontal), stringResource(R.string.reader_single_page)),
+            turning.indexOf(if (paged) "paged" else view).coerceAtLeast(0),
+            { i -> setView(turning[i].takeIf { it != "paged" } ?: if (paged) view else "single") },
+        )
+        Spacer(Modifier.height(16.dp))
     }
-    if (!deck) PanelCard {
-        // This file keeps its own view, by name so it follows the file to other devices.
-        fun withFileView(v: String) = (p.readerFileViews - file.name + (file.name to v)).entries.toList().takeLast(300).associate { it.key to it.value }
-        // A book is only read a page at a time.
-        if (!com.xnotes.core.util.ReaderKind.isBook(file.name)) {
-            PanelCaption(stringResource(R.string.title_view))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (v in com.xnotes.settings.Preferences.READER_VIEWS) {
-                    PanelChip(readerViewLabel(v), selected = v == view) { set(p.copy(readerFileViews = withFileView(v))) }
-                }
-            }
-            PanelCheck(stringResource(R.string.default_for_all_files), view == p.readerView) { on ->
-                set(p.copy(readerView = if (on) view else openedDefault.takeIf { it != view } ?: "scroll", readerFileViews = withFileView(view)))
+    PanelCard(padding = PaddingValues(vertical = 2.dp)) {
+        PanelSwitch(stringResource(R.string.caption_tap_to_turn), p.readerTapToTurn, enabled = paged || deck) { set(p.copy(readerTapToTurn = it)) }
+        CardDivider()
+        PanelSwitch(stringResource(R.string.caption_autoscroll), autoscroll == true, enabled = autoscroll != null) { onAutoscroll(it) }
+        if (autoscroll == true) {
+            Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
+                val speed = p.autoScrollSpeed
+                PanelSlider(
+                    stringResource(R.string.caption_autoscroll_speed),
+                    stringResource(R.string.speed_mm_s, tenths(speed)),
+                    speed.toFloat(),
+                    com.xnotes.settings.Preferences.AUTOSCROLL_MIN.toFloat()..com.xnotes.settings.Preferences.AUTOSCROLL_MAX.toFloat(),
+                ) { v -> v.roundToInt().let { if (it != speed) set(p.copy(autoScrollSpeed = it)) } }
             }
         }
-        if (view == "single" || view == "double" || view == "cover") {
-            PanelToggle(stringResource(R.string.caption_turn_animation), p.readerTurnAnimation) { set(p.copy(readerTurnAnimation = it)) }
-            PanelToggle(stringResource(R.string.caption_tap_to_turn), p.readerTapToTurn) { set(p.copy(readerTapToTurn = it)) }
+    }
+    if (!deck) {
+        Spacer(Modifier.height(16.dp))
+        PanelCaption(stringResource(R.string.caption_page_turns))
+        PanelCard(padding = PaddingValues(vertical = 2.dp)) {
+            PanelSwitch(stringResource(R.string.caption_turn_animation), p.readerTurnAnimation, enabled = paged) { set(p.copy(readerTurnAnimation = it)) }
+            CardDivider()
+            PanelSwitch(stringResource(R.string.caption_page_curl), p.pageCurl, enabled = paged && p.readerTurnAnimation) { set(p.copy(pageCurl = it)) }
         }
-        // A Word or OpenDocument file brings its own page size.
-        if (view != "scroll" && kind !in READER_DOC_KINDS) {
+    }
+    // A Word or OpenDocument file brings its own page size.
+    if (!deck && view != "scroll" && kind !in READER_DOC_KINDS) {
+        Spacer(Modifier.height(16.dp))
+        PanelCaption(stringResource(R.string.page_size))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (f in com.xnotes.settings.Preferences.READER_PAGE_FORMATS) {
+                PanelChip(readerFormatLabel(f), selected = f == p.readerPageFormat) { set(p.copy(readerPageFormat = f)) }
+            }
+        }
+        if (p.readerPageFormat != "screen") {
             Spacer(Modifier.height(4.dp))
-            PanelCaption(stringResource(R.string.page_size))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                for (f in com.xnotes.settings.Preferences.READER_PAGE_FORMATS) {
-                    PanelChip(readerFormatLabel(f), selected = f == p.readerPageFormat) { set(p.copy(readerPageFormat = f)) }
-                }
-            }
-            if (p.readerPageFormat != "screen") {
-                Spacer(Modifier.height(4.dp))
-                PanelToggle(stringResource(R.string.orientation_landscape), p.readerLandscape) { set(p.copy(readerLandscape = it)) }
-            }
+            PanelToggle(stringResource(R.string.orientation_landscape), p.readerLandscape) { set(p.copy(readerLandscape = it)) }
         }
     }
-    Spacer(Modifier.height(10.dp))
-    PanelCard {
-        PanelSlider(stringResource(R.string.reader_text_size), "${p.readerTextZoom}%", p.readerTextZoom.toFloat(), 50f..200f) {
-            val zoom = (it / 10f).roundToInt() * 10
-            if (zoom != p.readerTextZoom) set(p.copy(readerTextZoom = zoom))
+    if (choosesView) {
+        Spacer(Modifier.height(6.dp))
+        PanelCheck(stringResource(R.string.default_for_all_files), view == p.readerView) { on ->
+            set(p.copy(readerView = if (on) view else openedDefault.takeIf { it != view } ?: "scroll", readerFileViews = withFileView(view)))
         }
     }
+}
+
+/** A file view's pages as a note's viewing mode: two side by side, the cover alone first, else one. */
+private fun fileViewingMode(view: String) = when (view) {
+    "double" -> ViewingMode.DOUBLE
+    "cover" -> ViewingMode.COVER
+    else -> ViewingMode.SINGLE
+}
+
+@Composable
+private fun fileViewSubtitle(p: com.xnotes.settings.Preferences, view: String): String {
+    val parts = mutableListOf(readerViewLabel(view))
+    if (p.readerPageFormat != "screen" && view != "scroll") parts += readerFormatLabel(p.readerPageFormat)
+    return parts.joinToString(" · ")
 }
 
 /** One colour of the custom reader theme: its name and a dot that opens the colour picker. */
@@ -464,12 +606,12 @@ internal fun LimitsLink(on: Boolean, onClick: () -> Unit) {
 
 /** Prev and next round a "3 of 12" that turns into a field when tapped, over where the page sits in the note. */
 @Composable
-private fun PageCard(editor: Editor) {
+private fun PageCard(index: Int, count: Int, prev: () -> Unit, next: () -> Unit, goTo: (Int) -> Unit) {
     val palette = LocalPalette.current
     var editing by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
     fun jump() {
-        text.toIntOrNull()?.let { editor.goToPage((it - 1).coerceIn(0, (editor.pageCount - 1).coerceAtLeast(0))) }
+        text.toIntOrNull()?.let { goTo((it - 1).coerceIn(0, (count - 1).coerceAtLeast(0))) }
         editing = false
     }
     PanelCard {
@@ -478,7 +620,7 @@ private fun PageCard(editor: Editor) {
             if (keys) CaptionHint("${Keys.PREV_PAGE} · ${Keys.NEXT_PAGE}")
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RoundButton(XnotesIcons.prev, stringResource(R.string.previous_page)) { editor.prevPage() }
+            RoundButton(XnotesIcons.prev, stringResource(R.string.previous_page), onClick = prev)
             val shape = MaterialTheme.shapes.small
             Row(
                 Modifier
@@ -488,7 +630,7 @@ private fun PageCard(editor: Editor) {
                     .background(palette.bg.toComposeColor())
                     .border(if (editing) 2.dp else 1.dp, (if (editing) palette.accent else palette.border).toComposeColor(), shape)
                     .clickable(enabled = !editing, role = Role.Button) {
-                        text = "${editor.pageIndex + 1}"
+                        text = "${index + 1}"
                         editing = true
                     },
                 horizontalArrangement = Arrangement.Center,
@@ -507,10 +649,10 @@ private fun PageCard(editor: Editor) {
                         onDone = ::jump,
                     )
                 } else {
-                    Text("${editor.pageIndex + 1}", color = palette.text.toComposeColor(), fontSize = 20.sp, fontWeight = FontWeight.Medium)
+                    Text("${index + 1}", color = palette.text.toComposeColor(), fontSize = 20.sp, fontWeight = FontWeight.Medium)
                 }
                 Spacer(Modifier.width(7.dp))
-                Text(stringResource(R.string.page_of_count, editor.pageCount), color = palette.textDim.toComposeColor(), fontSize = 15.sp)
+                Text(stringResource(R.string.page_of_count, count), color = palette.textDim.toComposeColor(), fontSize = 15.sp)
             }
             if (editing) {
                 Box(
@@ -525,11 +667,11 @@ private fun PageCard(editor: Editor) {
                     Text(stringResource(R.string.go), color = palette.onAccent.toComposeColor(), fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 }
             } else {
-                RoundButton(XnotesIcons.next, stringResource(R.string.next_page)) { editor.nextPage() }
+                RoundButton(XnotesIcons.next, stringResource(R.string.next_page), onClick = next)
             }
         }
         Spacer(Modifier.height(12.dp))
-        PagePosition(editor.pageIndex, editor.pageCount)
+        PagePosition(index, count)
     }
 }
 
@@ -653,7 +795,7 @@ private fun MarginsPreview(editor: Editor) {
 private fun viewSubtitle(editor: Editor): String {
     val vs = editor.viewSettings
     val parts = mutableListOf(stringResource(modeLabel(vs.mode)))
-    if (vs.verticalScroll) parts += stringResource(R.string.vertical_scrolling_lower)
+    if (vs.verticalScroll && !vs.horizontal) parts += stringResource(R.string.vertical_scrolling_lower)
     if (vs.rotation != 0) parts += stringResource(R.string.rotated_degrees, vs.rotation)
     if (vs.filtersOn) parts += stringResource(R.string.filters_on)
     return parts.joinToString(" · ")
@@ -1219,26 +1361,29 @@ private fun ViewPage(editor: Editor, s: ViewState, onBack: () -> Unit, onFilters
         }
     }
     Spacer(Modifier.height(16.dp))
-    if (reader) {
-        PanelCaption(stringResource(R.string.caption_page_turning))
-        val modes = listOf(ReaderPageMode.VERTICAL, ReaderPageMode.HORIZONTAL, ReaderPageMode.SINGLE)
-        PanelSegmented(
-            listOf(stringResource(R.string.reader_vertical), stringResource(R.string.reader_horizontal), stringResource(R.string.reader_single_page)),
-            modes.indexOf(rs.pageMode),
-            { editor.updateReaderSettings(rs.copy(pageMode = modes[it])) },
-        )
-        Spacer(Modifier.height(16.dp))
+    PanelCaption(stringResource(R.string.caption_page_turning))
+    val modes = listOf(ReaderPageMode.VERTICAL, ReaderPageMode.HORIZONTAL, ReaderPageMode.SINGLE)
+    val pageMode = when {
+        !vs.verticalScroll -> ReaderPageMode.SINGLE
+        vs.horizontal -> ReaderPageMode.HORIZONTAL
+        else -> ReaderPageMode.VERTICAL
     }
+    PanelSegmented(
+        listOf(stringResource(R.string.reader_vertical), stringResource(R.string.reader_horizontal), stringResource(R.string.reader_single_page)),
+        modes.indexOf(pageMode),
+        { i ->
+            val m = modes[i]
+            if (reader) editor.updateReaderSettings(rs.copy(pageMode = m))
+            else set { it.copy(verticalScroll = m != ReaderPageMode.SINGLE, horizontal = m == ReaderPageMode.HORIZONTAL) }
+        },
+    )
+    Spacer(Modifier.height(16.dp))
     PanelCard(padding = PaddingValues(vertical = 2.dp)) {
         if (reader) {
             val single = rs.pageMode == ReaderPageMode.SINGLE
-            PanelSwitch(stringResource(R.string.caption_turn_animation), rs.turnAnimation, enabled = single) { editor.updateReaderSettings(rs.copy(turnAnimation = it)) }
-            CardDivider()
             PanelSwitch(stringResource(R.string.caption_tap_to_turn), rs.tapToTurn, enabled = single) { editor.updateReaderSettings(rs.copy(tapToTurn = it)) }
-        } else {
-            PanelSwitch(stringResource(R.string.caption_vertical_scrolling), vs.verticalScroll) { on -> set { it.copy(verticalScroll = on) } }
+            CardDivider()
         }
-        CardDivider()
         PanelSwitch(stringResource(R.string.caption_free_movement), vs.freeMovement) { on -> set { it.copy(freeMovement = on) } }
         CardDivider()
         PanelSwitch(stringResource(R.string.caption_scrollbar), vs.scrollbar) { on -> set { it.copy(scrollbar = on) } }
@@ -1251,7 +1396,7 @@ private fun ViewPage(editor: Editor, s: ViewState, onBack: () -> Unit, onFilters
         PanelSwitch(
             stringResource(R.string.caption_autoscroll),
             editor.autoScrollOn,
-            enabled = vs.verticalScroll && !(reader && rs.pageMode == ReaderPageMode.HORIZONTAL),
+            enabled = vs.verticalScroll && !vs.horizontal,
         ) { editor.setAutoScroll(it) }
         if (editor.autoScrollOn) {
             Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 8.dp)) {
@@ -1266,6 +1411,8 @@ private fun ViewPage(editor: Editor, s: ViewState, onBack: () -> Unit, onFilters
         }
     }
     Spacer(Modifier.height(16.dp))
+    PageTurnsSection(editor, s, vs, reader, rs)
+    Spacer(Modifier.height(16.dp))
     PanelCaption(stringResource(R.string.rotate))
     PanelSegmented(ViewSettings.ROTATIONS.map { "$it°" }, ViewSettings.ROTATIONS.indexOf(vs.rotation).coerceAtLeast(0), { i ->
         set { it.copy(rotation = ViewSettings.ROTATIONS[i]) }
@@ -1279,6 +1426,32 @@ private fun ViewPage(editor: Editor, s: ViewState, onBack: () -> Unit, onFilters
     if (!reader && s.showDefaultRow && editor.viewOverrides != ViewOverrides()) {
         Spacer(Modifier.height(6.dp))
         DefaultForAllNotes(editor, s, vs)
+    }
+}
+
+/** How paginated pages turn: animated or at once, and sliding or curling like paper, with its own "Default for all notes". */
+@Composable
+private fun PageTurnsSection(editor: Editor, s: ViewState, vs: ViewSettings, reader: Boolean, rs: ReaderSettings) {
+    val paged = if (reader) rs.pageMode == ReaderPageMode.SINGLE else !vs.verticalScroll
+    PanelCaption(stringResource(R.string.caption_page_turns))
+    PanelCard(padding = PaddingValues(vertical = 2.dp)) {
+        PanelSwitch(stringResource(R.string.caption_turn_animation), vs.turnAnimation, enabled = paged) { on ->
+            if (reader) editor.updateReaderSettings(rs.copy(turnAnimation = on)) else s.change(editor) { it.copy(turnAnimation = on) }
+        }
+        CardDivider()
+        PanelSwitch(stringResource(R.string.caption_page_curl), vs.pageCurl, enabled = paged && vs.turnAnimation) { on -> s.change(editor) { it.copy(pageCurl = on) } }
+    }
+    val o = editor.viewOverrides
+    if (!reader && (o.turnAnimation != null || o.pageCurl != null)) {
+        Spacer(Modifier.height(6.dp))
+        val d = editor.viewDefaults
+        PanelCheck(stringResource(R.string.default_for_all_notes), vs.turnAnimation == d.turnAnimation && vs.pageCurl == d.pageCurl) { on ->
+            val back = s.openedDefaults
+            editor.updateViewDefaults(
+                if (on) d.copy(turnAnimation = vs.turnAnimation, pageCurl = vs.pageCurl)
+                else d.copy(turnAnimation = back.turnAnimation, pageCurl = back.pageCurl),
+            )
+        }
     }
 }
 

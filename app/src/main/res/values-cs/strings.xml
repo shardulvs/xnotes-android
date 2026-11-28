@@ -37,6 +37,8 @@
     <string name="reader_horizontal">Vodorovně</string>
     <string name="reader_single_page">Po stránce</string>
     <string name="caption_turn_animation">Animace otáčení stránek</string>
+    <string name="caption_page_curl">Ohyb stránky</string>
+    <string name="caption_page_turns">Otáčení stránek</string>
     <string name="caption_tap_to_turn">Otáčet klepnutím na okraj</string>
     <string name="markup_highlight">Zvýraznění</string>
     <string name="markup_squiggly">Vlnovka</string>
@@ -503,6 +505,7 @@
     <string name="orientation_portrait">Na výšku</string>
     <string name="orientation_landscape">Na šířku</string>
     <string name="pref_hide_page_borders">Skrýt okraje stránek</string>
+    <string name="pref_page_curl">Stránky se při otáčení ohýbají jako papír</string>
     <string name="pref_page_colour">Barva stránky</string>
     <string name="pref_page_colour_follows_theme">Barva stránky se řídí motivem</string>
     <string name="pref_pdf_export">Export do PDF</string>

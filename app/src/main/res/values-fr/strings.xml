@@ -37,6 +37,8 @@
     <string name="reader_horizontal">Horizontal</string>
     <string name="reader_single_page">Une page</string>
     <string name="caption_turn_animation">Animation de tourne-page</string>
+    <string name="caption_page_curl">Page qui se courbe</string>
+    <string name="caption_page_turns">Tourne-page</string>
     <string name="caption_tap_to_turn">Toucher les bords pour tourner</string>
     <string name="markup_highlight">Surlignage</string>
     <string name="markup_squiggly">Ondulé</string>
@@ -503,6 +505,7 @@
     <string name="orientation_portrait">Portrait</string>
     <string name="orientation_landscape">Paysage</string>
     <string name="pref_hide_page_borders">Masquer les bordures de page</string>
+    <string name="pref_page_curl">Les pages se courbent comme du papier en tournant</string>
     <string name="pref_page_colour">Couleur de la page</string>
     <string name="pref_page_colour_follows_theme">La couleur de la page suit le thème</string>
     <string name="pref_pdf_export">Export PDF</string>

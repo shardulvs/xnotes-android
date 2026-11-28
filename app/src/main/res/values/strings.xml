@@ -38,6 +38,8 @@
     <string name="reader_horizontal">Horizontal</string>
     <string name="reader_single_page">One page</string>
     <string name="caption_turn_animation">Page turn animation</string>
+    <string name="caption_page_curl">Page curl</string>
+    <string name="caption_page_turns">Page turns</string>
     <string name="caption_tap_to_turn">Tap edges to turn</string>
     <string name="markup_highlight">Highlight</string>
     <string name="markup_squiggly">Squiggly</string>
@@ -519,6 +521,7 @@
     <string name="orientation_portrait">Portrait</string>
     <string name="orientation_landscape">Landscape</string>
     <string name="pref_hide_page_borders">Hide page borders</string>
+    <string name="pref_page_curl">Curl pages like paper when turning</string>
     <string name="pref_page_colour">Page colour</string>
     <string name="pref_page_colour_follows_theme">Page colour follows the theme</string>
     <string name="pref_pdf_export">PDF export</string>

@@ -19,6 +19,7 @@ internal object ViewSettingsJson {
     fun write(o: JSONObject, s: ViewSettings, base: ViewSettings = ViewSettings()): JSONObject = o.apply {
         if (s.mode != base.mode) put("mode", s.mode.id)
         if (s.verticalScroll != base.verticalScroll) put("verticalScroll", s.verticalScroll)
+        if (s.horizontal != base.horizontal) put("horizontal", s.horizontal)
         if (s.freeMovement != base.freeMovement) put("freeMovement", s.freeMovement)
         if (s.contrast != base.contrast) put("contrast", s.contrast)
         if (s.invert != base.invert) put("invert", s.invert)
@@ -30,11 +31,14 @@ internal object ViewSettingsJson {
         if (s.rotation != base.rotation) put("rotation", s.rotation)
         if (s.scrollbar != base.scrollbar) put("scrollbar", s.scrollbar)
         if (s.pageGap != base.pageGap) put("pageGap", s.pageGap)
+        if (s.turnAnimation != base.turnAnimation) put("turnAnimation", s.turnAnimation)
+        if (s.pageCurl != base.pageCurl) put("pageCurl", s.pageCurl)
     }
 
     fun read(o: JSONObject, base: ViewSettings = ViewSettings()): ViewSettings = ViewSettings(
         mode = ViewingMode.fromId(o.optString("mode", base.mode.id)),
         verticalScroll = o.optBoolean("verticalScroll", base.verticalScroll),
+        horizontal = o.optBoolean("horizontal", base.horizontal),
         freeMovement = o.optBoolean("freeMovement", base.freeMovement),
         contrast = o.optInt("contrast", base.contrast).coerceIn(0, 200),
         invert = o.optInt("invert", base.invert).coerceIn(0, 100),
@@ -46,20 +50,23 @@ internal object ViewSettingsJson {
         rotation = ViewSettings.normalizeRotation(o.optInt("rotation", base.rotation)),
         scrollbar = o.optBoolean("scrollbar", base.scrollbar),
         pageGap = o.optInt("pageGap", base.pageGap).coerceIn(0, ViewSettings.PAGE_GAP_MAX),
+        turnAnimation = o.optBoolean("turnAnimation", base.turnAnimation),
+        pageCurl = o.optBoolean("pageCurl", base.pageCurl),
     )
 }
 
 /** JSON for [ReaderSettings]: its view fields as [ViewSettingsJson] writes them, with the reader's own beside them. */
 internal object ReaderSettingsJson {
 
-    fun write(s: ReaderSettings): JSONObject = ViewSettingsJson.write(JSONObject(), s.view).apply {
+    // The reader keeps its own turnAnimation under the same key, so its view's never goes in or comes out.
+    fun write(s: ReaderSettings): JSONObject = ViewSettingsJson.write(JSONObject(), s.view.copy(turnAnimation = ViewSettings().turnAnimation)).apply {
         put("pageMode", s.pageMode.id)
         put("turnAnimation", s.turnAnimation)
         put("tapToTurn", s.tapToTurn)
     }
 
     fun read(o: JSONObject): ReaderSettings = ReaderSettings(
-        view = ViewSettingsJson.read(o),
+        view = ViewSettingsJson.read(o).copy(turnAnimation = ViewSettings().turnAnimation),
         pageMode = ReaderPageMode.fromId(o.optString("pageMode")),
         turnAnimation = o.optBoolean("turnAnimation", true),
         tapToTurn = o.optBoolean("tapToTurn", true),
@@ -83,6 +90,7 @@ internal object ViewOverridesJson {
     fun write(o: JSONObject, s: ViewOverrides): JSONObject = o.apply {
         s.mode?.let { put("mode", it.id) }
         s.verticalScroll?.let { put("verticalScroll", it) }
+        s.horizontal?.let { put("horizontal", it) }
         s.freeMovement?.let { put("freeMovement", it) }
         s.contrast?.let { put("contrast", it) }
         s.invert?.let { put("invert", it) }
@@ -94,11 +102,14 @@ internal object ViewOverridesJson {
         s.rotation?.let { put("rotation", it) }
         s.scrollbar?.let { put("scrollbar", it) }
         s.pageGap?.let { put("pageGap", it) }
+        s.turnAnimation?.let { put("turnAnimation", it) }
+        s.pageCurl?.let { put("pageCurl", it) }
     }
 
     fun read(o: JSONObject): ViewOverrides = ViewOverrides(
         mode = if (o.has("mode")) ViewingMode.fromId(o.optString("mode")) else null,
         verticalScroll = if (o.has("verticalScroll")) o.optBoolean("verticalScroll", true) else null,
+        horizontal = if (o.has("horizontal")) o.optBoolean("horizontal", false) else null,
         freeMovement = if (o.has("freeMovement")) o.optBoolean("freeMovement", false) else null,
         contrast = if (o.has("contrast")) o.optInt("contrast", 100).coerceIn(0, 200) else null,
         invert = if (o.has("invert")) o.optInt("invert", 0).coerceIn(0, 100) else null,
@@ -110,5 +121,7 @@ internal object ViewOverridesJson {
         rotation = if (o.has("rotation")) ViewSettings.normalizeRotation(o.optInt("rotation", 0)) else null,
         scrollbar = if (o.has("scrollbar")) o.optBoolean("scrollbar", false) else null,
         pageGap = if (o.has("pageGap")) o.optInt("pageGap", 16).coerceIn(0, ViewSettings.PAGE_GAP_MAX) else null,
+        turnAnimation = if (o.has("turnAnimation")) o.optBoolean("turnAnimation", true) else null,
+        pageCurl = if (o.has("pageCurl")) o.optBoolean("pageCurl", false) else null,
     )
 }
