@@ -12,6 +12,7 @@ import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sin
 
@@ -359,8 +360,15 @@ object ResizeMath {
         return if (abs(angle - nearest) <= tolerance) nearest else angle
     }
 
-    /** The direction from [from] to [to] on screen (y down), in whole degrees clockwise from +x, 0..359. */
-    fun angleDeg(from: Pt, to: Pt): Int = Math.round(Math.toDegrees(atan2(to.y - from.y, to.x - from.x))).toInt().mod(360)
+    /** The direction from [from] to [to] on screen (y down), in whole degrees counter-clockwise from +x, 0..359. */
+    fun angleDeg(from: Pt, to: Pt): Int = Math.round(Math.toDegrees(atan2(from.y - to.y, to.x - from.x))).toInt().mod(360)
+
+    /** The run through [box]'s centre at [turn] (rad) past its own angle, reaching its corners. */
+    fun turnedAxis(box: Obb, turn: Double): Pair<Pt, Pt> {
+        val r = hypot(box.halfW, box.halfH)
+        val u = Pt(cos(turn) * r, sin(turn) * r)
+        return box.localToWorld(Pt(-u.x, -u.y)) to box.localToWorld(u)
+    }
 
     /** [p] turned about [anchor] onto the nearest whole step of [stepDeg], as far along it as [p] reaches. */
     fun stepAngle(anchor: Pt, p: Pt, stepDeg: Double): Pt {
@@ -449,7 +457,8 @@ class AngleSnap {
                 return nearest
             }
         }
-        return angle
+        // A free angle lands on a whole degree, so the readout is the angle and equal readouts are equal angles.
+        return Math.toRadians(Math.round(Math.toDegrees(angle)).toDouble())
     }
 
     private fun wrap(a: Double): Double = atan2(sin(a), cos(a))

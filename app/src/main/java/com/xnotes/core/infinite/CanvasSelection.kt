@@ -62,6 +62,10 @@ class CanvasSelection(private val doc: InfiniteDocument) {
     /** Where the finger came down, as an angle about the box's centre. Null when it was not given. */
     private var startGrabAngle: Double? = null
 
+    /** A lone line's own direction less the box angle, so a turn snaps and reads the line, not its upright box. */
+    var lineTurn = 0.0
+        private set
+
     /** The connectors the drag under way keeps joined to what it moves. */
     var follow: GlueFollow = GlueFollow.NONE
         private set
@@ -82,6 +86,7 @@ class CanvasSelection(private val doc: InfiniteDocument) {
         startSnapshots = emptyList()
         startBox = null
         startGrabAngle = null
+        lineTurn = 0.0
     }
 
     /**
@@ -186,6 +191,8 @@ class CanvasSelection(private val doc: InfiniteDocument) {
         val centre = box?.center
         startGrabAngle = if (grabAt == null || centre == null) null
         else kotlin.math.atan2(grabAt.y - centre.y, grabAt.x - centre.x)
+        val line = (items.singleOrNull() as? ShapeItem)?.takeIf { it.shape.isEndpointShape }
+        lineTurn = if (line == null) 0.0 else kotlin.math.atan2(line.end.y - line.start.y, line.end.x - line.start.x) - (box?.angle ?: 0.0)
     }
 
     /** Put every item back where the drag began, for a press that turned out to be a tap. */
@@ -355,7 +362,7 @@ class CanvasSelection(private val doc: InfiniteDocument) {
     }
 
     /** The swept turn snapped by [angleSnap], quarter turns catching from further away with [snapRotation90]. */
-    private fun snapSwept(from: Obb, swept: Double): Double = angleSnap.snap(from.angle + swept, snapRotation90) - from.angle
+    private fun snapSwept(from: Obb, swept: Double): Double = angleSnap.snap(from.angle + lineTurn + swept, snapRotation90) - from.angle - lineTurn
 
     /** Put the box back where the drag started, for a gesture that was cancelled rather than ended. */
     fun previewBack() {

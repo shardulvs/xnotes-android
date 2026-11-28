@@ -477,7 +477,9 @@ class CanvasSelectionTest {
         sel.resizeLive(HandleId.END, Pt(0.0, 80.0))
         sel.resizeLive(HandleId.END, Pt(30.0, 120.0))
         assertEquals(Pt(0.0, 0.0), l.start)
-        assertEquals(Pt(30.0, 120.0), l.end)
+        // The end lands on the nearest whole degree about the start, within a pixel of the pointer.
+        assertEquals(30.0, l.end.x, 1.0)
+        assertEquals(120.0, l.end.y, 1.0)
         assertEquals(60.0, sel.box!!.center.y, 1.5)
         sel.buildCommand(movedOnly = false)!!.undo()
         assertEquals(Pt(0.0, 0.0), l.start)
@@ -490,7 +492,8 @@ class CanvasSelectionTest {
         sel.select(listOf(l))
         sel.beginTransform(rigid = true)
         sel.resizeLive(HandleId.START, Pt(-20.0, 90.0))
-        assertEquals(Pt(-20.0, 90.0), l.start)
+        assertEquals(-20.0, l.start.x, 1.0)
+        assertEquals(90.0, l.start.y, 1.0)
         assertEquals(Pt(100.0, 50.0), l.end)
     }
 

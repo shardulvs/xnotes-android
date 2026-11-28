@@ -587,6 +587,8 @@ class InteractionController(
     private var txCenter = Pt.ZERO
     private var txGrabAngle = 0.0
     private var txStartAngle = 0.0
+    /** A lone line's own direction less the box angle, so a turn snaps and reads the line, not its upright box. */
+    private var txLineTurn = 0.0
     /** Where the pen is during a rotate drag, for the angle readout beside it. */
     private var txPointer: Pt? = null
     /** Snapping for the rotate or line-end drag in progress. */
@@ -3035,6 +3037,12 @@ class InteractionController(
             txCenter = c
             txGrabAngle = atan2(content.y - c.y, content.x - c.x)
             txStartAngle = selObb?.angle ?: 0.0
+            txLineTurn = selection.singleOrNull()?.let { one ->
+                val line = (one.item as? ShapeItem)?.takeIf { it.shape.isEndpointShape } ?: return@let null
+                val a = state.fromPageSpace(one.pageIndex, line.start)
+                val b = state.fromPageSpace(one.pageIndex, line.end)
+                atan2(b.y - a.y, b.x - a.x) - txStartAngle
+            } ?: 0.0
         }
         mode = PointerMode.TRANSFORM
         onSelectionMenu(null) // hide while transforming
@@ -3058,7 +3066,7 @@ class InteractionController(
         } else {
             txPointer = content
             val raw = atan2(content.y - txCenter.y, content.x - txCenter.x) - txGrabAngle
-            val theta = angleSnap.snap(txStartAngle + raw, snapRotation90) - txStartAngle
+            val theta = angleSnap.snap(txStartAngle + txLineTurn + raw, snapRotation90) - txStartAngle - txLineTurn
             selObb = obb0.copy(angle = txStartAngle + theta)
             world = Affine.rotateAbout(txCenter, theta)
         }
@@ -5875,10 +5883,10 @@ class InteractionController(
         val obb = selObb
         val pointer = txPointer
         if (mode == PointerMode.TRANSFORM && txHandle == null && obb != null && pointer != null) {
-            val a = state.contentToViewport(obb.localToWorld(Pt(-obb.halfW, 0.0)))
-            val b = state.contentToViewport(obb.localToWorld(Pt(obb.halfW, 0.0)))
-            if (ResizeMath.onSnapStep(obb.angle)) drawSnapGuide(r, a, b)
-            val deg = ResizeMath.angleDeg(Pt.ZERO, Pt(cos(obb.angle), sin(obb.angle)))
+            val (a, b) = ResizeMath.turnedAxis(obb, txLineTurn).let { (a, b) -> state.contentToViewport(a) to state.contentToViewport(b) }
+            val turn = obb.angle + txLineTurn
+            if (ResizeMath.onSnapStep(turn)) drawSnapGuide(r, a, b)
+            val deg = ResizeMath.angleDeg(Pt.ZERO, Pt(cos(turn), sin(turn)))
             drawReadout(r, "$deg°", state.contentToViewport(pointer) + Pt(30.0, -30.0) * density, density, state.palette)
         }
     }
