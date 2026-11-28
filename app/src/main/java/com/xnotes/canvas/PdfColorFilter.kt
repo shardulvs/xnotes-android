@@ -57,6 +57,29 @@ object PdfColorFilter {
         return Rgba(channel(0), channel(1), channel(2), c.a)
     }
 
+    /** [m] (null for none), then the page's white put on [paper] and its black on an ink that reads on it; colours between keep their place. */
+    fun onPaper(m: FloatArray?, paper: Rgba): FloatArray {
+        val base = m ?: IDENTITY
+        val ink = if (paper.luminance() < 0.5) Rgba(255, 255, 255) else Rgba(0, 0, 0)
+        // Where the filter puts black and white, per channel, on an opaque page.
+        fun black(row: Int) = base[row * 5 + 3] * 255f + base[row * 5 + 4]
+        fun white(row: Int) = (base[row * 5] + base[row * 5 + 1] + base[row * 5 + 2]) * 255f + black(row)
+        fun row(row: Int, p: Int, i: Int): List<Float> {
+            val span = white(row) - black(row)
+            val k = if (kotlin.math.abs(span) < 1e-3f) 0f else (p - i) / span
+            return listOf(k, p - k * white(row))
+        }
+        val (kr, or) = row(0, paper.r, ink.r)
+        val (kg, og) = row(1, paper.g, ink.g)
+        val (kb, ob) = row(2, paper.b, ink.b)
+        return concat(floatArrayOf(
+            kr, 0f, 0f, 0f, or,
+            0f, kg, 0f, 0f, og,
+            0f, 0f, kb, 0f, ob,
+            0f, 0f, 0f, 1f, 0f,
+        ), base)
+    }
+
     /** Whether [m] turns black light, as an invert does: a multiply on the page then shows as a screen. */
     fun lightensBlack(m: FloatArray): Boolean = (m[4] + m[9] + m[14]) / 3f > 127.5f
 
@@ -154,7 +177,12 @@ object PdfColorFilter {
 class PdfPageFilter private constructor(
     val pageMatrix: FloatArray?,
     val stampImages: Boolean,
+    private val keepImages: Boolean = stampImages,
 ) {
+    /** This filter on a page with its own [paper] colour (null keeps it as is): the page's white shows as that paper. */
+    fun onPaper(paper: Rgba?): PdfPageFilter =
+        if (paper == null) this else PdfPageFilter(PdfColorFilter.onPaper(pageMatrix, paper), keepImages, keepImages)
+
     companion object {
         val NONE = PdfPageFilter(null, false)
 
@@ -167,7 +195,7 @@ class PdfPageFilter private constructor(
             screen: Rgba = PdfColorFilter.SCREEN_OFF,
             keepImages: Boolean,
         ): PdfPageFilter {
-            if (PdfColorFilter.isIdentity(contrast, invert, brightness, sepia, multiply, screen)) return NONE
+            if (PdfColorFilter.isIdentity(contrast, invert, brightness, sepia, multiply, screen)) return PdfPageFilter(null, false, keepImages)
             return PdfPageFilter(
                 PdfColorFilter.matrix(contrast, invert, brightness, sepia, multiply, screen),
                 keepImages,

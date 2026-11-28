@@ -1747,7 +1747,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         state, pdfTexts, frame = { publishedFlow?.frame }, onViewChanged = { refreshView() }, requestRender = { onRender() },
     ).also { controller.searchTints = it }
 
-    private val markupOverlay = com.xnotes.canvas.MarkupOverlay(state) { pdfPageFilter() }.also { controller.markupOverlay = it }
+    private val markupOverlay = com.xnotes.canvas.MarkupOverlay(state) { pdfPageFilter(it) }.also { controller.markupOverlay = it }
 
     private val noteIcons = com.xnotes.canvas.NoteIcons(state).also { controller.noteIcons = it }
 
@@ -2644,7 +2644,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                 // A point is dpi/72 content px, not a fit to the paper: older imports stored whole
                 // points, so their PDF runs past the paper by under a point, cropped as before.
                 val pxPerPt = res * state.document.dpi / 72.0
-                src.renderRegion(pi, pxPerPt, rx, ry, rw, rh, pdfPageFilter(), markups)?.let { bg ->
+                src.renderRegion(pi, pxPerPt, rx, ry, rw, rh, pdfPageFilter(page), markups)?.let { bg ->
                     // Where those whole pixels lie: drawn there, two slices of a page meet with no seam.
                     val at = Rect(rx / res, ry / res, rw / res, rh / res)
                     if (banded) {
@@ -4030,7 +4030,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             prev.spacing != next.spacing ||
             prev.accentColor != next.accentColor ||
             prev.params != next.params ||
-            prev.colors != next.colors
+            prev.colors != next.colors ||
+            // A PDF page is drawn with its page colour as its white.
+            (prev.pageColor != next.pageColor && pages.any { it.pdfPage != null })
         if (rulingChanged) {
             if (pages.size == 1) state.invalidateBackground(pages[0]) else state.invalidateAllBackgrounds()
         } else {
@@ -4992,7 +4994,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                         val pw = (sw * scale).toInt().coerceAtLeast(1)
                         val ph = (sh * scale).toInt().coerceAtLeast(1)
                         com.xnotes.platform.PdfSource.withPriority(com.xnotes.platform.PdfPriority.THUMBNAIL) {
-                            src.renderPage(pi, pw, ph, filter, page.markups)
+                            src.renderPage(pi, pw, ph, filter.onPaper(page.resolvedPageColor(doc, null)), page.markups)
                         }?.let { bg ->
                             com.xnotes.core.model.Rooms.drawBanded(r, bg, Rect(0.0, 0.0, sw, sh), page.rooms, sw, sh)
                             bg.recycle()
@@ -7854,6 +7856,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** The open note's PDF colour filter (its resolved View-menu settings). */
     private fun pdfPageFilter(): com.xnotes.canvas.PdfPageFilter = pdfPageFilterFor(viewSettings)
 
+    /** The open note's PDF colour filter on [page], whose own page colour, if it has one, its white takes. */
+    private fun pdfPageFilter(page: Page): com.xnotes.canvas.PdfPageFilter =
+        pdfPageFilter().onPaper(page.resolvedPageColor(state.document, null))
+
     private fun pdfPageFilterFor(vs: com.xnotes.canvas.ViewSettings): com.xnotes.canvas.PdfPageFilter =
         com.xnotes.canvas.PdfPageFilter.of(
             vs.contrast, vs.invert, vs.brightness, vs.sepia, vs.multiply, vs.screen,
@@ -9159,7 +9165,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             val page = currentPage ?: return state.palette.paper
             val paper = state.paperColor(page)
             // A PDF page shows its paper through the View menu's filter, an invert turning white dark.
-            val filter = if (page.pdfPage != null) pdfPageFilter().pageMatrix else null
+            // With a page colour of its own, its white shows as that colour.
+            val filter = if (page.pdfPage != null && page.resolvedPageColor(state.document, null) == null) pdfPageFilter().pageMatrix else null
             return filter?.let { com.xnotes.canvas.PdfColorFilter.apply(it, paper) } ?: paper
         }
     override val hostZoom: Double get() = state.zoom

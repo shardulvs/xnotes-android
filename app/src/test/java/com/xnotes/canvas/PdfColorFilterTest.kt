@@ -113,10 +113,7 @@ class PdfColorFilterTest {
                 100, 0, 100, 0, multiply = Rgba(255, 255, 255), screen = Rgba(0, 0, 0),
             ),
         )
-        assertSame(
-            PdfPageFilter.NONE,
-            PdfPageFilter.of(100, 0, 100, 0, Rgba(255, 255, 255), Rgba(0, 0, 0), keepImages = true),
-        )
+        assertNull(PdfPageFilter.of(100, 0, 100, 0, Rgba(255, 255, 255), Rgba(0, 0, 0), keepImages = true).pageMatrix)
         assertFalse(PdfColorFilter.isIdentity(100, 0, 100, 0, multiply = Rgba(255, 255, 254)))
         assertFalse(PdfColorFilter.isIdentity(100, 0, 100, 0, screen = Rgba(0, 0, 1)))
     }
@@ -153,7 +150,9 @@ class PdfColorFilterTest {
     }
 
     @Test fun pageFilterIsNoneAtDefaults() {
-        assertSame(PdfPageFilter.NONE, PdfPageFilter.of(100, 0, 100, 0, keepImages = true))
+        val f = PdfPageFilter.of(100, 0, 100, 0, keepImages = true)
+        assertNull(f.pageMatrix)
+        assertFalse(f.stampImages)
         assertNull(PdfPageFilter.NONE.pageMatrix)
         assertFalse(PdfPageFilter.NONE.stampImages)
     }
@@ -175,5 +174,29 @@ class PdfColorFilterTest {
         val f = PdfPageFilter.of(100, 100, 100, 0, keepImages = false)
         assertNotNull(f.pageMatrix)
         assertFalse(f.stampImages)
+    }
+
+    @Test fun ownPaperTakesTheWhiteWhateverTheFilter() {
+        val cream = Rgba(250, 240, 200)
+        val night = Rgba(30, 30, 40)
+        fun near(want: Rgba, m: FloatArray, c: Float) {
+            val (r, g, b) = apply(m, c, c, c)
+            assertEquals(want.r.toFloat(), r, 0.5f)
+            assertEquals(want.g.toFloat(), g, 0.5f)
+            assertEquals(want.b.toFloat(), b, 0.5f)
+        }
+        for (base in listOf(null, PdfColorFilter.matrix(100, 95, 100, 0))) {
+            val light = PdfColorFilter.onPaper(base, cream)
+            near(cream, light, 255f)
+            near(Rgba(0, 0, 0), light, 0f)
+            val dark = PdfColorFilter.onPaper(base, night)
+            near(night, dark, 255f)
+            near(Rgba(255, 255, 255), dark, 0f)
+        }
+    }
+
+    @Test fun ownPaperKeepsImagesWhenAsked() {
+        assertTrue(PdfPageFilter.of(100, 0, 100, 0, keepImages = true).onPaper(Rgba(250, 240, 200)).stampImages)
+        assertSame(PdfPageFilter.NONE, PdfPageFilter.NONE.onPaper(null))
     }
 }

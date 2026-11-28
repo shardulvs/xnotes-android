@@ -12,7 +12,7 @@ import com.xnotes.core.pdf.MarkupPainter
  * the background patch holding them lands ([CanvasState.unbakedMarkups]). Coloured as the page's
  * colour filter will show them once baked, so nothing shifts when they are.
  */
-class MarkupOverlay(private val state: CanvasState, private val filter: () -> PdfPageFilter) {
+class MarkupOverlay(private val state: CanvasState, private val filter: (Page) -> PdfPageFilter) {
 
     fun draw(r: Renderer) {
         val visible = state.visibleContentRect()
@@ -28,7 +28,7 @@ class MarkupOverlay(private val state: CanvasState, private val filter: () -> Pd
     /** Paints [marks] on note page [index] as its background shows them. */
     fun paintOn(r: Renderer, index: Int, page: Page, marks: List<TextMarkup>) {
         val pr = state.pageRects.getOrNull(index) ?: return
-        val m = if (page.pdfPage != null) filter().pageMatrix else null
+        val m = if (page.pdfPage != null) filter(page).pageMatrix else null
         val blend = if (m != null && PdfColorFilter.lightensBlack(m)) BlendMode.SCREEN else BlendMode.MULTIPLY
         val scale = state.document.dpi / 72.0
         r.withSave {
