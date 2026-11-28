@@ -1,6 +1,7 @@
-# Manual release: bump, build, Play closed testing, push bump + tag, GitHub release.
+# Manual release: check, build (GitHub apk + Play aab), Play closed testing, push bump + tag, GitHub release.
 # Notes come from docs/release-notes.md, which must change between releases.
 name: Release
+run-name: Release ${{ inputs.version }}
 
 on:
   workflow_dispatch:
@@ -22,13 +23,15 @@ concurrency:
 permissions:
   contents: write
 
+env:
+  VERSION: ${{ inputs.version }}
+
 jobs:
-  release:
+  check:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    env:
-      VERSION: ${{ inputs.version }}
-      PRERELEASE: ${{ inputs.prerelease }}
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+      code: ${{ steps.check.outputs.code }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,6 +39,7 @@ jobs:
           fetch-depth: 0
 
       - name: Check version
+        id: check
         run: |
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Bad version: $VERSION"; exit 1; }
           if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then echo "Tag v$VERSION already exists"; exit 1; fi
@@ -45,7 +49,30 @@ jobs:
           fi
           last=$(git describe --tags --abbrev=0)
           if git diff --quiet "$last" -- docs/release-notes.md; then echo "docs/release-notes.md has not changed since $last"; exit 1; fi
-          echo "BUILT_FROM=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "code=$(( $(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts) + 1 ))" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    strategy:
+      matrix:
+        include:
+          - store: github
+            tasks: testGithubReleaseUnitTest assembleGithubRelease
+            output: app/build/outputs/apk/github/release/app-github-release.apk
+            ext: apk
+          - store: play
+            tasks: bundlePlayRelease
+            output: app/build/outputs/bundle/playRelease/app-play-release.aab
+            ext: aab
+    name: build (${{ matrix.store }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    environment: Release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.sha }}
 
       - uses: actions/setup-java@v4
         with:
@@ -58,11 +85,7 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" "cmake;3.22.1" >/dev/null
 
       - name: Bump version
-        run: |
-          f=app/build.gradle.kts
-          code=$(grep -oP 'versionCode = \K[0-9]+' "$f")
-          sed -i -E "s/versionCode = $code/versionCode = $((code + 1))/; s/versionName = \"[^\"]+\"/versionName = \"$VERSION\"/" "$f"
-          grep -nE 'versionCode =|versionName =' "$f"
+        run: sed -i -E 's/versionCode = [0-9]+/versionCode = ${{ needs.check.outputs.code }}/; s/versionName = "[^"]+"/versionName = "${{ inputs.version }}"/' app/build.gradle.kts
 
       - name: Write signing config
         env:
@@ -71,55 +94,83 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
+          [[ -n "$KEYSTORE_BASE64" && -n "$KEY_ALIAS" ]] || { echo "Signing secrets are empty"; exit 1; }
           echo "$KEYSTORE_BASE64" | base64 -d > app/release.jks
           printf 'storeFile=release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
             "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
 
       - name: Build
-        run: ./gradlew -Dorg.gradle.jvmargs=-Xmx6g --no-daemon testGithubReleaseUnitTest assembleGithubRelease bundlePlayRelease
+        run: ./gradlew -Dorg.gradle.jvmargs=-Xmx6g --no-daemon ${{ matrix.tasks }}
 
       - name: Collect outputs
         run: |
-          cp app/build/outputs/apk/github/release/app-github-release.apk "sponka-$VERSION.apk"
-          cp app/build/outputs/bundle/playRelease/app-play-release.aab "sponka-$VERSION.aab"
+          mkdir out
+          cp ${{ matrix.output }} "out/sponka-$VERSION.${{ matrix.ext }}"
+          if [[ "${{ matrix.store }}" == "play" ]]; then cp app/build/outputs/mapping/playRelease/mapping.txt out/; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sponka-${{ inputs.version }}-${{ matrix.store }}
+          path: out/*
+
+  # Before the push: a failed upload then leaves master and tags untouched.
+  publish-play:
+    needs: [check, build]
+    if: ${{ !inputs.prerelease }}
+    runs-on: ubuntu-latest
+    environment: Release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: sponka-${{ inputs.version }}-play
+          path: out
+
+      - name: Check master did not move
+        run: |
+          [[ "$(git ls-remote origin refs/heads/master | cut -f1)" == "${{ needs.check.outputs.sha }}" ]] || { echo "master moved since the check, run again"; exit 1; }
+
+      - name: Write release notes
+        run: |
           mkdir whatsnew
           # Play allows 500 characters: keep whole lines up to that.
           awk '{ n += length($0) + 1; if (n > 500) exit; print }' docs/release-notes.md > whatsnew/whatsnew-en-US
           if ! cmp -s docs/release-notes.md whatsnew/whatsnew-en-US; then echo "::warning::Release notes cut to 500 characters for Play"; fi
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: sponka-${{ inputs.version }}
-          path: |
-            sponka-${{ inputs.version }}.apk
-            sponka-${{ inputs.version }}.aab
-
-      # Nothing is published if master moved during the build: the bump push would be rejected.
-      - name: Check master did not move
-        run: |
-          git fetch -q origin master
-          [[ "$(git rev-parse origin/master)" == "$BUILT_FROM" ]] || { echo "master moved during the build, run again"; exit 1; }
-
-      # Before the push: a failed upload then leaves master and tags untouched.
-      - name: Upload to Google Play
-        if: ${{ !inputs.prerelease }}
-        uses: r0adkll/upload-google-play@v1.1.3
+      - uses: r0adkll/upload-google-play@v1.1.3
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.neddy.nnotes
-          releaseFiles: sponka-${{ inputs.version }}.aab
+          releaseFiles: out/sponka-${{ inputs.version }}.aab
           releaseName: ${{ inputs.version }}
           track: alpha
           status: completed
-          mappingFile: app/build/outputs/mapping/playRelease/mapping.txt
+          mappingFile: out/mapping.txt
           whatsNewDirectory: whatsnew
 
+  publish-github:
+    needs: [check, build, publish-play]
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.publish-play.result == 'success' || needs.publish-play.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: sponka-${{ inputs.version }}-github
+
+      # The push is rejected if master moved since the check, so nothing is tagged then.
       - name: Push version bump and tag
         run: |
+          sed -i -E 's/versionCode = [0-9]+/versionCode = ${{ needs.check.outputs.code }}/; s/versionName = "[^"]+"/versionName = "${{ inputs.version }}"/' app/build.gradle.kts
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add app/build.gradle.kts
-          git commit -m "Bumped the version to $VERSION"
+          git commit -am "Bumped the version to $VERSION"
           git tag "v$VERSION"
           git push origin HEAD:master "v$VERSION"
 
@@ -128,7 +179,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           flags=(--latest)
-          [[ "$PRERELEASE" == "true" ]] && flags=(--prerelease --latest=false)
+          [[ "${{ inputs.prerelease }}" == "true" ]] && flags=(--prerelease --latest=false)
           for i in 1 2 3; do
             gh release create "v$VERSION" "sponka-$VERSION.apk" \
               --title "$VERSION" --target master --notes-file docs/release-notes.md "${flags[@]}" && exit 0
