@@ -17,9 +17,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
@@ -41,11 +42,8 @@ import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -157,7 +155,6 @@ fun Onboarding(editor: Editor) {
     val appStorage = remember { AppStorageDocumentsProvider.treeUri(context).toString() }
     val ready = editor.browseRoot != null && !copying
 
-    val accentButton = ButtonDefaults.buttonColors(containerColor = palette.accent.toComposeColor(), contentColor = palette.bg.toComposeColor())
     val drag = remember { ToolbarDrag(editor) }
     val scroll = rememberScrollState()
     var rootTopLeft by remember { mutableStateOf(Offset.Zero) }
@@ -214,20 +211,16 @@ fun Onboarding(editor: Editor) {
                                         Spacer(Modifier.height(40.dp))
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                                OutlinedButton(
-                                                    onClick = { fullSetup = false; forward() },
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    border = BorderStroke(1.dp, palette.accent.toComposeColor()),
-                                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.accent.toComposeColor()),
-                                                ) { Text(stringResource(R.string.onboarding_quick_setup)) }
+                                                SheetButton(
+                                                    stringResource(R.string.onboarding_quick_setup),
+                                                    Modifier.fillMaxWidth().border(1.dp, palette.border.toComposeColor(), MaterialTheme.shapes.medium),
+                                                ) { fullSetup = false; forward() }
                                                 Text(stringResource(R.string.onboarding_quick_setup_text), color = palette.textDim.toComposeColor(), fontSize = 13.sp, textAlign = TextAlign.Center)
                                             }
                                             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                                Button(
-                                                    onClick = { fullSetup = true; forward() },
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    colors = accentButton,
-                                                ) { Text(stringResource(R.string.onboarding_full_setup)) }
+                                                SheetButton(stringResource(R.string.onboarding_full_setup), Modifier.fillMaxWidth(), ButtonKind.CONFIRM) {
+                                                    fullSetup = true; forward()
+                                                }
                                                 Text(stringResource(R.string.onboarding_full_setup_text), color = palette.textDim.toComposeColor(), fontSize = 13.sp, textAlign = TextAlign.Center)
                                             }
                                         }
@@ -323,17 +316,17 @@ fun Onboarding(editor: Editor) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     // Back on the leading edge, the way forward on the trailing one.
-                    if (stepIndex > 0) TextButton(onClick = { leave(::back) }) { Text(stringResource(R.string.onboarding_back)) }
+                    if (stepIndex > 0) SheetButton(stringResource(R.string.onboarding_back)) { leave(::back) }
                     Spacer(Modifier.weight(1f))
                     if (step == OnboardingStep.DONE) {
-                        Button(onClick = editor::finishOnboarding, colors = accentButton) { Text(stringResource(R.string.onboarding_finish)) }
+                        SheetButton(stringResource(R.string.onboarding_finish), kind = ButtonKind.CONFIRM, onClick = editor::finishOnboarding)
                     } else if (!fullSetup) {
-                        Button(onClick = editor::finishOnboarding, enabled = ready, colors = accentButton) { Text(stringResource(R.string.onboarding_finish)) }
+                        SheetButton(stringResource(R.string.onboarding_finish), kind = ButtonKind.CONFIRM, enabled = ready, onClick = editor::finishOnboarding)
                     } else {
-                        TextButton(onClick = { confirmSkip = true }, enabled = ready) { Text(stringResource(R.string.onboarding_skip)) }
+                        SheetButton(stringResource(R.string.onboarding_skip), enabled = ready) { confirmSkip = true }
                         // Storage can't be skipped, so its page only offers Continue.
-                        if (step != OnboardingStep.STORAGE) TextButton(onClick = { leave { forward(setUp = false) } }) { Text(stringResource(R.string.onboarding_skip_page)) }
-                        Button(onClick = { leave { forward() } }, enabled = ready, colors = accentButton) { Text(stringResource(R.string.onboarding_continue)) }
+                        if (step != OnboardingStep.STORAGE) SheetButton(stringResource(R.string.onboarding_skip_page)) { leave { forward(setUp = false) } }
+                        SheetButton(stringResource(R.string.onboarding_continue), kind = ButtonKind.CONFIRM, enabled = ready) { leave { forward() } }
                     }
                 }
             }
@@ -400,10 +393,12 @@ private fun ProgressDots(current: Int, outcomes: List<Boolean?>, modifier: Modif
         outcomes.forEachIndexed { i, outcome ->
             Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
                 when {
-                    i == current -> Box(
-                        Modifier.size(16.dp).clip(CircleShape).border(2.dp, palette.accent.toComposeColor(), CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) { Box(Modifier.size(6.dp).clip(CircleShape).background(palette.accent.toComposeColor())) }
+                    // Drawn from one centre: nested boxes round each size to whole pixels and the dot drifts.
+                    i == current -> Canvas(Modifier.size(16.dp)) {
+                        val accent = palette.accent.toComposeColor()
+                        drawCircle(accent, radius = 7.dp.toPx(), style = Stroke(2.dp.toPx()))
+                        drawCircle(accent, radius = 3.dp.toPx())
+                    }
                     i < current && outcome != null -> Box(
                         Modifier.size(16.dp).clip(CircleShape)
                             .background((if (outcome) palette.accent else palette.surfaceHi).toComposeColor()),
