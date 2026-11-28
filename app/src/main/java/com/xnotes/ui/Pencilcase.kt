@@ -161,19 +161,35 @@ fun BoxScope.Pencilcase(
         reach,
     )
 
+    var rel by remember { mutableStateOf(Offset.Zero) }
+    var placedIn by remember { mutableStateOf(IntSize.Zero) }
+    fun room() = Offset((area.width - size.width).coerceAtLeast(0).toFloat(), (area.height - size.height).coerceAtLeast(0).toFloat())
+
     fun settle() {
         moving = false
         offset = landing()
-        placeStore.edit().putFloat("x", offset.x / area.width.coerceAtLeast(1)).putFloat("y", offset.y / area.height.coerceAtLeast(1))
-            .putString("dock", dock.name).apply()
+        val r = room()
+        rel = Offset(if (r.x > 0f) offset.x / r.x else 0f, if (r.y > 0f) offset.y / r.y else 0f)
+        placeStore.edit().putFloat("rx", rel.x).putFloat("ry", rel.y).putString("dock", dock.name).apply()
     }
 
+    // Placed again from its fractions whenever the area changes, so a centred bar stays centred in split-screen.
     LaunchedEffect(area, size) {
-        if (placed || area == IntSize.Zero || size == IntSize.Zero) return@LaunchedEffect
-        placed = true
-        dock = runCatching { Dock.valueOf(placeStore.getString("dock", null) ?: "NONE") }.getOrDefault(Dock.NONE)
-        vertical = dock != Dock.NONE
-        offset = Offset(placeStore.getFloat("x", 0f) * area.width, placeStore.getFloat("y", 0f) * area.height)
+        if (moving || area == IntSize.Zero || size == IntSize.Zero || (placed && area == placedIn)) return@LaunchedEffect
+        placedIn = area
+        val r = room()
+        if (!placed) {
+            placed = true
+            dock = runCatching { Dock.valueOf(placeStore.getString("dock", null) ?: "NONE") }.getOrDefault(Dock.NONE)
+            vertical = dock != Dock.NONE
+            // Older versions kept the corner as a fraction of the whole area.
+            fun old(key: String, whole: Int, free: Float) = if (free > 0f) placeStore.getFloat(key, 0f) * whole / free else 0f
+            rel = Offset(
+                placeStore.getFloat("rx", old("x", area.width, r.x)).coerceIn(0f, 1f),
+                placeStore.getFloat("ry", old("y", area.height, r.y)).coerceIn(0f, 1f),
+            )
+        }
+        offset = Offset(rel.x * r.x, rel.y * r.y)
     }
 
     /** Where the dragged item lands in the list without it. */
