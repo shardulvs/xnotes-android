@@ -1,0 +1,10 @@
+- Folder descriptions
+- New reader for read-only files with page views, contents, bookmarks, search and themes
+- Reading position syncs between devices
+- Read ODP and HTML files
+- Eraser can grow with speed
+- Import several images at once
+- Faster EPUBs, DOCX and ODT keep their layout
+- Zoom bar and pencil case keep their place in split-screen
+- Imported PDFs follow your page colour
+- Fixes for split-screen, PDF page counts, imports and the reader
