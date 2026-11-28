@@ -520,8 +520,11 @@ fun PreferencesPane(
                 CheckRow(stringResource(R.string.pref_hide_page_borders), prefs.hidePageBorders) {
                     update(prefs.copy(hidePageBorders = it))
                 }
+                // One default for notes, read-only notes and PDFs, and files; each note or file can still set its own.
                 CheckRow(stringResource(R.string.pref_page_curl), editor.viewDefaults.pageCurl) {
+                    update(prefs.copy(pageCurl = it))
                     editor.updateViewDefaults(editor.viewDefaults.copy(pageCurl = it))
+                    editor.updateReaderSettings(editor.readerSettings.copy(view = editor.readerSettings.view.copy(pageCurl = it)))
                 }
                 CheckRow(stringResource(R.string.caption_free_movement), editor.viewDefaults.freeMovement) {
                     editor.updateViewDefaults(editor.viewDefaults.copy(freeMovement = it))

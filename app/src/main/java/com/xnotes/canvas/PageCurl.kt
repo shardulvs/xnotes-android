@@ -18,11 +18,7 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
- * A page turning over like paper: the sheet rolls round a cylinder that runs from its free edge to its
- * binding, lit and shadowed, with its back showing. Drawn with bitmap meshes, so plain Canvas does it on
- * any API level. Notes and PDFs feed it from [CanvasView], read-only files from the reader's WebView.
- */
+/** A page turning over like paper: the sheet rolls round a cylinder, lit and shadowed, drawn with bitmap meshes. */
 class PageCurl {
     /** What the screen shows on one side of the turn: a [bitmap] of the viewport and where its [pages] sit on it, left to right. */
     class View(val bitmap: Bitmap, val pages: List<RectF>)
@@ -33,15 +29,12 @@ class PageCurl {
     private val shadeBack = IntArray(COUNT)
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
     private val shadowPaint = Paint()
-    private val pixel = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+    // Two pixels, not one recoloured: a hardware canvas uploads a bitmap at the end of the frame, so it shows its last colour.
+    private val shadowPixel = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLACK) }
+    private val paperPixel = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
     private val crops = HashMap<Any, Pair<Int, Bitmap>>()
 
-    /**
-     * Draw [old] turning into [new] at [progress] (0 = [old] at rest, 1 = [new] at rest). [forward] turns to
-     * the next spread. [grab] is where along the free edge the sheet is held (0 top, 1 bottom) and [lift]
-     * how far the finger moved up or down since, as a share of the sheet's height. [paper] backs a sheet
-     * whose back is not another page. Until [new] is caught, [old] lies still: a stand-in would flash.
-     */
+    /** Draw [old] turning into [new] at [progress], held at [grab] (0 top, 1 bottom) and moved by [lift] of the height. */
     fun draw(
         canvas: Canvas,
         old: View,
@@ -101,12 +94,7 @@ class PageCurl {
         return bmp
     }
 
-    /**
-     * Roll [front] (drawn at [sheet]) at [p]: 0 flat, 1 laid over onto the binding side. The binding is the
-     * sheet's left edge, or its right with [mirror]. [back] is the page on its reverse, mirrored as it is
-     * read once turned with [backReads]; null shows [front] faintly through [paper]. [clip] keeps the sheet
-     * from passing its binding; [under] is the page its shadow falls on.
-     */
+    /** Roll [front] at [p] (0 flat, 1 laid over) about its left edge, or right with [mirror]. */
     private fun curl(
         canvas: Canvas,
         front: Bitmap,
@@ -145,12 +133,11 @@ class PageCurl {
         // The rolled-over part floats a little above the page: a soft shadow just beside it.
         val fall = (g.r * 0.5).toFloat().coerceAtMost(14f)
         if (fall > 0.5f) {
-            pixel.eraseColor(Color.BLACK)
             for (step in 1..2) {
                 canvas.save()
                 canvas.translate((if (mirror) -1 else 1) * fall * step * 0.5f, fall * step * 0.35f)
                 paint.alpha = (34 * sqrt(sin(PI * p))).toInt()
-                canvas.drawBitmapMesh(pixel, COLS, ROWS, vertsBack, 0, null, 0, paint)
+                canvas.drawBitmapMesh(shadowPixel, COLS, ROWS, vertsBack, 0, null, 0, paint)
                 canvas.restore()
             }
         }
@@ -158,9 +145,10 @@ class PageCurl {
             paint.alpha = 255
             canvas.drawBitmapMesh(back, COLS, ROWS, vertsBack, 0, shadeBack, 0, paint)
         } else {
-            pixel.eraseColor(paper or 0xff000000.toInt())
+            val opaque = paper or 0xff000000.toInt()
+            if (paperPixel.getPixel(0, 0) != opaque) paperPixel.eraseColor(opaque)
             paint.alpha = 255
-            canvas.drawBitmapMesh(pixel, COLS, ROWS, vertsBack, 0, shadeBack, 0, paint)
+            canvas.drawBitmapMesh(paperPixel, COLS, ROWS, vertsBack, 0, shadeBack, 0, paint)
             paint.alpha = SHOW_THROUGH
             canvas.drawBitmapMesh(front, COLS, ROWS, vertsBack, 0, null, 0, paint)
         }
@@ -202,10 +190,7 @@ class PageCurl {
         shadowPaint.shader = null
     }
 
-    /**
-     * The roll for a sheet [w] by [h] at [p], in the sheet's own frame: binding at u = 0, free edge at u = w.
-     * The roll's axis lies across the sheet at [ax], [ay] with its normal [nx], [ny] pointing to the free edge.
-     */
+    /** The roll for a sheet [w] by [h] at [p], in its own frame: binding at u = 0, free edge at u = w. */
     internal class Geometry(val w: Double, val h: Double, val p: Double, grab: Double, lift: Double) {
         val r = w * max(0.004, 0.11 * sin(PI * p))
         val nx: Double

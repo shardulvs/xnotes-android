@@ -584,11 +584,7 @@ class CanvasView @JvmOverloads constructor(
         if (r.standIns > 0) postInvalidateDelayed(SHIMMER_FRAME_MS)
     }
 
-    /**
-     * Where the sliding neighbour [row] draws, and at what zoom. A turn that keeps the zoom puts it beside
-     * the current row; one that lands at another zoom (a held fit, a page of another size) brings it in
-     * already at its landing size and place, so the slide ends where it lands.
-     */
+    /** Where the sliding neighbour [row] draws, and at what zoom: at its landing zoom, so the slide ends where it lands. */
     private fun slideNeighbour(st: CanvasState, row: Int, origin: Pt): Triple<Int, Pt, Double> {
         val z = st.flipLandingZoom(row)
         if (z == st.zoom) return Triple(row, origin + st.linkedNeighbourOffset(row), st.zoom)

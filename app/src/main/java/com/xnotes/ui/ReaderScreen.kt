@@ -309,7 +309,7 @@ internal fun ReaderScreen(
                             onEntered = { enterAt = null },
                             onEdge = { d ->
                                 val next = part + d
-                                if (next in chunks.indices) { enterAt = if (d > 0) 0f else 1f; chunk = next }
+                                (next in chunks.indices).also { if (it) { enterAt = if (d > 0) 0f else 1f; chunk = next } }
                             },
                             onTap = { awake = !awake },
                             onMove = { awake = false },
@@ -512,8 +512,8 @@ internal class ReaderWebView(context: Context) : WebView(context) {
     var view = "scroll"
     var onPosition: (Int, Int) -> Unit = { _, _ -> }
 
-    /** Hears a page turn run past the first or the last page, -1 or 1. */
-    var onEdge: (Int) -> Unit = {}
+    /** Hears a page turn run past the first or the last page, -1 or 1; true when another part loads for it. */
+    var onEdge: (Int) -> Boolean = { false }
 
     /** Where to put the reader once a reload lands, as a fraction of the way through; null to leave it. */
     var restoreAt: Float? = null
@@ -563,8 +563,9 @@ internal class ReaderWebView(context: Context) : WebView(context) {
 
     /** Turn [by] pages or spreads on from [from] (the page in view by default); past either end the script reports an edge. */
     fun turn(by: Int, from: Int? = null) {
+        // A tap or key rolls the page over only once the page script has turned, so the last page never rolls and comes back.
         if (from == null && abs(by) == 1 && startCurl(by, null)) {
-            settleCurl(true)
+            curlAuto = true
             return
         }
         evaluateJavascript("window.R&&R.turn($by${from?.let { ",$it" } ?: ""})", null)
@@ -668,6 +669,10 @@ internal class ReaderWebView(context: Context) : WebView(context) {
     private var captureTicket = 0
     /** The turn is asked of the page script; the screen it turns to is not caught yet. */
     private var curlWaits = false
+    /** The turn ran into another part, which is loading; until it lands nothing has moved yet. */
+    private var curlLoading = false
+    /** A tap or key began the curl: it rolls over by itself once the new page is caught. */
+    private var curlAuto = false
     /** The turn was let go short: the page goes back to [curlFrom], from [revertLoads] loads on when it crossed into another part. */
     private var curlReverting = false
     private var revertAsked = false
@@ -691,18 +696,22 @@ internal class ReaderWebView(context: Context) : WebView(context) {
         curlSpeed = 0f
         curlDragAt = android.os.SystemClock.uptimeMillis()
         curlWaits = true
+        curlLoading = false
+        curlAuto = false
         val ticket = ++curlTicket
         readBox { rects ->
             if (ticket != curlTicket) return@readBox
             curlOld = com.xnotes.canvas.PageCurl.View(capture(), rects)
             evaluateJavascript("window.R&&R.turn($by)", null)
-            // Past the file's first or last page nothing turns: the page settles back.
-            postDelayed({
+            // Past the file's first or last page nothing turns: the page settles back. A part still loading gets longer.
+            fun giveUp() {
                 if (ticket == curlTicket && curlWaits && !curlMoved()) {
                     curlWaits = false
                     settleCurl(false)
                 }
-            }, 450)
+            }
+            postDelayed({ if (!curlLoading) giveUp() }, 450)
+            postDelayed(::giveUp, 5000)
             invalidate()
         }
         return true
@@ -781,7 +790,11 @@ internal class ReaderWebView(context: Context) : WebView(context) {
             curlWaits && moved -> captureSoon { v ->
                 curlNew = v
                 curlWaits = false
-                if (curlProgress >= 1f && curlAnim == null) clearCurl() else invalidate()
+                when {
+                    curlAuto -> { curlAuto = false; settleCurl(true) }
+                    curlProgress >= 1f && curlAnim == null -> clearCurl()
+                    else -> invalidate()
+                }
             }
         }
     }
@@ -793,6 +806,8 @@ internal class ReaderWebView(context: Context) : WebView(context) {
         curlOld = null
         curlNew = null
         curlWaits = false
+        curlLoading = false
+        curlAuto = false
         curlReverting = false
         revertAsked = false
         revertLoads = -1
@@ -860,7 +875,14 @@ internal class ReaderWebView(context: Context) : WebView(context) {
         pages = parts[0].coerceAtLeast(1); pageAt = parts[1].coerceIn(0, pages - 1)
         onPosition(pageAt, pages)
         if (!ready) landed()
-        if (parts.size >= 4) onEdge(parts[2])
+        if (parts.size >= 4) {
+            val loading = onEdge(parts[2])
+            // Past the file's very end nothing loads: a curl waiting on it settles back at once.
+            if (curlWaits && !curlReverting) {
+                if (loading) curlLoading = true
+                else { curlWaits = false; settleCurl(false) }
+            }
+        }
         curlReport()
         queryZoom()
     }
@@ -904,7 +926,7 @@ private fun ReaderWebView(
     modifier: Modifier,
     onCreated: (ReaderWebView) -> Unit,
     onEntered: () -> Unit,
-    onEdge: (Int) -> Unit,
+    onEdge: (Int) -> Boolean,
     onTap: () -> Unit,
     onMove: () -> Unit,
     onPositionChange: (Int, Int) -> Unit,
@@ -963,6 +985,8 @@ private fun ReaderWebView(
                 var downPage = 0
                 var swiping = false
                 var curling = false
+                // A pinch ends the gesture's swipe: the finger left behind neither turns nor pulls the next part.
+                var pinched = false
                 var moved = false
                 var atTop = false
                 var atBottom = false
@@ -985,20 +1009,21 @@ private fun ReaderWebView(
                     if (pinching(e)) {
                         if (curling) { curling = false; settleCurl(false) }
                         swiping = false
+                        pinched = true
                         return@setOnTouchListener true
                     }
                     taps.onTouchEvent(e)
                     when (e.actionMasked) {
                         MotionEvent.ACTION_DOWN -> {
                             touching = true
-                            downX = e.x; downY = e.y; swiping = false; moved = false; downPage = pageNow()
+                            downX = e.x; downY = e.y; swiping = false; pinched = false; moved = false; downPage = pageNow()
                             atTop = if (view == "horizontal") !canScrollHorizontally(-1) else !canScrollVertically(-1)
                             atBottom = if (view == "horizontal") !canScrollHorizontally(1) else !canScrollVertically(1)
                         }
                         MotionEvent.ACTION_MOVE -> {
                             val dx = e.x - downX
                             if (!moved && (abs(dx) > slop || abs(e.y - downY) > slop)) { moved = true; onMoveNow.value() }
-                            if (turnsWhole && !pannable && !swiping && abs(dx) > slop && abs(dx) > abs(e.y - downY)) {
+                            if (turnsWhole && !pannable && !pinched && !swiping && abs(dx) > slop && abs(dx) > abs(e.y - downY)) {
                                 swiping = true
                                 curling = startCurl(if (dx < 0) 1 else -1, downY)
                                 // Without the slide, the page under the finger lets go of the press, so no link fires on lifting.
@@ -1011,7 +1036,7 @@ private fun ReaderWebView(
                             if (curling) {
                                 curling = false
                                 if (e.actionMasked == MotionEvent.ACTION_UP) releaseCurl() else settleCurl(false)
-                            } else if (e.actionMasked == MotionEvent.ACTION_UP) when {
+                            } else if (e.actionMasked == MotionEvent.ACTION_UP && !pinched) when {
                                 swiping -> {
                                     // The page followed the finger; a short drag springs back, a longer one turns from where it began.
                                     val dx = e.x - downX
