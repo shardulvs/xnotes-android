@@ -129,13 +129,16 @@ jobs:
 
   # Pushed before any upload, so a failed upload can be re-run without reusing a used versionCode.
   # --atomic: if master moved since the check, neither master nor the tag is updated.
+  # The deploy key is a bypass actor on the master and tag rulesets.
   tag:
     needs: [check, build]
     runs-on: ubuntu-latest
+    environment: Release
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.check.outputs.sha }}
+          ssh-key: ${{ secrets.DEPLOY_KEY }}
 
       - name: Push version bump and tag
         run: |
