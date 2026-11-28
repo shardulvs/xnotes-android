@@ -1406,7 +1406,7 @@ private fun ExplorerSection(
             WeekFields.of(java.util.Locale.getDefault()).firstDayOfWeek,
         )
     }
-    val metas = remember(arranged, metaTick) { arranged.orEmpty().filter { !it.isDir }.associate { it.documentUri to editor.cachedMeta(it) } }
+    val metas = remember(arranged, metaTick, editor.pageCountVersion) { arranged.orEmpty().filter { !it.isDir }.associate { it.documentUri to editor.cachedMeta(it) } }
     val counts by produceState(emptyMap<String, Int>(), root, arranged, prefs.showFolderCounts) {
         val folders = arranged.orEmpty().filter { it.isDir }
         value = if (!prefs.showFolderCounts || folders.isEmpty()) emptyMap()

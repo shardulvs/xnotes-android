@@ -596,6 +596,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private var thumbnailTheme: String? = null
     var thumbnailVersion by mutableStateOf(0)
         private set
+    /** Bumped when a PDF's page count is learnt behind the listing, so tiles showing it look again. */
+    var pageCountVersion by mutableStateOf(0)
+        private set
     /** In-memory note-tile thumbnails keyed by SAF URI, bounded by bytes (Compose owns the pixels —
      *  no manual recycle). */
     private val noteThumbs = object : LruCache<String, ImageBitmap>(32 * 1024 * 1024) {
@@ -5348,6 +5351,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             if (state.document !== doc) return@withContext // a new note was opened; don't cache stale pixels
             val bmp = runCatching { renderDocThumbnailSquare(doc, tilePx, filter, rotation) }.getOrNull() ?: return@withContext
             thumbCache.store(key, bmp, generation)
+            // A cached tile is never drawn again, and drawing is where a PDF's pages get counted.
+            knownStamps[uri]?.modified?.let { if (key != uri) countPages(uri, doc, it) }
             // The whole-page tile is drawn again the next time it's shown.
             synchronized(noteThumbs) { noteThumbs.remove(pageThumbKey(key)) }
             thumbCache.remove(pageThumbKey(key))
@@ -8364,10 +8369,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                 com.xnotes.platform.DocMetaStore.Meta(0, false, entry.modified)
             }
             DocumentKind.PDF -> {
-                // The note inside says how many pages; a PDF without one is counted when its tile is drawn.
-                val peek = runCatching { withNoteInside(android.net.Uri.parse(entry.documentUri)) { codec.peek(it) } }.getOrNull()
+                // The note inside says how many pages; a PDF without one is asked, else counted when its tile is drawn.
+                val uri = android.net.Uri.parse(entry.documentUri)
+                val peek = runCatching { withNoteInside(uri) { codec.peek(it) } }.getOrNull()
                 peek?.created?.let { createdStore.put(key, it) }
-                com.xnotes.platform.DocMetaStore.Meta(peek?.pages ?: 0, false, entry.modified)
+                com.xnotes.platform.DocMetaStore.Meta(peek?.pages ?: plainPdfPages(uri) ?: 0, false, entry.modified)
             }
             DocumentKind.NOTE -> {
                 val peek = peekFile(entry.documentUri, { codec.peek(it) }, { codec.peek(it) }) ?: return null
@@ -8378,9 +8384,15 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return meta.also { docMeta.put(key, it) }
     }
 
+    /** How many pages the PDF at [uri] has, read from its header without loading it; null when it can't be opened. IO. */
+    private fun plainPdfPages(uri: android.net.Uri): Int? = runCatching {
+        appContext.contentResolver.openFileDescriptor(uri, "r")?.let { pfd -> android.graphics.pdf.PdfRenderer(pfd).use { it.pageCount } }
+    }.getOrNull()?.takeIf { it > 0 }
+
     /** Record how many pages [doc] has, just read from the PDF at [uri] as it was at [modified]: a PDF without a note inside is only counted by opening it. */
     private fun countPages(uri: String, doc: Document, modified: Long) {
         docMeta.put(documentKey(uri), com.xnotes.platform.DocMetaStore.Meta(doc.pages.size, false, modified))
+        pageCountVersion++
     }
 
     /** [entry]'s created time as known now, which its file's own record, read after the listing, may have replaced. Instant. */
