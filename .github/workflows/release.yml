@@ -140,6 +140,8 @@ jobs:
           awk '{ n += length($0) + 1; if (n > 500) exit; print }' docs/release-notes.md > whatsnew/whatsnew-en-US
           if ! cmp -s docs/release-notes.md whatsnew/whatsnew-en-US; then echo "::warning::Release notes cut to 500 characters for Play"; fi
 
+      # For production: set track to production, or promote the alpha release in the Play Console.
+      # Staged rollout: status inProgress plus userFraction, e.g. 0.1.
       - uses: r0adkll/upload-google-play@v1.1.3
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
