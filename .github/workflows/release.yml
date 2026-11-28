@@ -28,7 +28,9 @@ env:
   VERSION: ${{ inputs.version }}
 
 jobs:
+  # Every job checks who started or re-ran it, so only the repo owner can release.
   check:
+    if: github.triggering_actor == github.repository_owner
     runs-on: ubuntu-latest
     environment: Approval
     outputs:
@@ -59,6 +61,7 @@ jobs:
 
   build:
     needs: check
+    if: github.triggering_actor == github.repository_owner
     strategy:
       matrix:
         include:
@@ -132,6 +135,7 @@ jobs:
   # The deploy key is a bypass actor on the master and tag rulesets.
   tag:
     needs: [check, build]
+    if: github.triggering_actor == github.repository_owner
     runs-on: ubuntu-latest
     environment: Release
     steps:
@@ -151,7 +155,7 @@ jobs:
 
   publish-play:
     needs: tag
-    if: ${{ !inputs.prerelease }}
+    if: ${{ !inputs.prerelease && github.triggering_actor == github.repository_owner }}
     runs-on: ubuntu-latest
     environment: Release
     steps:
@@ -196,7 +200,7 @@ jobs:
 
   publish-github:
     needs: [tag, publish-play]
-    if: ${{ !cancelled() && needs.tag.result == 'success' && (needs.publish-play.result == 'success' || needs.publish-play.result == 'skipped') }}
+    if: ${{ !cancelled() && github.triggering_actor == github.repository_owner && needs.tag.result == 'success' && (needs.publish-play.result == 'success' || needs.publish-play.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
