@@ -6,7 +6,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// Release signing is read from a gitignored keystore.properties when present.
+// Release signing is read from a gitignored keystore.properties when present (CI passes the secrets as env vars).
 // F-Droid builds without that file, producing an unsigned APK it verifies against
 // the published (signed) binary for reproducible builds.
 val keystorePropertiesFile = rootProject.file("keystore.properties")
@@ -63,9 +63,9 @@ android {
         if (hasReleaseSigning) {
             create("release") {
                 storeFile = file(keystoreProperties.getProperty("storeFile"))
-                storePassword = keystoreProperties.getProperty("storePassword")
-                keyAlias = keystoreProperties.getProperty("keyAlias")
-                keyPassword = keystoreProperties.getProperty("keyPassword")
+                storePassword = System.getenv("KEYSTORE_PASSWORD") ?: keystoreProperties.getProperty("storePassword")
+                keyAlias = System.getenv("KEY_ALIAS") ?: keystoreProperties.getProperty("keyAlias")
+                keyPassword = System.getenv("KEY_PASSWORD") ?: keystoreProperties.getProperty("keyPassword")
             }
         }
     }

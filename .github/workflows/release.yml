@@ -1,4 +1,5 @@
-# Manual release: check, build (GitHub apk + Play aab), Play closed testing, push bump + tag, GitHub release.
+# Manual release: approve + check, build (GitHub + F-Droid apk, Play aab), push bump + tag, Play closed testing, GitHub release.
+# The Approval environment holds the only reviewer gate; Release holds the secrets.
 # Notes come from docs/release-notes.md, which must change between releases.
 name: Release
 run-name: Release ${{ inputs.version }}
@@ -29,6 +30,7 @@ env:
 jobs:
   check:
     runs-on: ubuntu-latest
+    environment: Approval
     outputs:
       sha: ${{ steps.check.outputs.sha }}
       code: ${{ steps.check.outputs.code }}
@@ -40,6 +42,8 @@ jobs:
 
       - name: Check version
         id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Bad version: $VERSION"; exit 1; }
           if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then echo "Tag v$VERSION already exists"; exit 1; fi
@@ -47,7 +51,8 @@ jobs:
           if [[ "$(printf '%s\n%s\n' "$current" "$VERSION" | sort -V | tail -1)" != "$VERSION" || "$current" == "$VERSION" ]]; then
             echo "Version $VERSION is not higher than $current"; exit 1
           fi
-          last=$(git describe --tags --abbrev=0)
+          # Latest non-prerelease, so notes reused from a prerelease still pass.
+          last=$(gh release view --json tagName -q .tagName)
           if git diff --quiet "$last" -- docs/release-notes.md; then echo "docs/release-notes.md has not changed since $last"; exit 1; fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "code=$(( $(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts) + 1 ))" >> "$GITHUB_OUTPUT"
@@ -60,10 +65,17 @@ jobs:
           - store: github
             tasks: testGithubReleaseUnitTest assembleGithubRelease
             output: app/build/outputs/apk/github/release/app-github-release.apk
+            file: ""
+            ext: apk
+          - store: fdroid
+            tasks: assembleFdroidRelease
+            output: app/build/outputs/apk/fdroid/release/app-fdroid-release.apk
+            file: -fdroid
             ext: apk
           - store: play
             tasks: bundlePlayRelease
             output: app/build/outputs/bundle/playRelease/app-play-release.aab
+            file: ""
             ext: aab
     name: build (${{ matrix.store }})
     runs-on: ubuntu-latest
@@ -87,57 +99,83 @@ jobs:
       - name: Bump version
         run: sed -i -E 's/versionCode = [0-9]+/versionCode = ${{ needs.check.outputs.code }}/; s/versionName = "[^"]+"/versionName = "${{ inputs.version }}"/' app/build.gradle.kts
 
+      # Passwords and alias go in as env vars: keystore.properties would mangle backslashes.
       - name: Write signing config
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           [[ -n "$KEYSTORE_BASE64" && -n "$KEY_ALIAS" ]] || { echo "Signing secrets are empty"; exit 1; }
           echo "$KEYSTORE_BASE64" | base64 -d > app/release.jks
-          printf 'storeFile=release.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
-            "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > keystore.properties
+          echo 'storeFile=release.jks' > keystore.properties
 
       - name: Build
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew -Dorg.gradle.jvmargs=-Xmx6g --no-daemon ${{ matrix.tasks }}
 
       - name: Collect outputs
         run: |
           mkdir out
-          cp ${{ matrix.output }} "out/sponka-$VERSION.${{ matrix.ext }}"
-          if [[ "${{ matrix.store }}" == "play" ]]; then cp app/build/outputs/mapping/playRelease/mapping.txt out/; fi
+          cp ${{ matrix.output }} "out/sponka-$VERSION${{ matrix.file }}.${{ matrix.ext }}"
+          cp app/build/outputs/mapping/${{ matrix.store }}Release/mapping.txt "out/sponka-$VERSION-${{ matrix.store }}-mapping.txt"
 
       - uses: actions/upload-artifact@v4
         with:
           name: sponka-${{ inputs.version }}-${{ matrix.store }}
           path: out/*
 
-  # Before the push: a failed upload then leaves master and tags untouched.
-  publish-play:
+  # Pushed before any upload, so a failed upload can be re-run without reusing a used versionCode.
+  # --atomic: if master moved since the check, neither master nor the tag is updated.
+  tag:
     needs: [check, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+
+      - name: Push version bump and tag
+        run: |
+          sed -i -E 's/versionCode = [0-9]+/versionCode = ${{ needs.check.outputs.code }}/; s/versionName = "[^"]+"/versionName = "${{ inputs.version }}"/' app/build.gradle.kts
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Bumped the version to $VERSION"
+          git tag "v$VERSION"
+          git push --atomic origin HEAD:master "v$VERSION"
+
+  publish-play:
+    needs: tag
     if: ${{ !inputs.prerelease }}
     runs-on: ubuntu-latest
     environment: Release
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.check.outputs.sha }}
+          ref: v${{ inputs.version }}
 
       - uses: actions/download-artifact@v4
         with:
           name: sponka-${{ inputs.version }}-play
           path: out
 
-      - name: Check master did not move
-        run: |
-          [[ "$(git ls-remote origin refs/heads/master | cut -f1)" == "${{ needs.check.outputs.sha }}" ]] || { echo "master moved since the check, run again"; exit 1; }
-
       - name: Write release notes
         run: |
           mkdir whatsnew
-          # Play allows 500 characters: keep whole lines up to that.
-          awk '{ n += length($0) + 1; if (n > 500) exit; print }' docs/release-notes.md > whatsnew/whatsnew-en-US
+          # Play allows 500 characters: keep whole lines up to that, or cut the first line.
+          python3 - <<'PY'
+          text = open("docs/release-notes.md", encoding="utf-8").read()
+          out = ""
+          for line in text.splitlines(keepends=True):
+              if len(out) + len(line) > 500:
+                  break
+              out += line
+          if not out.strip():
+              out = text[:497] + "..."
+          open("whatsnew/whatsnew-en-US", "w", encoding="utf-8").write(out)
+          PY
           if ! cmp -s docs/release-notes.md whatsnew/whatsnew-en-US; then echo "::warning::Release notes cut to 500 characters for Play"; fi
 
       # For production: set track to production, or promote the alpha release in the Play Console.
@@ -150,32 +188,28 @@ jobs:
           releaseName: ${{ inputs.version }}
           track: alpha
           status: completed
-          mappingFile: out/mapping.txt
+          mappingFile: out/sponka-${{ inputs.version }}-play-mapping.txt
           whatsNewDirectory: whatsnew
 
   publish-github:
-    needs: [check, build, publish-play]
-    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.publish-play.result == 'success' || needs.publish-play.result == 'skipped') }}
+    needs: [tag, publish-play]
+    if: ${{ !cancelled() && needs.tag.result == 'success' && (needs.publish-play.result == 'success' || needs.publish-play.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ needs.check.outputs.sha }}
+          ref: v${{ inputs.version }}
 
       - uses: actions/download-artifact@v4
         with:
           name: sponka-${{ inputs.version }}-github
 
-      # The push is rejected if master moved since the check, so nothing is tagged then.
-      - name: Push version bump and tag
-        run: |
-          sed -i -E 's/versionCode = [0-9]+/versionCode = ${{ needs.check.outputs.code }}/; s/versionName = "[^"]+"/versionName = "${{ inputs.version }}"/' app/build.gradle.kts
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "Bumped the version to $VERSION"
-          git tag "v$VERSION"
-          git push origin HEAD:master "v$VERSION"
+      - uses: actions/download-artifact@v4
+        with:
+          name: sponka-${{ inputs.version }}-fdroid
 
+      # The github apk goes up first: older self-updaters take the first .apk asset.
+      # Delete first so a retry after a half-made release starts clean; the tag stays.
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -183,8 +217,12 @@ jobs:
           flags=(--latest)
           [[ "${{ inputs.prerelease }}" == "true" ]] && flags=(--prerelease --latest=false)
           for i in 1 2 3; do
+            gh release delete "v$VERSION" --yes 2>/dev/null || true
             gh release create "v$VERSION" "sponka-$VERSION.apk" \
-              --title "$VERSION" --target master --notes-file docs/release-notes.md "${flags[@]}" && exit 0
+              --title "$VERSION" --verify-tag --notes-file docs/release-notes.md "${flags[@]}" \
+              && gh release upload "v$VERSION" "sponka-$VERSION-fdroid.apk" \
+                "sponka-$VERSION-github-mapping.txt" "sponka-$VERSION-fdroid-mapping.txt" \
+              && exit 0
             sleep 20
           done
           exit 1

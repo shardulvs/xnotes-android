@@ -38,7 +38,7 @@ object UpdateChecker {
                 val apkUrl = json.optJSONArray("assets")?.let { arr ->
                     (0 until arr.length()).asSequence()
                         .map { arr.getJSONObject(it) }
-                        .firstOrNull { it.optString("name").endsWith(".apk", ignoreCase = true) }
+                        .firstOrNull { it.optString("name").let { n -> n.endsWith(".apk", true) && !n.contains("fdroid", true) } }
                         ?.optString("browser_download_url")?.ifEmpty { null }
                 }
                 if (isNewer(parseVersion(latest), parseVersion(currentVersionName)))
