@@ -419,4 +419,50 @@ class FlowPaginationTest {
         val lines = layout.layout(flow, pages(1), 150).pages[0].lines
         assertEquals(listOf(0, 1), lines.map { it.quoteId })
     }
+
+    // --- heading keep-with-next ---
+
+    @Test
+    fun aHeadingKeepsWithItsFirstLineAcrossPages() {
+        // Two 15.6-tall lines leave 18.8 on a 50-high page: enough for an h6 (17.16)
+        // alone, not enough for h6 + body (32.76), so both move to page 1 together.
+        val flow = flowOf("a", "b", "head", "body")
+        flow.paragraphs[2].headingLevel = 6
+        val frame = layout.layout(flow, pages(2), 150)
+        assertEquals(listOf(0, 1), frame.pages[0].lines.map { it.paraIndex })
+        assertEquals(listOf(2, 3), frame.pages[1].lines.map { it.paraIndex })
+        assertEquals(0.0, frame.pages[1].lines[0].top, 1e-9)
+    }
+
+    @Test
+    fun aHeadingKeepsAcrossASingleBlankSpacerLine() {
+        // One 15.6 line leaves 34.4; h6 (17.16) + blank (15.6) + body (15.6) = 48.36 <= 50.
+        val flow = flowOf("a", "head", "", "body")
+        flow.paragraphs[1].headingLevel = 6
+        val frame = layout.layout(flow, pages(2), 150)
+        assertEquals(listOf(0), frame.pages[0].lines.map { it.paraIndex })
+        assertEquals(listOf(1, 2, 3), frame.pages[1].lines.map { it.paraIndex })
+    }
+
+    @Test(timeout = 5_000)
+    fun aMultiLineHeadingStaysTogetherAndOversizedHeadingTerminates() {
+        // h3 (18.6pt, 24.18 per line) wraps to two lines (48.36 <= 50) followed by a
+        // display formula taller than the page (57.6): the heading still moves whole
+        // onto page 1 rather than splitting across page 0 and page 1.
+        val flow = mathFlow("a" to plain, "aaaaaaa bbbbbbb" to plain, "x^2" to displayMath)
+        flow.paragraphs[1].headingLevel = 3
+        val frame = mathLayout.layout(flow, pages(3), 150)
+        assertEquals(listOf(0), frame.pages[0].lines.map { it.paraIndex })
+        assertEquals(listOf(1, 1), frame.pages[1].lines.map { it.paraIndex })
+        assertEquals(listOf(2), frame.pages[2].lines.map { it.paraIndex })
+        assertEquals(0, frame.extraPagesNeeded)
+
+        // Already at the top of a page, a heading + oversized formula places without a blank page.
+        val atTop = mathFlow("head" to plain, "x^2" to displayMath)
+        atTop.paragraphs[0].headingLevel = 1
+        val topFrame = mathLayout.layout(atTop, pages(2), 150)
+        assertEquals(listOf(0), topFrame.pages[0].lines.map { it.paraIndex })
+        assertEquals(listOf(1), topFrame.pages[1].lines.map { it.paraIndex })
+        assertEquals(0, topFrame.extraPagesNeeded)
+    }
 }

@@ -339,7 +339,9 @@ object FlowPainter {
 
     private fun paintMarker(r: Renderer, frame: FlowFrame, line: PlacedLine, m: Marker) {
         val color = frame.defaultColor
-        val ascent = line.baseline - line.top
+        // Anchor markers to the paragraph's prose ascent rather than the line's full ascent so
+        // a tall inline formula does not inflate bullets or checkboxes or pull them above prose.
+        val ascent = line.textAscent
         when (m.kind) {
             ListKind.BULLET -> {
                 val radius = (ascent * 0.16).coerceIn(2.0, 6.0)

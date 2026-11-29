@@ -1,9 +1,12 @@
 package com.xnotes.core.text
 
+import com.xnotes.core.FakeMathTypesetter
 import com.xnotes.core.FakeRenderer
 import com.xnotes.core.FakeTextMeasurer
+import com.xnotes.core.geometry.Pt
 import com.xnotes.core.geometry.Rect
 import com.xnotes.core.model.Rgba
+import com.xnotes.core.pal.FontSpec
 import com.xnotes.core.pal.Mark
 import com.xnotes.core.pal.Renderer
 import org.junit.Assert.assertEquals
@@ -225,5 +228,52 @@ class FlowPainterTest {
         assertTrue(ops.any { it.startsWith("drawTextRun:Warning@") })
         assertTrue(ops.any { it.startsWith("strokePolygon") })
         assertTrue(ops.indexOfFirst { it == "fillRect" } < ops.indexOfFirst { it.startsWith("drawTextRun:x@") })
+    }
+
+    @Test
+    fun listMarkersUseProseAscentOnTallMathLines() {
+        val mathLayout = FlowLayout(FakeTextMeasurer(), FakeMathTypesetter())
+        val flow = TextFlow().apply {
+            margins = FlowMargins(0.0, 0.0, 0.0, 0.0)
+            paragraphs.add(Paragraph(mutableListOf(Run("plain")), list = ListKind.BULLET))
+            paragraphs.add(Paragraph(mutableListOf(Run("x^2", CharStyle(math = true))), list = ListKind.BULLET))
+            paragraphs.add(Paragraph(mutableListOf(Run("todo")), list = ListKind.CHECK))
+            paragraphs.add(Paragraph(mutableListOf(Run("x^2", CharStyle(math = true))), list = ListKind.CHECK))
+        }
+        val frame = mathLayout.layout(flow, listOf(PageBox(200.0, 200.0)), 150)
+        val lines = frame.pages[0].lines
+        assertTrue(lines[1].baseline - lines[1].top > lines[0].textAscent)
+        assertEquals(lines[0].textAscent, lines[1].textAscent, 1e-9)
+
+        val bullets = mutableListOf<Pair<Pt, Double>>()
+        val boxes = mutableListOf<Rect>()
+        val inner = FakeRenderer()
+        val recorder = object : Renderer by inner {
+            override fun drawBullet(center: Pt, radius: Double, baseline: Double, font: FontSpec, color: Rgba) {
+                bullets += center to radius
+                inner.drawBullet(center, radius, baseline, font, color)
+            }
+
+            override fun drawCheckbox(
+                box: Rect,
+                stroke: Double,
+                checked: Boolean,
+                baseline: Double,
+                font: FontSpec,
+                color: Rgba,
+            ) {
+                boxes += box
+                inner.drawCheckbox(box, stroke, checked, baseline, font, color)
+            }
+        }
+        FlowPainter.paintPage(recorder, frame, 0, Rect(0.0, 0.0, 200.0, 200.0))
+
+        assertEquals(2, bullets.size)
+        assertEquals(bullets[0].second, bullets[1].second, 1e-9)
+        assertEquals(lines[0].baseline - bullets[0].first.y, lines[1].baseline - bullets[1].first.y, 1e-9)
+
+        assertEquals(2, boxes.size)
+        assertEquals(boxes[0].w, boxes[1].w, 1e-9)
+        assertEquals(boxes[0].h, boxes[1].h, 1e-9)
     }
 }

@@ -549,6 +549,7 @@ class FlowLayout(private val measurer: TextMeasurer, private val math: MathTypes
                 if (page > throughPage) break
             }
             val quote = para.quote
+            var placedCalloutTitle = false
             if (quote != null && flow.paragraphs.getOrNull(paraIndex - 1)?.quote !== quote) {
                 quoteId++
                 val kind = quote.kind
@@ -575,6 +576,7 @@ class FlowLayout(private val measurer: TextMeasurer, private val math: MathTypes
                         ),
                     )
                     y += titleH
+                    placedCalloutTitle = true
                 }
             }
             val level = para.indent.coerceIn(0, Paragraph.MAX_INDENT)
@@ -590,6 +592,27 @@ class FlowLayout(private val measurer: TextMeasurer, private val math: MathTypes
             var rect = contentRects.getOrElse(page) { spare }
             var avail = (rect.w - indentPx).coerceAtLeast(MIN_LINE_WIDTH)
             var lines = breakLines(flow, para, avail)
+            // Keep headings whole and attached to their opening line so a heading never splits
+            // across pages or sits stranded at the bottom of a page.
+            if (para.headingLevel > 0 && !placedCalloutTitle && y > rect.top + EPS) {
+                val headingH = lines.sumOf { it.height }
+                val keepWithH = headingKeepWithHeight(flow, cells, paraIndex, rect)
+                val nextRect = contentRects.getOrElse(page + 1) { spare }
+                val totalNeeded = headingH + keepWithH
+                val pushTogether = y + totalNeeded > rect.bottom + EPS && totalNeeded <= nextRect.h + EPS
+                val pushHeading = lines.size > 1 && y + headingH > rect.bottom + EPS && headingH <= nextRect.h + EPS
+                if (pushTogether || pushHeading) {
+                    page++
+                    if (page > throughPage) break
+                    rect = nextRect
+                    y = rect.top
+                    val widthNow = (rect.w - indentPx).coerceAtLeast(MIN_LINE_WIDTH)
+                    if (widthNow != avail) {
+                        avail = widthNow
+                        lines = breakLines(flow, para, avail)
+                    }
+                }
+            }
             var li = 0
             var firstLine = true
             while (li < lines.size) {
@@ -630,6 +653,48 @@ class FlowLayout(private val measurer: TextMeasurer, private val math: MathTypes
     private fun indentOf(para: Paragraph): Double =
         (if (para.quote != null) QUOTE_INSET_PX else 0.0) + para.indent * INDENT_STEP_PX +
             if (para.list != ListKind.NONE) MARKER_GUTTER_PX else 0.0
+
+    /**
+     * Vertical room to keep beneath a heading at [paraIndex]: at most one blank
+     * spacer paragraph plus the first line of the following paragraph (or a table's
+     * opening row). Stops at a manual page break or a second blank line.
+     */
+    private fun headingKeepWithHeight(
+        flow: TextFlow,
+        cells: CellIndex,
+        paraIndex: Int,
+        rect: Rect,
+    ): Double {
+        val para = flow.paragraphs[paraIndex]
+        var idx = paraIndex + 1
+        var skippedBlank = false
+        var acc = 0.0
+        while (idx < flow.paragraphs.size) {
+            val next = flow.paragraphs[idx]
+            if (next.breakBefore) return 0.0
+            val block = cells.blockAt(idx)
+            if (block != null) {
+                val pad = block.table.style.paddingPt * TableStyle.PX_PER_PT
+                val minH = block.table.minHeightPt(0) * TableStyle.PX_PER_PT
+                val lineW = block.table.style.lineWidthPt * TableStyle.PX_PER_PT
+                return acc + lineW / 2.0 + maxOf(minH, defaultSlotHeight(flow) + 2 * pad)
+            }
+            if (next.length == 0 && next.isDefaultStyle()) {
+                if (skippedBlank) return 0.0
+                skippedBlank = true
+                acc += breakLines(flow, next, rect.w.coerceAtLeast(MIN_LINE_WIDTH)).first().height
+                idx++
+                continue
+            }
+            if (next.quote?.kind != null && next.quote !== para.quote) {
+                val m = measurer.metrics(FontSpec(flow.defaultSizePt, flow.defaultFace, bold = true))
+                acc += m.height + TITLE_GAP
+            }
+            val nextAvail = (rect.w - indentOf(next)).coerceAtLeast(MIN_LINE_WIDTH)
+            return acc + breakLines(flow, next, nextAvail).first().height
+        }
+        return 0.0
+    }
 
     /** The mark for a break whose page's text ends at [y]: just [below] it, or else just above it. */
     private fun breakMark(flow: TextFlow, rect: Rect, y: Double, below: Boolean): BreakMark {
@@ -928,6 +993,7 @@ class FlowLayout(private val measurer: TextMeasurer, private val math: MathTypes
             quoteId = quoteId,
             quoteBar = contentRect.left,
             callout = para.quote?.kind,
+            textAscent = shape.emptyMetrics.ascent,
         )
     }
 
