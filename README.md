@@ -57,7 +57,9 @@ Some of the major features planned for the near future:
 - **Real-time Collaboration**
 - **Additional Cloud Sync Providers**
 
-Beyond these milestones, I do my best to implement community requests, though I have to prioritize some over others. As a general rule: if I assign myself to an issue, it means it is either actively in development or next in line :D
+"Beyond these milestones, I do my best to implement community requests, though I have to prioritize some over others. As a general rule: if I assign myself to an issue, it means it is either actively in development or next in line :D"
+
+- @NeDDy3z, our developper
 
 ## Install
 
