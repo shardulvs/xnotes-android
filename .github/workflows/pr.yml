@@ -1,0 +1,102 @@
+# Runs on every PR (and by hand): unit tests, all flavors compile, lint, and a debug apk to try on a device.
+name: PR checks
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: gradle/actions/wrapper-validation@v5
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      # Tests run on github only; the other flavors just have to compile, as their own source sets differ.
+      - name: Unit tests and flavor compile
+        run: ./gradlew -Dorg.gradle.jvmargs=-Xmx6g --continue testGithubDebugUnitTest compilePlayDebugKotlin compileFdroidDebugKotlin
+
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: test-reports
+          path: app/build/reports/tests/
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Lint
+        run: ./gradlew -Dorg.gradle.jvmargs=-Xmx6g lintGithubDebug
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: lint-report
+          path: app/build/reports/lint-results-githubDebug.html
+
+  # Same ccache setup as release.yml; debug flags differ, so it keeps its own cache.
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_COMPILERCHECK: content
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: Install NDK, CMake and ccache
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" "cmake;3.22.1" >/dev/null
+          command -v ccache >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ccache; }
+
+      - uses: actions/cache@v6
+        with:
+          path: .ccache
+          key: ccache-debug-${{ github.run_id }}
+          restore-keys: ccache-debug-
+
+      - name: Build debug apk
+        run: |
+          ./gradlew -Dorg.gradle.jvmargs=-Xmx6g assembleGithubDebug
+          ccache -s
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sponka-debug-apk
+          path: app/build/outputs/apk/github/debug/*.apk
+          retention-days: 7
