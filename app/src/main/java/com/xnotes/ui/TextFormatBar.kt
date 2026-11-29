@@ -28,8 +28,8 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.FormatAlignCenter
 import androidx.compose.material.icons.filled.FormatAlignJustify
-import androidx.compose.material.icons.filled.FormatAlignLeft
-import androidx.compose.material.icons.filled.FormatAlignRight
+import androidx.compose.material.icons.automirrored.filled.FormatAlignLeft
+import androidx.compose.material.icons.automirrored.filled.FormatAlignRight
 import androidx.compose.material.icons.filled.FormatBold
 import androidx.compose.material.icons.filled.FormatItalic
 import androidx.compose.material.icons.filled.FormatListNumbered
@@ -172,9 +172,9 @@ fun TextFormatBar(editor: Editor) {
 }
 
 private fun alignIcon(align: ParaAlign): ImageVector = when (align) {
-    ParaAlign.LEFT -> Icons.Filled.FormatAlignLeft
+    ParaAlign.LEFT -> Icons.AutoMirrored.Filled.FormatAlignLeft
     ParaAlign.CENTER -> Icons.Filled.FormatAlignCenter
-    ParaAlign.RIGHT -> Icons.Filled.FormatAlignRight
+    ParaAlign.RIGHT -> Icons.AutoMirrored.Filled.FormatAlignRight
     ParaAlign.JUSTIFY -> Icons.Filled.FormatAlignJustify
 }
 

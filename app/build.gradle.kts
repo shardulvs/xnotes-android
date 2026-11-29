@@ -139,6 +139,8 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+        // LatexInternals suppresses INVISIBLE_REFERENCE on purpose; this only silences the warning about that.
+        freeCompilerArgs.add("-Xdont-warn-on-error-suppression")
     }
 }
 

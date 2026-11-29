@@ -328,8 +328,9 @@ internal class PageTagger(private val tags: PdfTags, val page: PdfTags.PageTags,
         if (open && want === owner) return
         close()
         if (want == null) {
-            cs.appendRawCommands("/Artifact BMC\n")
+            cs.beginMarkedContent(COSName.ARTIFACT)
         } else {
+            @Suppress("DEPRECATION") // no API for an inline MCID dictionary
             cs.appendRawCommands("/${want.type} <</MCID ${page.mcid(want)}>> BDC\n")
         }
         open = true
@@ -344,7 +345,7 @@ internal class PageTagger(private val tags: PdfTags, val page: PdfTags.PageTags,
 
     fun close() {
         if (!open) return
-        cs.appendRawCommands("EMC\n")
+        cs.endMarkedContent()
         open = false
         owner = null
     }

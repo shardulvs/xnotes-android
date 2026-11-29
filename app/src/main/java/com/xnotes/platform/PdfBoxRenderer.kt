@@ -176,9 +176,9 @@ internal class PdfBoxRenderer(
         oy += dy * sy
     }
 
-    override fun scale(sxFactor: Double, syFactor: Double) {
-        sx *= sxFactor
-        sy *= syFactor
+    override fun scale(sx: Double, sy: Double) {
+        this.sx *= sx
+        this.sy *= sy
     }
 
     override fun clipRect(rect: Rect) {
@@ -227,6 +227,7 @@ internal class PdfBoxRenderer(
         val rgb = doubleArrayOf(color.r / 255.0, color.g / 255.0, color.b / 255.0)
         if (!InkRuns.append(sb, centers, radii, from, count, ox, oy, sx, sy, scaleAbs, rgb)) return
         tag()
+        @Suppress("DEPRECATION") // prebuilt path operators, far faster than one API call per point
         translucent(color) { cs.appendRawCommands(sb.toString()) }
     }
 
@@ -612,6 +613,7 @@ internal class PdfBoxRenderer(
                 if (font != null) {
                     if (inHex) sb.append('>')
                     sb.append("] TJ\n")
+                    @Suppress("DEPRECATION") // TJ with kerning has no API equivalent
                     cs.appendRawCommands(sb.toString())
                     sb.setLength(0)
                 }
@@ -633,6 +635,7 @@ internal class PdfBoxRenderer(
         }
         if (inHex) sb.append('>')
         sb.append("] TJ\n")
+        @Suppress("DEPRECATION")
         cs.appendRawCommands(sb.toString())
         cs.endText()
     }

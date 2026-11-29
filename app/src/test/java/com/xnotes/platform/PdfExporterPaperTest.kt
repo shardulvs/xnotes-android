@@ -50,7 +50,7 @@ class PdfExporterPaperTest {
         var ours = false
         for (token in parser.tokens) {
             if (token is COSNumber) {
-                args += token.doubleValue()
+                args += token.floatValue().toDouble()
                 continue
             }
             if (token !is Operator) {

@@ -4,6 +4,7 @@ import com.xnotes.core.geometry.Rect
 import com.xnotes.core.model.forExport
 import android.content.Context
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.cos.COSName
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
@@ -76,11 +77,11 @@ object CanvasPdfExporter {
             val page = PDPage(PDRectangle(wPts, hPts))
             outDoc.addPage(page)
             PDPageContentStream(outDoc, page).use { cs ->
-                cs.appendRawCommands("/Artifact BMC\n")
+                cs.beginMarkedContent(COSName.ARTIFACT)
                 cs.setNonStrokingColor(paperColor.r / 255f, paperColor.g / 255f, paperColor.b / 255f)
                 cs.addRect(0f, 0f, wPts, hPts)
                 cs.fill()
-                cs.appendRawCommands("EMC\n")
+                cs.endMarkedContent()
                 if (!paintContent(cs, ctx, page, doc, items, layout, hPts, onProgress, isCancelled)) return
             }
             ctx.finish()

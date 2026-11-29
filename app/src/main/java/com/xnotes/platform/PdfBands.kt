@@ -169,7 +169,7 @@ internal object PdfBands {
     private fun moveArray(arr: COSArray, m: Mover) {
         val type = (arr.getObject(1) as? COSName)?.name ?: return
         val box = m.frame.toUser(Rect(0.0, 0.0, m.page.sourceWidth, m.page.sourceHeight))
-        fun num(i: Int): Double? = (arr.getObject(i) as? COSNumber)?.doubleValue()
+        fun num(i: Int): Double? = (arr.getObject(i) as? COSNumber)?.floatValue()?.toDouble()
         fun set(i: Int, v: Double) { if (i < arr.size() && arr.getObject(i) is COSNumber) arr.set(i, COSFloat(v.toFloat())) }
         when (type) {
             "XYZ" -> {
@@ -245,7 +245,7 @@ internal object PdfBands {
             arr ?: return
             for (i in 0 until arr.size()) {
                 val v = arr.getObject(i) as? COSNumber ?: continue
-                arr.set(i, COSFloat((v.doubleValue() + if (i % 2 == 0) d.x else d.y).toFloat()))
+                arr.set(i, COSFloat((v.floatValue().toDouble() + if (i % 2 == 0) d.x else d.y).toFloat()))
             }
         }
         pairs(dict.getDictionaryObject(COSName.RECT) as? COSArray)

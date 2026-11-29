@@ -530,11 +530,11 @@ object PdfExporter {
         val frame = PageFrame(Affine.IDENTITY, ins.left * s, hPts - ins.top * s, s)
         PDPageContentStream(ctx.doc, pdfPage).use { cs ->
             val paper = paperColor(page)
-            if (ctx.tags != null) cs.appendRawCommands("/Artifact BMC\n")
+            if (ctx.tags != null) cs.beginMarkedContent(COSName.ARTIFACT)
             cs.setNonStrokingColor(paper.r / 255f, paper.g / 255f, paper.b / 255f)
             cs.addRect(0f, 0f, wPts, hPts)
             cs.fill()
-            if (ctx.tags != null) cs.appendRawCommands("EMC\n")
+            if (ctx.tags != null) cs.endMarkedContent()
             paintItems(cs, ctx, pdfPage, page, frame, footprintOf(page, ins), paintRuling, flow)
         }
         PdfMarkups.write(ctx, pdfPage, page.markups, frame)

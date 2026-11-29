@@ -78,12 +78,15 @@ internal class OutlineCapture : Canvas() {
     override fun quickReject(left: Float, top: Float, right: Float, bottom: Float): Boolean = false
 
     @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
     override fun quickReject(rect: RectF, type: EdgeType): Boolean = false
 
     @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
     override fun quickReject(path: Path, type: EdgeType): Boolean = false
 
     @Deprecated("Deprecated in Java")
+    @Suppress("DEPRECATION")
     override fun quickReject(left: Float, top: Float, right: Float, bottom: Float, type: EdgeType): Boolean = false
 
     override fun getWidth(): Int = HUGE
