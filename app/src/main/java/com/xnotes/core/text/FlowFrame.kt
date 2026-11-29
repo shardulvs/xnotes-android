@@ -99,6 +99,8 @@ class PlacedLine(
     val quoteBar: Double = 0.0,
     /** The callout's kind, null for a plain quote. */
     val callout: CalloutKind? = null,
+    /** The paragraph's prose ascent, unaffected by tall inline formulas, so list markers stay proportional. */
+    val textAscent: Double = baseline - top,
 ) {
     val height: Double get() = bottom - top
 
