@@ -4,6 +4,14 @@
 
 Start with the [wiki](https://github.com/NeDDy3z/Sponka/wiki). It has short tutorials for everything Sponka adds on top of xnotes: cloud sync, handwriting to text and math, importing and reading files, shapes and tables, selecting and erasing, and the settings. The full list of additions is in [ADDITIONS.md](ADDITIONS.md).
 
+Quick help:
+
+- [Supported file formats](https://github.com/NeDDy3z/Sponka/wiki/Files-and-links#supported-formats)
+- [Set up cloud sync](https://github.com/NeDDy3z/Sponka/wiki/Cloud-Sync#set-it-up) and [sort out sync conflicts](https://github.com/NeDDy3z/Sponka/wiki/Cloud-Sync#conflicts)
+- [Handwriting to text and math (OCR)](https://github.com/NeDDy3z/Sponka/wiki/OCR)
+- [Tips and hidden features](https://github.com/NeDDy3z/Sponka/wiki/Tips-and-hidden-features)
+- [FAQ](https://github.com/NeDDy3z/Sponka/wiki/FAQ)
+
 ## Open an issue
 
 | | |
@@ -19,4 +27,4 @@ For bugs, screenshots/screen recordings help a lot. For sync problems, add the l
 
 ## Bugs in the original xnotes
 
-If a does affect the original [xnotes](https://github.com/shardulvs/xnotes-android) too, you can post it here too, I'll fix the bug and then propagate the fix to upstream. 
+If a bug affects the original [xnotes](https://github.com/shardulvs/xnotes-android) too, you can still post it here. I'll fix it and send the fix upstream.

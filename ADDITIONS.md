@@ -1,52 +1,64 @@
 # Additions to the original xnotes
 
-- **Cloud sync**: sync notes and settings to a cloud service picked in Preferences (Filen or Nextcloud) from the sidebar or by pulling down on Home. Trash, colours, pins and recents sync too, the note just closed goes first, and syncs run in the background. Downloads are written safely, so a crash, a cut-off download or a folder without rename support can't damage or lose a note. The sidebar shows a progress bar and when it last synced, a strip inside a note shows a sync in progress, a sync log page lists each run, and the screen can be kept on while syncing.
-- **Sync conflicts**: a note changed on two devices is merged page by page. Only when both changed the same page is the other device's version saved as a "Sync Conflict" copy, marked with an orange triangle, and its 3-dot menu has a "Sync conflict" option that explains what happened, which pages and on which device. A popup on Home lists new conflicts with a link to the sync log.
+- **Cloud sync**: sync notes and settings to a cloud service picked in Preferences (Filen or Nextcloud) from the sidebar or by pulling down on Home. Trash, colours, pins, recents and your reading position in files sync too. The note you just closed goes first, and syncs run in the background, also when the app closes. Downloads are written safely, so a crash, a cut-off download or a folder without rename support can't damage or lose a note. The sidebar shows a progress bar and the time of the last sync, and a strip inside a note shows a running sync. A notification shows a running or failed sync, and a sync log page lists each run. The screen can stay on while syncing. It syncs once a day by default or can be set to Never, and it warns you when Android limits battery use.
+- **Sync conflicts**: a note changed on two devices is merged page by page. If both devices changed the same page, the other device's version is saved as a "Sync Conflict" copy with an orange triangle. Its 3-dot menu has a "Sync conflict" option that explains what happened, which pages and on which device. A popup on Home lists new conflicts with a link to the sync log.
 - **Handwriting to text**: turn selected handwriting into an editable text box, in a language picked in Preferences whose model is downloaded or deleted there.
-- **Handwriting to math**: turn handwritten formulas into editable LaTeX, either with an on-device model picked and downloaded in Preferences or with a custom LLM API (any image-reading model in the OpenAI format, public or self-hosted). Conversion runs in the background with suggestions under the formula, a short training teaches each model your handwriting, fixes to converted formulas are learned too, and the training syncs and is backed up.
+- **Handwriting to math**: turn handwritten formulas into editable LaTeX, either with an on-device model picked and downloaded in Preferences or with a custom LLM API (any image-reading model in the OpenAI format, public or self-hosted). Conversion runs in the background and shows suggestions under the formula. Equation detection and display equations can be turned off. A short training teaches each model your handwriting, and it also learns from your fixes. The training syncs and is backed up.
+- **File reader**: open md, docx, odt, rtf, txt, xml, tex, html, pptx, ppt, odp, xlsx, csv, epub, fb2, mobi, azw and image files as they are, or convert them to notes. The reader has page views, a side panel with contents, bookmarks and search, themes, paper looks, autoscroll and tap to turn. Markdown shows LaTeX and HTML tags, slides keep their layout and spreadsheets keep cell styles. Books show their cover in the explorer.
+- **Tabs and split screen**: keep several notes and files open as colour-coded tabs, reorder them by dragging, open a tab in split screen, swap sides, or close them all from the all-tabs list. Each tab remembers if it was read-only.
+- **File import**: create notes from images, txt, rtf, html, xml, tex, docx, odt, pptx, ppt, xlsx and csv, on top of the PDF and Markdown import xnotes has.
+- **Import into a note**: import a file into an existing note, add images or photos as pages, import several images at once, or drop them into a note.
+- **Tables**: a table shape on the page (not the typed-text table). Row and column bars select, resize, add and remove rows and columns. Tables can have a line colour, dashed or neon lines, fill, borders, corners and colours for single cells, and can be saved to the pencilcase.
+- **Pencilcase**: a floating bar for saved tools, shown or hidden from its toolbar button. Plus saves the first tool. After that, the arrow slides out buttons to save the current pen, highlighter, eraser, tape or shape with its settings and colour. Long-press and drag to reorder items, and rename, edit, remove or clear them. A pen hovering over an item shows its name. A tap arms an item again. Drag the handle or long-press anywhere on it to move it. It snaps back to its corner or docks upright on the left or right edge.
+- **Note templates**: save a note as a template, browse them under Templates in the sidebar, and start a new note from one with search and sort.
+- **Shape snapping**: held strokes also snap to squares, upright triangles, waves, parabolas, cubics, exponentials and logarithms. Turn it on or off in the pen popup.
+- **Function curves**: a Functions page in the shape picker with x^n, roots, logs, exponentials, trig and inverse trig graphs and an editable formula and range.
+- **Smooth curve**: a curve shape next to the arrow that goes smoothly through its points. Drag a point to move it, drag a dot on the curve to add one, and double-tap a point to remove it.
+- **First-run setup**: a quick or full setup on first launch for language, storage, theme, sync, permissions, handwriting recognition and the toolbar, which can be run again from Preferences.
+- **Update check**: check GitHub for a newer release from Preferences, or get a popup on startup when one is out (this can be turned off). The GitHub build can download and install it inside the app.
+- **Finger drag options**: pick what a one-finger or two-finger drag does: draw with the current tool, pan and zoom, select, lasso or erase.
 - **Plain text to equation**: turn typed maths like `int_0^1 x^2 dx` into a formula.
 - **Maths keyboard**: a dedicated keyboard for equations and the formula editor.
-- **File import**: create notes from images, txt, rtf, html, epub, docx, xlsx and csv, on top of the PDF and Markdown import xnotes has.
-- **Import into a note**: import a file into an existing note, and add images or photos as pages.
-- **Read-only reader**: open md, docx, pptx, xlsx, csv and image files as they are, with LaTeX and HTML tags rendered in Markdown, or convert them to notes.
-- **Reader mode**: a toolbar button that locks a note for reading, with only navigation, search and zoom left in the bar.
-- **Find**: search text in the reader and Preferences, where checkbox options are found too.
-- **Shape snapping**: held strokes also snap to squares, upright triangles, waves, parabolas, cubics, exponentials and logarithms; toggle it in the pen popup.
-- **Tables**: a table shape on the page (not the typed-text table) with row and column bars for selecting, resizing, adding and removing, and a line colour in the table tool popup.
-- **Function curves**: a Functions page in the shape picker with x^n, roots, logs, exponentials, trig and inverse trig graphs and an editable formula and range.
-- **Circles from the centre**: circles grow out from where the drag starts.
+- **Document links**: link to another note or read-only file from the Insert menu, with an editable or hidden label shown after a paperclip, and open it with a tap. A back pill then returns to the note the link was opened from.
+- **Page curl and page modes**: pages curl like paper when turned, in notes and in the reader, with a page mode picker, tap to turn and a horizontal page strip.
+- **Selection and eraser filters**: pick which kinds of items (lines, highlighter, shapes, text boxes, images, tables, tape, audio) the select tool and the eraser take. The pens are one pen tool, and select and lasso are one tool.
+- **Colour drop**: drop a colour into a closed area to fill it, or onto highlighters, the selection, PDF markups and table lines to recolour them.
+- **Lasso eraser**: a lasso mode in the eraser popup that erases whatever the drawn loop takes once the pen lifts. The eraser can also grow the faster it moves, and the area eraser cuts strokes instead of removing them whole.
+- **Editable stickers**: a selection saved as a sticker stays editable when it is inserted again.
+- **Hide files**: hide files and folders on this device only, find them under Hidden in the sidebar, show them again with a switch, and hide .obsidian, .git and other dot files.
 - **Item links**: add tappable links to canvas items, and add or edit the link on selected text.
-- **Eyedropper**: pick a colour from anywhere on screen; the menu or dialog it was opened from comes back after the pick.
+- **Sidebar layout**: a folder tree, Sync now, Templates, Hidden and optional sections in a reorganised sidebar.
+- **Preferences categories**: Preferences open on a list of categories with icons, each on its own page. On tablets the list stays beside the page, and on wide screens it is in the Home sidebar. Turn it off in Appearance to get one long list.
+- **Find**: search text in the reader and Preferences, where checkbox options are found too.
+- **Rich paste**: pasted text keeps its formatting and LaTeX, bullet lines become lists, and Paste as plain text drops the formatting.
+- **Captions**: add a caption under an image or shape from its Add label/caption/link menu.
+- **Hide and reorder shapes**: hide single shapes or whole pages of the shape picker in Preferences > Toolbar, drag pages by their handle or long-press and drag chips to change the order, and reset the order in one tap.
+- **Selection toolbar**: mirror and lock sit in the toolbar, the tools and 3-dot menu are reordered and tidied, and the tools it shows can be picked.
+- **Change style**: Change style on a selection also recolours text boxes and links, and sets dashed, neon, fill, fill opacity, glow and pen type.
+- **Text toolbar**: the text toolbar is ordered like Google Docs or Word, with a slash button that opens the same menu as typing /.
+- **Zoom menu**: the toolbar zoom menu has a zoom lock and starred zoom levels, with an optional zoom bar on the canvas that can be turned off.
+- **Pan menu**: lock panning to one axis, and set its sensitivity and how long it glides.
+- **Angles**: rotation shows its angle and snaps to 45 degrees on quick turns, and lines show their angle and snap to it.
+- **Precise resize**: set the exact size of a selection in px or mm.
+- **Margin snapping**: images and shapes lightly snap to the page margins and centre.
+- **Translations**: Czech, Spanish, French, Russian and Ukrainian, and Chinese for Sponka's own strings.
+- **Home swipes**: pick what a swipe left or right on Home does: open or close the sidebar, go up a folder, or back into the folder just left.
+- **Read-only files side by side**: open a read-only file next to a note, or two read-only files next to each other.
+- **Port old notes**: rewrite notes that still hold the fork's old axes, number line, curve and function shapes in today's shapes, with a backup of each file.
 - **Whole selection**: a switch to select only items lying fully inside the band or lasso.
-- **Lasso eraser**: a lasso mode in the eraser popup that erases whatever the drawn loop takes once the pen lifts.
 - **Finger tap to select**: a finger tap selects, a finger drag still pans.
 - **Move grip**: drag small selections without hitting the resize handles.
 - **Readable selection**: the selection colour darkens on light pages and lightens on dark ones so it always stands out.
-- **Rotation snapping**: optionally snap rotation to 90 degrees.
-- **Sidebar layout**: a folder tree, Sync now and optional sections in a reorganised sidebar.
-- **Home swipes**: pick what a swipe left or right on Home does: open or close the sidebar, go up a folder, or back into the folder just left.
-- **Hide dot files**: hide .obsidian, .git and other dot files from the explorer.
-- **Side-by-side install**: n-notes has its own app id, so it installs next to the original xnotes.
-- **Update check**: check GitHub for a newer release from Preferences, or let a popup on startup say when one is out (can be turned off).
-- **Port old notes**: rewrite notes that still hold the fork's old axes, number line, curve and function shapes in today's shapes, with a backup of each file.
-- **Smooth curve**: a curve shape next to the arrow that runs smoothly through its points; drag a point to move it, drag a dot on the curve to add one, double-tap a point to remove it.
-- **Hide and reorder shapes**: hide single shapes or whole pages of the shape picker in Preferences > Toolbar, drag pages by their handle or long-press and drag chips to change the order, and reset the order in one tap.
-- **Document links**: link to another note or read-only file from the Insert menu, with an editable or hidden label shown after a paperclip, and open it with a tap. A back pill then returns to the note the link was opened from.
-- **Recolour text boxes**: Change style on a selection also recolours text boxes and links.
-- **Preferences categories**: Preferences open on a list of categories, each on its own page, with the categories kept beside it on tablets; turn it off in Appearance for one long list.
-- **Keep screen on**: keep the screen awake while the app is open.
-- **Read-only files side by side**: open a read-only file next to a note, or two read-only files next to each other.
-- **Captions**: add a caption under an image or shape from its Add label/caption/link menu.
-- **Margin snapping**: images and shapes lightly snap to the page margins and centre.
-- **Precise resize**: set the exact size of a selection in px or mm.
-- **Selection toolbar**: mirror and lock sit in the toolbar, and the tools and 3-dot menu are reordered and tidied.
-- **Text toolbar**: the text toolbar is ordered like Google Docs or Word, with a slash button that opens the same menu as typing /.
 - **Automatic text colour**: text colour follows the page background so text stays readable.
+- **Circles from the centre**: circles grow out from where the drag starts.
+- **Animated GIFs**: GIFs play on the page.
+- **Folder descriptions**: add a short description to a folder.
 - **General settings**: a General section in Preferences for app-wide options.
-- **Zoom menu**: the toolbar zoom menu has a zoom lock and starred zoom levels, with an optional zoom bar on the canvas that can be turned off.
-- **Pencilcase**: a floating bar for saved tools, shown or hidden from its toolbar button. Plus saves the first tool; after that the arrow slides out buttons that save the pen, highlighter, eraser, tape or shape in use with its settings and colour, reorder items by long-press and drag, rename them, or remove them. A pen hovering over an item shows its name. A tap arms an item again. Drag the handle to move it, or long-press anywhere on it; it snaps back to its corner or docks upright on the left or right edge.
-- **Pan menu**: lock panning to one axis, and set its sensitivity and how long it glides.
-- **Translations**: Czech, Spanish and French.
+- **Keep screen on**: keep the screen awake while the app is open.
+- **Disable back button**: stop Back from closing an open note.
+- **Side-by-side install**: Sponka has its own app id, so it installs next to the original xnotes.
+- ~~**Reader mode**: a toolbar button that locks a note for reading, with only navigation, search and zoom left in the bar.~~
+- ~~**Eyedropper**: pick a colour from anywhere on screen; the menu or dialog it was opened from comes back after the pick.~~
 - ~~**Create menu**: the new-note button is now a list to create a note, canvas, folder, or import a file.~~
 - ~~**Sort button**: moved sorting out into its own dedicated button.~~
 - ~~**Find in notes**: search the text of a note.~~
@@ -61,4 +73,4 @@
 - ~~**Merge notes**: join several notes into one.~~
 - ~~**Links in text**: tappable links in typed text.~~
 
-Crossed-out items were later added to xnotes by its original developer.
+Crossed-out items are now in xnotes too.
