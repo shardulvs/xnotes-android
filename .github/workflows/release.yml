@@ -1,4 +1,4 @@
-# Manual release: approve + check, build (GitHub apk and/or Play aab), push bump + tag, Play closed testing, GitHub release.
+# Manual release: approve + check, build (GitHub apk and/or Play aab), push bump + tag (or reuse an existing tag), GitHub draft, Play closed testing, publish the draft.
 # F-Droid builds and signs from the tag itself, so it is not built here.
 # The Approval environment holds the only reviewer gate; Release holds the secrets.
 # Notes come from docs/release-notes.md, which must change between releases.
@@ -13,7 +13,7 @@ on:
         required: true
         type: string
       prerelease:
-        description: "Pre-release (no Play upload, users are not offered it)"
+        description: "Pre-release (play is skipped)"
         required: false
         default: false
         type: boolean
@@ -23,7 +23,7 @@ on:
         default: true
         type: boolean
       play:
-        description: "Publish on Google Play (skipped for a pre-release)"
+        description: "Publish on Google Play"
         required: false
         default: true
         type: boolean
@@ -47,6 +47,7 @@ jobs:
     outputs:
       sha: ${{ steps.check.outputs.sha }}
       code: ${{ steps.check.outputs.code }}
+      reuse: ${{ steps.check.outputs.reuse }}
       stores: ${{ steps.stores.outputs.stores }}
     steps:
       - name: Check targets
@@ -65,7 +66,7 @@ jobs:
           [[ "$PLAY_ON" == true && "$PRERELEASE" != true ]] && stores+=('"play"')
           echo "stores=[$(IFS=,; echo "${stores[*]}")]" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: master
           fetch-depth: 0
@@ -76,7 +77,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Bad version: $VERSION"; exit 1; }
-          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then echo "Tag v$VERSION already exists"; exit 1; fi
+          # An existing tag is reused as is (no bump), e.g. to publish an earlier GitHub-only release to Play.
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            [[ "$(git show "v$VERSION:app/build.gradle.kts" | grep -oP 'versionName = "\K[^"]+')" == "$VERSION" ]] \
+              || { echo "::error::Tag v$VERSION does not carry version $VERSION"; exit 1; }
+            if [[ "${{ inputs.github }}" == true && "$(gh release view "v$VERSION" --json isDraft -q .isDraft 2>/dev/null)" == false ]]; then
+              echo "::error::v$VERSION is already released on GitHub: uncheck GitHub"; exit 1
+            fi
+            echo "Reusing tag v$VERSION"
+            echo "reuse=true" >> "$GITHUB_OUTPUT"
+            echo "sha=$(git rev-parse "v$VERSION^{commit}")" >> "$GITHUB_OUTPUT"
+            echo "code=$(git show "v$VERSION:app/build.gradle.kts" | grep -oP 'versionCode = \K[0-9]+')" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           current=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           if [[ "$(printf '%s\n%s\n' "$current" "$VERSION" | sort -V | tail -1)" != "$VERSION" || "$current" == "$VERSION" ]]; then
             echo "Version $VERSION is not higher than $current"; exit 1
@@ -97,20 +110,36 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     environment: Release
+    # ccache: the native code rarely changes, and its 3 ABIs otherwise rebuild one after another for ~13 minutes.
+    # The NDK is reinstalled each run, so compilers are matched by content, not mtime.
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_COMPILERCHECK: content
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.check.outputs.sha }}
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
 
-      - name: Install NDK and CMake
-        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" "cmake;3.22.1" >/dev/null
+      - name: Install NDK, CMake and ccache
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.0.12077973" "cmake;3.22.1" >/dev/null
+          command -v ccache >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq ccache; }
+
+      # Native code is the same for every store, so any store's cache is a match.
+      - uses: actions/cache@v6
+        with:
+          path: .ccache
+          key: ccache-${{ github.run_id }}-${{ matrix.store }}
+          restore-keys: ccache-
 
       - name: Bump version
         run: sed -i -E 's/versionCode = [0-9]+/versionCode = ${{ needs.check.outputs.code }}/; s/versionName = "[^"]+"/versionName = "${{ inputs.version }}"/' app/build.gradle.kts
@@ -130,7 +159,9 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew -Dorg.gradle.jvmargs=-Xmx6g --no-daemon ${{ matrix.store == 'github' && 'testGithubReleaseUnitTest assembleGithubRelease' || 'bundlePlayRelease' }}
+        run: |
+          ./gradlew -Dorg.gradle.jvmargs=-Xmx6g --no-daemon ${{ matrix.store == 'github' && 'testGithubReleaseUnitTest assembleGithubRelease' || 'bundlePlayRelease' }}
+          ccache -s
 
       - name: Collect outputs
         run: |
@@ -142,7 +173,7 @@ jobs:
           fi
           cp app/build/outputs/mapping/${{ matrix.store }}Release/mapping.txt "out/sponka-$VERSION-${{ matrix.store }}-mapping.txt"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: sponka-${{ inputs.version }}-${{ matrix.store }}
           path: out/*
@@ -156,12 +187,13 @@ jobs:
     runs-on: ubuntu-latest
     environment: Release
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.check.outputs.sha }}
           ssh-key: ${{ secrets.DEPLOY_KEY }}
 
       - name: Push version bump and tag
+        if: needs.check.outputs.reuse != 'true'
         run: |
           sed -i -E 's/versionCode = [0-9]+/versionCode = ${{ needs.check.outputs.code }}/; s/versionName = "[^"]+"/versionName = "${{ inputs.version }}"/' app/build.gradle.kts
           git config user.name "github-actions[bot]"
@@ -170,17 +202,48 @@ jobs:
           git tag "v$VERSION"
           git push --atomic origin HEAD:master "v$VERSION"
 
-  publish-play:
+  # With both stores, nothing goes public unless both can: the GitHub release waits as a draft,
+  # Play uploads (the step that cannot be undone), then the draft is published.
+  draft-github:
     needs: tag
-    if: ${{ inputs.play && !inputs.prerelease && github.triggering_actor == github.repository_owner }}
+    if: ${{ inputs.github && github.triggering_actor == github.repository_owner }}
     runs-on: ubuntu-latest
-    environment: Release
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: v${{ inputs.version }}
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
+        with:
+          name: sponka-${{ inputs.version }}-github
+
+      # Delete first so a retry after a half-made draft starts clean; the check job refuses a published release.
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=()
+          [[ "${{ inputs.prerelease }}" == "true" ]] && flags=(--prerelease)
+          for i in 1 2 3; do
+            gh release delete "v$VERSION" --yes 2>/dev/null || true
+            gh release create "v$VERSION" "sponka-$VERSION.apk" --draft \
+              --title "$VERSION" --verify-tag --notes-file docs/release-notes.md "${flags[@]}" \
+              && exit 0
+            sleep 20
+          done
+          exit 1
+
+  publish-play:
+    needs: [tag, draft-github]
+    if: ${{ !cancelled() && inputs.play && !inputs.prerelease && github.triggering_actor == github.repository_owner && needs.tag.result == 'success' && (needs.draft-github.result == 'success' || needs.draft-github.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    environment: Release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: v${{ inputs.version }}
+
+      - uses: actions/download-artifact@v8
         with:
           name: sponka-${{ inputs.version }}-play
           path: out
@@ -204,7 +267,7 @@ jobs:
 
       # For production: set track to production, or promote the alpha release in the Play Console.
       # Staged rollout: status inProgress plus userFraction, e.g. 0.1.
-      - uses: r0adkll/upload-google-play@v1.1.3
+      - uses: r0adkll/upload-google-play@v1.1.5
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.neddy.nnotes
@@ -216,30 +279,19 @@ jobs:
           whatsNewDirectory: whatsnew
 
   publish-github:
-    needs: [tag, publish-play]
-    if: ${{ !cancelled() && inputs.github && github.triggering_actor == github.repository_owner && needs.tag.result == 'success' && (needs.publish-play.result == 'success' || needs.publish-play.result == 'skipped') }}
+    needs: [draft-github, publish-play]
+    if: ${{ !cancelled() && inputs.github && github.triggering_actor == github.repository_owner && needs.draft-github.result == 'success' && (needs.publish-play.result == 'success' || needs.publish-play.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: v${{ inputs.version }}
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: sponka-${{ inputs.version }}-github
-
-      # Delete first so a retry after a half-made release starts clean; the tag stays.
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           flags=(--latest)
-          [[ "${{ inputs.prerelease }}" == "true" ]] && flags=(--prerelease --latest=false)
+          [[ "${{ inputs.prerelease }}" == "true" ]] && flags=(--latest=false)
           for i in 1 2 3; do
-            gh release delete "v$VERSION" --yes 2>/dev/null || true
-            gh release create "v$VERSION" "sponka-$VERSION.apk" \
-              --title "$VERSION" --verify-tag --notes-file docs/release-notes.md "${flags[@]}" \
-              && exit 0
+            gh release edit "v$VERSION" --draft=false "${flags[@]}" && exit 0
             sleep 20
           done
           exit 1
