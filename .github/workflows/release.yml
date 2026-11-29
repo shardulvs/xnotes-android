@@ -1,4 +1,5 @@
-# Manual release: approve + check, build (GitHub + F-Droid apk, Play aab), push bump + tag, Play closed testing, GitHub release.
+# Manual release: approve + check, build (GitHub apk and/or Play aab), push bump + tag, Play closed testing, GitHub release.
+# F-Droid builds and signs from the tag itself, so it is not built here.
 # The Approval environment holds the only reviewer gate; Release holds the secrets.
 # Notes come from docs/release-notes.md, which must change between releases.
 name: Release
@@ -15,6 +16,16 @@ on:
         description: "Pre-release (no Play upload, users are not offered it)"
         required: false
         default: false
+        type: boolean
+      github:
+        description: "Publish on GitHub"
+        required: false
+        default: true
+        type: boolean
+      play:
+        description: "Publish on Google Play (skipped for a pre-release)"
+        required: false
+        default: true
         type: boolean
 
 concurrency:
@@ -36,7 +47,24 @@ jobs:
     outputs:
       sha: ${{ steps.check.outputs.sha }}
       code: ${{ steps.check.outputs.code }}
+      stores: ${{ steps.stores.outputs.stores }}
     steps:
+      - name: Check targets
+        id: stores
+        env:
+          GITHUB_ON: ${{ inputs.github }}
+          PLAY_ON: ${{ inputs.play }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          [[ "$GITHUB_ON" == true || "$PLAY_ON" == true ]] || { echo "::error::Nothing to publish: check GitHub, Google Play or both"; exit 1; }
+          if [[ "$PRERELEASE" == true && "$GITHUB_ON" != true ]]; then
+            echo "::error::A pre-release is not uploaded to Google Play, so with only Play checked there is nothing to publish"; exit 1
+          fi
+          stores=()
+          [[ "$GITHUB_ON" == true ]] && stores+=('"github"')
+          [[ "$PLAY_ON" == true && "$PRERELEASE" != true ]] && stores+=('"play"')
+          echo "stores=[$(IFS=,; echo "${stores[*]}")]" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v4
         with:
           ref: master
@@ -64,22 +92,7 @@ jobs:
     if: github.triggering_actor == github.repository_owner
     strategy:
       matrix:
-        include:
-          - store: github
-            tasks: testGithubReleaseUnitTest assembleGithubRelease
-            output: app/build/outputs/apk/github/release/app-github-release.apk
-            file: ""
-            ext: apk
-          - store: fdroid
-            tasks: assembleFdroidRelease
-            output: app/build/outputs/apk/fdroid/release/app-fdroid-release.apk
-            file: -fdroid
-            ext: apk
-          - store: play
-            tasks: bundlePlayRelease
-            output: app/build/outputs/bundle/playRelease/app-play-release.aab
-            file: ""
-            ext: aab
+        store: ${{ fromJSON(needs.check.outputs.stores) }}
     name: build (${{ matrix.store }})
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -117,12 +130,16 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: ./gradlew -Dorg.gradle.jvmargs=-Xmx6g --no-daemon ${{ matrix.tasks }}
+        run: ./gradlew -Dorg.gradle.jvmargs=-Xmx6g --no-daemon ${{ matrix.store == 'github' && 'testGithubReleaseUnitTest assembleGithubRelease' || 'bundlePlayRelease' }}
 
       - name: Collect outputs
         run: |
           mkdir out
-          cp ${{ matrix.output }} "out/sponka-$VERSION${{ matrix.file }}.${{ matrix.ext }}"
+          if [[ "${{ matrix.store }}" == github ]]; then
+            cp app/build/outputs/apk/github/release/app-github-release.apk "out/sponka-$VERSION.apk"
+          else
+            cp app/build/outputs/bundle/playRelease/app-play-release.aab "out/sponka-$VERSION.aab"
+          fi
           cp app/build/outputs/mapping/${{ matrix.store }}Release/mapping.txt "out/sponka-$VERSION-${{ matrix.store }}-mapping.txt"
 
       - uses: actions/upload-artifact@v4
@@ -155,7 +172,7 @@ jobs:
 
   publish-play:
     needs: tag
-    if: ${{ !inputs.prerelease && github.triggering_actor == github.repository_owner }}
+    if: ${{ inputs.play && !inputs.prerelease && github.triggering_actor == github.repository_owner }}
     runs-on: ubuntu-latest
     environment: Release
     steps:
@@ -200,7 +217,7 @@ jobs:
 
   publish-github:
     needs: [tag, publish-play]
-    if: ${{ !cancelled() && github.triggering_actor == github.repository_owner && needs.tag.result == 'success' && (needs.publish-play.result == 'success' || needs.publish-play.result == 'skipped') }}
+    if: ${{ !cancelled() && inputs.github && github.triggering_actor == github.repository_owner && needs.tag.result == 'success' && (needs.publish-play.result == 'success' || needs.publish-play.result == 'skipped') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -211,11 +228,6 @@ jobs:
         with:
           name: sponka-${{ inputs.version }}-github
 
-      - uses: actions/download-artifact@v4
-        with:
-          name: sponka-${{ inputs.version }}-fdroid
-
-      # The github apk goes up first: older self-updaters take the first .apk asset.
       # Delete first so a retry after a half-made release starts clean; the tag stays.
       - name: Publish GitHub release
         env:
@@ -227,8 +239,6 @@ jobs:
             gh release delete "v$VERSION" --yes 2>/dev/null || true
             gh release create "v$VERSION" "sponka-$VERSION.apk" \
               --title "$VERSION" --verify-tag --notes-file docs/release-notes.md "${flags[@]}" \
-              && gh release upload "v$VERSION" "sponka-$VERSION-fdroid.apk" \
-                "sponka-$VERSION-github-mapping.txt" "sponka-$VERSION-fdroid-mapping.txt" \
               && exit 0
             sleep 20
           done
