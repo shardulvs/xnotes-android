@@ -470,8 +470,27 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             runCatching { com.xnotes.format.HelixTheme.parse(java.io.File(path).readText()) }.getOrNull()
         }
 
-    private fun activeCodeTheme(): com.xnotes.core.text.HighlightTheme = customCodeTheme
-        ?: if (resolvedAppearance(settings.prefs) != "light") {
+    /**
+     * Whether [doc]'s resolved paper is dark, used to choose legible auto ink, code syntax theme,
+     * and table rules. Reads the resolved paper colour rather than the UI chrome appearance so
+     * light or cream paper stays legible while the app runs in dark mode.
+     */
+    private fun isDarkPaper(doc: Document = state.document, pageIndex: Int? = null): Boolean {
+        val idx = pageIndex ?: if (doc === state.document) {
+            maxOf(state.currentPageIndex(), flowStart(doc))
+        } else {
+            flowStart(doc)
+        }
+        val page = doc.pages.getOrNull(idx) ?: doc.pages.firstOrNull()
+        val paper = page?.resolvedPageColor(doc, state.pageColorOverride) ?: state.palette.paper
+        return paper.luminance() < 0.5
+    }
+
+    private fun activeCodeTheme(
+        doc: Document = state.document,
+        pageIndex: Int? = null,
+    ): com.xnotes.core.text.HighlightTheme = customCodeTheme
+        ?: if (isDarkPaper(doc, pageIndex)) {
             com.xnotes.core.text.HighlightTheme.DARK
         } else {
             com.xnotes.core.text.HighlightTheme.LIGHT
@@ -2761,14 +2780,16 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      * layout, so [flow]'s code blocks are parsed synchronously here — cheap (blocks are
      * small) and safe off-thread (the highlighter is stateless per call).
      */
-    private fun themedFlowLayout(flow: com.xnotes.core.text.TextFlow): FlowLayout {
+    private fun themedFlowLayout(doc: Document, pageIndex: Int = flowStart(doc)): FlowLayout {
+        val flow = doc.flow
         val layout = FlowLayout(textMeasurer, com.xnotes.platform.MathRendering.Blocking)
-        val theme = activeCodeTheme()
+        val theme = activeCodeTheme(doc, pageIndex)
         layout.codeBackground = { theme.background }
-        layout.autoColor = { defaultTextColor() }
+        val textInk = defaultTextColor(doc, pageIndex)
+        layout.autoColor = { textInk }
         val accent = palette.accent
         layout.accentColor = { accent }
-        val rule = tableRuleColor()
+        val rule = tableRuleColor(doc, pageIndex)
         layout.ruleColor = { rule }
         val hl = highlighter ?: return layout
         val spans = HashMap<Paragraph, List<com.xnotes.core.text.CodeSpan>>()
@@ -2807,7 +2828,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      */
     private fun flowExportHooks(doc: Document): com.xnotes.platform.PdfExporter.FlowExport {
         if (doc.flow.isEmpty) return com.xnotes.platform.PdfExporter.FlowExport.NONE
-        val frame = themedFlowLayout(doc.flow)
+        val frame = themedFlowLayout(doc)
             .layout(doc.flow, doc.pages.map { PageBox(it.sourceWidth, it.sourceHeight) }, doc.dpi, firstPage = flowStart(doc))
         val index = HashMap<Page, Int>(doc.pages.size * 2)
         doc.pages.forEachIndexed { i, p -> index[p] = i }
@@ -2933,6 +2954,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         cornerStyle = p.cornerStyle
         toolbarLook = p.toolbarLook
         state.palette = palette
+        state.pageColorOverride = if (p.defaultTemplate == "color") p.pageColor else null
         textMeasurer.autoTextColor = { defaultTextColor() }
         // Boxes following the theme take its text colour afresh.
         for (page in state.document.pages) for (item in page.items) if (item is TextItem) item.reflow()
@@ -2948,7 +2970,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         // Both surfaces' pads: the switch is about the device, not about one of them.
         pad.frontBuffering = !p.disableFrontBuffering
         infiniteOrNull?.pad?.frontBuffering = !p.disableFrontBuffering
-        state.pageColorOverride = if (p.defaultTemplate == "color") p.pageColor else null
         useViewDefaultsFor(dark = resolvedAppearance(p) != "light")
         useThumbnailTheme()
         controller.fingerDraws = p.fingerDraws
@@ -3492,6 +3513,19 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             if (pages.size == 1) state.invalidateBackground(pages[0]) else state.invalidateAllBackgrounds()
         } else {
             state.invalidatePaper()
+        }
+        if (prev.pageColor != next.pageColor) {
+            for (page in pages) {
+                var hadText = false
+                for (item in page.items) {
+                    if (item is TextItem) {
+                        item.reflow()
+                        hadText = true
+                    }
+                }
+                if (hadText) state.invalidatePage(page)
+            }
+            if (!state.document.flow.isEmpty) republishFlow(invalidate = true)
         }
         state.document.dirty = true
         refreshContent()
@@ -4403,7 +4437,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         // and only as far as this page, so a tile never sets the formulas further on.
         PageLayers.paint(itemsSnapshot(page), {
             if (!doc.flow.isEmpty) {
-                val frame = themedFlowLayout(doc.flow)
+                val frame = themedFlowLayout(doc, index)
                     .layout(doc.flow, doc.pages.map { PageBox(it.sourceWidth, it.sourceHeight) }, doc.dpi, throughPage = index, firstPage = flowStart(doc))
                 FlowPainter.paintPage(r, frame, index, Rect(0.0, 0.0, page.width, page.height))
             }
@@ -5149,7 +5183,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         doc.flow.paragraphs.addAll(
             com.xnotes.core.text.MarkdownParser.parse(markdown, newTableDefaults.style, toolbarInk()),
         )
-        val layout = themedFlowLayout(doc.flow)
+        val layout = themedFlowLayout(doc)
         fun frame() = layout.layout(doc.flow, doc.pages.map { PageBox(it.sourceWidth, it.sourceHeight) }, doc.dpi, firstPage = flowStart(doc))
         frame().pages.firstOrNull()?.contentRect?.w?.let { width ->
             for (b in CellIndex(doc.flow.paragraphs).tables) b.table.widths = layout.fitColumns(doc.flow, b.table, width)
@@ -8921,8 +8955,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      * The flow's base text colour for the active paper: the near-white default on
      * dark/OLED paper, a near-black on light paper (where near-white would vanish).
      */
-    private fun defaultTextColor(): Rgba =
-        if (palette.isDark) com.xnotes.core.text.TextFlow.DEFAULT_COLOR else Rgba(28, 28, 28, 255)
+    private fun defaultTextColor(doc: Document = state.document, pageIndex: Int? = null): Rgba =
+        if (isDarkPaper(doc, pageIndex)) com.xnotes.core.text.TextFlow.DEFAULT_COLOR else Rgba(28, 28, 28, 255)
 
     /** The effective base text colour: the flow's explicit default, else the theme auto colour. */
     fun flowDefaultColor(): Rgba = barFlow().defaultColor ?: defaultTextColor()
@@ -9399,7 +9433,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     }
 
     /** A table's Auto rule colour: a grey, lighter on dark paper and darker on light paper. */
-    fun tableRuleColor(): Rgba = if (palette.isDark) Rgba(140, 140, 140) else Rgba(100, 100, 100)
+    fun tableRuleColor(doc: Document = state.document, pageIndex: Int? = null): Rgba =
+        if (isDarkPaper(doc, pageIndex)) Rgba(140, 140, 140) else Rgba(100, 100, 100)
 
     /** The table the caret or selection start sits in, or null. */
     fun flowCaretTable(): FlowTable? = flowCaretParagraph()?.table
