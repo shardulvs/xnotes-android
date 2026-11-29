@@ -15,6 +15,7 @@ import com.hrm.latex.renderer.layout.LatexRenderResult
 import com.hrm.latex.renderer.layout.LatexRenderer
 import com.hrm.latex.renderer.model.LatexConfig
 import com.hrm.latex.renderer.model.LatexFontFamilies
+import com.hrm.latex.renderer.model.MathStyle
 import com.hrm.latex.renderer.model.defaultLatexFontFamilies
 import com.hrm.latex.renderer.model.toContext
 
@@ -25,6 +26,9 @@ import com.hrm.latex.renderer.model.toContext
  * them fails the build here rather than somewhere far away.
  */
 object LatexInternals {
+
+    /** A measured layout paired with the padding around it (tight for inline, the library's for display). */
+    private class PlacedMath(val result: LatexRenderResult, val padX: Float, val padY: Float)
 
     /** The library's default fonts, read through the composition exactly as its own composables do. */
     @Composable
@@ -45,23 +49,33 @@ object LatexInternals {
         metrics: Any?,
         text: TextMeasurer,
         density: Density,
+        display: Boolean = false,
     ): Any? {
         if (nodes.isEmpty()) return null
-        val r = LatexRenderer.measure(nodes, config.toContext(false, fonts, metrics as MathFontProvider?), text, density)
-        return r.takeIf { it.layout.width > 0f && it.layout.height > 0f }
+        // RenderContext defaults to MathStyle.DISPLAY; switch inline formulas to MathStyle.TEXT so
+        // inline fractions and limits set compactly beside prose.
+        val ctx = config.toContext(false, fonts, metrics as MathFontProvider?)
+            .copy(mathStyle = if (display) MathStyle.DISPLAY else MathStyle.TEXT)
+        val r = LatexRenderer.measure(nodes, ctx, text, density)
+        if (r.layout.width <= 0f || r.layout.height <= 0f) return null
+        // LatexRenderer pads standalone formulas by 0.15em horizontally and 0.10em vertically; trim
+        // inline formulas to a minimal anti-aliasing margin so they sit naturally inside prose.
+        val padX = if (display) r.horizontalPadding else (r.horizontalPadding * 0.16f).coerceAtLeast(0.75f)
+        val padY = if (display) r.verticalPadding else (r.verticalPadding * 0.20f).coerceAtLeast(0.75f)
+        return PlacedMath(r, padX, padY)
     }
 
-    internal fun width(layout: Any): Float = (layout as LatexRenderResult).canvasWidth
+    internal fun width(layout: Any): Float = (layout as PlacedMath).let { it.result.layout.width + 2f * it.padX }
 
-    internal fun height(layout: Any): Float = (layout as LatexRenderResult).canvasHeight
+    internal fun height(layout: Any): Float = (layout as PlacedMath).let { it.result.layout.height + 2f * it.padY }
 
     /** How far below the top of the box [width] and [height] describe the formula's baseline sits. */
-    internal fun baseline(layout: Any): Float = (layout as LatexRenderResult).let { it.layout.baseline + it.verticalPadding }
+    internal fun baseline(layout: Any): Float = (layout as PlacedMath).let { it.result.layout.baseline + it.padY }
 
     /** Draw [layout] into [scope] as the library's renderer does over a transparent background. */
     internal fun draw(scope: DrawScope, layout: Any) {
-        val r = layout as LatexRenderResult
-        r.layout.draw(scope, r.horizontalPadding, r.verticalPadding)
+        val m = layout as PlacedMath
+        m.result.layout.draw(scope, m.padX, m.padY)
     }
 
     /**

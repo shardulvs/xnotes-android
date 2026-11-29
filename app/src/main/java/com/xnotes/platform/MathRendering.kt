@@ -242,9 +242,9 @@ object MathRendering : MathTypesetter {
 
     /** Set [f] afresh, remembering the setting and the layout it came from. Call holding the lock. */
     private fun layOut(e: Engine, f: Formula): Pair<Setting, Any?> {
-        val nodes = runCatching { LatexInternals.parse(source(f.latex, f.display)) }.getOrDefault(emptyList())
+        val nodes = runCatching { LatexInternals.parse(f.latex) }.getOrDefault(emptyList())
         val layout = runCatching {
-            LatexInternals.layout(nodes, config(e, f.sizePt, MASK_INK), e.fonts, e.metrics, e.text, e.density)
+            LatexInternals.layout(nodes, config(e, f.sizePt, MASK_INK), e.fonts, e.metrics, e.text, e.density, f.display)
         }.getOrNull()
         val setting = Setting(layout?.let(::boxOf), LatexInternals.ownColors(nodes))
         settings.put(f, setting)
@@ -382,7 +382,15 @@ object MathRendering : MathTypesetter {
     }
 
     private fun layoutIn(e: Engine, f: Formula, color: Rgba): Any? = runCatching {
-        LatexInternals.layout(LatexInternals.parse(source(f.latex, f.display)), config(e, f.sizePt, color), e.fonts, e.metrics, e.text, e.density)
+        LatexInternals.layout(
+            LatexInternals.parse(f.latex),
+            config(e, f.sizePt, color),
+            e.fonts,
+            e.metrics,
+            e.text,
+            e.density,
+            f.display,
+        )
     }.getOrNull()
 
     /** [layout] painted to fill [box] at [scale], as a mask unless it is [colored]. */
@@ -606,14 +614,6 @@ object MathRendering : MathTypesetter {
         ceil(log2(scale.coerceAtLeast(1e-3f).toDouble())).toInt().coerceIn(MIN_BUCKET, MAX_BUCKET)
 
     private fun scaleOf(bucket: Int): Float = 2f.pow(bucket)
-
-    /**
-     * What actually goes to the renderer. Display form is asked for in LaTeX's own
-     * terms rather than a render flag, so it is the same string the user would
-     * have written by hand and the measurement and the raster cannot disagree.
-     */
-    private fun source(latex: String, display: Boolean): String =
-        if (display) "\\displaystyle $latex" else latex
 
     /**
      * Ask for the formula in page pixels rather than screen ones: dividing the
