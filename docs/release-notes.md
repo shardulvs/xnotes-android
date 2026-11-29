@@ -1,10 +1,8 @@
-- Folder descriptions
-- New reader for read-only files with page views, contents, bookmarks, search and themes
-- Reading position syncs between devices
-- Read ODP and HTML files
-- Eraser can grow with speed
-- Import several images at once
-- Faster EPUBs, DOCX and ODT keep their layout
-- Zoom bar and pencil case keep their place in split-screen
-- Imported PDFs follow your page colour
-- Fixes for split-screen, PDF page counts, imports and the reader
+- Sync no longer deletes notes after a folder change or a failed read
+- Settings sync merges each setting on its own
+- Nextcloud checks the server version and blocks plain http
+- Tables open in xnotes as a shape stand-in
+- Quick help links to what xnotes drops from Sponka notes
+- Fixed math crash, page bookmarks and link autosave
+- Fixed failed imports leaving files behind and Czech text in imports
+- Fixes for the reader, training load, pin colours, tab close and saving
