@@ -53,7 +53,7 @@ private class FilenStorage(private val client: FilenClient) : CloudStorage {
 
     override fun createFolder(parentId: String, name: String) = client.createFolder(parentId, name)
     override fun ensureFolderPath(parentId: String, segments: List<String>) = client.ensureFolderPath(parentId, segments)
-    override fun upload(parentId: String, name: String, file: java.io.File, lastModified: Long) =
+    override fun upload(parentId: String, name: String, file: java.io.File, lastModified: Long, replacing: CloudStorage.RemoteFile?, onlyIfNew: Boolean) =
         CloudStorage.Uploaded(client.uploadFile(parentId, name, file, lastModified), lastModified)
     override fun download(file: CloudStorage.RemoteFile, to: java.io.File) = (file as File).let { client.downloadFile(it.file, it.meta, to) }
     override fun trashFile(id: String) = client.trashFile(id)

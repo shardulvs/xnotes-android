@@ -223,10 +223,8 @@ private fun TrainingHistory(version: Int, onChanged: () -> Unit) {
     }
 }
 
-/**
- * One formula to write: the target, a pen/eraser toolbar and the pad. The stylus button or the
- * stylus's eraser end erase too, as on the canvas.
- */
+/** One formula to write: the target, a pen and eraser toolbar, and the pad. The stylus button or
+ * its eraser end erases too, as on the canvas. */
 @Composable
 private fun WritingPad(
     index: Int,

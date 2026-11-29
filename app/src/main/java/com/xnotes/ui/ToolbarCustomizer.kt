@@ -484,11 +484,7 @@ private fun itemIcon(item: ToolbarItem): ImageVector = when (item) {
     ToolbarItem.PENCILCASE -> Icons.Outlined.DesignServices
 }
 
-/**
- * Drag state of the toolbar customizer, shared by every screen that shows it. The host keeps one with
- * `remember`, draws [Ghost] at its root (above the scroll, so it is never clipped) and runs the edge
- * auto-scroll with [edgeScrollDelta] while [active].
- */
+/** Drag state of the toolbar customizer, shared by every screen that shows it. Hosts keep one with remember, draw [Ghost] at their root and run [edgeScrollDelta] while [active]. */
 class ToolbarDrag(private val editor: Editor) {
     /** Which bar is being arranged; the two are separate layouts. */
     var canvasTab by mutableStateOf(false)

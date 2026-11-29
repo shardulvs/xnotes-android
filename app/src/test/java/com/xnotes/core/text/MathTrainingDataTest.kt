@@ -52,6 +52,12 @@ class MathTrainingDataTest {
         assertEquals(3, a.samples().size)
     }
 
+    @Test fun aBrokenSampleDropsOnlyItself() {
+        val json = JSONObject(trained().toJson().toString())
+        json.getJSONArray("samples").getJSONObject(1).remove("strokes")
+        assertEquals(setOf("1", "3"), MathTrainingData.fromJson(json).samples().map { it.id }.toSet())
+    }
+
     @Test fun mergedUsageCountsEachPickOnce() {
         val a = MathTrainingData().apply { learnUsage("m", "u", "\\mu") }
         val b = MathTrainingData.fromJson(JSONObject(a.toJson().toString()))

@@ -9,11 +9,8 @@ import com.xnotes.core.model.ImageData
 import com.xnotes.core.model.ImageItem
 import java.util.WeakHashMap
 
-/**
- * Animated GIFs on a note's pages. The page caches hold a GIF's first frame like any picture; the
- * view paints the frame due now over it, each frame, the way highlighters are composited.
- */
-// shortcut: the moving frame is painted over the page, so ink drawn over a GIF is hidden while it plays and a transparent GIF shows its first frame behind; give the page caches a hole for it if that bothers.
+/** Animated GIFs on a note's pages, drawn frame by frame over the cached first frame. */
+// shortcut: the moving frame paints over the page, so ink under a GIF hides while it plays and a transparent GIF shows its first frame; cut a hole in the page caches if that bothers.
 internal object AnimatedGifs {
 
     /** Each picture's decoded animation, or null for one that does not move. */

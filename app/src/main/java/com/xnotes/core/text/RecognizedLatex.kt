@@ -1,11 +1,6 @@
 package com.xnotes.core.text
 
-/**
- * Tidies what the handwritten-maths model returns. It emits one token per space
- * ("x ^ { 2 }"), spells operator names letter by letter ("\operatorname* { l i m }")
- * and wraps runs in font commands learned from printed formulas, which a
- * handwritten formula never meant.
- */
+/** Tidies handwritten maths model output: one token per space, spelled-out operator names joined, font wrappers from print removed. */
 object RecognizedLatex {
 
     private val FONT_WRAPPERS = listOf("\\mathrm", "\\mathbf", "\\mathit", "\\textsc", "\\boldsymbol", "\\textrm", "\\textbf")
@@ -29,11 +24,14 @@ object RecognizedLatex {
     /** Glue tokens back, keeping a space only where a command name would run into letters. */
     internal fun join(toks: List<String>): String {
         val sb = StringBuilder()
-        for (t in toks) {
-            if (sb.isNotEmpty() && t[0].isLetter() && Regex("\\\\[A-Za-z]+$").containsMatchIn(sb)) sb.append(' ')
-            sb.append(t)
-        }
+        for (t in toks) append(sb, t)
         return sb.toString()
+    }
+
+    internal fun append(sb: StringBuilder, piece: String) {
+        if (piece.isEmpty()) return
+        if (sb.isNotEmpty() && piece[0].isLetter() && Regex("\\\\[A-Za-z]+$").containsMatchIn(sb)) sb.append(' ')
+        sb.append(piece)
     }
 
     /** Split into command names, single characters and backslash-escaped symbols. */

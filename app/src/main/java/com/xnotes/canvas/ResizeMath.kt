@@ -392,13 +392,8 @@ object ResizeMath {
     }
 }
 
-/**
- * Snapping for one rotate or line-end drag. How fast it turns decides it: a quick turn snaps to
- * 45 degrees, a slower one not at all. A step once caught is held until the
- * drag leaves its window, so a change of speed past it never pulls the angle back, and a step just
- * left cannot catch again until the drag is clear of it. Turning slowly off a held step lets go
- * early, so a snapped angle can still be fine-tuned by hand.
- */
+/** Snaps a fast rotate or line-end drag to 45 degrees; a slow one never snaps. A caught step holds
+ * until the drag leaves its window, so a speed change never pulls the angle back. */
 class AngleSnap {
     private var lastIn = Double.NaN
     private var lastOut = 0.0

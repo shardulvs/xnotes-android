@@ -31,6 +31,7 @@ object NextcloudService : CloudService {
         withContext(Dispatchers.IO) {
             runCatching {
                 val base = server.trim().trimEnd('/').let { if ("://" in it) it else "https://$it" }
+                require(!com.xnotes.platform.MathLlm.insecure(base)) { context.getString(com.xnotes.R.string.nextcloud_insecure) }
                 val userId = NextcloudDav(base, user.trim(), appPassword.trim()).userId()
                 val json = JSONObject().put("server", base).put("user", user.trim()).put("userId", userId).put("appPassword", appPassword.trim())
                 blob(context).save(json.toString())
@@ -73,9 +74,11 @@ private class NextcloudStorage(private val dav: NextcloudDav) : CloudStorage {
         list(current).folders.firstOrNull { it.name.equals(seg, ignoreCase = true) }?.id ?: createFolder(current, seg)
     }
 
-    override fun upload(parentId: String, name: String, file: java.io.File, lastModified: Long): CloudStorage.Uploaded {
+    override fun upload(parentId: String, name: String, file: java.io.File, lastModified: Long, replacing: CloudStorage.RemoteFile?, onlyIfNew: Boolean): CloudStorage.Uploaded {
         val href = child(parentId, name)
-        dav.put(href, file, lastModified)
+        // Only a replaced file at this same path is a precondition; one replaced under another name or case is trashed after.
+        val etag = (replacing as? File)?.entry?.takeIf { NextcloudDav.decode(it.href) == NextcloudDav.decode(href) }?.etag
+        dav.put(href, file, lastModified, ifMatch = etag, ifNew = onlyIfNew && etag == null)
         uploaded.add(NextcloudDav.decode(href))
         val e = dav.propfind(href, 0).first()
         return CloudStorage.Uploaded("${e.href}#${e.etag}", e.lastModified)

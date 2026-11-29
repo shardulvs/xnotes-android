@@ -191,11 +191,8 @@ class FlowEditor(private val flow: TextFlow) {
         return styleForInsert(para, pos.offset.coerceIn(0, para.length))
     }
 
-    /**
-     * The contiguous single-paragraph range around [pos] whose characters all carry the same
-     * hyperlink, or null when the caret is not on a link. Lets an "Edit link" action target the
-     * whole link even from a collapsed caret. The link probed is the one a caret there would type.
-     */
+    /** The one-paragraph run around [pos] that has the same hyperlink; null off a link.
+     * Probes the link a caret at [pos] would type into, so Edit link works from a collapsed caret. */
     fun linkRangeAt(pos: FlowPos): FlowRange? {
         val para = flow.paragraphs.getOrNull(pos.para) ?: return null
         val len = para.length

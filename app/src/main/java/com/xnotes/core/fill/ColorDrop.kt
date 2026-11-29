@@ -112,10 +112,8 @@ object ColorDrop {
         return RefillShapes.Entry(shape, before, before?.let { color.copy(a = it.a) } ?: color.withAlpha(255))
     }
 
-    /**
-     * The line a drop at [at] lands on, the topmost within [reach]; null for none, a locked one, or one something covers there.
-     * [skipHighlighters] is for a point inside a closed area, where the area's fill wins over a highlighter band.
-     */
+    /** The topmost line within [reach] of [at]; null when none, it is locked, or something covers it.
+     * [skipHighlighters] skips highlighter bands, so a closed area's fill wins inside it. */
     fun lineAt(items: List<CanvasItem>, at: Pt, reach: Double, skipHighlighters: Boolean = false): CanvasItem? {
         for (i in items.indices.reversed()) {
             val item = items[i]

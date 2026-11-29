@@ -34,10 +34,8 @@ import com.xnotes.ui.theme.toComposeColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/**
- * The explorer's folder as an expandable tree for the sidebar. Only open folders are listed, each with the
- * explorer's own listing (so the dot-item filter applies); tapping a folder folds it, long-pressing opens it.
- */
+/** The explorer's folder as an expandable sidebar tree, listing open folders only.
+ * Uses the explorer's own listing, so the dot-item filter applies. Tap folds a folder, long press opens it. */
 @Composable
 internal fun SidebarFileTree(editor: Editor, onOpenFile: (BrowseEntry) -> Unit, onOpenFolder: (BrowseEntry) -> Unit) {
     val root = editor.browseRoot ?: return

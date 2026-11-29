@@ -9,11 +9,7 @@ import kotlin.math.ln
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
- * Reads a freehand open stroke as the graph of a well-known function (a parabola, a cubic, an
- * exponential, a logarithm or a sine wave) fitted to the stroke's bounding box, or null when none
- * follows it closely. Pure and deterministic, like [ShapeRecognizer].
- */
+/** Fits a freehand open stroke to a known curve (parabola, cubic, exponential, log, sine), or returns null. Pure, like [ShapeRecognizer]. */
 internal object FunctionFit {
 
     /** RMS vertical error, as a fraction of the box height, at or under which a fit is accepted. */

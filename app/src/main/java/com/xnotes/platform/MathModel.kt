@@ -29,10 +29,8 @@ class MathModel(
 ) {
     class File(val name: String, val size: Long, val sha256: String, val installedSize: Long, val url: String?)
 
-    /**
-     * [keepAspect] fits the image instead of squeezing it; [padding] says where it then sits and
-     * what fills the rest. [margin] is the white border kept around the ink, in render pixels.
-     */
+    /** [keepAspect] fits the image instead of squeezing it; [padding] sets where it sits and what fills the rest.
+     * [margin] is the white border kept around the ink, in render pixels. */
     class Input(
         val width: Int,
         val height: Int,
@@ -79,7 +77,9 @@ class MathModel(
                 (0 until arr.length()).map { i ->
                     val f = arr.getJSONObject(i)
                     val size = f.getLong("size")
-                    File(f.getString("name"), size, f.getString("sha256"), f.optLong("installedSize", size), f.optString("url").ifEmpty { null })
+                    val name = f.getString("name")
+                    require('/' !in name && '\\' !in name && ".." !in name) { "Bad model file name: $name" }
+                    File(name, size, f.getString("sha256"), f.optLong("installedSize", size), f.optString("url").ifEmpty { null })
                 }
             }
             return MathModel(
@@ -132,10 +132,8 @@ class MathModel(
         private fun floats(arr: JSONArray?, n: Int, def: Float) =
             FloatArray(n) { i -> arr?.optDouble(minOf(i, arr.length() - 1), def.toDouble())?.toFloat() ?: def }
 
-        /**
-         * The model.json asset of each release in a GitHub releases listing, newest release first,
-         * as (release tag, model.json URL, name -> asset URL). Releases without one are skipped.
-         */
+        /** The model.json asset of each release, newest first, as (tag, model.json URL, name -> asset URL).
+         * Drafts and releases without an asset are skipped. */
         fun releaseAssets(releases: JSONArray): List<Triple<String, String, Map<String, String>>> =
             (0 until releases.length()).map { releases.getJSONObject(it) }
                 .filter { !it.optBoolean("draft") }

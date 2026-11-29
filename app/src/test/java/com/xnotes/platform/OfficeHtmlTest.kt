@@ -69,4 +69,25 @@ class OfficeHtmlTest {
         assertTrue(html, html.contains("font-size:12pt;"))
         assertTrue(html, html.contains("<p style=\"text-align:center;margin-bottom:0.2cm;\">Hi</p>"))
     }
+
+    @Test
+    fun aStreamSizeLargerThanTheFileReadsWhatIsThere() {
+        val b = ByteArray(2048)
+        fun u16(at: Int, v: Int) { b[at] = v.toByte(); b[at + 1] = (v shr 8).toByte() }
+        fun u32(at: Int, v: Int) { u16(at, v and 0xFFFF); u16(at + 2, v ushr 16) }
+        byteArrayOf(0xD0.toByte(), 0xCF.toByte(), 0x11, 0xE0.toByte(), 0xA1.toByte(), 0xB1.toByte(), 0x1A, 0xE1.toByte()).copyInto(b)
+        u16(0x1E, 9) // 512 byte sectors
+        u32(0x30, 1) // directory in sector 1
+        u32(0x38, 0) // no small streams
+        u32(0x44, -1)
+        for (k in 0 until 109) u32(0x4C + k * 4, if (k == 0) 0 else -1)
+        for (s in 0 until 128) u32(512 + s * 4, if (s == 0) -3 else -2)
+        val dir = 1024
+        "PowerPoint Document".toByteArray(Charsets.UTF_16LE).copyInto(b, dir)
+        u16(dir + 64, 40)
+        b[dir + 66] = 2
+        u32(dir + 116, 2)
+        u32(dir + 120, 0xFFFFFFF0.toInt()) // about 4 GB, past Int
+        assertEquals(512, OfficeHtml.Cfb(b).stream("PowerPoint Document")?.size)
+    }
 }

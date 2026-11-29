@@ -33,10 +33,8 @@ import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
 
-/**
- * A find-in-page strip: the query, "n / m" for the current hit, and previous, next and close. It
- * takes focus as it opens; the keyboard's search key steps to the next hit.
- */
+/** Find-in-page strip: the query, the "n / m" hit count, previous, next and close.
+ * It takes focus on open; the keyboard's search key steps to the next hit. */
 @Composable
 internal fun FindBar(
     query: String,

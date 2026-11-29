@@ -43,10 +43,8 @@ import com.hrm.latex.renderer.model.LatexTheme
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
 
-/**
- * One key of the maths keyboard: [label] is LaTeX drawn on the key, [insert] the source put in, in
- * which `#` marks where the cursor lands (and where a selection is wrapped).
- */
+/** One key: [label] is the LaTeX drawn on it, [insert] the source put in.
+ * A `#` in [insert] marks where the cursor lands and where a selection is wrapped. */
 internal class MathKey(val label: String, val insert: String)
 
 private fun k(insert: String, label: String = insert.replace("#", "\\square").replace("{}", "{\\square}")) = MathKey(label, insert)
@@ -77,11 +75,8 @@ internal val MATH_FUNCTION_KEYS = listOf(
     ).map { k(it) },
 ).flatten()
 
-/**
- * What a key puts in after [before], wrapping [selected] at the template's `#`, and where the cursor
- * lands within it. A letter right after a command would run into its name (\pi then e must not
- * read \pie), so it is spaced off.
- */
+/** Text a key puts in after [before], wrapping [selected] at the template's `#`, and the cursor spot.
+ * A letter right after a command gets a space, or \pi then e would read \pie. */
 internal fun latexInsertion(before: String, selected: String, template: String): Pair<String, Int> {
     val mark = template.indexOf('#').takeIf { it >= 0 } ?: template.length
     val body = template.replace("#", "")
@@ -137,10 +132,8 @@ private fun KeyFrame(onClick: () -> Unit, modifier: Modifier, raised: Boolean = 
     ) { content() }
 }
 
-/**
- * [keys] in a grid that fills its box: as many columns and rows as the key size allows, each page
- * full before the next begins, swiped sideways, with a dot per page underneath.
- */
+/** Lays [keys] in a grid of as many columns and rows as the key size allows.
+ * Each page fills before the next starts; swipe sideways, with a dot per page. */
 @Composable
 internal fun MathKeyPager(keys: List<MathKey>, onKey: (MathKey) -> Unit, modifier: Modifier = Modifier) {
     val size = LocalMathKeySize.current
@@ -204,10 +197,7 @@ internal class MathKeyActions(
     val onEnter: () -> Unit,
 )
 
-/**
- * The maths keyboard: on a wide screen the number block beside the function pages with bigger keys;
- * on a phone one or the other, swapped by a key as a phone keyboard swaps letters for symbols.
- */
+/** Wide screens show the number block beside the function pages; phones swap between them. */
 @Composable
 internal fun MathKeys(actions: MathKeyActions, modifier: Modifier = Modifier) {
     val wide = LocalConfiguration.current.screenWidthDp >= COMPACT_WIDTH_DP

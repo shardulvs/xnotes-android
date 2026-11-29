@@ -6,10 +6,8 @@ import kotlin.math.E
 import kotlin.math.abs
 import kotlin.math.pow
 
-/**
- * The function a [com.xnotes.core.shapes.ShapeKind.FUNCTION] shape plots: y = [expr] for x in [from, to].
- * [yMin]/[yMax] clip the plot (tan, cot): values outside are cut off and the curve breaks there.
- */
+/** The function a [com.xnotes.core.shapes.ShapeKind.FUNCTION] shape plots: y = [expr] for x in [from, to].
+ * [yMin]/[yMax] clip the plot (tan, cot); the curve breaks where it is cut. */
 data class FunctionSpec(
     val expr: String,
     val from: Double,
@@ -20,11 +18,8 @@ data class FunctionSpec(
 
     private val clipped: Boolean get() = yMin != null && yMax != null && yMax > yMin
 
-    /**
-     * The curve sampled across the domain and fitted to the unit box (y down), or null when the
-     * expression does not parse or has no real value anywhere in the domain. Where the curve leaves
-     * the chart or jumps across a pole the list carries a [BREAK] marker between the two runs.
-     */
+    /** Samples the curve over the domain in the unit box (y down); null if it has no real value.
+     * A [BREAK] marker splits the runs where it leaves the chart or jumps a pole. */
     fun normalizedSamples(): List<Pt>? {
         val (pts, range) = plot() ?: return null
         val (lo, hi) = range
@@ -133,11 +128,8 @@ data class FunctionSpec(
     }
 }
 
-/**
- * A small parser for the plotted expressions: + - * / ^, parentheses, implicit multiplication
- * (2x, 3sin(x), x(x+1)), the constants pi and e, and the usual functions. A function name may
- * take its argument without parentheses ("sin2x" is sin(2x)).
- */
+/** Parser for the plotted expressions: + - * / ^, brackets, implicit multiplication (2x), pi and e.
+ * A function may skip its brackets, so "sin2x" is sin(2x). */
 object FunctionCurve {
 
     fun parse(expr: String): ((Double) -> Double)? = runCatching {

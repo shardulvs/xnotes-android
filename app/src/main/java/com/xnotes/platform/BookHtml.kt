@@ -1,21 +1,21 @@
 package com.xnotes.platform
 
+import com.xnotes.platform.ReaderHtml.Images
+import com.xnotes.platform.ReaderHtml.MAX_IMAGE_BYTES
+import com.xnotes.platform.ReaderHtml.MAX_IMAGE_TOTAL
+import com.xnotes.platform.ReaderHtml.attr
+import com.xnotes.platform.ReaderHtml.imgTag
+import com.xnotes.platform.ReaderHtml.local
+import com.xnotes.platform.ReaderHtml.voidTags
 import org.xmlpull.v1.XmlPullParser
 import java.io.ByteArrayOutputStream
 import java.util.Base64
 
-/**
- * E-books as one HTML body for the reader: EPUB chapters in reading order, FictionBook (FB2) and
- * unprotected Mobipocket / Kindle files (MOBI, PRC, AZW, AZW3). The book's own stylesheets and
- * inline styles are left out so its text takes the reader's colours in either theme.
- */
+/** E-books as one HTML body for the reader: EPUB, FB2 and unprotected MOBI, PRC, AZW and AZW3. Book styles are dropped so text takes the reader's colours. */
 object BookHtml {
-
-    private const val MAX_IMAGE_BYTES = 6 * 1024 * 1024
 
     /** The EXTH record holding a Mobipocket book's cover, as an offset into its images. */
     private const val EXTH_COVER = 201
-    private const val MAX_IMAGE_TOTAL = 60 * 1024 * 1024
 
     // --- EPUB ---
 
@@ -37,8 +37,8 @@ object BookHtml {
             .toList()
         if (spine.isEmpty()) return "<p class=\"missing\">${ReaderHtml.esc(labels.empty)}</p>"
         val chapters = spine.withIndex().associate { (i, path) -> path to "ch$i" }
-        val images = Images(labels)
-        fun image(path: String, alt: String = "") = imageUrl?.let { "<img src=\"${it(path)}\" alt=\"${ReaderHtml.esc(alt)}\">" } ?: images.tag(zip, path, alt)
+        val images = Images(labels, zip)
+        fun image(path: String, alt: String = "") = imageUrl?.let { "<img src=\"${it(path)}\" alt=\"${ReaderHtml.esc(alt)}\">" } ?: images.tag(path, alt)
         val out = StringBuilder()
         for ((i, path) in spine.withIndex()) {
             val bytes = zip.read(path) ?: continue
@@ -104,7 +104,7 @@ object BookHtml {
             while (e != XmlPullParser.END_DOCUMENT) {
                 when (e) {
                     XmlPullParser.START_TAG -> if (local(p.name) == "binary") {
-                        id = attr(p, "id"); type = attr(p, "content-type").orEmpty(); data.setLength(0)
+                        id = p.attr("id"); type = p.attr("content-type").orEmpty(); data.setLength(0)
                     }
                     XmlPullParser.TEXT -> if (id != null) data.append(p.text)
                     XmlPullParser.END_TAG -> if (local(p.name) == "binary") {
@@ -140,14 +140,14 @@ object BookHtml {
                     inDescription -> when (name) {
                         "book-title" -> { inBookTitle = true; out.append("<h1>") }
                         "coverpage" -> inCover = true
-                        "image" -> if (inCover) out.append(image(attr(p, "href")))
+                        "image" -> if (inCover) out.append(image(p.attr("href")))
                     }
                     else -> when (name) {
-                        "body" -> if (attr(p, "name") == "notes") out.append("<hr>")
+                        "body" -> if (p.attr("name") == "notes") out.append("<hr>")
                         "section" -> {
                             sections++
                             // A section's id is what its notes link to.
-                            val id = attr(p, "id")
+                            val id = p.attr("id")
                             out.append(if (id == null) "<section>" else "<section id=\"${ReaderHtml.esc(id)}\">")
                         }
                         "title" -> out.append("<h").append((sections + 1).coerceIn(2, 6)).append(">")
@@ -161,9 +161,9 @@ object BookHtml {
                         "strikethrough" -> out.append("<s>")
                         "sub", "sup", "code", "table", "tr", "td", "th" -> out.append("<").append(name).append(">")
                         "empty-line" -> out.append("<p class=\"gap\"></p>")
-                        "image" -> out.append(image(attr(p, "href")))
+                        "image" -> out.append(image(p.attr("href")))
                         "a" -> {
-                            val href = attr(p, "href").orEmpty()
+                            val href = p.attr("href").orEmpty()
                             out.append("<a href=\"").append(ReaderHtml.esc(href)).append("\">")
                         }
                     }
@@ -339,11 +339,9 @@ object BookHtml {
 
     // --- shared ---
 
-    private val imgTag = Regex("<img\\b[^>]*>", RegexOption.IGNORE_CASE)
     private val svgImage = Regex("<svg\\b[^>]*>.*?</svg>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val hrefAttr = Regex("\\shref=\"([^\"]*)\"", RegexOption.IGNORE_CASE)
     private val kindleEmbed = Regex("kindle:embed:([0-9A-Va-v]+)")
-    private val voidTags = setOf("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr")
 
     /** A web page's text in the reader's look: its body, without scripts, styles or handlers. */
     fun html(source: String, labels: ReaderHtml.Labels = ReaderHtml.Labels()): String =
@@ -356,10 +354,7 @@ object BookHtml {
         return html.substring(open.range.last + 1, close)
     }
 
-    /**
-     * The book's markup made safe to show as HTML in the reader's colours: no scripts, styles or
-     * handlers, and XHTML's self-closed elements (`<a id="x"/>`) closed as HTML reads them.
-     */
+    /** The book's markup made safe for the reader: no scripts, styles or handlers, and self-closed XHTML tags closed as HTML reads them. */
     internal fun clean(html: String): String = html
         .replace(Regex("<(script|style|head|title)\\b.*?</\\1\\s*>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)), "")
         .replace(Regex("<(link|meta)\\b[^>]*>", RegexOption.IGNORE_CASE), "")
@@ -376,40 +371,7 @@ object BookHtml {
     private fun decode(href: String): String =
         runCatching { java.net.URLDecoder.decode(href.replace("+", "%2B"), "UTF-8") }.getOrDefault(href)
 
-    private fun local(name: String?): String = name?.substringAfterLast(':') ?: ""
-
-    private fun attr(p: XmlPullParser, localName: String): String? {
-        for (i in 0 until p.attributeCount) if (local(p.getAttributeName(i)) == localName) return p.getAttributeValue(i)
-        return null
-    }
-
     private fun u16(b: ByteArray, at: Int): Int = if (at + 2 > b.size) 0 else ((b[at].toInt() and 0xff) shl 8) or (b[at + 1].toInt() and 0xff)
 
     private fun u32(b: ByteArray, at: Int): Int = if (at + 4 > b.size) 0 else (u16(b, at) shl 16) or u16(b, at + 2)
-
-    /** Embeds images as data URIs within an overall budget; the type is read from the bytes. */
-    private class Images(private val labels: ReaderHtml.Labels) {
-        private var spent = 0L
-
-        fun tag(zip: ReaderHtml.ZipRead, path: String, alt: String = ""): String = zip.read(path)?.let { tag(it, alt) } ?: missing(alt)
-
-        fun tag(bytes: ByteArray, alt: String = ""): String {
-            val mime = sniff(bytes) ?: return ""
-            if (bytes.size > MAX_IMAGE_BYTES || spent + bytes.size > MAX_IMAGE_TOTAL) return missing(alt)
-            spent += bytes.size
-            return "<img src=\"data:$mime;base64,${Base64.getEncoder().encodeToString(bytes)}\" alt=\"${ReaderHtml.esc(alt)}\">"
-        }
-
-        private fun missing(alt: String) = "<span class=\"missing\">[${ReaderHtml.esc(alt.ifEmpty { labels.image })}]</span>"
-
-        private fun sniff(b: ByteArray): String? = when {
-            b.size > 3 && b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte() -> "image/jpeg"
-            b.size > 8 && b[0] == 0x89.toByte() && b[1] == 'P'.code.toByte() && b[2] == 'N'.code.toByte() -> "image/png"
-            b.size > 6 && String(b, 0, 3, Charsets.ISO_8859_1) == "GIF" -> "image/gif"
-            b.size > 12 && String(b, 0, 4, Charsets.ISO_8859_1) == "RIFF" && String(b, 8, 4, Charsets.ISO_8859_1) == "WEBP" -> "image/webp"
-            b.size > 2 && b[0] == 'B'.code.toByte() && b[1] == 'M'.code.toByte() -> "image/bmp"
-            b.size > 5 && String(b, 0, minOf(b.size, 256), Charsets.ISO_8859_1).let { it.contains("<svg") } -> "image/svg+xml"
-            else -> null
-        }
-    }
 }

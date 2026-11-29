@@ -252,10 +252,8 @@ private fun readerViewLabel(view: String): String = stringResource(
     },
 )
 
-/**
- * The gear of a read-only file and its panel; [onOpenChange] hears it open and shut, so the islands
- * stay up meanwhile. [autoscroll] is null where the view cannot scroll on its own.
- */
+/** Gear button and panel of a read-only file.
+ * [onOpenChange] hears it open and shut, so the islands stay up. [autoscroll] is null if the view cannot scroll. */
 @Composable
 internal fun FileReaderSettingsButton(
     editor: Editor,
@@ -291,10 +289,8 @@ internal class FileControls(
 
 private enum class FilePage(val depth: Int) { HOME(0), LOOK(1), VIEW(1), LIMITS(1) }
 
-/**
- * A read-only file's gear panel, laid out as a note's: the text's size and the quick tiles up front, then
- * its look and its view each on a page of their own. What a file shown in a WebView cannot do is left out.
- */
+/** A read-only file's gear panel, laid out like a note's: size and quick tiles first, then look and view pages.
+ * Leaves out what a WebView-shown file cannot do. */
 @Composable
 private fun ColumnScope.FileReaderPanel(
     editor: Editor,
@@ -1147,11 +1143,8 @@ private fun MarginsPage(editor: Editor, s: MarginsState, onBack: () -> Unit) {
     }
 }
 
-/**
- * The text margins, the box text flows in and selections snap to: the note's on All Pages, the
- * page's own on Current Page (Reset there follows the note's again). Shown as dashed lines while
- * the slider is held, or always with Show margins.
- */
+/** Text margins that text flows in and selections snap to: the note's on All Pages, the page's on Current Page.
+ * Dashed while the slider is held, or always with Show margins. */
 @Composable
 private fun TextMargins(editor: Editor, s: MarginsState) {
     val tab = s.tab

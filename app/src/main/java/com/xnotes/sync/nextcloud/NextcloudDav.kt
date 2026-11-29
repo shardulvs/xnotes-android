@@ -40,9 +40,11 @@ class NextcloudDav(private val server: String, user: String, appPassword: String
 
     fun mkcol(href: String) = call(request(href).method("MKCOL", null)).close()
 
-    /** Nextcloud keeps the modification time we send, in whole seconds. */
-    fun put(href: String, file: File, lastModified: Long) =
-        call(request(href).header("X-OC-Mtime", "${lastModified / 1000}").put(file.asRequestBody(OCTET))).close()
+    /** Nextcloud keeps the modification time we send, in whole seconds. With [ifMatch] or [ifNew] a changed target fails with 412. */
+    fun put(href: String, file: File, lastModified: Long, ifMatch: String? = null, ifNew: Boolean = false) =
+        call(request(href).header("X-OC-Mtime", "${lastModified / 1000}").apply {
+            if (ifMatch != null) header("If-Match", ifMatch) else if (ifNew) header("If-None-Match", "*")
+        }.put(file.asRequestBody(OCTET))).close()
 
     fun get(href: String, to: File) {
         call(request(href)).use { r -> to.outputStream().use { r.body!!.byteStream().copyTo(it) } }
@@ -58,7 +60,11 @@ class NextcloudDav(private val server: String, user: String, appPassword: String
         val r = http.newCall(b.build()).execute()
         if (r.isSuccessful) return r
         r.close()
-        throw IOException(if (r.code == 401) "Wrong user name or app password" else "Nextcloud answered HTTP ${r.code}")
+        throw IOException(when (r.code) {
+            401 -> "Wrong user name or app password"
+            412 -> "Changed in the cloud meanwhile, it syncs again on the next run"
+            else -> "Nextcloud answered HTTP ${r.code}"
+        })
     }
 
     companion object {

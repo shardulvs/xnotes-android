@@ -1,10 +1,6 @@
 package com.xnotes.sync.merge
 
-/**
- * Three-way merge of two edited page lists against the list both started from. Pages are compared
- * by fingerprint only. Where both sides changed the same page, the local version of that run of pages
- * is kept and the run is reported, so the caller can save the remote version as a conflict copy.
- */
+/** Three-way merge of two page lists against their common base. Pages compare by fingerprint; a clash keeps the local run and reports it. */
 object PageMerge {
     /** One page of the result: which side it comes from and its index there. */
     data class Ref(val local: Boolean, val index: Int)

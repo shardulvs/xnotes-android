@@ -32,10 +32,8 @@ data class PenLook(val tool: Tool, val config: ToolConfig) {
     }
 }
 
-/**
- * A restyle the selection menu drags live: a [preview] change skips history, and the next call
- * without it records everything since as one undo step.
- */
+/** Live restyle for the selection menu. Calls with [preview] skip history; the next call without
+ * it records everything since as one undo step. */
 class LiveRestyle<S>(private val read: (CanvasItem) -> S?, private val write: (CanvasItem, S) -> Unit) {
     private var baseline: Map<CanvasItem, S>? = null
 

@@ -99,3 +99,7 @@
 - ~~**Links in text**: tappable links in typed text.~~
 
 Crossed-out items are now in xnotes too.
+
+## Opening sponka notes in xnotes
+
+Notes open in xnotes, but some sponka data is lost when xnotes saves them: links, page text margins, text colour, function graph formulas, math boxes (they become plain text) and table cells (only the grid lines stay).

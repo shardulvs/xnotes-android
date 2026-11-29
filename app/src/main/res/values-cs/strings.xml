@@ -1695,6 +1695,7 @@
     <string name="math_llm_url">URL API</string>
     <string name="math_llm_url_hint">Příklady: OpenAI https://api.openai.com/v1 - Gemini https://generativelanguage.googleapis.com/v1beta/openai - Claude https://api.anthropic.com/v1 - OpenRouter https://openrouter.ai/api/v1 - Ollama http://&lt;počítač&gt;:11434/v1</string>
     <string name="math_llm_insecure">Tato adresa není šifrovaná. Pro servery mimo domácí síť použijte https.</string>
+    <string name="nextcloud_insecure">Pro server Nextcloud mimo domácí síť použijte https, aby se heslo neposílalo nešifrovaně.</string>
     <string name="math_llm_key">API klíč</string>
     <string name="math_llm_key_hint">U většiny vlastních modelů není potřeba</string>
     <string name="math_llm_model">Model</string>

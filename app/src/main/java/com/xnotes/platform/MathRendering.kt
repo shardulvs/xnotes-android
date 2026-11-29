@@ -631,10 +631,7 @@ object MathRendering : MathTypesetter {
 
 private val FRACTION_COMMAND = Regex("""\\(?:[dtc]?frac|[dt]?binom)(?![A-Za-z])""")
 
-/**
- * TeX reads `\frac x2` as x over 2, one character per bare argument, but the library takes the
- * whole run `x2` as the numerator. Bracing each bare argument gives it what TeX means.
- */
+/** TeX reads `\frac x2` as x over 2, but the library takes the whole run. Each bare argument gets braces to match TeX. */
 internal fun braceFractionArgs(latex: String): String {
     if ('\\' !in latex) return latex
     val out = StringBuilder(latex.length + 8)

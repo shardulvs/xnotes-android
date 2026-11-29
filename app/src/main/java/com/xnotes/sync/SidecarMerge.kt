@@ -3,11 +3,8 @@ package com.xnotes.sync
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * Merges two versions of a sidecar file (colours, colour names, pins, a Trash note): maps are joined key by
- * key and lists item by item, this device's value winning where both have one. Nothing is lost, but an
- * entry removed on only one device comes back.
- */
+/** Merges two versions of a sidecar file key by key for maps, item by item for lists. This device
+ * wins where both have a value. An entry removed on only one device comes back. */
 object SidecarMerge {
     fun merge(local: String, remote: String): String {
         val mine = JSONObject(local)

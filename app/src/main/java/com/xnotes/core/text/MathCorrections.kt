@@ -13,10 +13,7 @@ class MathCorrections {
     /** [latex] with every token swapped for what this user usually means by it. */
     fun apply(latex: String): String = RecognizedLatex.join(RecognizedLatex.tokens(latex).map { best(it) ?: it })
 
-    /**
-     * Up to [max] other readings of the model's [raw] output, each [apply]'s result with one token
-     * changed to another reading seen for it (or back to the model's own), most often seen first.
-     */
+    /** Up to [max] other readings of [raw], each with one token swapped for another seen reading, most seen first. */
     fun variants(raw: String, max: Int = 3): List<String> {
         val toks = RecognizedLatex.tokens(raw)
         val fixed = toks.map { best(it) ?: it }

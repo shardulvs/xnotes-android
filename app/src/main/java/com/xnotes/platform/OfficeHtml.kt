@@ -1,12 +1,10 @@
 package com.xnotes.platform
 
+import com.xnotes.platform.ReaderHtml.attr
+import com.xnotes.platform.ReaderHtml.local
 import org.xmlpull.v1.XmlPullParser
-import java.util.Base64
 
-/**
- * The reader's other text and office kinds as HTML bodies: plain text, XML, RTF, OpenDocument
- * text (ODT) and the old binary PowerPoint (PPT), whose slide text is read out of its record stream.
- */
+/** Plain text, XML, RTF, ODT and old binary PPT as HTML bodies. PPT slide text is read from its record stream. */
 object OfficeHtml {
 
     private fun empty(labels: ReaderHtml.Labels) = "<p class=\"missing\">${ReaderHtml.esc(labels.empty)}</p>"
@@ -253,13 +251,6 @@ object OfficeHtml {
 
     private class Fmt(val bold: Boolean, val italic: Boolean, val underline: Boolean, val strike: Boolean)
 
-    private fun local(name: String?): String = name?.substringAfterLast(':') ?: ""
-
-    private fun attr(p: XmlPullParser, localName: String): String? {
-        for (i in 0 until p.attributeCount) if (local(p.getAttributeName(i)) == localName) return p.getAttributeValue(i)
-        return null
-    }
-
     /** Each named style's character formatting, from the content's automatic styles and the document's own. */
     private fun odtStyles(bytes: ByteArray?, newParser: () -> XmlPullParser, into: HashMap<String, Fmt>) {
         if (bytes == null) return
@@ -268,12 +259,12 @@ object OfficeHtml {
         var e = p.eventType
         while (e != XmlPullParser.END_DOCUMENT) {
             if (e == XmlPullParser.START_TAG) when (local(p.name)) {
-                "style" -> name = attr(p, "name")
+                "style" -> name = p.attr("name")
                 "text-properties" -> name?.let { n ->
-                    val bold = attr(p, "font-weight").let { it == "bold" || (it?.toIntOrNull() ?: 0) >= 600 }
-                    val italic = attr(p, "font-style") == "italic"
-                    val underline = attr(p, "text-underline-style").let { it != null && it != "none" }
-                    val strike = attr(p, "text-line-through-style").let { it != null && it != "none" }
+                    val bold = p.attr("font-weight").let { it == "bold" || (it?.toIntOrNull() ?: 0) >= 600 }
+                    val italic = p.attr("font-style") == "italic"
+                    val underline = p.attr("text-underline-style").let { it != null && it != "none" }
+                    val strike = p.attr("text-line-through-style").let { it != null && it != "none" }
                     if (bold || italic || underline || strike) into[n] = Fmt(bold, italic, underline, strike)
                 }
             } else if (e == XmlPullParser.END_TAG && local(p.name) == "style") name = null
@@ -298,21 +289,21 @@ object OfficeHtml {
             while (e != XmlPullParser.END_DOCUMENT) {
                 if (e == XmlPullParser.START_TAG) when (local(p.name)) {
                     "style" -> {
-                        val name = attr(p, "name") ?: ""
-                        attr(p, "parent-style-name")?.let { parents[name] = it }
+                        val name = p.attr("name") ?: ""
+                        p.attr("parent-style-name")?.let { parents[name] = it }
                         style = props.getOrPut(name) { HashMap() }
                     }
-                    "default-style" -> style = if (attr(p, "family") == "paragraph") props.getOrPut(DEFAULT) { HashMap() } else null
+                    "default-style" -> style = if (p.attr("family") == "paragraph") props.getOrPut(DEFAULT) { HashMap() } else null
                     "paragraph-properties", "text-properties" -> style?.let { s -> for (i in 0 until p.attributeCount) s[local(p.getAttributeName(i))] = p.getAttributeValue(i) }
-                    "font-face" -> attr(p, "name")?.let { n ->
-                        val generic = when (attr(p, "font-family-generic")) { "roman" -> "serif"; "modern" -> "monospace"; else -> "sans-serif" }
-                        fonts[n] = "'${(attr(p, "font-family") ?: n).replace("'", "")}',$generic"
+                    "font-face" -> p.attr("name")?.let { n ->
+                        val generic = when (p.attr("font-family-generic")) { "roman" -> "serif"; "modern" -> "monospace"; else -> "sans-serif" }
+                        fonts[n] = "'${(p.attr("font-family") ?: n).replace("'", "")}',$generic"
                     }
-                    "page-layout" -> layout = attr(p, "name")
+                    "page-layout" -> layout = p.attr("name")
                     "page-layout-properties" -> layout?.let { l ->
-                        layouts[l] = listOf("page-width", "page-height", "margin-top", "margin-right", "margin-bottom", "margin-left").map { attr(p, it) }
+                        layouts[l] = listOf("page-width", "page-height", "margin-top", "margin-right", "margin-bottom", "margin-left").map { p.attr(it) }
                     }
-                    "master-page" -> if (master == null || attr(p, "name") == "Standard") master = attr(p, "page-layout-name")
+                    "master-page" -> if (master == null || p.attr("name") == "Standard") master = p.attr("page-layout-name")
                 } else if (e == XmlPullParser.END_TAG && local(p.name).let { it == "style" || it == "default-style" }) style = null
                 e = p.next()
             }
@@ -356,7 +347,7 @@ object OfficeHtml {
         odtStyles(zip.read("styles.xml"), newParser, styles)
         odtStyles(content, newParser, styles)
         val looks = OdtLooks().apply { read(zip.read("styles.xml"), newParser); read(content, newParser) }
-        var spent = 0L
+        val images = ReaderHtml.Images(labels)
         val out = StringBuilder()
         val p = newParser().apply { setInput(content.inputStream(), "UTF-8") }
         val closers = ArrayList<String>() // what each open element closes with, so spans and paragraphs end where they began
@@ -370,8 +361,8 @@ object OfficeHtml {
                     if (skip > 0) { skip++; e = p.next(); continue }
                     if (name == "text" && p.name.startsWith("office:")) inBody = true
                     if (!inBody) { e = p.next(); continue }
-                    val fmt = attr(p, "style-name")?.let(styles::get)
-                    val look = looks.css(attr(p, "style-name")).let { if (it.isEmpty()) "" else " style=\"${ReaderHtml.esc(it)}\"" }
+                    val fmt = p.attr("style-name")?.let(styles::get)
+                    val look = looks.css(p.attr("style-name")).let { if (it.isEmpty()) "" else " style=\"${ReaderHtml.esc(it)}\"" }
                     fun wrap(open: String, close: String) {
                         var o = open
                         var c = close
@@ -385,29 +376,24 @@ object OfficeHtml {
                         closers.add(c)
                     }
                     when (name) {
-                        "h" -> { val level = (attr(p, "outline-level")?.toIntOrNull() ?: 1).coerceIn(1, 6); wrap("<h$level$look>", "</h$level>") }
+                        "h" -> { val level = (p.attr("outline-level")?.toIntOrNull() ?: 1).coerceIn(1, 6); wrap("<h$level$look>", "</h$level>") }
                         "p" -> wrap("<p$look>", "</p>")
                         "span" -> if (look.isEmpty()) wrap("", "") else wrap("<span$look>", "</span>")
-                        "a" -> wrap("<a href=\"${ReaderHtml.esc(attr(p, "href").orEmpty())}\">", "</a>")
+                        "a" -> wrap("<a href=\"${ReaderHtml.esc(p.attr("href").orEmpty())}\">", "</a>")
                         "list" -> wrap("<ul>", "</ul>")
                         "list-item", "list-header" -> wrap("<li>", "</li>")
                         "table" -> wrap("<table>", "</table>")
                         "table-row" -> wrap("<tr>", "</tr>")
                         "table-cell" -> {
-                            val span = attr(p, "number-columns-spanned")?.toIntOrNull()?.takeIf { it > 1 }
+                            val span = p.attr("number-columns-spanned")?.toIntOrNull()?.takeIf { it > 1 }
                             wrap(if (span != null) "<td colspan=\"$span\">" else "<td>", "</td>")
                         }
-                        "s" -> { out.append("&nbsp;".repeat((attr(p, "c")?.toIntOrNull() ?: 1).coerceIn(1, 200))); closers.add("") }
+                        "s" -> { out.append("&nbsp;".repeat((p.attr("c")?.toIntOrNull() ?: 1).coerceIn(1, 200))); closers.add("") }
                         "tab" -> { out.append("&emsp;"); closers.add("") }
                         "line-break" -> { out.append("<br>"); closers.add("") }
                         "image" -> {
-                            val href = attr(p, "href")
-                            val bytes = href?.takeIf { !it.contains("://") }?.let { zip.read(it.removePrefix("./")) }
-                            val mime = bytes?.let(::sniff)
-                            if (bytes != null && mime != null && spent + bytes.size <= MAX_IMAGE_TOTAL) {
-                                spent += bytes.size
-                                out.append("<img src=\"data:$mime;base64,${Base64.getEncoder().encodeToString(bytes)}\" alt=\"\">")
-                            }
+                            val href = p.attr("href")
+                            href?.takeIf { !it.contains("://") }?.let { zip.read(it.removePrefix("./")) }?.let { out.append(images.tag(it)) }
                             closers.add("")
                         }
                         "note", "annotation", "tracked-changes", "sequence-decls", "forms" -> skip = 1
@@ -427,19 +413,8 @@ object OfficeHtml {
         }
         if (out.isBlank()) return empty(labels)
         val page = looks.master?.let { looks.layouts[it] }
-        fun cm(i: Int, fallback: Double) = ReaderHtml.odfCm(page?.getOrNull(i))?.takeIf { it >= 0 } ?: fallback
+        fun cm(i: Int, fallback: Double) = ReaderSlides.odfCm(page?.getOrNull(i))?.takeIf { it >= 0 } ?: fallback
         return ReaderHtml.docPage(cm(0, 21.0) to cm(1, 29.7), listOf(cm(2, 2.0), cm(3, 2.0), cm(4, 2.0), cm(5, 2.0)), ReaderHtml.esc(looks.base()), out.toString())
-    }
-
-    private const val MAX_IMAGE_TOTAL = 40L * 1024 * 1024
-
-    private fun sniff(b: ByteArray): String? = when {
-        b.size > 3 && b[0] == 0xFF.toByte() && b[1] == 0xD8.toByte() -> "image/jpeg"
-        b.size > 8 && b[0] == 0x89.toByte() && b[1] == 'P'.code.toByte() -> "image/png"
-        b.size > 6 && String(b, 0, 3, Charsets.ISO_8859_1) == "GIF" -> "image/gif"
-        b.size > 12 && String(b, 8, 4, Charsets.ISO_8859_1) == "WEBP" -> "image/webp"
-        b.size > 5 && String(b, 0, minOf(b.size, 256), Charsets.ISO_8859_1).contains("<svg") -> "image/svg+xml"
-        else -> null
     }
 
     // --- PPT ---
@@ -558,7 +533,7 @@ object OfficeHtml {
                 if (entryName == name && dir[at + 66].toInt() == 2) {
                     val size = u32le(dir, at + 120).toLong() and 0xFFFFFFFFL
                     if (size < cutoff) return null
-                    return chain(u32le(dir, at + 116), size).copyOf(size.toInt())
+                    return chain(u32le(dir, at + 116), size).let { it.copyOf(minOf(size, it.size.toLong()).toInt()) }
                 }
                 at += 128
             }

@@ -200,10 +200,8 @@ object ColorMath {
         return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
     }
 
-    /**
-     * [c] mixed toward black on a light [bg] or toward white on a dark one, just far enough to reach
-     * [minRatio] contrast against it; colours that already stand out pass through.
-     */
+    /** [c] mixed toward black on a light [bg], or toward white on a dark one, just far enough to reach
+     * [minRatio] contrast. Colours that already stand out pass through. */
     fun contrastingOn(c: Rgba, bg: Rgba, minRatio: Double = 3.0): Rgba {
         if (contrastRatio(c, bg) >= minRatio) return c
         val target = if (relativeLuminance(bg) > DARK_LIGHT_SPLIT) Rgba(0, 0, 0, c.a) else Rgba(255, 255, 255, c.a)

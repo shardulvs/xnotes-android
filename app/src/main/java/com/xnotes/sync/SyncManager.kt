@@ -31,11 +31,8 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * Entry point the UI and the background worker share. Only the service picked in preferences
- * ([com.xnotes.settings.Preferences.cloudService]) syncs: this resolves it, runs the engine under a
- * lock, and (re)schedules the one periodic WorkManager job. Other services stay signed in but idle.
- */
+/** Entry point for the UI and worker. Only [com.xnotes.settings.Preferences.cloudService] syncs.
+ * Runs it under a lock and (re)schedules the one periodic job; other services stay signed in but idle. */
 object SyncManager {
     private const val WORK_NAME = "cloud_periodic_sync"
     /** The one-off job note close and app open start; one at a time, kept alive when the app goes to the background. */
@@ -144,7 +141,8 @@ object SyncManager {
             while (rerun.getAndSet(false) || priority.isNotEmpty()) result = syncPass(context, "rerun")
             result
         } finally {
-            active.decrementAndGet()
+            // A trigger that came after the last check but before this decrement would otherwise wait for the next one.
+            if (active.decrementAndGet() == 0 && (rerun.get() || priority.isNotEmpty())) requestSync(context, "rerun")
         }
     }
 
@@ -168,7 +166,7 @@ object SyncManager {
                 require(folderId.isNotEmpty()) { context.getString(R.string.sync_err_no_folder, service.displayName) }
                 val treeUri = effectiveTreeUri(context)
                 val storage = service.storage(context)
-                val state = SyncState.load(context, service.id)
+                val state = SyncState.load(context, service.id, SyncState.Scope(treeUri, folderId))
                 val up = prefs.syncDirection == "both" || prefs.syncDirection == "up"
                 val down = prefs.syncDirection == "both" || prefs.syncDirection == "down"
                 var lastSave = System.currentTimeMillis()
@@ -274,10 +272,8 @@ object SyncManager {
         }
     }
 
-    /**
-     * Starts a sync as an expedited background job, which carries on after the app is left (an in-app
-     * coroutine is frozen with the app). Muted while a sync runs: that one does a single pass more instead.
-     */
+    /** Starts an expedited background job, which keeps running after the app is left.
+     * While a sync runs, it only sets the rerun flag, if [rerunIfBusy] is on. */
     private fun requestSync(context: Context, trigger: String, rerunIfBusy: Boolean = true, delaySeconds: Long = 0) {
         val appCtx = context.applicationContext
         val prefs = settings(appCtx).prefs

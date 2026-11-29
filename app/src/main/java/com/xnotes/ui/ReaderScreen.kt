@@ -11,6 +11,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.xnotes.platform.readEntry
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -39,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,11 +63,8 @@ import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/**
- * The read-only reader: Markdown, Office files, books and images as HTML in an offline WebView, one
- * long scroll or pages in several layouts, with the notes' side panel for contents, bookmarks and
- * search. Its colours, where the reader got to and its bookmarks are app preferences and never touch the file.
- */
+/** Read-only reader for Markdown, Office files, books and images, shown as offline HTML.
+ * Colours, position and bookmarks are app preferences and never touch the file. */
 @Composable
 internal fun ReaderScreen(
     editor: Editor,
@@ -76,6 +75,7 @@ internal fun ReaderScreen(
     onWikiLink: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val appPalette = LocalPalette.current
     val prefs = remember(editor.prefsVersion) { editor.preferences }
     val view = readerViewOf(prefs, file)
@@ -271,7 +271,7 @@ internal fun ReaderScreen(
                     onAddMark = { label -> setMarks(marks + ReaderMark(bookAt, label)) },
                     onRenameMark = { m, label -> setMarks(marks.map { if (it == m) it.copy(label = label) else it }) },
                     onRemoveMark = { m -> setMarks(marks - m) },
-                    placeOf = { f -> if (pages > 0) context.getString(R.string.page_n, (f * (pages - 1)).roundToInt() + 1) else "${(f * 100).roundToInt()}%" },
+                    placeOf = { f -> if (pages > 0) resources.getString(R.string.page_n, (f * (pages - 1)).roundToInt() + 1) else "${(f * 100).roundToInt()}%" },
                     onHeading = { h -> inPart(h.part, "window.R&&R.heading(${h.index})") },
                     onMark = { m -> showBook(m.at) },
                     onHit = { h, q -> inPart(h.part, "window.R&&R.find(${JSONObject.quote(q)},${h.nth})") },
@@ -300,7 +300,8 @@ internal fun ReaderScreen(
                             ReaderHtml.readerPage(chunks[part], colors, view, paper, nonce, look, c.wide, smooth).replaceFirst("<body", "<body data-first=\"$first\"")
                         }
                         // Pages cut to the screen are cut for its width less the side panel, so either changing cuts them again.
-                        val cutFor = if (paged && !slides && paper == "screen" && "<article class=\"doc\" data-page=" !in chunks[part]) "${sideRoom.value}|$pageBox" else ""
+                        val ownPages = remember(chunks, part) { "<article class=\"doc\" data-page=" in chunks[part] }
+                        val cutFor = if (paged && !slides && paper == "screen" && !ownPages) "${sideRoom.value}|$pageBox" else ""
                         ReaderWebView(
                             html, c.zip, appPalette.bg, prefs.readerTextZoom, view, prefs.readerTapToTurn, smooth, curl, colors.background, enterAt, sideRoom.value.roundToInt(), cutFor,
                             zoomSpec, zoomLocked, zoomRange,
@@ -468,10 +469,8 @@ private fun mix(a: Int, b: Int, t: Float): Int {
 
 private fun luma(argb: Int) = (((argb shr 16) and 0xff) * 299 + ((argb shr 8) and 0xff) * 587 + (argb and 0xff) * 114) / 1000
 
-/**
- * The colours a file is shown in for the reader's theme, and how a document's own white pages and a
- * book's paper follow it. What is behind the content always keeps the app's own theme.
- */
+/** Colours for the reader's theme, including how a document's white pages and book paper follow it.
+ * What sits behind the content always keeps the app's own theme. */
 private fun readerTheme(editor: Editor, p: Preferences, app: Palette): Pair<ReaderHtml.Colors, ReaderHtml.Look> {
     val accent = Rgba.toHex(app.accent)
     fun preset(paper: Int, text: Int) = ReaderHtml.Colors(hex(paper), hex(text), hex(mix(text, paper, 0.4f)), accent, hex(mix(paper, text, 0.08f)), hex(mix(paper, text, 0.2f)))
@@ -503,10 +502,8 @@ private fun ReaderMessage(message: String, palette: Palette) {
     }
 }
 
-/**
- * A WebView that tells where the reader is: scrolling, how far down it is; in pages, the page in
- * view of how many, which the page script reports through the page title.
- */
+/** A WebView that reports the reader's position: scroll depth, or the page in view when paged.
+ * In paged views the page script reports the page through the page title. */
 internal class ReaderWebView(context: Context) : WebView(context) {
     /** "scroll", "slides", or one of the page views. */
     var view = "scroll"
@@ -646,8 +643,7 @@ internal class ReaderWebView(context: Context) : WebView(context) {
     }
 
     // --- page curl ---
-    // The page script turns at once; the turn shows as the old screen, caught as a bitmap, rolling
-    // over onto the new one, caught once the WebView has drawn it.
+    // The page turns at once; the old screen is a bitmap that rolls over the drawn new one.
 
     /** Whole pages roll over like paper (the page curl preference). */
     var curl = false
@@ -730,10 +726,8 @@ internal class ReaderWebView(context: Context) : WebView(context) {
         invalidate()
     }
 
-    /**
-     * The finger let go. A flick on turns the page and a flick back uncurls it; a finger that stopped
-     * turns it once it is a quarter of the way over.
-     */
+    /** The finger lifted: a flick turns the page, or uncurls it when flicked back.
+     * A finger that stopped turns it once it is a quarter of the way over. */
     fun releaseCurl() {
         val speed = if (android.os.SystemClock.uptimeMillis() - curlDragAt > 150) 0f else curlSpeed
         val on = when {
@@ -968,8 +962,8 @@ private fun ReaderWebView(
                     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = bookImage(request)
 
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                        val url = request.url.toString()
-                        onLinkNow.value(url)
+                        // A page may not navigate on its own (a Markdown file's meta refresh), only on a tap.
+                        if (request.hasGesture()) onLinkNow.value(request.url.toString())
                         return true
                     }
 
@@ -1077,7 +1071,7 @@ private fun ReaderWebView(
             wv.zoomLocked = zoomLocked
             wv.zoomRange = zoomRange
             // Pages are cut for one text size, so a new size cuts them again.
-            val tag = if (view == "scroll") "$view|$html" else "$view|$textZoom|$cutFor|$html"
+            val tag = if (view == "scroll") "$view|${html.hashCode()}" else "$view|$textZoom|$cutFor|${html.hashCode()}"
             if (wv.tag != tag) {
                 wv.restoreAt = enterAt ?: if (wv.tag != null) wv.fraction() else null
                 onEntered()
@@ -1124,7 +1118,7 @@ private fun PageCounter(html: String, zip: java.util.zip.ZipFile?, textZoom: Int
         update = { wv ->
             wv.zip = zip
             if (wv.settings.textZoom != textZoom) wv.settings.textZoom = textZoom
-            val tag = "$view|$textZoom|$inset|$html"
+            val tag = "$view|$textZoom|$inset|${html.hashCode()}"
             if (wv.tag != tag) {
                 wv.tag = tag
                 wv.view = view

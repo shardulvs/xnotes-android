@@ -33,20 +33,13 @@ import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
 import kotlinx.coroutines.delay
 
-/**
- * A canvas that can flash brief action feedback ("Deleted", "Copied", ...). Both the
- * paged [Editor] and the infinite editor implement it so one pill composable serves both.
- * [toastToken] bumps on every message so re-showing the same text still re-arms the pill.
- */
+/** A canvas that can flash brief feedback. [toastToken] changes on each message, so repeated text still re-shows. */
 interface ToastHost {
     val toastText: String?
     val toastToken: Int
 }
 
-/**
- * A small themed pill at the bottom-centre of the canvas, mirroring the flat surface + 1dp
- * border chrome the app uses everywhere (see ZoomLockHint). Auto-dismisses after a short beat.
- */
+/** A small themed pill at the bottom centre of the canvas. It hides itself after a short beat. */
 @Composable
 fun BoxScope.CanvasToastPill(host: ToastHost) {
     val palette = LocalPalette.current

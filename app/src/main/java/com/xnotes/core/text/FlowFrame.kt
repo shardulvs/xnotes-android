@@ -240,10 +240,8 @@ class FlowFrame(
     /** Where the run of blank paragraphs past the last real page starts; the paragraph count when there is none. */
     val hiddenTailStart: Int? = null,
 ) {
-    /**
-     * Pages to add so the content and the caret paragraph [caretPara] both land on real pages.
-     * Empty lines and breaks trailing past both need none, e.g. ones left behind by deleted pages.
-     */
+    /** Pages to add so the content and [caretPara] land on real pages. Trailing empty lines and breaks
+     * left by deleted pages need none. */
     fun extraPagesFor(caretPara: Int): Int {
         val end = maxOf(contentEndPage, paraEndPage.getOrElse(caretPara) { -1 })
         return (end - pages.lastIndex).coerceIn(0, extraPagesNeeded)

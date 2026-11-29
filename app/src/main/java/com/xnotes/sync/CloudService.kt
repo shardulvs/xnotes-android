@@ -4,10 +4,7 @@ import android.content.Context
 import com.xnotes.sync.filen.FilenService
 import com.xnotes.sync.nextcloud.NextcloudService
 
-/**
- * A cloud provider notes can sync with. Each one owns its sign-in and session storage and hands the
- * shared [SyncEngine] a [CloudStorage]; the engine, baseline, settings sync and scheduling stay generic.
- */
+/** A cloud provider notes can sync with. It owns its sign-in and hands the shared [SyncEngine] a [CloudStorage]. */
 interface CloudService {
     /** Stable id, stored in preferences and used to name the per-service sync files. */
     val id: String
@@ -48,8 +45,8 @@ interface CloudStorage {
     /** Resolves (creating as needed) a chain of subfolders, matched case-insensitively. Returns the deepest id. */
     fun ensureFolderPath(parentId: String, segments: List<String>): String
 
-    /** Uploads [file] as [name]. Streamed, so a note's size is not bound by memory. */
-    fun upload(parentId: String, name: String, file: java.io.File, lastModified: Long): Uploaded
+    /** Streamed upload of [file] as [name]. Where supported, fails if [replacing] changed or, with [onlyIfNew], the name now exists. */
+    fun upload(parentId: String, name: String, file: java.io.File, lastModified: Long, replacing: RemoteFile? = null, onlyIfNew: Boolean = false): Uploaded
 
     /** Writes [file]'s content into [to], replacing what it held. Streamed, like [upload]. */
     fun download(file: RemoteFile, to: java.io.File)

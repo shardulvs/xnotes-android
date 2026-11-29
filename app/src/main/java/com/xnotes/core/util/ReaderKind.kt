@@ -1,9 +1,7 @@
 package com.xnotes.core.util
 
-/**
- * Files the explorer lists and syncs but only opens in the read-only reader. Only [DocumentKind]
- * files are ever edited; these are shown as they are and never written back.
- */
+/** Files shown in the read-only reader, listed and synced but never written back.
+ * Only [DocumentKind] files are ever edited. */
 enum class ReaderKind(val label: String, vararg val extensions: String) {
     MARKDOWN("MD", "md", "markdown"),
     DOCX("DOCX", "docx"),

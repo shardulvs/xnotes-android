@@ -20,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,6 +34,7 @@ import kotlinx.coroutines.launch
 fun UpdateSection(checkOnStartup: Boolean, onCheckOnStartup: (Boolean) -> Unit) {
     val palette = LocalPalette.current
     val ctx = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
 
     val currentVersion = remember {
@@ -68,7 +70,7 @@ fun UpdateSection(checkOnStartup: Boolean, onCheckOnStartup: (Boolean) -> Unit) 
                     scope.launch {
                         UpdateChecker.check(currentVersion).fold(
                             { status = it },
-                            { error = it.message ?: ctx.getString(R.string.update_check_failed) },
+                            { error = it.message ?: resources.getString(R.string.update_check_failed) },
                         )
                         busy = false
                     }
@@ -93,7 +95,7 @@ fun UpdateSection(checkOnStartup: Boolean, onCheckOnStartup: (Boolean) -> Unit) 
                                 downloadProgress = 0f
                                 scope.launch {
                                     UpdateInstaller.downloadAndInstall(ctx, url) { downloadProgress = it }
-                                        .onFailure { error = it.message ?: ctx.getString(R.string.update_download_failed) }
+                                        .onFailure { error = it.message ?: resources.getString(R.string.update_download_failed) }
                                     downloadProgress = null
                                 }
                             },

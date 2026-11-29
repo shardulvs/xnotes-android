@@ -17,10 +17,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-/**
- * The training data of the math models on this device, in one file that settings backups carry
- * and cloud sync merges. Deleting or switching a model never touches it.
- */
+/** Training data of the math models. Settings backups carry it and cloud sync merges it.
+ * Deleting or switching a model never touches it. */
 object MathTraining {
 
     private var data: MathTrainingData? = null
@@ -52,9 +50,6 @@ object MathTraining {
 
     @Synchronized
     fun sessions(context: Context): List<MathTrainingData.Session> = data(context).sessions()
-
-    @Synchronized
-    fun savedCount(context: Context): Int = data(context).samples().size
 
     @Synchronized
     fun unlearnedCount(context: Context, model: String): Int = data(context).unlearned(model).size
@@ -118,16 +113,17 @@ object MathTraining {
     /** Teach model [model] from every kept formula it has not learned yet; blocks, call off the main thread. */
     fun trainFromSamples(context: Context, model: String, onProgress: (done: Int, total: Int) -> Unit = { _, _ -> }) {
         val todo = synchronized(this) { data(context).unlearned(model) }
-        for ((i, s) in todo.withIndex()) {
-            val strokes = s.xy.map { a -> Stroke(Tool.PEN, ToolConfig(), (0 until a.size / 2).map { Sample(a[2 * it], a[2 * it + 1], 1.0) }) }
-            val b = s.bounds
-            MathOcr.recognize(context, model, strokes, Rect(b[0], b[1], b[2], b[3])).firstOrNull()?.let { raw ->
-                synchronized(this) {
-                    data(context).learned(model, s.id, raw)
-                    save(context)
+        try {
+            for ((i, s) in todo.withIndex()) {
+                val strokes = s.xy.map { a -> Stroke(Tool.PEN, ToolConfig(), (0 until a.size / 2).map { Sample(a[2 * it], a[2 * it + 1], 1.0) }) }
+                val b = s.bounds
+                MathOcr.recognize(context, model, strokes, Rect(b[0], b[1], b[2], b[3])).firstOrNull()?.let { raw ->
+                    synchronized(this) { data(context).learned(model, s.id, raw) }
                 }
+                onProgress(i + 1, todo.size)
             }
-            onProgress(i + 1, todo.size)
+        } finally {
+            if (todo.isNotEmpty()) synchronized(this) { save(context) }
         }
     }
 }

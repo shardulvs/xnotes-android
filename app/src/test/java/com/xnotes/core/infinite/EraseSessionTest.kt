@@ -139,11 +139,8 @@ class EraseSessionTest {
         assertTrue(session.isEmpty)
     }
 
-    /**
-     * The eraser's own filter narrows what a drag takes, in both modes. A switched-off kind is
-     * skipped even though the circle is right over it; no filter means everything it would
-     * otherwise take.
-     */
+    /** The eraser filter narrows what a drag takes, in both modes.
+     * A switched-off kind is skipped even under the circle; no filter takes all in reach. */
     @Test fun theFilterNarrowsBothModes() {
         for (area in listOf(false, true)) {
             val ink = line(100.0)

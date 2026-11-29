@@ -387,11 +387,8 @@ internal class SliceKind(id: String, private val pie: Boolean) : ShapeKind(id) {
     }
 }
 
-/**
- * A smooth curve through its control points (uniform Catmull-Rom, as the fork drew it). The points
- * are stored as a polyline in [ShapeParams.path], so they are the vertex dots a drag moves; an edge
- * dot sits on the curve itself and adds a point there.
- */
+/** Smooth curve through its control points (uniform Catmull-Rom).
+ * Points live in [ShapeParams.path]; an edge dot sits on the curve and adds a point there. */
 internal class SplineKind(id: String) : ShapeKind(id) {
     override val isClosed get() = false
     override val isFree get() = true

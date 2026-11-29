@@ -607,29 +607,6 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         return true
     }
 
-    // Crop is a paged-note image action; not offered on the infinite canvas.
-
-    // Text boxes and convert-to-text are paged-note actions for now; not offered on the infinite canvas.
-    override val selectionIsText: Boolean get() = false
-    override fun editSelectionText() {}
-
-    // Hyperlinks on items are a paged-note action for now; not offered on the infinite canvas.
-    override val selectionCanLink: Boolean get() = false
-    override val selectionLink: String? get() = null
-    override fun setSelectionLink(url: String?) {}
-
-    override val selectionCanCaption: Boolean get() = false
-    override val selectionHasCaption: Boolean get() = false
-
-    override fun captionSelection() {}
-
-    override val selectionHasInk: Boolean get() = false
-    override fun convertSelectionToText() {}
-    override val canConvertToMath: Boolean get() = false
-    override val selectionMath: String? get() = null
-    override fun setSelectionMath(latex: String): Boolean = false
-    override fun convertSelectionToMath() {}
-
     override fun unlockItem(item: CanvasItem) {
         if (!item.locked) return
         item.locked = false

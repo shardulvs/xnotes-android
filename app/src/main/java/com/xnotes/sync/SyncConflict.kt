@@ -9,11 +9,14 @@ import java.util.Locale
 /** Names of the copies sync keeps when a note changed on two devices. */
 object SyncConflict {
     // Also matches the older "(Filen conflict 2026-01-01 1200)" copies.
-    private val COPY = Regex("""\((sync|filen) conflict \d{4}-\d{2}-\d{2} \d{4}\)""", RegexOption.IGNORE_CASE)
+    private val COPY = Regex("""\((sync|filen) conflict \d{4}-\d{2}-\d{2} \d{4}(\d{2})?\)""", RegexOption.IGNORE_CASE)
 
-    /** "notes/a.xnote" -> "notes/a (Sync Conflict 2026-11-02 1430).xnote". */
-    fun copyPath(path: String, now: Date = Date()): String {
-        val tag = " (Sync Conflict ${SimpleDateFormat("yyyy-MM-dd HHmm", Locale.US).format(now)})"
+    /** "notes/a.xnote" -> "notes/a (Sync Conflict 2026-11-02 1430).xnote", with seconds added when that name is [taken]. */
+    fun copyPath(path: String, now: Date = Date(), taken: (String) -> Boolean = { false }): String =
+        withTag(path, "yyyy-MM-dd HHmm", now).takeUnless(taken) ?: withTag(path, "yyyy-MM-dd HHmmss", now)
+
+    private fun withTag(path: String, pattern: String, now: Date): String {
+        val tag = " (Sync Conflict ${SimpleDateFormat(pattern, Locale.US).format(now)})"
         val slash = path.lastIndexOf('/')
         val dot = path.lastIndexOf('.')
         return if (dot <= slash + 1) path + tag else path.substring(0, dot) + tag + path.substring(dot)

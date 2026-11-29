@@ -30,10 +30,7 @@ object EraseRule {
     fun whole(item: CanvasItem): Boolean = (item is ShapeItem && item.isFill) ||
         item is TapeItem || item is TextItem || item is ImageItem || item is TableItem || item is AudioItem
 
-    /**
-     * True when an eraser whose filter is [kinds] may take [item] at all. Every erase path goes
-     * through this, so both canvases answer the same way. A shape's fill follows its shape's kind.
-     */
+    /** True when an eraser with [kinds] may take [item]. Both canvases use it. A fill follows its shape's kind. */
     fun erasable(item: CanvasItem, kinds: Set<SelectKind>): Boolean =
         !item.locked && SelectKind.of(item) in kinds
 

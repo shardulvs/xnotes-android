@@ -4,12 +4,8 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * Validates the v2 auth derivation and name hashing against vectors computed independently
- * (Python hashlib), plus a chunk-crypto round trip. These paths use only the JVM crypto
- * providers, so they run without an Android device. (Argon2id and metadata base64 need
- * Android and are exercised on-device.)
- */
+/** Checks v2 auth and name hashing against vectors computed in Python (hashlib), plus a chunk round trip.
+ * Uses only JVM crypto. Argon2id and metadata base64 need Android, so they run on-device. */
 class FilenCryptoTest {
     @Test
     fun deriveAuthV2MatchesReferenceVector() {

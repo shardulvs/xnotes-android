@@ -14,6 +14,11 @@ class SyncConflictTest {
         assertEquals("notes.d/a (Sync Conflict 2026-11-02 1430)", SyncConflict.copyPath("notes.d/a", at))
     }
 
+    @Test fun aTakenNameGetsSeconds() {
+        assertEquals("notes/a (Sync Conflict 2026-11-02 143000).xnote", SyncConflict.copyPath("notes/a.xnote", at) { true })
+        assertTrue(SyncConflict.isCopy("a (Sync Conflict 2026-11-02 143000).xnote"))
+    }
+
     @Test fun newAndOldCopiesAreRecognised() {
         assertTrue(SyncConflict.isCopy("a (Sync Conflict 2026-11-02 1430).xnote"))
         assertTrue(SyncConflict.isCopy("a (Filen conflict 2026-01-01 0900).xnote"))

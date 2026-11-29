@@ -188,10 +188,7 @@ object MathOcr {
     private fun bundled(context: Context): MathModel? =
         runCatching { MathModel.parse(JSONObject(context.assets.open(BUNDLED).bufferedReader().use { it.readText() })) }.getOrNull()
 
-    /**
-     * Before models were picked, pix2text-mfr sat loose in the add-on folder with the runtime. Its
-     * files are the same as the release's, so they move into the new layout instead of downloading again.
-     */
+    /** Moves pix2text-mfr files from the old add-on folder into the model's own folder, so they are not downloaded again. */
     private fun migrate(context: Context) {
         val root = root(context)
         val old = File(root, "encoder_model.onnx")
@@ -203,10 +200,7 @@ object MathOcr {
         bundled(context)?.let { File(dir, MANIFEST).writeText(it.json.toString()) }
     }
 
-    /**
-     * Fetch [model] (and the runtime, if it is not here yet) into .part files, then swap them in
-     * together, so a failed or cancelled update leaves the installed version working.
-     */
+    /** Downloads [model] and the runtime if missing, into .part files, then swaps them in together. A failed update keeps the old version. */
     fun startDownload(context: Context, model: MathModel) {
         if (download?.isActive == true) return
         val app = context.applicationContext
@@ -475,10 +469,7 @@ object MathOcr {
         return Loaded(model, sessions, MathTokens.vocab(JSONObject(File(dir, "tokenizer.json").readText()))).also { loaded = it }
     }
 
-    /**
-     * Recognize [strokes] (content px, inside [bounds]) with model [id] as LaTeX readings, best
-     * first, or none when nothing came out. Blocks; call off the main thread.
-     */
+    /** Reads [strokes] as LaTeX readings, best first, or none. Blocks, so call off the main thread. */
     fun recognize(context: Context, id: String, strokes: List<Stroke>, bounds: Rect): List<String> {
         if (id == CUSTOM_LLM) return MathLlm.recognize(context, strokes, bounds)
         val start = System.nanoTime()
@@ -586,11 +577,7 @@ object MathOcr {
 
     // --- image ---
 
-    /**
-     * The strokes drawn black on white at a scale the models read best (glyphs roughly 100 to
-     * 200 px tall, 4 px lines), then fitted to the model's input: squeezed, or scaled and
-     * centered on white when it keeps the aspect, as a normalized CHW float image.
-     */
+    /** Draws strokes black on white at the scale models read best, then fits them to the model input as normalized CHW floats. */
     private fun render(strokes: List<Stroke>, bounds: Rect, input: MathModel.Input): FloatArray {
         val bmp = inkBitmap(strokes, bounds, input.margin)
         val w = bmp.width

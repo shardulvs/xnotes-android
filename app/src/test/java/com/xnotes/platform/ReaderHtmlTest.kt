@@ -120,7 +120,7 @@ class ReaderHtmlTest {
         val notesRels = """<Relationships><Relationship Id="rId1" Type="x/notesSlide" Target="../notesSlides/notesSlide1.xml"/></Relationships>"""
         val notes = """<p:notes $ns><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type="body"/></p:nvPr></p:nvSpPr>
             <p:txBody><a:p><a:r><a:t>say this</a:t></a:r></a:p></p:txBody></p:sp></p:spTree></p:cSld></p:notes>"""
-        val html = ReaderHtml.pptx(
+        val html = ReaderSlides.pptx(
             zip(
                 "ppt/presentation.xml" to pres, "ppt/_rels/presentation.xml.rels" to presRels,
                 "ppt/slides/slide1.xml" to slide("First", "alpha"), "ppt/slides/slide2.xml" to slide("Second", "beta"),
@@ -151,7 +151,7 @@ class ReaderHtmlTest {
         val master = """<p:sldMaster $ns><p:cSld><p:spTree/></p:cSld><p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1"/></p:sldMaster>"""
         val masterRels = """<Relationships><Relationship Id="rId1" Type="x/theme" Target="../theme/theme1.xml"/></Relationships>"""
         val theme = """<a:theme xmlns:a="a"><a:themeElements><a:clrScheme name="x"><a:dk1><a:srgbClr val="111111"/></a:dk1><a:lt1><a:srgbClr val="FFFFFF"/></a:lt1><a:accent1><a:srgbClr val="4080C0"/></a:accent1></a:clrScheme></a:themeElements></a:theme>"""
-        val html = ReaderHtml.pptx(
+        val html = ReaderSlides.pptx(
             zip(
                 "ppt/presentation.xml" to pres, "ppt/_rels/presentation.xml.rels" to presRels,
                 "ppt/slides/slide1.xml" to slide, "ppt/slides/_rels/slide1.xml.rels" to slideRels,
@@ -175,7 +175,7 @@ class ReaderHtmlTest {
         val slide = """<p:sld $ns><p:cSld><p:spTree><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>
             <p:sp><p:spPr><a:xfrm><a:off x="100" y="200"/><a:ext cx="500" cy="300"/></a:xfrm></p:spPr><p:txBody><a:p><a:r><a:t>Title</a:t></a:r></a:p></p:txBody></p:sp>
             </p:spTree></p:cSld></p:sld>"""
-        val html = ReaderHtml.pptx(zip("ppt/presentation.xml" to pres, "ppt/_rels/presentation.xml.rels" to presRels, "ppt/slides/slide1.xml" to slide), parser)
+        val html = ReaderSlides.pptx(zip("ppt/presentation.xml" to pres, "ppt/_rels/presentation.xml.rels" to presRels, "ppt/slides/slide1.xml" to slide), parser)
         assertTrue(html, html.contains("<div class=\"shape\" style=\"left:10.000%;top:20.000%;width:50.000%;height:30.000%;"))
     }
 
@@ -195,7 +195,7 @@ class ReaderHtmlTest {
               <draw:custom-shape draw:style-name="gr1" svg:x="2cm" svg:y="1cm" svg:width="10cm" svg:height="5cm"><text:p text:style-name="P1"><text:span text:style-name="T1">ITER</text:span></text:p></draw:custom-shape>
               <presentation:notes><draw:frame svg:x="0cm" svg:y="0cm" svg:width="1cm" svg:height="1cm"><draw:text-box><text:p>Said aloud</text:p></draw:text-box></draw:frame></presentation:notes>
             </draw:page></office:presentation></office:body></office:document-content>"""
-        val html = ReaderHtml.odp(zip("styles.xml" to styles, "content.xml" to content), parser, ReaderHtml.Labels(slide = { n, total -> "S$n/$total" }, notes = "Notes"))
+        val html = ReaderSlides.odp(zip("styles.xml" to styles, "content.xml" to content), parser, ReaderHtml.Labels(slide = { n, total -> "S$n/$total" }, notes = "Notes"))
         assertTrue(html, html.contains("S1/1</div><div class=\"deck-slide\" style=\"aspect-ratio:20.000/10.000;background:#0b0f19;"))
         assertTrue(html, html.contains("left:10.000%;top:10.000%;width:50.000%;height:50.000%;"))
         assertTrue(html, html.contains("justify-content:center;"))
@@ -214,7 +214,7 @@ class ReaderHtmlTest {
             <row r="3"><c r="A3" t="s"><v>1</v></c><c r="B3"><v>0.30000000000000004</v></c><c r="C3" s="1"><v>45292</v></c><c r="D3" t="b"><v>1</v></c></row>
             </sheetData></worksheet>"""
         val sheet2 = """<worksheet><sheetData/></worksheet>"""
-        val html = ReaderHtml.xlsx(
+        val html = ReaderSheets.xlsx(
             zip(
                 "xl/workbook.xml" to wb, "xl/_rels/workbook.xml.rels" to wbRels, "xl/sharedStrings.xml" to shared,
                 "xl/styles.xml" to styles, "xl/worksheets/sheet1.xml" to sheet1, "xl/worksheets/sheet2.xml" to sheet2,
@@ -242,7 +242,7 @@ class ReaderHtmlTest {
             <row r="2"><c r="A2" s="1"><v>1234.5</v></c><c r="C2" s="2"><v>0.125</v></c></row>
             <row r="3" hidden="1"><c r="A3" t="inlineStr"><is><t>gone</t></is></c></row>
             </sheetData><mergeCells><mergeCell ref="A1:C1"/></mergeCells></worksheet>"""
-        val html = ReaderHtml.xlsx(zip("xl/workbook.xml" to wb, "xl/_rels/workbook.xml.rels" to wbRels, "xl/styles.xml" to styles, "xl/worksheets/sheet1.xml" to sheet), parser)
+        val html = ReaderSheets.xlsx(zip("xl/workbook.xml" to wb, "xl/_rels/workbook.xml.rels" to wbRels, "xl/styles.xml" to styles, "xl/worksheets/sheet1.xml" to sheet), parser)
         assertFalse(html, html.contains(">H<"))
         assertTrue(html, html.contains("<th></th><th>A</th><th>C</th></tr>"))
         assertTrue(html, html.contains("<td colspan=\"2\">Head</td>"))
@@ -253,11 +253,29 @@ class ReaderHtmlTest {
 
     @Test
     fun spreadsheetColumnsAndDates() {
-        assertEquals(0, ReaderHtml.columnIndex("A1"))
-        assertEquals(27, ReaderHtml.columnIndex("AB12"))
-        assertEquals("AB", ReaderHtml.columnName(27))
-        assertEquals("1900-01-01", ReaderHtml.excelDate(2.0))
-        assertEquals("2024-01-01 12:00", ReaderHtml.excelDate(45292.5))
+        assertEquals(0, ReaderSheets.columnIndex("A1"))
+        assertEquals(27, ReaderSheets.columnIndex("AB12"))
+        assertEquals("AB", ReaderSheets.columnName(27))
+        assertEquals("1900-01-01", ReaderSheets.excelDate(2.0))
+        assertEquals("2024-01-01 12:00", ReaderSheets.excelDate(45292.5))
+    }
+
+    @Test(timeout = 5000)
+    fun aMergeOverTheWholeSheetStaysWithinTheShownCells() {
+        val wb = """<workbook xmlns:r="r"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"""
+        val wbRels = """<Relationships><Relationship Id="rId1" Type="x/worksheet" Target="worksheets/sheet1.xml"/></Relationships>"""
+        val sheet = """<worksheet><cols><col min="-5" max="1"/></cols><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>All</t></is></c></row></sheetData>
+            <mergeCells><mergeCell ref="A1:XFD1048576"/></mergeCells></worksheet>"""
+        val html = ReaderSheets.xlsx(zip("xl/workbook.xml" to wb, "xl/_rels/workbook.xml.rels" to wbRels, "xl/worksheets/sheet1.xml" to sheet), parser)
+        assertTrue(html, html.contains("rowspan=\"2000\" colspan=\"100\">All</td>"))
+    }
+
+    @Test
+    fun legacyTextFallsBackToTheLocalCodePage() {
+        val czech = byteArrayOf(0x9E.toByte(), 0x6C, 0x75, 0x9D.toByte(), 0x6F, 0x75, 0xE8.toByte(), 0x6B, 0xFD.toByte())
+        assertEquals("\u017elu\u0165ou\u010dk\u00fd", decodeText(czech, "cs"))
+        assertEquals('\u00e8', decodeText(czech, "en")[6])
+        assertEquals("\u017elu\u0165ou\u010dk\u00fd", decodeText("\u017elu\u0165ou\u010dk\u00fd".toByteArray(), "en"))
     }
 
     @Test
@@ -268,10 +286,12 @@ class ReaderHtmlTest {
 
     @Test
     fun markdownEmbedsLocalImagesAndObsidianEmbeds() {
-        val read = ReaderHtml.ZipRead { path -> if (path == "img/a b.png" || path == "pic.jpg") byteArrayOf(1, 2, 3) else null }
+        val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0)
+        val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
+        val read = ReaderHtml.ZipRead { path -> mapOf("img/a b.png" to png, "pic.jpg" to jpeg)[path] }
         val html = ReaderHtml.markdown("![alt](<img/a b.png>)\n\n![[pic.jpg|300]]\n\n![gone](none.png)\n\n![web](https://x.org/a.png)", image = read)
-        assertTrue(html, html.contains("<img src=\"data:image/png;base64,AQID\" alt=\"alt\">"))
-        assertTrue(html, html.contains("<img src=\"data:image/jpeg;base64,AQID\""))
+        assertTrue(html, html.contains("<img src=\"data:image/png;base64,iVBORw0KGgoA\" alt=\"alt\">"))
+        assertTrue(html, html.contains("<img src=\"data:image/jpeg;base64,/9j/4A==\""))
         assertTrue(html, html.contains("<span class=\"missing\">[gone]</span>"))
         assertTrue(html, html.contains("<span class=\"missing\">[web]</span>"))
     }

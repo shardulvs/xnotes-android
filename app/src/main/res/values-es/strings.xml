@@ -1670,6 +1670,7 @@
     <string name="math_llm_url">URL de la API</string>
     <string name="math_llm_url_hint">Ejemplos: OpenAI https://api.openai.com/v1 - Gemini https://generativelanguage.googleapis.com/v1beta/openai - Claude https://api.anthropic.com/v1 - OpenRouter https://openrouter.ai/api/v1 - Ollama http://&lt;equipo&gt;:11434/v1</string>
     <string name="math_llm_insecure">Esta dirección no está cifrada. Usa https para servidores fuera de tu red doméstica.</string>
+    <string name="nextcloud_insecure">Usa https para un servidor Nextcloud fuera de tu red doméstica, para que tu contraseña no se envíe sin cifrar.</string>
     <string name="math_llm_key">Clave de API</string>
     <string name="math_llm_key_hint">No hace falta en la mayoría de modelos propios</string>
     <string name="math_llm_model">Modelo</string>

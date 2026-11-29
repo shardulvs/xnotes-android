@@ -64,10 +64,7 @@ internal const val READER_SIDE_PANEL_WIDTH = 224
 /** The tabs of a read-only file's side panel. */
 internal enum class FileSideTab { CONTENTS, BOOKMARKS, SEARCH }
 
-/**
- * A read-only file's side panel, the notes' side panel without its Pages: the file's headings, its
- * bookmarks and a search through all of it. [onHeading], [onMark] and [onHit] go to what was tapped.
- */
+/** A read-only file's side panel: its headings, bookmarks and a search. [onHeading], [onMark] and [onHit] handle taps. */
 @Composable
 internal fun ReaderSidePanel(
     modifier: Modifier,

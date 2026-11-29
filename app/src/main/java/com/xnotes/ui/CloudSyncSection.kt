@@ -52,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -165,6 +166,7 @@ private fun ServiceSignIn(service: CloudService, onSignedIn: () -> Unit) {
 private fun NextcloudSignIn(onSignedIn: () -> Unit) {
     val palette = LocalPalette.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var server by remember { mutableStateOf("") }
     var user by remember { mutableStateOf("") }
@@ -188,7 +190,7 @@ private fun NextcloudSignIn(onSignedIn: () -> Unit) {
                 scope.launch {
                     val result = NextcloudService.signIn(context, server, user, password)
                     busy = false
-                    result.fold({ onSignedIn() }, { error = it.message ?: context.getString(R.string.sync_sign_in_failed) })
+                    result.fold({ onSignedIn() }, { error = it.message ?: resources.getString(R.string.sync_sign_in_failed) })
                 }
             },
             enabled = !busy && server.isNotBlank() && user.isNotBlank() && password.isNotBlank(),
@@ -202,6 +204,7 @@ private fun NextcloudSignIn(onSignedIn: () -> Unit) {
 private fun FilenSignIn(onSignedIn: () -> Unit) {
     val palette = LocalPalette.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -221,7 +224,7 @@ private fun FilenSignIn(onSignedIn: () -> Unit) {
                 scope.launch {
                     val result = FilenService.signIn(context, email, password, twoFactor)
                     busy = false
-                    result.fold({ onSignedIn() }, { error = it.message ?: context.getString(R.string.sync_sign_in_failed) })
+                    result.fold({ onSignedIn() }, { error = it.message ?: resources.getString(R.string.sync_sign_in_failed) })
                 }
             },
             enabled = !busy && email.isNotBlank() && password.isNotBlank(),

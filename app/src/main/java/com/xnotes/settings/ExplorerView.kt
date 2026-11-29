@@ -121,11 +121,8 @@ data class ExplorerView(
 /** A note or canvas opened on this device, newest first in [Settings.recentDocs]. */
 data class RecentDoc(val uri: String, val name: String, val opened: Long)
 
-/**
- * A note or canvas kept as a tab in the editor, in the order the tab strip shows them. A tab with a
- * [pair] is the first half of a split tab: the next tab is its second pane, [ratio] the divider, and
- * [swapped] puts the second pane on the left or top.
- */
+/** A split's first tab has a [pair]; the next tab is its second pane.
+ * [ratio] is the divider, and [swapped] puts that pane on the left or top. */
 data class OpenTab(
     val uri: String,
     val name: String,

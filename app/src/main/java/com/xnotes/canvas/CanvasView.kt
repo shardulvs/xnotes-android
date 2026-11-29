@@ -86,6 +86,9 @@ class CanvasView @JvmOverloads constructor(
     /** Invoked after the viewport is (re)laid out and the initial fit applied. */
     var afterLayout: (() -> Unit)? = null
 
+    /** True while a stroke is being drawn, so the GIF loop does not redraw under the pen. */
+    var inking: (() -> Boolean)? = null
+
     /** Hover handler (stylus/mouse hover) for the eraser cursor. */
     var hover: ((MotionEvent) -> Boolean)? = null
 
@@ -552,7 +555,7 @@ class CanvasView @JvmOverloads constructor(
                 }
             }
         }
-        if (playing) postInvalidateDelayed(AnimatedGifs.FRAME_MS)
+        if (playing && inking?.invoke() != true) postInvalidateDelayed(AnimatedGifs.FRAME_MS)
 
         // Outlines go on last, over each page's soft edge and the sharp viewport alike.
         if (st.pageBorders) {

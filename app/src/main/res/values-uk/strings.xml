@@ -1602,7 +1602,7 @@
     <string name="sync_last_synced">Остання синхронізація: %1$s</string>
     <string name="sync_files_progress">Файлів: %1$s</string>
     <plurals name="sync_conflicts_title">
-        <item quantity="one">Нотатку змінено також на іншому пристрої</item>
+        <item quantity="one">%d нотатку змінено також на іншому пристрої</item>
         <item quantity="few">%d нотатки змінено також на іншому пристрої</item>
         <item quantity="many">%d нотаток змінено також на іншому пристрої</item>
         <item quantity="other">%d нотатки змінено також на іншому пристрої</item>
@@ -1695,6 +1695,7 @@
     <string name="math_llm_url">URL API</string>
     <string name="math_llm_url_hint">Приклади: OpenAI https://api.openai.com/v1 - Gemini https://generativelanguage.googleapis.com/v1beta/openai - Claude https://api.anthropic.com/v1 - OpenRouter https://openrouter.ai/api/v1 - Ollama http://&lt;computer&gt;:11434/v1</string>
     <string name="math_llm_insecure">Ця адреса не зашифрована. Для серверів поза домашньою мережею використовуйте https.</string>
+    <string name="nextcloud_insecure">Використовуйте https для сервера Nextcloud поза домашньою мережею, щоб пароль не передавався відкритим текстом.</string>
     <string name="math_llm_key">Ключ API</string>
     <string name="math_llm_key_hint">Для більшості власних моделей не потрібен</string>
     <string name="math_llm_model">Модель</string>

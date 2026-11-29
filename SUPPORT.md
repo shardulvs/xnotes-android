@@ -10,6 +10,7 @@ Quick help:
 - [Set up cloud sync](https://github.com/NeDDy3z/Sponka/wiki/Cloud-Sync#set-it-up) and [sort out sync conflicts](https://github.com/NeDDy3z/Sponka/wiki/Cloud-Sync#conflicts)
 - [Handwriting to text and math (OCR)](https://github.com/NeDDy3z/Sponka/wiki/OCR)
 - [Tips and hidden features](https://github.com/NeDDy3z/Sponka/wiki/Tips-and-hidden-features)
+- [What xnotes drops from Sponka notes](https://github.com/NeDDy3z/Sponka/wiki/FAQ#what-does-xnotes-drop-from-sponka-notes)
 - [FAQ](https://github.com/NeDDy3z/Sponka/wiki/FAQ)
 
 ## Open an issue

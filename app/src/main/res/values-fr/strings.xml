@@ -1555,7 +1555,7 @@
     <string name="sync_last_synced">Dernière synchronisation : %1$s</string>
     <string name="sync_files_progress">%1$s fichiers</string>
     <plurals name="sync_conflicts_title">
-        <item quantity="one">Une note a aussi été modifiée sur un autre appareil</item>
+        <item quantity="one">%d note a aussi été modifiée sur un autre appareil</item>
         <item quantity="other">%d notes ont aussi été modifiées sur un autre appareil</item>
     </plurals>
     <string name="sync_conflicts_more">et %1$d de plus</string>
@@ -1646,6 +1646,7 @@
     <string name="math_llm_url">URL de l\'API</string>
     <string name="math_llm_url_hint">Exemples : OpenAI https://api.openai.com/v1 - Gemini https://generativelanguage.googleapis.com/v1beta/openai - Claude https://api.anthropic.com/v1 - OpenRouter https://openrouter.ai/api/v1 - Ollama http://&lt;ordinateur&gt;:11434/v1</string>
     <string name="math_llm_insecure">Cette adresse n\'est pas chiffrée. Utilisez https pour les serveurs hors de votre réseau local.</string>
+    <string name="nextcloud_insecure">Utilisez https pour un serveur Nextcloud hors de votre réseau local, afin que votre mot de passe ne soit pas envoyé en clair.</string>
     <string name="math_llm_key">Clé d\'API</string>
     <string name="math_llm_key_hint">Inutile pour la plupart des modèles auto-hébergés</string>
     <string name="math_llm_model">Modèle</string>

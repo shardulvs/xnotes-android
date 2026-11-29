@@ -138,6 +138,7 @@ import com.xnotes.platform.PdfOpenError
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.runtime.mutableIntStateOf
 import com.xnotes.sync.SyncConflict
 import com.xnotes.sync.SyncManager
@@ -1155,6 +1156,7 @@ private fun ExplorerSection(
 
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val resources = LocalResources.current
     val words = rememberExplorerWords()
     val density = LocalDensity.current
     val screenWidthDp = LocalConfiguration.current.screenWidthDp
@@ -1516,7 +1518,7 @@ private fun ExplorerSection(
     fun convertToNote(e: BrowseEntry) {
         opError = null
         val name = e.name.substringBeforeLast('.')
-        val title = context.getString(R.string.convert_to_note)
+        val title = resources.getString(R.string.convert_to_note)
         if (ReaderKind.ofName(e.name) == ReaderKind.IMAGE) {
             editor.requestImport(ImportKind.IMAGE, name, e.documentUri, e.name, "", e.parentDocId, title)
             return
@@ -1525,7 +1527,7 @@ private fun ExplorerSection(
         converting = scope.launch {
             val pdf = readerFileToPdf(context, editor, ReaderFile(e.documentUri, e.name))
             converting = null
-            if (pdf == null) opError = context.getString(R.string.err_convert_to_note)
+            if (pdf == null) opError = resources.getString(R.string.err_convert_to_note)
             else editor.requestImport(ImportKind.PDF, name, android.net.Uri.fromFile(pdf).toString(), pdf.name, "application/pdf", e.parentDocId, title)
         }
     }
@@ -1593,7 +1595,7 @@ private fun ExplorerSection(
                 saveAsTemplate = { e ->
                     scope.launch {
                         val ok = withContext(Dispatchers.IO) { editor.saveAsNoteTemplate(root, e.documentUri) }
-                        if (ok) editor.message = context.getString(R.string.saved_as_template) else opError = context.getString(R.string.err_save_template)
+                        if (ok) editor.message = resources.getString(R.string.saved_as_template) else opError = resources.getString(R.string.err_save_template)
                         refreshKey++
                     }
                 },
@@ -2303,7 +2305,7 @@ private fun ExplorerSection(
                     }
                     createMode == CreateMode.CANVAS -> scope.launch {
                         val uri = withContext(Dispatchers.IO) { editor.createBlankCanvasFile(root, createDocId, n) }
-                        if (uri != null) { onCreateMode(CreateMode.NONE); refreshKey++; calls.openFile(uri) } else fieldError = context.getString(R.string.err_create_canvas)
+                        if (uri != null) { onCreateMode(CreateMode.NONE); refreshKey++; calls.openFile(uri) } else fieldError = resources.getString(R.string.err_create_canvas)
                     }
                 }
             },
@@ -2316,7 +2318,7 @@ private fun ExplorerSection(
             scope.launch {
                 val uri = withContext(Dispatchers.IO) { editor.createFromNoteTemplate(root, createDocId, t) }
                 onCreateMode(CreateMode.NONE)
-                if (uri != null) { refreshKey++; callsNow.value.openFile(uri) } else opError = context.getString(R.string.err_create_note)
+                if (uri != null) { refreshKey++; callsNow.value.openFile(uri) } else opError = resources.getString(R.string.err_create_note)
             }
         }
     }
@@ -2326,7 +2328,7 @@ private fun ExplorerSection(
             describing = null
             scope.launch {
                 val ok = withContext(Dispatchers.IO) { editor.setItemDescriptions(root, entry.parentDocId, mapOf(entry.name to text)) }
-                if (!ok) opError = context.getString(R.string.err_folder_description)
+                if (!ok) opError = resources.getString(R.string.err_folder_description)
                 refreshKey++
             }
         }
@@ -2870,10 +2872,8 @@ private fun SyncRailItem(onOpenSettings: () -> Unit) {
 private fun syncProgress(status: SyncManager.Status): String =
     if (status.total > 0) "${status.done}/${status.total}" else "0/${status.fileCount}"
 
-/**
- * A quiet line at the foot of the sidebar: when cloud sync is set up, how long ago the last sync
- * ran and how many files are tracked. Nothing shows until the account is configured.
- */
+/** Sidebar line with the time since the last sync and the tracked file count. Hidden until
+ * cloud sync is set up. */
 @Composable
 private fun SyncSidebarStatus() {
     val palette = LocalPalette.current
@@ -2916,11 +2916,8 @@ private fun SyncSidebarStatus() {
     }
 }
 
-/**
- * A popup on Home when the last sync found a note that was changed on two devices (merged page by page
- * where possible; the other device's version is always kept beside it as a "Sync Conflict" copy).
- * Lists the affected notes; either button clears them so it shows only once.
- */
+/** Home popup for notes changed on two devices. Pages merge where possible, and the other version
+ * stays as a "Sync Conflict" copy. Either button clears it, so it shows once. */
 @Composable
 private fun SyncConflictDialog(onSeeLog: () -> Unit) {
     val palette = LocalPalette.current

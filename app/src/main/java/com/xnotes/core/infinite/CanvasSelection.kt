@@ -195,13 +195,6 @@ class CanvasSelection(private val doc: InfiniteDocument) {
         lineTurn = if (line == null) 0.0 else kotlin.math.atan2(line.end.y - line.start.y, line.end.x - line.start.x) - (box?.angle ?: 0.0)
     }
 
-    /** Put every item back where the drag began, for a press that turned out to be a tap. */
-    fun restoreStart() {
-        for (i in items.indices) items[i].restoreGeometry(startSnapshots[i])
-        doc.itemsChanged(items)
-        refreshBox()
-    }
-
     /**
      * Put every item back where the drag began and bake [transform] over it. Called per frame, so
      * the drag is always one transform of the original rather than a chain of small ones.

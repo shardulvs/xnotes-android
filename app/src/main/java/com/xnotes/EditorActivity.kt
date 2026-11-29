@@ -15,6 +15,7 @@ import android.view.ViewTreeObserver
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -89,6 +90,7 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.IntentCompat
@@ -102,6 +104,20 @@ import com.xnotes.ui.CanvasToastPill
 import com.xnotes.canvas.StylusButtonLatch
 import com.xnotes.ui.DialogButton
 import com.xnotes.ui.Editor
+import com.xnotes.ui.importIntoNoteFile
+import com.xnotes.ui.importIntoOpenNote
+import com.xnotes.ui.insertImagePage
+import com.xnotes.ui.colorTab
+import com.xnotes.ui.keepOnlyTabs
+import com.xnotes.ui.moveTab
+import com.xnotes.ui.moveTabFirst
+import com.xnotes.ui.openTabs
+import com.xnotes.ui.pairTabs
+import com.xnotes.ui.setPairRatio
+import com.xnotes.ui.swapTabPair
+import com.xnotes.ui.tabPair
+import com.xnotes.ui.tabPairSwapped
+import com.xnotes.ui.unpairTab
 import com.xnotes.ui.Toolbar
 import com.xnotes.ui.ReadingIslands
 import com.xnotes.ui.ToolbarAround
@@ -350,6 +366,7 @@ private fun EditorScreen(
     onImportConsumed: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val snackbar = remember { SnackbarHostState() }
     // The LaTeX renderer resolves its fonts through the composition, so this is the
     // only place it can be built; the flow reaches it through MathRendering after.
@@ -431,10 +448,8 @@ private fun EditorScreen(
         }
     }
 
-    // "Import file" takes one file or many. One remembers the pick and shows the name dialog at once, with
-    // the (possibly large) copy + conversion happening at Save under the "Importing…" loader. Many skips
-    // naming (each note takes its source file's name) and the explorer imports them one at a time. The
-    // format (pdf / image / text) is classified from each picked file here.
+    // One picked file shows the name dialog at once and the copy runs at Save. Many files skip
+    // naming and import one at a time. The format is read from each picked file here.
     fun pendingOf(u: android.net.Uri): com.xnotes.ui.PendingImport {
         val name = displayNameOf(resolver, u) ?: "Document"
         val mime = runCatching { resolver.getType(u) }.getOrNull() ?: ""
@@ -452,9 +467,7 @@ private fun EditorScreen(
             editor.goHomeAll() // land on backstage to name the single pick, or to run the batch
         }
     }
-    // Exact MIME types the "Import file" picker offers, so it only shows files we can actually
-    // import (an explicit allowlist rather than image/* + text/* wildcards, which some pickers
-    // expand to unrelated files).
+    // Exact MIME types, not image/* or text/* wildcards, which some pickers widen to unrelated files.
     val importMimeTypes = arrayOf(
         "application/pdf",
         // images
@@ -676,7 +689,7 @@ private fun EditorScreen(
         scope.launch {
             uris.forEachIndexed { i, uri ->
                 val name = displayNameOf(resolver, uri) ?: "image"
-                if (!pending.editor.insertImagePage(uri, name, pending.at + i)) editor.message = context.getString(R.string.err_read_image)
+                if (!pending.editor.insertImagePage(uri, name, pending.at + i)) editor.message = resources.getString(R.string.err_read_image)
             }
         }
     }
@@ -699,7 +712,7 @@ private fun EditorScreen(
         runCatching { pagePhotoLauncher.launch(uri) }.onFailure {
             pendingPagePhoto = null
             file.delete()
-            editor.message = context.getString(R.string.err_no_camera)
+            editor.message = resources.getString(R.string.err_no_camera)
         }
     }
 
@@ -893,7 +906,7 @@ private fun EditorScreen(
                 val pane = editor.secondaryPane()
                 if (!secondShown) openInto(pane, second)
                 if (pane.noteOpen) editor.focusPane(focus)
-                else { editor.abandonSecondary(); editor.message = context.getString(R.string.err_open_second) }
+                else { editor.abandonSecondary(); editor.message = resources.getString(R.string.err_open_second) }
                 after()
             }
         }
@@ -1419,60 +1432,11 @@ private fun EditorScreen(
                     imagePageLauncher.launch(arrayOf("image/*"))
                 },
             )
-            fun followWikiLink(target: String) {
-                scope.launch {
-                    val root = editor.browseRoot
-                    val hit = root?.let { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { editor.findLinkedFile(it, target) } }
-                    when {
-                        hit == null -> editor.say(context.getString(R.string.reader_link_missing, target))
-                        com.xnotes.core.util.ReaderKind.isReadable(hit.name) -> readerStack.add(com.xnotes.ui.ReaderFile(hit.documentUri, hit.name))
-                        else -> { readerStack.clear(); readerSplit.clear(); guarded(editor) { openTreeFile(hit.documentUri) } }
-                    }
-                }
-            }
+            val tabActions = com.xnotes.ui.TabActions(editor, scope, context, readerStack, readerSplit, ::guarded, ::guardedAll, ::openInto, ::openTreeFile, ::showPair)
             // A split reader left with no note beside it goes on alone, full screen.
             val besideFits = editor.noteOpen && editor.secondary?.noteOpen != true
             LaunchedEffect(readerSplit.size, besideFits) {
                 if (readerSplit.size == 1 && !besideFits) readerStack.add(readerSplit.removeAt(0))
-            }
-            fun shownIn(uri: String) = editor.openPanes.firstOrNull { p -> p.shownUri?.let { p.isSameDocument(it, uri) } == true }
-            // A split tab opens as a split; any other tab opens on its own, the split waiting under its tab.
-            fun switchTab(uri: String, after: () -> Unit = {}) {
-                editor.tabPair(uri)?.let { showPair(it, uri, after); return }
-                shownIn(uri)?.let { editor.focusPane(it.pane); after(); return }
-                editor.secondary?.takeIf { it.noteOpen }?.let { second ->
-                    guardedAll { second.goHome(); scope.launch { openInto(editor, uri); after() } }
-                    return
-                }
-                val pane = editor.active
-                guarded(pane) { scope.launch { openInto(pane, uri); after() } }
-            }
-            fun closeTab(uri: String) {
-                val pane = editor.active
-                editor.unpairTab(uri)
-                // In a split, closing a tab on screen closes its pane; the other pane stays.
-                if (editor.openPanes.size > 1) shownIn(uri)?.let { p -> guarded(p) { p.goHome(); editor.closeTab(uri) }; return }
-                if (pane.shownUri?.let { editor.isSameDocument(it, uri) } != true) { editor.closeTab(uri); return }
-                val tabs = editor.openTabs
-                val at = tabs.indexOfFirst { editor.isSameDocument(it.uri, uri) }
-                val next = tabs.getOrNull(at + 1) ?: tabs.getOrNull(at - 1)
-                if (next == null) guarded(pane) { pane.goHome(); editor.closeTab(uri) }
-                else switchTab(next.uri) { editor.closeTab(uri) }
-            }
-            /** Open [uri] in the second pane beside the note, or in place of what the second pane shows. */
-            fun splitTab(uri: String) {
-                val second = editor.secondaryPane()
-                readerSplit.clear()
-                if (!second.noteOpen) { editor.splitRatio = 0.5f; editor.splitSwapped = false }
-                guarded(second) {
-                    scope.launch {
-                        openInto(second, uri)
-                        if (second.noteOpen) {
-                            editor.focusPane(com.xnotes.ui.Pane.SECONDARY)
-                            editor.shownUri?.let { first -> second.shownUri?.let { editor.pairTabs(first, it, editor.splitRatio) } }
-                        } else { editor.abandonSecondary(); editor.message = context.getString(R.string.err_open_second) }
-                    }
-                }
             }
             // The divider of a split tab on screen is kept with it, once it settles.
             val shownPair = editor.shownUri?.takeIf { editor.inSplit }?.let(editor::tabPair)
@@ -1480,11 +1444,6 @@ private fun EditorScreen(
                 if (shownPair == null) return@LaunchedEffect
                 kotlinx.coroutines.delay(400)
                 editor.setPairRatio(shownPair.first, editor.splitRatio)
-            }
-            /** Trade the panes' places, and with them the halves of their split tab. */
-            fun swapSides() {
-                editor.splitSwapped = !editor.splitSwapped
-                editor.shownUri?.let { if (editor.tabPair(it) != null) editor.swapTabPair(it) }
             }
             val tabStrip: @Composable () -> Unit = {
                 val tabs = editor.openTabs
@@ -1503,17 +1462,17 @@ private fun EditorScreen(
                         shown = pane.shownUri,
                         onScreen = editor.openPanes.mapNotNull { it.shownUri },
                         same = editor::isSameDocument,
-                        onSelect = { switchTab(it.uri) },
-                        onClose = { closeTab(it.uri) },
+                        onSelect = { tabActions.switchTab(it.uri) },
+                        onClose = { tabActions.closeTab(it.uri) },
                         onMove = { t, to -> editor.moveTab(t.uri, to) },
                         onMoveFirst = { editor.moveTabFirst(it.uri) },
-                        onSplit = { splitTab(it.uri) },
+                        onSplit = { tabActions.splitTab(it.uri) },
                         onSwap = { lead ->
-                            if (second != null && editor.tabPair(lead.uri)?.second?.let { shownIn(it) } === second) swapSides()
+                            if (second != null && editor.tabPair(lead.uri)?.second?.let { tabActions.shownIn(it) } === second) tabActions.swapSides()
                             else editor.swapTabPair(lead.uri)
                         },
                         onUnsplit = { lead ->
-                            if (second != null && editor.tabPair(lead.uri)?.second?.let { shownIn(it) } === second) closePane(second)
+                            if (second != null && editor.tabPair(lead.uri)?.second?.let { tabActions.shownIn(it) } === second) closePane(second)
                             else editor.unpairTab(lead.uri)
                         },
                         onCloseSplit = second?.let { p -> { closePane(p) } },
@@ -1523,10 +1482,10 @@ private fun EditorScreen(
                     )
                 }
             }
-            SplitHost(editor, actions, readerSplit, tabStrip, ::swapSides) { file, modifier ->
+            SplitHost(editor, actions, readerSplit, tabStrip, tabActions::swapSides) { file, modifier ->
                 Box(modifier) {
                     androidx.compose.runtime.key(file.uri) {
-                        com.xnotes.ui.ReaderScreen(editor, file, actions.fullscreen, actions.onToggleFullscreen, onClose = { readerSplit.remove(file) }, onWikiLink = ::followWikiLink)
+                        com.xnotes.ui.ReaderScreen(editor, file, actions.fullscreen, actions.onToggleFullscreen, onClose = { readerSplit.remove(file) }, onWikiLink = tabActions::followWikiLink)
                     }
                 }
             }
@@ -1539,7 +1498,7 @@ private fun EditorScreen(
                         fullscreen = actions.fullscreen,
                         onToggleFullscreen = actions.onToggleFullscreen,
                         onClose = { readerStack.removeLastOrNull() },
-                        onWikiLink = ::followWikiLink,
+                        onWikiLink = tabActions::followWikiLink,
                     )
                 }
             }
@@ -1619,7 +1578,7 @@ private fun EditorScreen(
                             runCatching { resolver.openInputStream(uri)?.use { editor.restoreNotes(it) } }.getOrNull()
                         }
                         editor.relistTree()
-                        editor.message = if (folder != null) context.getString(R.string.notes_restored, folder) else context.getString(R.string.err_restore_notes)
+                        editor.message = if (folder != null) resources.getString(R.string.notes_restored, folder) else resources.getString(R.string.err_restore_notes)
                     }
                 }
             },
@@ -1876,9 +1835,7 @@ private fun SplitHost(
             val fullW = maxWidth
             val fullH = maxHeight
             val full = if (sideBySide) fullW else fullH
-            // The panes meet along the split axis and take all of it; the divider is not a gap between
-            // them but a handle floating over the seam, so there is no strip of its own colour to show
-            // beside the toolbars. Across the axis both run full.
+            // Panes fill the split axis. The divider floats over the seam, so no gap shows beside the toolbars.
             val firstExtent = if (split) full * ratio else full
             val secondExtent = if (split) full - firstExtent else full
 
@@ -1963,7 +1920,7 @@ private fun EditorPane(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
-    val activity = LocalContext.current as ComponentActivity
+    val activity = LocalActivity.current as ComponentActivity
     val focusRequester = remember { FocusRequester() }
     val focused = app.active === editor
     val chrome = remember(editor) { com.xnotes.ui.ReadingChrome() }

@@ -112,10 +112,8 @@ internal fun FolderPickerDialog(
     }
 }
 
-/**
- * Picks a stored file under the top folder to link to, then its label: prefilled with the file's name,
- * editable, or hidden so the link shows as an icon. [onPick] gets the file's path below the top folder.
- */
+/** Picks a stored file under the top folder to link to, then its label (prefilled, editable or hidden).
+ * [onPick] gets the file's path below the top folder. */
 @Composable
 internal fun DocumentLinkDialog(editor: Editor, onDismiss: () -> Unit, onPick: (path: String, label: String?) -> Unit) {
     val palette = LocalPalette.current
@@ -192,10 +190,7 @@ internal fun DocumentLinkDialog(editor: Editor, onDismiss: () -> Unit, onPick: (
     }
 }
 
-/**
- * Picks any file under the top folder to open: folder by folder from the top, or by a search of
- * names through every folder. [onPick] gets the file's uri.
- */
+/** Picks any file under the top folder to open, by browsing folders or searching names. [onPick] gets its uri. */
 @Composable
 internal fun OpenNoteDialog(editor: Editor, onDismiss: () -> Unit, onPick: (uri: String) -> Unit) {
     val palette = LocalPalette.current

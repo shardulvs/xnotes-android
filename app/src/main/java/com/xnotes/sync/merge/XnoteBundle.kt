@@ -13,12 +13,7 @@ import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-/**
- * An .xnote read from its zip directory, with the manifest's `pages` array split into the raw text of
- * each page. Pages are never re-serialized, so an unchanged page keeps its exact bytes. Only sync
- * uses this, to fingerprint pages and to merge two versions page by page; the format is unchanged.
- * Only the manifest is held in memory: assets are streamed from [ch] when a merge writes them out.
- */
+/** An .xnote read from its zip directory, with the manifest's pages split into raw text. Pages keep their exact bytes; only the manifest stays in memory. */
 class XnoteBundle private constructor(
     private val ch: FileChannel,
     private val entries: List<ZipTail.Entry>,
@@ -119,10 +114,7 @@ class XnoteBundle private constructor(
             XnoteBundle(ch, entries, text.substring(0, open + 1), slices, text.substring(close))
         }.getOrNull()
 
-        /**
-         * Merges [local] and [remote] against what both had at the last sync into [out], or says why it can't be
-         * done safely and the caller should keep a conflict copy instead ([out] is then not a note).
-         */
+        /** Merges [local] and [remote] into [out]. Returns [Refused] when that is unsafe, so the caller keeps a conflict copy instead. */
         fun merge(basePages: List<String>, baseDoc: String, local: File, remote: File, out: File): Outcome =
             FileInputStream(local).use { lIn ->
                 FileInputStream(remote).use { rIn ->
@@ -183,10 +175,7 @@ class XnoteBundle private constructor(
             MessageDigest.getInstance("SHA-256").digest(s.toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }.take(32)
 
-        /**
-         * Finds the top-level "pages" array: the index of its '[', the raw text of each element, and the
-         * index of its ']'. Null when the manifest has no such array or is malformed.
-         */
+        /** Finds the top-level "pages" array: the index of its '[', the raw text of each element, and the index of its ']'. Null if malformed. */
         internal fun splitPages(json: String): Triple<Int, List<String>, Int>? {
             var i = 0
             var depth = 0

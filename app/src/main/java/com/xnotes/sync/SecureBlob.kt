@@ -10,10 +10,8 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/**
- * One string kept encrypted with an AndroidKeyStore AES key, so a service's credentials never sit in
- * plaintext settings. The blob lives in a private SharedPreferences; the key never leaves the keystore.
- */
+/** One string kept encrypted with an AndroidKeyStore AES key, so credentials are never plain in settings.
+ * The blob lives in private SharedPreferences; the key never leaves the keystore. */
 class SecureBlob(context: Context, prefsName: String, private val keyAlias: String, private val entry: String = "session") {
     private val prefs = context.applicationContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
 

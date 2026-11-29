@@ -7,17 +7,14 @@ import java.net.URL
 
 class FilenException(message: String, val code: String? = null) : IOException(message)
 
-/**
- * Thin Filen HTTP API over HttpURLConnection (no networking library is pulled in for one feature).
- * Responses use the {status,message,code,data} envelope except raw chunk downloads.
- */
+/** Thin Filen HTTP API over HttpURLConnection, so no networking library is needed. Responses use a status/data envelope, except raw chunk downloads. */
 class FilenApi(@Volatile var apiKey: String? = null) {
     private val gateway = listOf("https://gateway.filen.io", "https://gateway.filen.net")
     private val ingest = listOf("https://ingest.filen.io", "https://ingest.filen.net")
     private val egest = listOf("https://egest.filen.io", "https://egest.filen.net")
 
     data class AuthInfo(val authVersion: Int, val salt: String)
-    data class LoginResult(val apiKey: String, val masterKeys: String?, val publicKey: String?, val privateKey: String?)
+    data class LoginResult(val apiKey: String, val masterKeys: String?)
     data class RemoteFolder(val uuid: String, val name: String, val parent: String)
     data class RemoteFile(
         val uuid: String, val metadata: String, val parent: String, val chunks: Int,
@@ -38,8 +35,6 @@ class FilenApi(@Volatile var apiKey: String? = null) {
         return LoginResult(
             data.getString("apiKey"),
             data.optStringOrNull("masterKeys"),
-            data.optStringOrNull("publicKey"),
-            data.optStringOrNull("privateKey"),
         )
     }
 

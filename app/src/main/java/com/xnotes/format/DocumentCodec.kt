@@ -557,7 +557,7 @@ class DocumentCodec(
     private fun isRich(flow: TextFlow): Boolean =
         flow.paragraphs.any { p -> !p.isDefaultStyle() || p.runs.any { it.style != CharStyle.DEFAULT } }
 
-    private fun writeShape(j: JsonWrite, s: ShapeItem, id: Int?) {
+    private fun writeShape(j: JsonWrite, s: ShapeItem, id: Int?, more: () -> Unit = {}) {
         // A shape older readers cannot draw goes down as the polygon they can, its real geometry after.
         val standIn = s.legacyOutline()
         val drawn = standIn?.let { Rect.bounding(it) }
@@ -638,12 +638,34 @@ class DocumentCodec(
         if (s.locked) j.name("locked").value(true)
         s.link?.let { j.name("link").value(it) }
         s.group?.let { j.name("group").value(it) }
+        more()
         j.endObject()
     }
 
+    /** A table goes down as the grid it draws, a polyline older readers keep, with the table itself under "table". */
     private fun writeTable(j: JsonWrite, t: TableItem) {
+        val r = t.rect
+        val grid = listOf(FreePath.lines(listOf(r.topLeft, Pt(r.right, r.top), Pt(r.right, r.bottom), Pt(r.left, r.bottom), r.topLeft), closed = false)) +
+            (1 until t.cols).map { FreePath.lines(listOf(Pt(t.colX(it), r.top), Pt(t.colX(it), r.bottom)), closed = false) } +
+            (1 until t.rows).map { FreePath.lines(listOf(Pt(r.left, t.rowY(it)), Pt(r.right, t.rowY(it))), closed = false) }
+        val standIn = ShapeItem.free(ShapeKind.POLYLINE, grid, t.strokeRgba, t.strokeWidth).also {
+            it.neon = t.lines.neon
+            it.neonStrength = t.lines.neonStrength
+            it.dashed = t.lines.dashed
+            it.dashLength = t.lines.dashLength
+            it.dashGap = t.lines.dashGap
+            it.locked = t.locked
+            it.link = t.link
+            it.group = t.group
+        }
+        writeShape(j, standIn, null) {
+            j.name("table")
+            writeTableFields(j, t)
+        }
+    }
+
+    private fun writeTableFields(j: JsonWrite, t: TableItem) {
         j.beginObject()
-        j.name("kind").value(TableItem.KIND)
         j.name("rect").beginArray().value(t.rect.x).value(t.rect.y).value(t.rect.w).value(t.rect.h).endArray()
         j.name("cols").beginArray(); t.colFractions.forEach { j.value(it) }; j.endArray()
         j.name("rows").beginArray(); t.rowFractions.forEach { j.value(it) }; j.endArray()
@@ -682,9 +704,6 @@ class DocumentCodec(
             }
             j.endArray()
         }
-        if (t.locked) j.name("locked").value(true)
-        t.link?.let { j.name("link").value(it) }
-        t.group?.let { j.name("group").value(it) }
         j.endObject()
     }
 
@@ -1324,6 +1343,7 @@ class DocumentCodec(
         var tableCols: List<Double>? = null
         var tableRows: List<Double>? = null
         var tableCells: Map<Pair<Int, Int>, com.xnotes.core.model.CellStyle>? = null
+        var table: ItemScratch? = null
         var rid = 0
         var name = ""
         var durationMs = 0
@@ -1363,9 +1383,59 @@ class DocumentCodec(
         if (p.peek() != JsonPull.Token.BEGIN_OBJECT) return p.skipValue()
         val s = ItemScratch()
         p.beginObject()
+        parseFields(p, s)
+        p.endObject()
+        val before = items.size
+        val sync = s.rec?.let { SyncMark(it, s.recMs) }
+        when (s.kind) {
+            Stroke.KIND -> items.add(buildStroke(s))
+            ImageItem.KIND -> {
+                val asset = s.asset
+                if (!asset.isNullOrEmpty()) {
+                    pending.add(
+                        PendingImage(
+                            items.size + pending.size, asset, s.rect, s.srcW, s.srcH,
+                            s.orientation, s.angle, Flip.fromId(s.flip), s.locked, s.id, s.link, sync, s.group, s.part, s.paper,
+                        ),
+                    )
+                }
+            }
+            AudioItem.KIND -> {
+                val asset = s.asset
+                if (!asset.isNullOrEmpty()) {
+                    pending.add(PendingAudio(items.size + pending.size, asset, s.rect, s.rid, s.name, s.durationMs, s.peaks ?: ByteArray(0), s.locked, s.group))
+                }
+            }
+            // A box is dropped when left empty; one saved mid-typing with no words yet goes the same way.
+            TextItem.KIND -> buildText(s).takeIf { it.text.isNotBlank() }?.let { items.add(it) }
+            ShapeItem.KIND, ShapeItem.GLYPHS_KIND, ShapeItem.FILL_KIND -> {
+                val c = s.connector
+                val table = s.table?.takeIf { s.kind == ShapeItem.KIND }?.let { buildTable(it) }
+                items.add(table ?: if (c != null && s.kind == ShapeItem.KIND) buildConnector(s, c, glue) else buildShape(s))
+            }
+            TableItem.KIND -> buildTable(s)?.let { items.add(it) }
+            TapeItem.KIND -> buildTape(s)?.let { items.add(it) }
+            else -> {} // unrecognized kind: skipped (forgiving)
+        }
+        if (items.size > before) glue.named(items[before], s.id)
+        // Absent on every note written before locking existed, which reads back as unlocked.
+        if (s.locked && items.size > before) items[before].locked = true
+        // Links are additive too; images carry theirs on the PendingImage since they materialize later.
+        if (s.link != null && items.size > before) items[before].link = s.link
+        if (s.group != null && items.size > before) items[before].group = s.group
+        if (sync != null && items.size > before) items[before].sync = sync
+    }
+
+    private fun parseFields(p: JsonPull, s: ItemScratch) {
         while (p.hasNext()) {
             when (p.nextName()) {
                 "kind" -> s.kind = stringOr(p, "")
+                "table" -> s.table = if (p.peek() == JsonPull.Token.BEGIN_OBJECT) {
+                    ItemScratch().also { p.beginObject(); parseFields(p, it); p.endObject() }
+                } else {
+                    p.skipValue()
+                    null
+                }
                 "id" -> s.id = intOrNull(p)
                 "connector" -> s.connector = parseConnector(p)
                 "tool" -> s.tool = stringOr(p, "")
@@ -1448,51 +1518,12 @@ class DocumentCodec(
                 else -> p.skipValue()
             }
         }
-        p.endObject()
-        val before = items.size
-        val sync = s.rec?.let { SyncMark(it, s.recMs) }
-        when (s.kind) {
-            Stroke.KIND -> items.add(buildStroke(s))
-            ImageItem.KIND -> {
-                val asset = s.asset
-                if (!asset.isNullOrEmpty()) {
-                    pending.add(
-                        PendingImage(
-                            items.size + pending.size, asset, s.rect, s.srcW, s.srcH,
-                            s.orientation, s.angle, Flip.fromId(s.flip), s.locked, s.id, s.link, sync, s.group, s.part, s.paper,
-                        ),
-                    )
-                }
-            }
-            AudioItem.KIND -> {
-                val asset = s.asset
-                if (!asset.isNullOrEmpty()) {
-                    pending.add(PendingAudio(items.size + pending.size, asset, s.rect, s.rid, s.name, s.durationMs, s.peaks ?: ByteArray(0), s.locked, s.group))
-                }
-            }
-            // A box is dropped when left empty; one saved mid-typing with no words yet goes the same way.
-            TextItem.KIND -> buildText(s).takeIf { it.text.isNotBlank() }?.let { items.add(it) }
-            ShapeItem.KIND, ShapeItem.GLYPHS_KIND, ShapeItem.FILL_KIND -> {
-                val c = s.connector
-                items.add(if (c != null && s.kind == ShapeItem.KIND) buildConnector(s, c, glue) else buildShape(s))
-            }
-            TableItem.KIND -> buildTable(s)?.let { items.add(it) }
-            TapeItem.KIND -> buildTape(s)?.let { items.add(it) }
-            else -> {} // unrecognized kind: skipped (forgiving)
-        }
-        if (items.size > before) glue.named(items[before], s.id)
-        // Absent on every note written before locking existed, which reads back as unlocked.
-        if (s.locked && items.size > before) items[before].locked = true
-        // Links are additive too; images carry theirs on the PendingImage since they materialize later.
-        if (s.link != null && items.size > before) items[before].link = s.link
-        if (s.group != null && items.size > before) items[before].group = s.group
-        if (sync != null && items.size > before) items[before].sync = sync
     }
 
     /** A tape, or null without the points it runs along. A strip or a rectangle keeps its axis's two ends. */
     private fun buildTape(s: ItemScratch): TapeItem? {
         val mode = TapeMode.fromId(s.mode)
-        val points = s.points ?: return null
+        val points = s.points?.solid() ?: return null
         val width = s.tapeWidth?.takeIf { it.isFinite() && it > 0.0 } ?: TapeItem.DEFAULT_WIDTH
         return TapeItem(
             TapeShape(mode, if (mode == TapeMode.FREEHAND) points else points.take(2), width),
@@ -1657,7 +1688,7 @@ class DocumentCodec(
      * know draws as the line the stand-in runs along.
      */
     private fun buildConnector(s: ItemScratch, cs: ConnectorScratch, glue: GlueRead): ConnectorItem {
-        val pts = s.points.orEmpty()
+        val pts = s.points?.solid().orEmpty()
         val from = cs.from?.at ?: pts.firstOrNull() ?: s.start ?: Pt.ZERO
         val to = cs.to?.at ?: pts.lastOrNull() ?: s.end ?: Pt.ZERO
         val known = Routing.fromId(cs.routing)
@@ -1683,17 +1714,14 @@ class DocumentCodec(
         val kind = ShapeKind.fromId(s.shape)
         val strokeRgba = s.strokeRgba ?: Rgba(0, 230, 118, 255)
         val spec = s.function?.let { FunctionSpec(it, s.functionFrom, s.functionTo, s.functionYMin, s.functionYMax) }
-        ForkShapes.build(s.shape, s.start, s.end, s.points, s.angle, spec, s.rect, strokeRgba, s.strokeWidth)?.let { shape ->
+        ForkShapes.build(
+            s.shape, s.start, s.end, s.points, s.angle, spec, s.rect, strokeRgba, s.strokeWidth,
+            s.fillRgba, s.neon, s.neonStrength, s.dashed, s.dashLength, s.dashGap,
+        )?.let { shape ->
             forkShapesRead++
-            shape.fillRgba = s.fillRgba?.takeIf { shape.shape.isClosed }
-            shape.neon = s.neon
-            shape.neonStrength = s.neonStrength
-            shape.dashed = s.dashed
-            shape.dashLength = s.dashLength
-            shape.dashGap = s.dashGap
             return shape
         }
-        s.points?.let { verts ->
+        s.points?.solid()?.let { verts ->
             return ShapeItem.poly(
                 kind, verts, strokeRgba, s.strokeWidth, s.fillRgba, s.neon, s.neonStrength,
                 s.dashed, s.dashLength, s.dashGap,
@@ -1714,10 +1742,14 @@ class DocumentCodec(
         )
     }
 
+    /** Up to [TableItem.MAX_LINES] usable sizes scaled to sum to 1, or null when none is usable. */
+    private fun fractions(raw: List<Double>): List<Double>? =
+        raw.take(TableItem.MAX_LINES).filter { it.isFinite() && it > 0.0 }.takeIf { it.isNotEmpty() }?.toMutableList()?.also { TableItem.renormalize(it) }
+
     private fun buildTable(s: ItemScratch): TableItem? {
         val rect = s.rect ?: return null
-        val cols = s.tableCols?.takeIf { it.isNotEmpty() } ?: return null
-        val rows = s.tableRows?.takeIf { it.isNotEmpty() } ?: return null
+        val cols = s.tableCols?.let { fractions(it) } ?: return null
+        val rows = s.tableRows?.let { fractions(it) } ?: return null
         return TableItem(rect, cols, rows, s.strokeRgba ?: Rgba(0, 0, 0, 255), s.strokeWidth).also {
             it.box = BoxStyle(s.boxFill, s.boxBorder, s.boxBorderWidth.coerceIn(0.0, BoxStyle.MAX_BORDER), s.boxCorner.coerceIn(0.0, BoxStyle.MAX_CORNER))
             it.lines = com.xnotes.core.model.TableLines(s.dashed, s.dashLength, s.dashGap, s.neon, s.neonStrength)

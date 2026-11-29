@@ -327,10 +327,8 @@ internal object SolidMathKinds {
         }
     }
 
-    /**
-     * Ticks from [o] back towards [end], spaced as the [count] ticks out to [ahead] are, as many as
-     * fit short of [end] and never more than [count]: none when the axes cross near the corner.
-     */
+    /** Ticks from [o] back toward [end], spaced like the [count] ticks out to [ahead].
+     * None when the axes cross near the corner. */
     private fun backTicks(o: Pt, end: Pt, ahead: Pt, count: Int, half: Double): List<VectorContour> {
         val step = o.distanceTo(ahead) / (count + 1)
         val room = o.distanceTo(end)

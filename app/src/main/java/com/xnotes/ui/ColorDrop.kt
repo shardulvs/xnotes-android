@@ -221,9 +221,8 @@ internal class ColorDropper(private val surface: DropSurface) {
             ?: return
         if (ask.drop) {
             var action = ColorDrop.decide(spot.items, map, spot.at, ask.color, spot.reach, spot.smallHole)
-            // The spot was read off the surface as the finger lifted, so its markup is current: a
-            // point the drawing will not take that sits on a markup takes the colour there (a drop
-            // on the live selection is the surface's to rule, before any of this).
+            // The spot was read as the finger lifted, so its markup is current. A drop the drawing will not
+            // take that sits on a markup recolours it. The live selection is ruled on before this.
             if ((action == DropAction.None || action == DropAction.NotClosed) && spot.markup != null &&
                 spot.selection?.outset(spot.reach)?.contains(spot.at) != true
             ) action = DropAction.RecolourMarkup

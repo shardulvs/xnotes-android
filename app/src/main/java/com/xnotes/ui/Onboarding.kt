@@ -61,6 +61,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -81,14 +82,13 @@ import kotlinx.coroutines.withContext
 
 private enum class OnboardingStep { WELCOME, STORAGE, THEME, INPUT, HOME, SYNC, PERMISSIONS, OCR, TOOLBAR, DONE }
 
-/**
- * The first-run setup, drawn over everything until finished or skipped. Storage must be picked first;
- * every later page reuses the Preferences controls, so both edit the same settings.
- */
+/** First-run setup, drawn over everything until finished or skipped. Storage comes first, and the
+ * other pages reuse the Preferences controls, so both edit the same settings. */
 @Composable
 fun Onboarding(editor: Editor) {
     val palette = LocalPalette.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val steps = OnboardingStep.entries
     var stepIndex by rememberSaveable { mutableStateOf(0) }
@@ -371,8 +371,8 @@ fun Onboarding(editor: Editor) {
                             val (copied, failed) = withContext(Dispatchers.IO) { editor.copyStorage(from, to) }
                             copying = false
                             editor.relistTree()
-                            val message = if (failed == 0) context.getString(R.string.onboarding_copy_done, copied)
-                            else context.getString(R.string.onboarding_copy_partial, copied, failed)
+                            val message = if (failed == 0) resources.getString(R.string.onboarding_copy_done, copied)
+                            else resources.getString(R.string.onboarding_copy_partial, copied, failed)
                             Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                         }
                     }
@@ -382,10 +382,8 @@ fun Onboarding(editor: Editor) {
     }
 }
 
-/**
- * A row of page markers, each in the same fixed slot so nothing shifts as pages change: the current page
- * is a highlighted ring, pages already passed show a check (set up) or an X (skipped), the rest dim dots.
- */
+/** Row of page markers in fixed slots, so nothing shifts as pages change. The current page is a ring,
+ * passed pages show a check (set up) or an X (skipped), and the rest are dim dots. */
 @Composable
 private fun ProgressDots(current: Int, outcomes: List<Boolean?>, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current

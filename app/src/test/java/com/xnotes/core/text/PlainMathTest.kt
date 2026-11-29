@@ -33,6 +33,7 @@ class PlainMathTest {
         assertEquals("\\int_{0}^{1} x^{2} \\,dx", t("int_0^1 x^2 dx"))
         assertEquals("\\int_{0}^{\\pi} \\sin x \\,dx", t("int from 0 to pi sin x dx"))
         assertEquals("\\int x \\,dx", t("integral x dx"))
+        assertEquals("\\int_{0}", t("int from 0 to"))
     }
 
     @Test fun derivatives() {

@@ -3,10 +3,8 @@ package com.xnotes.core.text
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * What the math models learned from this user, kept as facts with ids so devices merge by union;
- * a deleted fact leaves its id behind so a merge does not bring it back.
- */
+/** What the math models learned from this user, as facts with ids so devices merge by union.
+ * A deleted fact keeps its id, so a merge does not bring it back. */
 class MathTrainingData {
 
     /** One written training formula: [xy] holds each stroke as x0, y0, x1, y1, ... in content px. */
@@ -119,17 +117,15 @@ class MathTrainingData {
         fun fromJson(o: JSONObject): MathTrainingData = MathTrainingData().apply {
             o.optJSONArray("deleted")?.let { d -> for (i in 0 until d.length()) deleted += d.getString(i) }
             o.optJSONArray("samples")?.let { arr ->
-                for (i in 0 until arr.length()) {
+                for (i in 0 until arr.length()) runCatching {
                     val s = arr.getJSONObject(i)
                     val strokes = s.getJSONArray("strokes")
-                    add(
-                        Sample(
-                            s.getString("id"), s.getString("session"), s.getLong("time"), s.getString("latex"),
-                            (0 until strokes.length()).map { k -> strokes.getJSONArray(k).let { a -> DoubleArray(a.length()) { a.getDouble(it) } } },
-                            s.getJSONArray("bounds").let { b -> DoubleArray(b.length()) { b.getDouble(it) } },
-                        ),
+                    Sample(
+                        s.getString("id"), s.getString("session"), s.getLong("time"), s.getString("latex"),
+                        (0 until strokes.length()).map { k -> strokes.getJSONArray(k).let { a -> DoubleArray(a.length()) { a.getDouble(it) } } },
+                        s.getJSONArray("bounds").let { b -> DoubleArray(b.length()) { b.getDouble(it) } },
                     )
-                }
+                }.onSuccess { add(it) }
             }
             o.optJSONObject("read")?.let { r ->
                 for (m in r.keys()) {

@@ -10,13 +10,8 @@ import javax.crypto.Mac
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-/**
- * Filen end-to-end crypto, ported from the official filen-sdk-ts so notes stay
- * readable by the web/desktop clients. Only the v2 metadata/file scheme is
- * implemented (prefix "002", AES-256-GCM); auth supports both v2 (PBKDF2) and v3
- * (Argon2id) login. Getting any constant wrong corrupts data, so every value here
- * mirrors the SDK exactly.
- */
+/** Filen end-to-end crypto, ported from filen-sdk-ts so the web and desktop clients can read notes.
+ * Only the v2 file scheme (AES-256-GCM) is here. A wrong constant corrupts data, so match the SDK exactly. */
 object FilenCrypto {
     private const val RANDOM_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
     private val secureRandom = SecureRandom()

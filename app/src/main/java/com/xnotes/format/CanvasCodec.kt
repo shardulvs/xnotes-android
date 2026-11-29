@@ -936,7 +936,7 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
     /** A tape, or null without the points it runs along. A strip or a rectangle keeps its axis's two ends. */
     private fun buildTape(s: ItemScratch): TapeItem? {
         val mode = TapeMode.fromId(s.mode)
-        val points = s.points ?: return null
+        val points = s.points?.solid() ?: return null
         val width = s.tapeWidth?.takeIf { it.isFinite() && it > 0.0 } ?: TapeItem.DEFAULT_WIDTH
         return TapeItem(
             TapeShape(mode, if (mode == TapeMode.FREEHAND) points else points.take(2), width),
@@ -1099,7 +1099,7 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
      * as the line the stand-in runs along.
      */
     private fun buildConnector(s: ItemScratch, cs: ConnectorScratch, glue: GlueRead): ConnectorItem {
-        val pts = s.points.orEmpty()
+        val pts = s.points?.solid().orEmpty()
         val from = cs.from?.at ?: pts.firstOrNull() ?: s.start ?: Pt.ZERO
         val to = cs.to?.at ?: pts.lastOrNull() ?: s.end ?: Pt.ZERO
         val known = Routing.fromId(cs.routing)
@@ -1125,17 +1125,14 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
         val kind = ShapeKind.fromId(s.shape)
         val strokeRgba = s.strokeRgba ?: DEFAULT_SHAPE_STROKE
         val spec = s.function?.let { FunctionSpec(it, s.functionFrom, s.functionTo, s.functionYMin, s.functionYMax) }
-        ForkShapes.build(s.shape, s.start, s.end, s.points, s.angle, spec, s.rect, strokeRgba, s.strokeWidth)?.let { shape ->
+        ForkShapes.build(
+            s.shape, s.start, s.end, s.points, s.angle, spec, s.rect, strokeRgba, s.strokeWidth,
+            s.fillRgba, s.neon, s.neonStrength, s.dashed, s.dashLength, s.dashGap,
+        )?.let { shape ->
             forkShapesRead++
-            shape.fillRgba = s.fillRgba?.takeIf { shape.shape.isClosed }
-            shape.neon = s.neon
-            shape.neonStrength = s.neonStrength
-            shape.dashed = s.dashed
-            shape.dashLength = s.dashLength
-            shape.dashGap = s.dashGap
             return shape
         }
-        s.points?.let { verts ->
+        s.points?.solid()?.let { verts ->
             return ShapeItem.poly(
                 kind, verts, strokeRgba, s.strokeWidth, s.fillRgba, s.neon, s.neonStrength,
                 s.dashed, s.dashLength, s.dashGap,

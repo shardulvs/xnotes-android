@@ -99,6 +99,10 @@ class RichPasteTest {
         assertTrue(!RichPaste.looksLikeMarkdown("2 * 3 = 6\n#hashtag\n- item\ncost \$5"))
     }
 
+    @Test fun entityPastUnicodeIsKeptAsText() {
+        assertEquals(listOf("a&\\#1114112;b &\\#x110000;"), html("<p>a&#1114112;b &#x110000;</p>"))
+    }
+
     @Test fun plainTextOnlyWhenItHoldsMaths() {
         assertNull(RichPaste.fromPlain("just *text*, \$5 and \$6"))
         assertEquals(listOf("Euler: \$e^{i\\pi}+1=0\$ \\*", "\$\$a_1\$\$"), RichPaste.fromPlain("Euler: \$e^{i\\pi}+1=0\$ *\n\$\$a_1\$\$"))

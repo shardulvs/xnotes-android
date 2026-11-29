@@ -1617,6 +1617,7 @@
     <string name="math_llm_url">API 地址</string>
     <string name="math_llm_url_hint">示例：OpenAI https://api.openai.com/v1 - Gemini https://generativelanguage.googleapis.com/v1beta/openai - Claude https://api.anthropic.com/v1 - OpenRouter https://openrouter.ai/api/v1 - Ollama http://&lt;电脑&gt;:11434/v1</string>
     <string name="math_llm_insecure">此地址未加密。家庭网络以外的服务器请使用 https。</string>
+    <string name="nextcloud_insecure">家庭网络以外的 Nextcloud 服务器请使用 https，以免密码以明文发送。</string>
     <string name="math_llm_key">API 密钥</string>
     <string name="math_llm_key_hint">大多数自托管模型不需要</string>
     <string name="math_llm_model">模型</string>

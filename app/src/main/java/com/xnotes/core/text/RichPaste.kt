@@ -1,11 +1,7 @@
 package com.xnotes.core.text
 
-/**
- * Turns what another app put on the clipboard into markdown for [MarkdownParser]: HTML (web pages,
- * office apps) keeps its headings, emphasis, links, lists, quotes, tables, code and TeX maths, and
- * plain text keeps its maths. Each chunk is parsed on its own and gives one paragraph or block, so
- * no blank lines appear between them; a blank chunk is an empty line.
- */
+/** Turns clipboard content into markdown for [MarkdownParser], keeping headings, links and TeX maths.
+ * Each chunk is parsed alone, so no blank lines come between them; a blank chunk is an empty line. */
 object RichPaste {
 
     private val TOKEN = Regex(
@@ -29,10 +25,7 @@ object RichPaste {
     )
     private const val MATH_MARK = '\u0000'
 
-    /**
-     * Whether plain [text] is raw markdown (what AI chats and markdown editors copy), to be read
-     * whole as markdown: it has a heading, bold, a code fence or a link written out.
-     */
+    /** Whether plain [text] is raw markdown (heading, bold, code fence or link), to read whole. */
     fun looksLikeMarkdown(text: String): Boolean = MARKDOWN_HINT.containsMatchIn(text)
 
     /** Markdown chunks for plain [text] that holds TeX maths or bullet lines, or null when it holds neither. */
@@ -313,8 +306,8 @@ object RichPaste {
     private fun decode(s: String): String = ENTITY.replace(s) { m ->
         val e = m.groupValues[1]
         when {
-            e.startsWith("#x") || e.startsWith("#X") -> e.drop(2).toIntOrNull(16)?.let { String(Character.toChars(it)) }
-            e.startsWith("#") -> e.drop(1).toIntOrNull()?.let { String(Character.toChars(it)) }
+            e.startsWith("#x") || e.startsWith("#X") -> e.drop(2).toIntOrNull(16)?.takeIf(Character::isValidCodePoint)?.let { String(Character.toChars(it)) }
+            e.startsWith("#") -> e.drop(1).toIntOrNull()?.takeIf(Character::isValidCodePoint)?.let { String(Character.toChars(it)) }
             else -> ENTITIES[e]
         } ?: m.value
     }

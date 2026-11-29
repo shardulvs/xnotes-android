@@ -5,10 +5,8 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 
-/**
- * Background sync with the selected service: the periodic job, and the one-off job note close and app open
- * start. The periodic one retries (with backoff) on failure so a flaky network recovers.
- */
+/** Background sync with the selected service: the periodic job, and the one-off job on note close or open.
+ * The periodic job retries with backoff, so a flaky network recovers. */
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         if (!SyncManager.isConfigured(applicationContext)) return Result.success()

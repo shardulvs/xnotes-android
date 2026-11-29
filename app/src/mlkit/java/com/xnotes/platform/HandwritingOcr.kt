@@ -11,13 +11,8 @@ import com.google.mlkit.vision.digitalink.DigitalInkRecognizerOptions
 import com.google.mlkit.vision.digitalink.Ink
 import com.xnotes.core.model.Stroke
 
-/**
- * Handwriting-to-text via ML Kit Digital Ink Recognition. On-device, offline once the language
- * model is downloaded (a one-time network fetch of a few MB per language). The recognizer consumes
- * strokes directly, so a note's vector ink maps straight onto [Ink] with no rasterization.
- *
- * Every call here blocks on the ML Kit task; run them off the main thread.
- */
+/** Handwriting to text with ML Kit Digital Ink Recognition. Runs on device once the language model
+ * is downloaded. Every call blocks on the ML Kit task, so run it off the main thread. */
 object HandwritingOcr {
 
     /** Thrown when the requested BCP-47 tag has no ML Kit model. */
@@ -63,10 +58,7 @@ object HandwritingOcr {
         Tasks.await(manager.download(model, DownloadConditions.Builder().build()))
     }
 
-    /**
-     * Recognize [strokes] as text in language [tag]. Downloads the model on first use. Returns the
-     * top candidate, or an empty string when nothing was recognized. Blocks; call off the main thread.
-     */
+    /** Recognizes [strokes] in language [tag], fetching the model on first use. Blocks: run off the main thread. */
     fun recognize(strokes: List<Stroke>, tag: String): String {
         val ink = buildInk(strokes) ?: return ""
         ensureModelDownloaded(tag)

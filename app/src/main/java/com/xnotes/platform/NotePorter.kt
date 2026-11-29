@@ -17,12 +17,8 @@ import java.security.MessageDigest
 import kotlin.math.abs
 import kotlin.math.max
 
-/**
- * Rewrites the notes and canvases that still hold shapes only earlier n-notes versions wrote (see
- * [com.xnotes.format.ForkShapes]) in today's kinds. A file is replaced only after its new copy reads
- * back as the same note, its old bytes are kept under [backupRoot] first, and a replaced file that
- * then reads back differently is put back from that copy. IO throughout.
- */
+/** Rewrites notes with old-version shapes ([com.xnotes.format.ForkShapes]). A file is replaced only
+ * if its copy reads back as the same note; otherwise the old bytes in [backupRoot] are put back. */
 class NotePorter(
     private val context: Context,
     private val imageCodec: ImageCodec,
@@ -126,11 +122,8 @@ class NotePorter(
         return replace(uri, tmp, backup) { read { open(uri) }?.takeIf { codec.forkShapesRead == 0 }?.let { same(want, canvasFingerprint(it)) } == true }
     }
 
-    /**
-     * Write [tmp] over the file at [uri] while it still holds exactly [backup], and confirm with
-     * [readsBack]; when that fails, the backup goes back in. True only when the new file is in place
-     * and confirmed.
-     */
+    /** Writes [tmp] over [uri] if it still holds [backup], then checks it with [readsBack]. If that fails,
+     * the backup goes back in. True only when the new file is in place and confirmed. */
     private fun replace(uri: String, tmp: File, backup: File, readsBack: () -> Boolean): Boolean {
         // Written to since the copy (a sync, an editor): it is no longer the note that was checked.
         if (open(uri)?.use(::sha256) != backup.inputStream().use(::sha256)) return false

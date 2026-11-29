@@ -6,12 +6,7 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-/**
- * Checks the n-notes GitHub repo for a newer release. Uses HttpURLConnection + org.json to
- * match the rest of the app (no networking library is pulled in for one feature). The release
- * tag is `v<versionName>` (e.g. v0.8.16-0.15), so the tag minus its "v" compares directly
- * against the installed versionName.
- */
+/** Checks GitHub for a newer release. The tag without its "v" matches the installed versionName. */
 object UpdateChecker {
     private const val LATEST_RELEASE_API = "https://api.github.com/repos/NeDDy3z/Sponka/releases/latest"
     const val RELEASES_URL = "https://github.com/NeDDy3z/Sponka/releases/latest"

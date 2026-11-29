@@ -8,17 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/**
- * Syncs the user's settings (`config/settings.json`) to a hidden `.xnote-config/settings.json` in
- * the cloud sync root, so preferences follow the account across devices. The folder starts with a dot,
- * so the note-sync engine skips it (it ignores dot-folders), and the baseline entry is kept under a
- * dot-prefixed key that [SyncEngine.reconcile] leaves alone.
- *
- * Device-local fields are never overwritten from the cloud: the SAF browse root and the cloud sync
- * config (which service and folder, how often) stay per-device. Conflicts resolve last-writer-wins by
- * the local file's modified time, which is fine for a small opaque settings blob. Recent documents
- * are the exception: they travel as paths under the notes folder and both devices' lists are merged.
- */
+/** Syncs config/settings.json via a hidden .xnote-config folder. Each key takes the side changed since the last sync; device-local keys never travel. */
 object SettingsSync {
     const val REMOTE_DIR = ".xnote-config"
     const val REMOTE_FILE = "settings.json"
@@ -38,16 +28,14 @@ object SettingsSync {
     /** As many as the explorer's Recent keeps. */
     private const val RECENT_MAX = 40
 
-    /**
-     * Reconcile the settings blob. [localUris] gives each note's document uri by its path under the notes
-     * folder, so recents can travel between devices. Returns true if local settings were replaced from the cloud.
-     */
+    /** Reconciles the settings blob. [localUris] maps note paths to document uris so recents can travel. Returns true if local settings were replaced. */
     fun sync(context: Context, storage: CloudStorage, rootId: String, state: SyncState, localUris: Map<String, String>): Boolean {
         val store = JsonStore.settings(context)
         val localPaths = localUris.entries.associate { (path, uri) -> docId(uri) to path }
         fun portableOf(full: JSONObject) = portableOf(full, localPaths)
         val localFile = File(File(context.filesDir, "config"), "settings.json")
         val localMod = if (localFile.exists()) localFile.lastModified() else 0L
+        val baseFile = File(File(context.filesDir, "config"), "settings_sync_base.json")
 
         val configFolder = storage.list(rootId).folders.firstOrNull { it.name == REMOTE_DIR }
         val remote = configFolder?.let { f ->
@@ -58,48 +46,78 @@ object SettingsSync {
         if (remote == null) {
             if (localMod == 0L) return false // nothing local to publish yet
             val folderUuid = configFolder?.id ?: storage.ensureFolderPath(rootId, listOf(REMOTE_DIR))
-            val bytes = portableOf(store.read()).toString().toByteArray()
+            val portable = portableOf(store.read())
+            val bytes = portable.toString().toByteArray()
             val sent = storage.upload(folderUuid, REMOTE_FILE, bytes, localMod)
             state.put(STATE_PATH, SyncState.Entry(sent.id, sent.lastModified, localMod, bytes.size.toLong()))
+            baseFile.writeText(withoutRecents(portable).toString())
             return false
         }
 
-        val file = remote
         val localChanged = st == null || localMod != st.localModified
-        val remoteChanged = st == null || file.lastModified != st.remoteLastModified
-        return when {
-            remoteChanged -> {
-                val bytes = storage.download(file)
-                val incoming = JSONObject(String(bytes))
-                // The live settings, not the file, read right before they are replaced: a change the editor made since must not be lost.
-                val local = LiveSettings.get(com.xnotes.settings.SettingsRepository(context)).toJson()
-                // A two-sided change keeps this device's settings (sent up below) but still takes in the other's recents.
-                val merged = if (localChanged) JSONObject(local.toString()) else merge(local, incoming)
-                merged.put(RECENT_DOCS, mergedRecents(localUris, local.optJSONArray(RECENT_DOCS), incoming.optJSONArray(RECENT_PATHS)))
-                LiveSettings.set(Settings.fromJson(merged))
-                store.write(merged)
-                val newMod = if (localFile.exists()) localFile.lastModified() else localMod
-                if (localChanged) {
-                    val out = portableOf(merged).toString().toByteArray()
-                    val sent = storage.upload(configFolder!!.id, REMOTE_FILE, out, newMod)
-                    runCatching { storage.trashFile(file.id) }
-                    state.put(STATE_PATH, SyncState.Entry(sent.id, sent.lastModified, newMod, out.size.toLong()))
-                } else {
-                    state.put(STATE_PATH, SyncState.Entry(file.id, file.lastModified, newMod, bytes.size.toLong()))
-                }
-                true
-            }
-            localChanged -> {
-                // Local newer (or a two-sided change): local wins.
-                val folderUuid = configFolder!!.id
-                val bytes = portableOf(store.read()).toString().toByteArray()
-                val sent = storage.upload(folderUuid, REMOTE_FILE, bytes, localMod)
-                runCatching { storage.trashFile(file.id) }
-                state.put(STATE_PATH, SyncState.Entry(sent.id, sent.lastModified, localMod, bytes.size.toLong()))
-                false
-            }
-            else -> false
+        val remoteChanged = st == null || remote.lastModified != st.remoteLastModified
+        if (!localChanged && !remoteChanged) return false
+        val base = runCatching { JSONObject(baseFile.readText()) }.getOrNull()
+        val incoming = if (remoteChanged) JSONObject(String(storage.download(remote))) else null
+        // The live settings, not the file, read right before they are replaced: a change the editor made since must not be lost.
+        val local = LiveSettings.get(com.xnotes.settings.SettingsRepository(context)).toJson()
+        val localPortable = withoutRecents(portableOf(local))
+        val merged = if (incoming == null) localPortable else mergeSettings(base, localPortable, withoutRecents(incoming))
+
+        var replaced = false
+        if (incoming != null) {
+            val full = merge(local, merged)
+            full.put(RECENT_DOCS, mergedRecents(localUris, local.optJSONArray(RECENT_DOCS), incoming.optJSONArray(RECENT_PATHS)))
+            LiveSettings.set(Settings.fromJson(full))
+            store.write(full)
+            replaced = true
         }
+        val newMod = if (localFile.exists()) localFile.lastModified() else localMod
+        if (incoming == null || !sameJson(merged, withoutRecents(incoming))) {
+            val out = portableOf(store.read()).toString().toByteArray()
+            val sent = storage.upload(configFolder!!.id, REMOTE_FILE, out, newMod)
+            runCatching { storage.trashFile(remote.id) }
+            state.put(STATE_PATH, SyncState.Entry(sent.id, sent.lastModified, newMod, out.size.toLong()))
+        } else {
+            state.put(STATE_PATH, SyncState.Entry(remote.id, remote.lastModified, newMod, remote.size))
+        }
+        baseFile.writeText(merged.toString())
+        return replaced
+    }
+
+    /** Per key, also inside "prefs": local when it changed since [base], else cloud. No base (new device) means cloud wins. */
+    internal fun mergeSettings(base: JSONObject?, local: JSONObject, remote: JSONObject): JSONObject {
+        fun pick(b: JSONObject?, l: JSONObject, r: JSONObject, key: String): Any? {
+            val lv = l.opt(key)
+            val changedHere = b != null && !sameValue(lv, b.opt(key))
+            return if (changedHere || !r.has(key)) lv else r.opt(key)
+        }
+        val out = JSONObject()
+        for (key in (local.keys().asSequence() + remote.keys().asSequence()).toSet()) {
+            val l = local.optJSONObject(key)
+            val r = remote.optJSONObject(key)
+            val v = if (key == "prefs" && l != null && r != null) {
+                val b = base?.optJSONObject(key)
+                JSONObject().also { p -> for (k in (l.keys().asSequence() + r.keys().asSequence()).toSet()) pick(b, l, r, k)?.let { p.put(k, it) } }
+            } else pick(base, local, remote, key)
+            v?.let { out.put(key, it) }
+        }
+        return out
+    }
+
+    private fun withoutRecents(o: JSONObject) = JSONObject(o.toString()).apply { remove(RECENT_PATHS) }
+
+    private fun sameJson(a: JSONObject, b: JSONObject) = canonical(a) == canonical(b)
+
+    private fun sameValue(a: Any?, b: Any?) = canonical(a) == canonical(b)
+
+    private fun canonical(v: Any?): String = when (v) {
+        null, JSONObject.NULL -> "null"
+        is JSONObject -> v.keys().asSequence().sorted().joinToString(",", "{", "}") { "\"$it\":${canonical(v.opt(it))}" }
+        is JSONArray -> (0 until v.length()).joinToString(",", "[", "]") { canonical(v.opt(it)) }
+        is String -> JSONObject.quote(v)
+        is Number -> v.toDouble().toString()
+        else -> v.toString()
     }
 
     /** The settings JSON with device-local fields stripped and recents as paths under the notes folder, for upload. */

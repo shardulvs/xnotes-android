@@ -23,6 +23,17 @@ import com.xnotes.canvas.InitialView
 import com.xnotes.canvas.InteractionController
 import com.xnotes.canvas.StylusButtonLatch
 import com.xnotes.canvas.TextBar
+import com.xnotes.canvas.canCaptionSelection
+import com.xnotes.canvas.captionSelection
+import com.xnotes.canvas.inkSelection
+import com.xnotes.canvas.selectSingle
+import com.xnotes.canvas.selectionHasCaption
+import com.xnotes.canvas.setSelectedFunction
+import com.xnotes.canvas.setSelectedLink
+import com.xnotes.canvas.setSelectedMath
+import com.xnotes.canvas.singleSelectedFunction
+import com.xnotes.canvas.singleSelectedItem
+import com.xnotes.canvas.singleSelectedText
 import com.xnotes.core.fill.ColorDrop
 import com.xnotes.core.fill.DropAction
 import com.xnotes.core.fill.FillGrid
@@ -131,6 +142,7 @@ import com.xnotes.format.XnotesPdf
 import com.xnotes.platform.AndroidImageCodec
 import com.xnotes.platform.AndroidSurfaceFactory
 import com.xnotes.platform.AndroidTextMeasurer
+import com.xnotes.platform.asZipRead
 import com.xnotes.settings.ExplorerSortKey
 import com.xnotes.settings.ExplorerView
 import com.xnotes.sync.LocalNoteStore
@@ -199,39 +211,6 @@ data class BrowseEntry(
     val color: Rgba? = null,
     val description: String? = null,
 )
-
-/**
- * How a picked file should be imported: as a PDF-backed note, an image note, a text note (extracted
- * from txt/csv/rtf/html/docx/xlsx/epub), or an existing `.xnote`/`.xcanvas` opened as-is.
- */
-enum class ImportKind {
-    PDF, IMAGE, TEXT, OPEN,
-
-    /** An e-book, copied in as it is and read in the reader. */
-    BOOK;
-
-    companion object {
-        /** The document extensions the "Import file" action understands (for the picker + UI hint). */
-        val IMPORT_EXTENSIONS = listOf("pdf", "png", "jpg", "jpeg", "webp", "gif", "bmp", "svg",
-            "tex", "txt", "md", "markdown", "csv", "rtf", "html", "htm", "xml", "epub", "fb2", "mobi", "azw", "azw3", "prc", "docx", "xlsx", "pptx", "ppt", "odt")
-
-        private val IMAGE_EXT = setOf("png", "jpg", "jpeg", "webp", "gif", "bmp", "svg", "heic", "heif")
-        private val TEXT_EXT = setOf("tex", "txt", "md", "markdown", "csv", "rtf", "html", "htm", "xml", "docx", "xlsx", "pptx", "ppt", "odt")
-
-        /** Classify a picked file by extension (then mime) into the importer that should handle it. */
-        fun classify(name: String, mime: String?): ImportKind {
-            val ext = name.substringAfterLast('.', "").lowercase()
-            return when {
-                ext == "xnote" || ext == "xcanvas" -> OPEN
-                ext == "pdf" || mime == "application/pdf" -> PDF
-                com.xnotes.core.util.ReaderKind.isBook(name) -> BOOK
-                ext in IMAGE_EXT || mime?.startsWith("image/") == true -> IMAGE
-                ext in TEXT_EXT || mime?.startsWith("text/") == true -> TEXT
-                else -> TEXT // best effort for unknown types
-            }
-        }
-    }
-}
 
 /** Every note and canvas under a folder, and the names of the folders they sit in, by document id. */
 class TreeFiles(val files: List<BrowseEntry>, val folderNames: Map<String, String>)
@@ -376,7 +355,7 @@ private val sharedFavoriteZooms = androidx.compose.runtime.mutableStateOf<List<F
 private val sharedPencilcase = androidx.compose.runtime.mutableStateOf<List<com.xnotes.core.tools.PencilcaseItem>?>(null)
 
 /** The tabs as last set here, read only so both panes recompose on a change; the list lives in settings. */
-private val sharedTabs = androidx.compose.runtime.mutableStateOf<List<com.xnotes.settings.OpenTab>?>(null)
+internal val sharedTabs = androidx.compose.runtime.mutableStateOf<List<com.xnotes.settings.OpenTab>?>(null)
 
 /**
  * Which pane of a split view an editor drives. [PRIMARY] is the app's one editor in the ordinary
@@ -393,7 +372,7 @@ internal const val IMAGE_BATCH_STEP = 0.04
 @Stable
 class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, SelectionMenuHost, LongPressMenuHost, TextEditHost, ToastHost, SwatchStore, ColorDropHost, AudioHost, CropHost {
 
-    private val appContext = context.applicationContext
+    internal val appContext = context.applicationContext
 
     /** The context the views are built from, kept so a second pane can be built the same way. The
      *  application context will not do: it is not attached to a display, so the cutout probe throws
@@ -402,7 +381,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private val settingsRepo = SettingsRepository(context)
 
     /** Read and written through the process-wide [LiveSettings] so both split panes share one copy. */
-    private var settings: Settings
+    internal var settings: Settings
         get() = LiveSettings.get(settingsRepo)
         set(value) { LiveSettings.set(value) }
     private var pdfSource: com.xnotes.platform.PdfSource? = null
@@ -434,7 +413,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      *  rebuilt in a living process waits out the editor it replaces first ([RetiredEditors]). A
      *  secondary pane is built mid-session, with the primary's note already live in these dirs, so
      *  it only takes the handle. */
-    private fun tempDir(name: String): java.io.File =
+    internal fun tempDir(name: String): java.io.File =
         java.io.File(appContext.filesDir, name).apply {
             mkdirs()
             if (pane == Pane.PRIMARY) listFiles()?.forEach { it.delete() }
@@ -444,17 +423,17 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      *  RAM (the renderer memory-maps it). Under filesDir, not the reclaimable cacheDir: the OS could
      *  evict a cacheDir copy mid-session, and the next autosave would then fail to re-embed the PDF.
      *  Both panes share it; the files inside carry unique temp names. */
-    private val pdfDir = tempDir("pdfsrc")
+    internal val pdfDir = tempDir("pdfsrc")
 
     /** Encoded inserted images, streamed to disk so a note full of large images never loads all their
      *  bytes into the heap; the renderer decodes from these files on demand. Under filesDir (not the
      *  reclaimable cacheDir). */
-    private val imageDir = tempDir("noteimg")
+    internal val imageDir = tempDir("noteimg")
 
     /** Scratch dir for [writeNoteSafely]: a note is encoded here in full before any SAF file is
      *  touched, so a failed encode can never truncate a good note. Lives under filesDir (not the
      *  reclaimable cacheDir). */
-    private val saveTmpDir = tempDir("savetmp")
+    internal val saveTmpDir = tempDir("savetmp")
 
     /** Where a batch export renders each document before it joins the zip; one file at a time. */
     private val batchDir = tempDir("batchpdf")
@@ -535,16 +514,16 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         addView(view, android.widget.FrameLayout.LayoutParams(-1, -1))
         addView(pad, android.widget.FrameLayout.LayoutParams(-1, -1))
     }
-    private val textMeasurer = AndroidTextMeasurer()
-    private val imageCodec = AndroidImageCodec()
-    private val codec = DocumentCodec(imageCodec, textMeasurer) { doc, pdfPage ->
+    internal val textMeasurer = AndroidTextMeasurer()
+    internal val imageCodec = AndroidImageCodec()
+    internal val codec = DocumentCodec(imageCodec, textMeasurer) { doc, pdfPage ->
         pdfSource?.takeIf { doc.pdfFile != null && it.file == doc.pdfFile }?.pageGeometry(pdfPage)
     }
     private val canvasCodec = com.xnotes.format.CanvasCodec(imageCodec, textMeasurer)
 
     /** One flow layout + snapshot: repainted from cache threads, so only the published frame is read. */
     private class PublishedFlow(val frame: FlowFrame, val indexOf: Map<Page, Int>)
-    private val flowLayout = FlowLayout(textMeasurer, com.xnotes.platform.MathRendering)
+    internal val flowLayout = FlowLayout(textMeasurer, com.xnotes.platform.MathRendering)
 
     private val treeSitter = com.xnotes.platform.TreeSitterHighlighter(appContext)
     private val highlighter: com.xnotes.core.text.CodeHighlighter? =
@@ -633,7 +612,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         private set(value) { field = value; OpenNotes.set(this, value) }
     /** Parent of everything this editor runs in the background; [RetiredEditors] completes it once the editor is retired. */
     private val background = kotlinx.coroutines.SupervisorJob()
-    private val autosaveScope = kotlinx.coroutines.CoroutineScope(background + kotlinx.coroutines.Dispatchers.Main)
+    internal val autosaveScope = kotlinx.coroutines.CoroutineScope(background + kotlinx.coroutines.Dispatchers.Main)
 
     /** The note autosave's debounce timer. Cancelled freely: nothing has been written yet. */
     private var noteDebounceJob: kotlinx.coroutines.Job? = null
@@ -734,7 +713,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         private set
     /** True while a committed import is being written off-thread; drives the "Importing…" dialog. */
     var importing by mutableStateOf(false)
-        private set
+        internal set
     /** PDFs picked together, awaiting a batch import into the current folder; each keeps its own name. */
     var pendingImports by mutableStateOf<List<PendingImport>>(emptyList())
         private set
@@ -742,7 +721,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     var importProgress by mutableStateOf<ImportProgress?>(null)
         private set
     /** Flipped by the import dialog's Cancel so the in-flight stream-copy aborts at its next buffer. */
-    private val importCancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+    internal val importCancelled = java.util.concurrent.atomic.AtomicBoolean(false)
     /** How far an export of explorer picks has got; drives its dialog, null while none runs. */
     var batchExport by mutableStateOf<com.xnotes.platform.PdfBatch.Progress?>(null)
         private set
@@ -974,108 +953,22 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     override val selectionHasInk: Boolean get() = controller.inkSelection() != null
 
-    /** Recognize the selected handwriting off-thread, then swap it for a text box (undoable). */
-    override fun convertSelectionToText() {
-        val sel = controller.inkSelection() ?: return
-        val lang = settings.prefs.ocrLanguage
-        android.widget.Toast.makeText(appContext, appContext.getString(R.string.ocr_recognizing_handwriting), android.widget.Toast.LENGTH_SHORT).show()
-        autosaveScope.launch {
-            val text = try {
-                withContext(Dispatchers.IO) { com.xnotes.platform.HandwritingOcr.recognize(sel.strokes, lang) }
-            } catch (e: Exception) {
-                android.widget.Toast.makeText(appContext, appContext.getString(R.string.ocr_handwriting_failed, e.message), android.widget.Toast.LENGTH_LONG).show()
-                return@launch
-            }
-            if (text.isBlank()) {
-                android.widget.Toast.makeText(appContext, appContext.getString(R.string.ocr_no_text), android.widget.Toast.LENGTH_SHORT).show()
-                return@launch
-            }
-            controller.replaceInkWithText(sel, text)
-        }
-    }
+    override fun convertSelectionToText() = recognizeInkAsText()
 
     override val canConvertToMath: Boolean get() = com.xnotes.BuildConfig.OCR && com.xnotes.platform.MathOcr.isInstalled(appContext, settings.prefs.mathModel)
 
     /** How many Convert to math runs are still recognizing; the note shows a small progress pill meanwhile. */
     var mathConverting by mutableStateOf(0)
-        private set
-
-    /** The other readings of the formula Convert to math last made, shown under it while it stays selected. */
-    class MathChoices(val item: com.xnotes.core.model.TextItem, val variants: List<String>)
+        internal set
 
     var mathChoices by mutableStateOf<MathChoices?>(null)
-        private set
+        internal set
 
     /** Why the last Convert to math failed, shown on the note until dismissed or a few seconds pass. */
     var mathError by mutableStateOf<String?>(null)
-        private set
+        internal set
 
-    fun dismissMathError() {
-        mathError = null
-    }
-
-    private fun showMathError(message: String) {
-        mathError = message
-        autosaveScope.launch {
-            kotlinx.coroutines.delay(8_000)
-            if (mathError == message) mathError = null
-        }
-    }
-
-    /**
-     * Recognize the selected ink (and drawn shapes) in the background while the user keeps working,
-     * then put the best reading in its place, selected, with the other readings offered below it.
-     */
-    override fun convertSelectionToMath() {
-        val sel = controller.mathInkSelection() ?: return
-        val model = settings.prefs.let { p ->
-            p.mathLlmOffline.takeIf {
-                p.mathModel == com.xnotes.platform.MathOcr.CUSTOM_LLM && it.isNotEmpty() &&
-                    com.xnotes.platform.MathLlm.offline(appContext) && com.xnotes.platform.MathOcr.isInstalled(appContext, it)
-            } ?: p.mathModel
-        }
-        mathConverting++
-        autosaveScope.launch {
-            try {
-                val suggestion = try {
-                    withContext(Dispatchers.Default) {
-                        val readings = com.xnotes.platform.MathOcr.recognize(appContext, model, sel.strokes, sel.bounds)
-                        com.xnotes.platform.MathTraining.corrections(appContext, model)
-                            .suggest(readings, renders = { com.xnotes.platform.MathRendering.measure(it, 12.0, display = true) != null })
-                    }
-                } catch (e: Throwable) {
-                    // The runtime's own message runs to paragraphs; its first line says enough.
-                    val reason = (e.message ?: e.javaClass.simpleName).lineSequence().first().take(160)
-                    val name = com.xnotes.platform.MathOcr.catalog.value.firstOrNull { it.id == model }?.name
-                        ?: if (model == com.xnotes.platform.MathOcr.CUSTOM_LLM) appContext.getString(R.string.math_llm_option) else model
-                    showMathError(appContext.getString(R.string.math_convert_failed, name, reason))
-                    return@launch
-                }
-                if (suggestion == null) {
-                    showMathError(appContext.getString(R.string.ocr_no_math))
-                    return@launch
-                }
-                val box = controller.replaceInkWithMath(sel, suggestion.best, com.xnotes.core.model.MathOrigin(model, suggestion.raw)) ?: return@launch
-                mathChoices = MathChoices(box, suggestion.variants).takeIf { suggestion.variants.isNotEmpty() }
-            } finally {
-                mathConverting--
-            }
-        }
-    }
-
-    /** Swap the offered formula for [latex]: an ordinary formula edit, so it undoes and teaches like one. */
-    fun chooseMath(latex: String) {
-        val c = mathChoices ?: return
-        if (controller.singleSelectedText() === c.item) controller.setSelectedMath(latex)
-        mathChoices = null
-    }
-
-    fun dismissMathChoices() {
-        mathChoices = null
-    }
-
-    /** [mathChoices] while its formula is still the lone selection, else null. */
-    val shownMathChoices: MathChoices? get() = mathChoices?.takeIf { selectionMenu != null && controller.singleSelectedText() === it.item }
+    override fun convertSelectionToMath() = recognizeInkAsMath()
 
     /** Viewport rect to anchor the screenshot tool's "copy as image" menu, or null when hidden. */
     var screenshotMenu by mutableStateOf<com.xnotes.core.geometry.Rect?>(null)
@@ -1099,7 +992,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     var canvasOpen by mutableStateOf(false)
         private set
 
-    private var infiniteOrNull: InfiniteEditor? = null
+    internal var infiniteOrNull: InfiniteEditor? = null
 
     /** The infinite canvas's orchestrator, built on first use. It hangs off this editor rather
      *  than standing beside it so it can never race the temp-directory purge in this constructor,
@@ -1192,7 +1085,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val canvas = infinite
         canvas.replaceDocument(doc)
         canvas.applyPalette(palette)
-        canvas.applyInputPrefs(settings.prefs.fingerDraws, controller.penButtonTool, settings.prefs.zoomLockPan, settings.prefs.detectShapes, settings.prefs.snapRotation90, controller.fingerTool, controller.twoFingerTool)
+        applyInputPrefs(canvas, settings.prefs)
         canvas.applyZoomRange(settings.prefs.canvasMinZoomPercent, settings.prefs.canvasMaxZoomPercent)
         canvas.hiddenShapes = { settings.prefs.hiddenShapes }
         canvas.shapeOrder = { settings.prefs.shapeOrder }
@@ -1453,16 +1346,16 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     /** Bumped whenever the flow caret/selection or pending style moves (the format bar keys on it). */
     var flowSelTick by mutableStateOf(0)
-        private set
+        internal set
 
     /** The text the caret is in: a text box's while one is being typed in, else the note's own. */
-    private val liveFlow: com.xnotes.core.text.TextFlow get() = flowText.surface.flow
+    internal val liveFlow: com.xnotes.core.text.TextFlow get() = flowText.surface.flow
 
     /** True while a text box is being typed in (drives the format strip and Back). */
     var boxTyping by mutableStateOf(false)
         private set
 
-    private val flowInput = com.xnotes.canvas.FlowInput(view, flowText, { flowText.surface.flow })
+    internal val flowInput = com.xnotes.canvas.FlowInput(view, flowText, { flowText.surface.flow })
         .also {
             view.flowInput = it
             it.onPaste = { pasteAtCaret() }
@@ -1879,11 +1772,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         flowText.replaceExternal(flowText.selection, text)
     }
 
-    /**
-     * Paste keeping what the clipboard's formatting says: raw markdown (AI chats), rich text
-     * (headings, emphasis, lists, tables, maths) from another app, or plain text with TeX maths or
-     * bullet lines in it; anything else verbatim.
-     */
+    /** Pastes keeping the clipboard's formatting: raw markdown, rich text as formatted, or plain text with maths or bullets. Anything else verbatim. */
     fun pasteAtCaret() {
         if (!flowText.active) return
         val text = clipboardText()
@@ -2084,6 +1973,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         view.hover = { controller.onHover(it) }
         view.genericMotion = { controller.onGenericMotion(it) }
         view.drawOverlay = { renderer, _ -> controller.drawOverlay(renderer) }
+        view.inking = { controller.inking }
         controller.frontInk = com.xnotes.canvas.FrontInk(state, view, pad)
         pad.onSurfaceLost = { controller.frontInk?.surfaceLost() }
         view.debugOverlay.frontHud = { controller.frontInk?.hud }
@@ -2523,7 +2413,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    private fun rebuildPdfSource() {
+    internal fun rebuildPdfSource() {
         pdfText.clear()
         // Opening never waits, and queued first it runs before the old document's close.
         val old = pdfSource
@@ -2983,10 +2873,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return item
     }
 
-    /**
-     * Place a link to the stored file at [path] (below the top folder) on the current page and select
-     * it so it can be dragged into place: its [label] as underlined text, or a small icon when null.
-     */
+    /** Places a link to the stored file at [path] on the current page and selects it so it can be dragged. Shows [label] underlined, or an icon when null. */
     fun insertDocumentLink(path: String, label: String?) {
         val link = DOCUMENT_LINK + path
         val index = state.currentPageIndex().coerceIn(0, state.document.pages.lastIndex)
@@ -3380,6 +3267,16 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         thumbnailVersion++
     }
 
+    private fun applyInputPrefs(canvas: InfiniteEditor, p: Preferences) = canvas.applyInputPrefs(
+        p.fingerDraws,
+        if (p.penButtonTool == "none") null else (Tool.fromId(p.penButtonTool) ?: Tool.ERASER),
+        p.zoomLockPan,
+        p.detectShapes,
+        p.snapRotation90,
+        Tool.fromId(p.oneFingerDrag) ?: Tool.PAN,
+        Tool.fromId(p.twoFingerDrag),
+    )
+
     private fun applyPagePrefsToState(p: Preferences) {
         palette = buildPalette(p)
         com.xnotes.platform.AppNightMode.follow(appContext, p.uiAppearance)
@@ -3393,15 +3290,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         state.cornerScale = p.cornerStyle.scale.toDouble()
         com.xnotes.core.model.AudioLook.current = palette.audioLook()
         infiniteOrNull?.applyPalette(palette)
-        infiniteOrNull?.applyInputPrefs(
-            p.fingerDraws,
-            if (p.penButtonTool == "none") null else (Tool.fromId(p.penButtonTool) ?: Tool.ERASER),
-            p.zoomLockPan,
-            p.detectShapes,
-            p.snapRotation90,
-            Tool.fromId(p.oneFingerDrag) ?: Tool.PAN,
-            Tool.fromId(p.twoFingerDrag),
-        )
+        infiniteOrNull?.let { applyInputPrefs(it, p) }
         infiniteOrNull?.applyZoomRange(p.canvasMinZoomPercent, p.canvasMaxZoomPercent)
         // Both surfaces' pads: the switch is about the device, not about one of them.
         pad.frontBuffering = !p.disableFrontBuffering
@@ -3884,13 +3773,13 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     }
 
     /** A blank document at the user's default page size, custom dimensions included. */
-    private fun blankDocument(): Document {
+    internal fun blankDocument(): Document {
         val (w, h) = settings.prefs.newPagePixels()
         return Document.blankPixels(Document.DEFAULT_NEW_PAGES, w, h).also { it.created = System.currentTimeMillis() }
     }
 
     /** Stamp the saved new-note defaults (page style + flow config) onto a fresh [doc]. */
-    private fun stampNewNoteDefaults(doc: Document): Document {
+    internal fun stampNewNoteDefaults(doc: Document): Document {
         doc.style = settings.newNoteStyle
         TemplateLibrary.embed(doc, doc.style.template, imageDir)
         // A default whose template left the library falls back to the built-in ruling.
@@ -4929,7 +4818,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      * (the system "Open…" picker) maps to one key. Shared by the per-note view state ([viewKey])
      * and the creation-time store. Falls back to the raw string for non-document URIs.
      */
-    private fun documentKey(uri: String): String = com.xnotes.platform.PdfExports.keyOf(uri)
+    internal fun documentKey(uri: String): String = com.xnotes.platform.PdfExports.keyOf(uri)
 
     /** The storage display name for a document/tree URI (no extension stripped), or null. */
     private fun queryDisplayName(uri: android.net.Uri): String? = runCatching {
@@ -5156,7 +5045,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                 try {
                     appContext.contentResolver.openInputStream(u)?.use { input -> temp.outputStream().use { input.copyTo(it) } } ?: return null
                     java.util.zip.ZipFile(temp).use { zip ->
-                        com.xnotes.platform.BookHtml.epubCover(com.xnotes.platform.ReaderHtml.ZipRead { path -> zip.getEntry(path)?.let { e -> zip.getInputStream(e).use { it.readBytes() } } })
+                        com.xnotes.platform.BookHtml.epubCover(zip.asZipRead())
                     }
                 } finally {
                     temp.delete()
@@ -5407,11 +5296,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         settingsRepo.save(settings)
     }
 
-    /**
-     * Copies everything under [fromTree]'s root into [toTree]'s root and keeps the originals. Byte streams,
-     * not DocumentsContract.copyDocument, because the two trees usually live in different providers.
-     * Returns (copied, failed) counts. IO, call off-thread.
-     */
+    /** Copies everything under [fromTree] into [toTree], keeping originals. Uses byte streams, since the trees may be in different providers. Returns (copied, failed). IO, off-thread. */
     fun copyStorage(fromTree: String, toTree: String): Pair<Int, Int> {
         val resolver = appContext.contentResolver
         var copied = 0
@@ -5459,10 +5344,25 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     /** Re-reads [pinColors] from each pin's parent sidecar, one read per parent. IO. */
     fun loadPinColors() {
-        val root = browseRoot ?: run { pinColors = emptyMap(); return }
+        pinColors = readPinColors()
+    }
+
+    private var pinColorsJob: kotlinx.coroutines.Job? = null
+
+    private fun reloadPinColorsSoon() {
+        pinColorsJob?.cancel()
+        pinColorsJob = autosaveScope.launch {
+            delay(100)
+            val colors = withContext(Dispatchers.IO) { readPinColors() }
+            pinColors = colors
+        }
+    }
+
+    private fun readPinColors(): Map<String, Rgba> {
+        val root = browseRoot ?: return emptyMap()
         val tree = android.net.Uri.parse(root)
         val colors = HashMap<String, Map<String, Rgba>>()
-        pinColors = sidebarPins.mapNotNull { pin ->
+        return sidebarPins.mapNotNull { pin ->
             val parent = parentDocIdOf(pin.uri) ?: return@mapNotNull null
             val name = queryDisplayName(android.net.Uri.parse(pin.uri)) ?: pin.name
             val color = colors.getOrPut(parent) { findChildDocId(tree, parent, SIDECAR_DIR, dir = true)?.let { readSidecarColors(tree, it) }.orEmpty() }[name]
@@ -5521,7 +5421,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private var settingsSaveJob: kotlinx.coroutines.Job? = null
 
     /** Persist [settings] a moment after the tap that changed them; changes in between share the one write. */
-    private fun saveSettingsSoon() {
+    internal fun saveSettingsSoon() {
         settingsSaveJob?.cancel()
         settingsSaveJob = autosaveScope.launch { delay(SETTINGS_SAVE_DELAY_MS); settingsRepo.save(settings) }
     }
@@ -5550,105 +5450,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         shownUri = uri
     }
 
-    /** The notes and canvases kept as tabs, in strip order; both panes share them. */
-    val openTabs: List<com.xnotes.settings.OpenTab>
-        get() { sharedTabs.value; return settings.openTabs }
-
     /** The document this pane shows, as the tabs know it; null for an unsaved note. Meaningful only while [noteOpen]. */
     var shownUri by mutableStateOf<String?>(null)
         private set
-
-    private fun setTabs(tabs: List<com.xnotes.settings.OpenTab>) {
-        // A split tab whose second half closed or moved away is a tab on its own again.
-        val list = tabs.mapIndexed { i, t ->
-            if (t.pair != null && tabs.getOrNull(i + 1)?.let { documentKey(it.uri) == documentKey(t.pair) } != true) t.copy(pair = null) else t
-        }
-        if (list == openTabs) return
-        sharedTabs.value = list
-        settings = settings.copy(openTabs = list)
-        saveSettingsSoon()
-    }
-
-    private fun tabIndex(uri: String): Int {
-        val key = documentKey(uri)
-        return openTabs.indexOfFirst { documentKey(it.uri) == key }
-    }
-
-    fun closeTab(uri: String) {
-        val key = documentKey(uri)
-        setTabs(openTabs.filterNot { documentKey(it.uri) == key })
-    }
-
-    fun moveTabFirst(uri: String) = moveTab(uri, 0)
-
-    /** Move the tab of [uri], with the other half of its split tab, to [to] in the list without them. */
-    fun moveTab(uri: String, to: Int) {
-        val tabs = openTabs.toMutableList()
-        var at = tabIndex(uri)
-        if (at < 0) return
-        if (at > 0 && tabs[at - 1].pair != null) at--
-        val moved = List(if (tabs[at].pair != null) 2 else 1) { tabs.removeAt(at) }
-        var dest = to.coerceIn(0, tabs.size)
-        if (dest > 0 && tabs[dest - 1].pair != null) dest-- // never between a split tab's halves
-        tabs.addAll(dest, moved)
-        setTabs(tabs)
-    }
-
-    /** The split tab [uri] is half of, as its first and second pane's uris and its divider; null for a tab on its own. */
-    fun tabPair(uri: String): Triple<String, String, Float>? {
-        val tabs = openTabs
-        val at = tabIndex(uri)
-        val lead = tabs.getOrNull(at)?.takeIf { it.pair != null } ?: tabs.getOrNull(at - 1)?.takeIf { at > 0 && it.pair != null } ?: return null
-        return Triple(lead.uri, tabs[tabs.indexOf(lead) + 1].uri, lead.ratio)
-    }
-
-    /** Keep [first] and [second] as one split tab, [second] moved right after [first]. */
-    fun pairTabs(first: String, second: String, ratio: Float) {
-        if (documentKey(first) == documentKey(second)) return
-        val tabs = unpaired(unpaired(openTabs, first), second).toMutableList()
-        val b = tabs.indexOfFirst { documentKey(it.uri) == documentKey(second) }
-        if (b < 0) return
-        val partner = tabs.removeAt(b)
-        val a = tabs.indexOfFirst { documentKey(it.uri) == documentKey(first) }
-        if (a < 0) return
-        tabs[a] = tabs[a].copy(pair = partner.uri, ratio = ratio, swapped = false)
-        tabs.add(a + 1, partner)
-        setTabs(tabs)
-    }
-
-    /** Split the split tab [uri] is half of back into two tabs. */
-    fun unpairTab(uri: String) = setTabs(unpaired(openTabs, uri))
-
-    /** Whether the split tab [uri] is half of shows its second pane first. */
-    fun tabPairSwapped(uri: String): Boolean = tabPair(uri)?.let { openTabs.getOrNull(tabIndex(it.first))?.swapped } == true
-
-    /** Trade the sides of the split tab [uri] is half of. */
-    fun swapTabPair(uri: String) {
-        val at = tabPair(uri)?.let { tabIndex(it.first) } ?: return
-        setTabs(openTabs.toMutableList().also { it[at] = it[at].copy(swapped = !it[at].swapped) })
-    }
-
-    /** Remember [ratio] as the divider of the split tab [uri] leads. */
-    fun setPairRatio(uri: String, ratio: Float) {
-        val at = tabIndex(uri)
-        if (openTabs.getOrNull(at)?.pair != null) setTabs(openTabs.toMutableList().also { it[at] = it[at].copy(ratio = ratio) })
-    }
-
-    private fun unpaired(tabs: List<com.xnotes.settings.OpenTab>, uri: String): List<com.xnotes.settings.OpenTab> {
-        val key = documentKey(uri)
-        return tabs.map { t -> if (t.pair != null && (documentKey(t.uri) == key || documentKey(t.pair) == key)) t.copy(pair = null) else t }
-    }
-
-    fun colorTab(uri: String, color: Rgba?) {
-        val at = tabIndex(uri)
-        if (at >= 0) setTabs(openTabs.toMutableList().also { it[at] = it[at].copy(color = color) })
-    }
-
-    /** Close every tab but those of [uris], the documents on screen. */
-    fun keepOnlyTabs(uris: List<String>) {
-        val keys = uris.map(::documentKey).toSet()
-        setTabs(openTabs.filter { documentKey(it.uri) in keys })
-    }
 
     /** Forget everything in Recent. */
     fun clearRecents() = setRecents(emptyList())
@@ -5798,7 +5602,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     /** Resolves a document file name: blank -> the filename template; else ensures the extension
      *  for [kind] and avoids conflicts with a "_N" suffix. */
-    private fun uniqueDocumentName(
+    internal fun uniqueDocumentName(
         treeUri: String,
         parentDocId: String,
         raw: String,
@@ -5823,7 +5627,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** Creates a new `.xnote` named [name] under [parentDocId], written by [write]; returns its URI, or null.
      *  If [write] throws (an IO error, or a cancelled import), the half-written file is deleted so a failed
      *  import never leaves an empty/partial note behind. */
-    private fun createNoteFile(
+    internal fun createNoteFile(
         treeUri: String,
         parentDocId: String,
         name: String,
@@ -6045,314 +5849,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return createNoteFile(treeUri, parentDocId, name) { codec.write(doc, it) { importCancelled.get() } }
     }
 
-    /** A page [pageW] wide as tall as the image at [imgFile] needs (within 1:4 either way), the image
-     *  filling it edge to edge; null when the file is not an image. IO. */
-    private fun imagePage(imgFile: java.io.File, pageW: Double): Page? {
-        val size = imageCodec.probeFile(imgFile.path) ?: return null
-        if (size.width <= 0 || size.height <= 0) return null
-        val pageH = (pageW * size.height.toDouble() / size.width).coerceIn(pageW * 0.25, pageW * 4.0)
-        val page = Page(pageW, pageH)
-        page.items.add(ImageItem(ImageData(imgFile, size.width, size.height), Rect(0.0, 0.0, pageW, pageH)).also { it.paper = true })
-        return page
-    }
-
-    /** A new single-page note holding the image at [imgFile] edge to edge. IO. */
-    private fun imageDocument(imgFile: java.io.File): Document? {
-        val page = imagePage(imgFile, settings.prefs.newPagePixels().first) ?: return null
-        val doc = Document(dpi = state.document.dpi)
-        doc.pages.add(page)
-        stampNewNoteDefaults(doc)
-        return doc
-    }
-
-    /** Imports [file] (txt/csv/rtf/html/md/docx/xlsx/epub) as a new `.xnote` whose flow text holds the
-     *  content, laid out across as many pages as it needs. Markdown is parsed into rich text (headings,
-     *  bold/italic, lists, code); the other formats are extracted as plain paragraphs. Returns its URI. IO. */
-    fun createTextNoteFile(treeUri: String, parentDocId: String, rawName: String, file: java.io.File, sourceName: String, mime: String): String? {
-        val doc = textDocument(file, sourceName.ifEmpty { rawName }, mime)
-        val docName = uniqueDocumentName(treeUri, parentDocId, rawName, com.xnotes.core.util.DocumentKind.NOTE)
-        return createNoteFile(treeUri, parentDocId, docName) { codec.write(doc, it) { importCancelled.get() } }
-    }
-
-    /** A new note whose flow text holds [file]'s content (named [name] for its type), paginated. IO. */
-    private fun textDocument(file: java.io.File, name: String, mime: String): Document {
-        val ext = name.substringAfterLast('.', "").lowercase()
-        val isMarkdown = ext == "md" || ext == "markdown" || mime == "text/markdown" || mime == "text/x-markdown"
-        val doc = blankDocument()
-        stampNewNoteDefaults(doc)
-        val paragraphs: List<com.xnotes.core.text.Paragraph> = if (isMarkdown) {
-            val text = runCatching { file.readText() }.getOrDefault("")
-            com.xnotes.core.text.MarkdownParser.parse(text, newTableDefaults.style)
-        } else {
-            com.xnotes.platform.DocImport.extract(file, name, mime)
-                .map { com.xnotes.core.text.Paragraph().apply { runs.add(com.xnotes.core.text.Run(it)) } }
-        }
-        if (paragraphs.isNotEmpty()) {
-            doc.flow.paragraphs.clear()
-            doc.flow.paragraphs.addAll(paragraphs)
-            paginateFlow(doc)
-        }
-        return doc
-    }
-
-    /** Append pages (sized like the last) until [doc]'s flow text stops overflowing past the real pages. */
-    private fun paginateFlow(doc: Document) {
-        if (doc.flow.isEmpty) return
-        var guard = 0
-        while (guard++ < 4000) {
-            val frame = flowLayout.layout(doc.flow, doc.pages.map { com.xnotes.core.text.PageBox(it.width, it.height, it.textMargins) }, doc.dpi)
-            val need = frame.extraPagesNeeded
-            if (need <= 0) break
-            val last = doc.pages.last()
-            repeat(need) { doc.pages.add(Page(last.width, last.height)) }
-        }
-    }
-
-    // --- putting one note or file into another ---
-
-    /**
-     * The picked [staged] file built into a note whose files (source PDF, images) live in this
-     * editor's own dirs, so they outlive the staged copy; null when it will not read. IO.
-     */
-    private fun buildImportedDocument(kind: ImportKind, staged: java.io.File, sourceName: String, mime: String): Document? {
-        fun keep(dir: java.io.File, suffix: String) =
-            java.io.File.createTempFile("imp", suffix, dir).also { staged.copyTo(it, overwrite = true) }
-        return when (kind) {
-            ImportKind.PDF -> {
-                val file = keep(pdfDir, ".pdf")
-                val source = com.xnotes.platform.PdfSource.open(file)
-                lastImportError = source.openError
-                if (source.pageCount == 0) {
-                    source.close()
-                    file.delete()
-                    return null
-                }
-                try { com.xnotes.platform.PdfImporter.import(source, state.document.dpi) } finally { source.close() }
-            }
-            ImportKind.IMAGE -> imageDocument(keep(imageDir, "." + sourceName.substringAfterLast('.', "img")))
-            ImportKind.TEXT, ImportKind.BOOK -> textDocument(staged, sourceName, mime)
-            ImportKind.OPEN -> runCatching { java.io.FileInputStream(staged).use { codec.read(it, pdfDir, imageDir) } }.getOrNull()
-        }
-    }
-
-    /** Where [appendDocument] finds the source's PDF pages: [file] becomes the note's PDF (the source's,
-     *  or both merged, the source's pages [offset] on). */
-    private class PdfPlan(val file: java.io.File?, val offset: Int)
-
-    /** Join [src]'s PDF onto [target]'s when both have one; when that fails, bake [src]'s PDF pages into images. IO. */
-    private fun planPdf(target: java.io.File?, src: Document): PdfPlan {
-        val srcPdf = src.pdfFile
-        if (srcPdf == null || src.pages.none { it.pdfPage != null }) return PdfPlan(null, 0)
-        if (target == null) return PdfPlan(srcPdf, 0)
-        val baseSizes = pdfPageSizes(target)
-        val extraSizes = pdfPageSizes(srcPdf)
-        val out = java.io.File.createTempFile("merged", ".pdf", pdfDir)
-        if (baseSizes == null || extraSizes == null ||
-            !com.xnotes.platform.PdfJoin.append(appContext, target, srcPdf, out, baseSizes, extraSizes) { false }
-        ) {
-            out.delete()
-            flattenForeignPdfPages(src.pages, srcPdf)
-            return PdfPlan(null, 0)
-        }
-        return PdfPlan(out, baseSizes.size / 2)
-    }
-
-    /** Every page's size in points (width, height pairs) of the PDF at [file]; null when it will not open. IO. */
-    private fun pdfPageSizes(file: java.io.File): FloatArray? {
-        val source = com.xnotes.platform.PdfSource.open(file)
-        return try { source.allPageSizePoints() } finally { source.close() }
-    }
-
-    /** Add the image read from [uri] (named [name]) as a page of its own before page [at], undoably. */
-    suspend fun insertImagePage(uri: android.net.Uri, name: String, at: Int): Boolean {
-        val doc = state.document
-        val width = doc.pages.getOrNull((at - 1).coerceAtLeast(0))?.width ?: settings.prefs.newPagePixels().first
-        val page = withContext(Dispatchers.IO) {
-            runCatching {
-                val file = java.io.File.createTempFile("page", "." + name.substringAfterLast('.', "img"), imageDir)
-                appContext.contentResolver.openInputStream(uri)?.use { input -> file.outputStream().use { input.copyTo(it) } } ?: return@runCatching null
-                imagePage(file, width)
-            }.getOrNull()
-        } ?: return false
-        if (state.document !== doc) return false
-        val i = at.coerceIn(0, doc.pages.size)
-        doc.pages.add(i, page)
-        history.push(AddPage(doc, page, i))
-        afterPageEdit()
-        goToPage(i)
-        return true
-    }
-
-    /** Copy the picked file at [uri] in and build it as a note; null when it will not read. IO. */
-    private fun readImport(uri: String, name: String, mime: String): Document? {
-        lastImportError = null
-        val staged = runCatching {
-            appContext.contentResolver.openInputStream(android.net.Uri.parse(uri))?.let { stageImport(it) }
-        }.getOrNull() ?: return null
-        return try {
-            buildImportedDocument(ImportKind.classify(name, mime), staged, name, mime)
-        } finally {
-            staged.delete()
-        }
-    }
-
-    /** Put the file at [uri] into the open note before page [at], as one undoable step. */
-    suspend fun importIntoOpenNote(uri: String, name: String, mime: String, at: Int): Boolean {
-        // A PDF joins the note's own source PDF, which reports its own errors.
-        if (ImportKind.classify(name, mime) == ImportKind.PDF) {
-            insertPdfAfter(at - 1, uri)
-            return true
-        }
-        importCancelled.set(false)
-        importing = true
-        val doc = state.document
-        val prepared = try {
-            withContext(Dispatchers.IO) { readImport(uri, name, mime)?.let { it to planPdf(doc.pdfFile, it) } }
-        } finally {
-            importing = false
-        }
-        val (src, plan) = prepared ?: return false
-        if (state.document !== doc) return false
-        val pdfBefore = doc.pdfFile
-        history.push(appendDocument(doc, src, at, plan) { rebuildPdfSource() })
-        if (doc.pdfFile != pdfBefore) rebuildPdfSource()
-        afterPageEdit()
-        goToPage(at.coerceIn(0, doc.pages.lastIndex))
-        return true
-    }
-
-    /** Append the file at [uri] to the end of the note at [noteUri], open or not. */
-    suspend fun importIntoNoteFile(noteUri: String, uri: String, name: String, mime: String): Boolean {
-        val open = state.document.path
-        if (open != null && isSameDocument(open, noteUri)) return importIntoOpenNote(uri, name, mime, state.document.pages.size)
-        importCancelled.set(false)
-        importing = true
-        return try {
-            withContext(Dispatchers.IO) {
-                val target = readNote(noteUri) ?: return@withContext false
-                val src = readImport(uri, name, mime) ?: return@withContext false
-                appendDocument(target, src, target.pages.size, planPdf(target.pdfFile, src)) {}
-                writeDocument(noteUri, target)
-            }
-        } finally {
-            importing = false
-        }
-    }
-
-    private val porter by lazy {
+    internal val porter by lazy {
         com.xnotes.platform.NotePorter(appContext, imageCodec, textMeasurer, tempDir("port"), java.io.File(appContext.getExternalFilesDir(null) ?: appContext.filesDir, "port-backups"))
     }
-
-    /** The notes under the browse root that still hold shapes from earlier n-notes versions; null without a root. */
-    suspend fun scanForkShapes(): List<com.xnotes.platform.NotePorter.Found>? {
-        val root = browseRoot ?: return null
-        return withContext(Dispatchers.IO) { porter.scan(root) }
-    }
-
-    /** Rewrite [found] in today's shape kinds, leaving alone what [isOpen] says is open somewhere. */
-    suspend fun portForkShapes(
-        found: List<com.xnotes.platform.NotePorter.Found>,
-        isOpen: (String) -> Boolean,
-        onProgress: (Int, Int) -> Unit,
-    ): com.xnotes.platform.NotePorter.Result = withContext(Dispatchers.IO) { porter.port(found, isOpen, onProgress) }
-
-    /** True when this editor shows the note or canvas at [uri]. */
-    fun hasOpen(uri: String): Boolean {
-        val shown = if (canvasOpen) infiniteOrNull?.document?.path else state.document.path.takeIf { noteOpen }
-        return shown != null && isSameDocument(shown, uri)
-    }
-
-    private fun readNote(uri: String): Document? = runCatching {
-        appContext.contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { codec.read(it, pdfDir, imageDir) }
-    }.getOrNull()
-
-    /** Encode [doc] in full first, then replace the file at [uri], so a failed encode never truncates it. IO. */
-    private fun writeDocument(uri: String, doc: Document): Boolean = runCatching {
-        val tmp = java.io.File.createTempFile("merge", ".xnote", saveTmpDir)
-        try {
-            java.io.FileOutputStream(tmp).use { codec.write(doc, it) }
-            appContext.contentResolver.openOutputStream(android.net.Uri.parse(uri), "wt")?.use { out ->
-                java.io.FileInputStream(tmp).use { it.copyTo(out) }
-            } ?: return@runCatching false
-            true
-        } finally {
-            tmp.delete()
-        }
-    }.getOrDefault(false)
-
-    /**
-     * Put [src]'s pages into [target] before page [at], as one undoable command (already applied).
-     * A source PDF is merged into the target's so its pages stay vector; the source's flowing text
-     * follows the target's and is pushed down to start on the first page put in. IO for PDF merges.
-     */
-    private fun appendDocument(target: Document, src: Document, at: Int, plan: PdfPlan, onPdfSwap: () -> Unit): Command {
-        val cmds = ArrayList<Command>()
-        val insertAt = at.coerceIn(0, target.pages.size)
-        if (plan.file != null && plan.file != target.pdfFile) {
-            cmds.add(com.xnotes.core.history.SetPdfFile(target, target.pdfFile, plan.file, onPdfSwap))
-            target.pdfFile = plan.file
-        }
-        src.pages.forEachIndexed { k, p ->
-            val page = p.deepCopy(textMeasurer)
-            page.style = page.style.over(src.style)
-            page.pdfPage = page.pdfPage?.let { it + plan.offset }
-            target.pages.add(insertAt + k, page)
-            cmds.add(AddPage(target, page, insertAt + k))
-        }
-        for (b in target.bookmarks) if (b.page >= insertAt) b.page += src.pages.size
-        src.bookmarks.forEach { target.bookmarks.add(Bookmark(it.page + insertAt, it.label)) }
-        target.templates = src.templates + target.templates
-        if (!src.flow.isEmpty) cmds.addAll(appendFlow(target, src, insertAt))
-        return CompositeCommand(cmds)
-    }
-
-    /** Follow [target]'s flowing text with [src]'s, padded with blank lines so it starts on page
-     *  [firstPage], then add pages for whatever overflows. Returns the applied commands. */
-    private fun appendFlow(target: Document, src: Document, firstPage: Int): List<Command> {
-        val flow = target.flow
-        val paras = flow.paragraphs
-        val removed = if (flow.isEmpty) paras.toList() else emptyList()
-        val index = paras.size - removed.size
-        val incoming = src.flow.paragraphs.map { it.deepCopy() }
-        // Try the text in place and add blank lines ahead of it until its first line reaches its page:
-        // most of a page at a time while it is pages short, then a line at a time.
-        repeat(removed.size) { paras.removeAt(index) }
-        paras.addAll(index, incoming)
-        flow.touch()
-        val pad = ArrayList<com.xnotes.core.text.Paragraph>()
-        var guard = 0
-        while (guard++ < 400) {
-            val frame = flowLayout.layout(flow, target.pages.map { com.xnotes.core.text.PageBox(it.width, it.height, it.textMargins) }, target.dpi)
-            val (page, caret) = frame.caretRect(FlowPos(index + pad.size, 0)) ?: break
-            if (page >= firstPage) break
-            val pageH = target.pages.getOrNull(page)?.height ?: break
-            val lines = if (page < firstPage - 1) ((pageH / caret.h.coerceAtLeast(1.0)) * 0.9).toInt().coerceAtLeast(1) else 1
-            val blanks = List(lines) { com.xnotes.core.text.Paragraph() }
-            paras.addAll(index, blanks)
-            pad.addAll(blanks)
-            flow.touch()
-        }
-        // Put the flow back and apply it all as one splice, so one undo takes the padding with the text.
-        repeat(pad.size + incoming.size) { paras.removeAt(index) }
-        paras.addAll(index, removed)
-        val splice = com.xnotes.core.history.FlowSplice(flow, index, removed, pad + incoming).also { it.redo() }
-        val cmds = arrayListOf<Command>(splice)
-        val before = target.pages.size
-        paginateFlow(target)
-        for (i in before until target.pages.size) cmds.add(AddPage(target, target.pages[i], i))
-        return cmds
-    }
-
-    private fun PageStyle.over(base: PageStyle) = PageStyle(
-        pageColor = pageColor ?: base.pageColor,
-        template = template ?: base.template,
-        patternColor = patternColor ?: base.patternColor,
-        spacing = spacing ?: base.spacing,
-        accentColor = accentColor ?: base.accentColor,
-        params = params ?: base.params,
-        colors = colors ?: base.colors,
-        textColor = textColor,
-    )
 
     /** The text of the markdown file at [uri], or null when it cannot be read or is too big to be one. IO. */
     private fun readMarkdown(uri: String): String? = runCatching {
@@ -6371,12 +5870,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     /** Why the last PDF given to [createPdfNoteFile] or [insertPdfAfter] did not open, null when it did. */
     var lastImportError: com.xnotes.platform.PdfOpenError? = null
-        private set
+        internal set
 
     /** Streams [input] to a private temp file for a pending import; returns it, or null. The caller
      *  owns the file (it's handed to [requestImport]). Copies in small buffers so a large pick never
      *  loads into RAM. IO — call off the main thread. */
-    private fun stageImport(input: InputStream): java.io.File? {
+    internal fun stageImport(input: InputStream): java.io.File? {
         val f = runCatching { java.io.File.createTempFile("import", ".tmp", pdfDir) }.getOrNull() ?: return null
         return runCatching {
             java.io.FileOutputStream(f).use { copyStream(input, it) { importCancelled.get() } } // closes input
@@ -8157,7 +7656,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             ?: return@runCatching true // nothing stored, nothing to clear
         val map = readSidecarColors(tree, sidecarId).toMutableMap()
         for ((name, c) in changes) if (c == null) map.remove(name) else map[name] = c
-        writeSidecarColors(tree, sidecarId, map).also { loadPinColors() }
+        writeSidecarColors(tree, sidecarId, map).also { reloadPinColorsSoon() }
     }.getOrDefault(false)
 
     /** Reads the description map (item name -> text) from sidecar dir [sidecarDocId]. Forgiving. */
@@ -8752,10 +8251,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return TreeFiles(files, names)
     }
 
-    /**
-     * The file an Obsidian [[link]] points at: [target] by name (a bare name also matches "name.md"), nearest the
-     * top folder first, since links name files, not paths. Null when nothing matches. IO.
-     */
+    /** The file an Obsidian [[link]] points at. Matches by name, nearest the top folder first. Null if none. IO. */
     fun findLinkedFile(treeUri: String, target: String): BrowseEntry? {
         val base = target.substringAfterLast('/').trim().lowercase()
         if (base.isEmpty()) return null
@@ -9075,9 +8571,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             val grid = FillGrid.fitting(state.footprint(page), DROP_CELLS_PER_PX, DROP_CELL_BUDGET)
             val reach = DROP_REACH_DP * state.devicePxPerDp / state.zoom
             val at = state.toPageSpace(pi, content)
-            // The drop decides over the drawing's ink; a PDF page's text markups paint under it, so
-            // the topmost one under the point is the fallback a drop finds when nothing drawn is
-            // there. Their quads live in points; the test and its reach are folded into that space.
+            // Ink wins a drop. Else the topmost PDF markup under the point is the fallback.
+            // Markup quads live in points, so the hit test is scaled to match.
             val ptPerPx = 72.0 / state.document.dpi
             // Markups lie on the page as it was before room was inserted, and room holds none.
             val source = page.sourcePoint(at)
@@ -9567,7 +9062,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     }
 
     /** Common tail for a side-panel page edit: re-layout, refresh the chrome, repaint. */
-    private fun afterPageEdit() {
+    internal fun afterPageEdit() {
         controller.clearSelection()
         bookmarkVersion++
         state.document.dirty = true
@@ -9828,12 +9323,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         goToPage(firstAt)
     }
 
-    /**
-     * Bake each of [pages] backed by [srcPdf], a PDF the current note does not share, into a background
-     * image with its markups, and drop the [Page.pdfPage] link so the page stands alone. A page that
-     * will not render just loses its background, leaving the copied items. IO.
-     */
-    private fun flattenForeignPdfPages(pages: List<Page>, srcPdf: java.io.File?) {
+    /** Bakes [pages] of a PDF this note does not share into background images with their markups, then unlinks them. A page that will not render just loses its background. IO. */
+    internal fun flattenForeignPdfPages(pages: List<Page>, srcPdf: java.io.File?) {
         val linked = pages.filter { it.pdfPage != null }
         if (linked.isEmpty()) return
         val src = srcPdf?.let { runCatching { com.xnotes.platform.PdfSource.create(it) }.getOrNull() }
@@ -10198,17 +9689,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
         history.push(ReshapePages(pages, before, pages.map { PageShape.of(it) }))
         afterReshape(pages)
-    }
-
-    /** The current page's size, as Page size... offers it. */
-    val currentPageSizeChoice: PageSizeChoice? get() = pageSizeChoice(state.currentPageIndex())
-
-    fun resizeCurrentPage(choice: PageSizeChoice) = resizePages(listOf(state.currentPageIndex()), choice)
-
-    /** Styles "All Pages": every page takes [choice], and so do the pages added after. */
-    fun setPageFormat(choice: PageSizeChoice) {
-        setNewPageSize(choice)
-        resizePages(state.document.pages.indices.toList(), choice)
     }
 
     /** Lay the note out again round [pages], whose shape changed, and repaint them whole. */
@@ -10746,14 +10226,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     fun flowShownSizePt(): Double =
         flowCaretStyle().sizePt ?: flowCaretParagraph()?.textSizePt(barFlow()) ?: flowDefaultSizePt()
 
-    /** The hyperlink covering the caret / selection start, or null (drives the bar's link state). */
-    fun flowCaretLink(): String? = flowCaretStyle().link
-
-    /**
-     * Set, edit or remove ([url] == null) the hyperlink on the flow text. With a selection it links
-     * that span. From a bare caret it edits the whole link the caret sits on, or, with no link and a
-     * given [url], inserts the url itself as new linked text.
-     */
+    /** Sets, edits or removes ([url] == null) the link on flow text. With a selection it links that span; from a caret it edits the link there, or inserts [url] as new text. */
     fun flowSetCharLink(url: String?) {
         if (!flowText.active) return
         val link = url?.trim()?.ifEmpty { null }
@@ -11881,112 +11354,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         flowSelTick++
     }
 
-    /** Switches the formula under the caret, or the selected ones, between inline and display (a line of its own). */
-    fun flowToggleMathDisplay() {
-        if (!flowText.active) return
-        val flow = liveFlow
-        val sel = flowText.selection.normalized().let { if (it.collapsed) mathRunAt(flow, it.start) ?: return else it }
-        val display = !FlowEditor(flow).styleAtRangeStart(sel).mathDisplay
-        flowText.flushBurst()
-        flowText.commitEdit(FlowEditor(flow).setCharStyle(sel) { if (it.math) it.copy(mathDisplay = display) else it }, null)
-        flowSelTick++
-    }
-
-    private fun allMath(flow: com.xnotes.core.text.TextFlow, sel: FlowRange): Boolean {
-        for (p in sel.start.para..sel.end.para) {
-            val para = flow.paragraphs.getOrNull(p) ?: continue
-            val from = if (p == sel.start.para) sel.start.offset else 0
-            val to = if (p == sel.end.para) sel.end.offset else para.length
-            var at = 0
-            for (run in para.runs) {
-                val end = at + run.text.length
-                if (end > from && at < to && !run.style.math) return false
-                at = end
-            }
-        }
-        return true
-    }
-
-    private fun mathRunAt(flow: com.xnotes.core.text.TextFlow, pos: FlowPos): FlowRange? {
-        val para = flow.paragraphs.getOrNull(pos.para) ?: return null
-        var at = 0
-        for (run in para.runs) {
-            val end = at + run.text.length
-            if (run.style.math && pos.offset in at..end) return FlowRange(FlowPos(pos.para, at), FlowPos(pos.para, end))
-            at = end
-        }
-        return null
-    }
-
     /** The maths keyboard stands in for the soft keyboard while a formula is typed into the flow. */
     var mathKeyboardShown by mutableStateOf(false)
-        private set
-
-    fun setMathKeyboard(on: Boolean) {
-        if (mathKeyboardShown == on) return
-        mathKeyboardShown = on
-        // Text typed after the formula is plain again.
-        if (!on && flowText.active) flowText.pendingStyle = flowCaretStyle().copy(math = false, mathDisplay = false)
-        flowInput.imeSuppressed = on
-    }
-
-    /** Type a maths key's [template] into the formula at the caret, the cursor landing at its `#`. */
-    fun flowMathKey(template: String) {
-        if (!flowText.active) return
-        val sel = flowText.selection.normalized()
-        val para = state.document.flow.paragraphs.getOrNull(sel.start.para) ?: return
-        val plain = para.plainText()
-        val selected = if (sel.start.para == sel.end.para) plain.substring(sel.start.offset, sel.end.offset) else ""
-        val (text, cursor) = latexInsertion(plain.substring(0, sel.start.offset), selected, template)
-        val style = flowCaretStyle().copy(math = true)
-        flowText.mirrorStale = true
-        flowText.applyReplace(sel, text, style)
-        flowText.setSelection(FlowRange.caret(FlowPos(sel.start.para, sel.start.offset + cursor)))
-        flowText.pendingStyle = style
-        flowInput.reconcile()
-        flowSelTick++
-    }
-
-    fun flowMathBackspace() {
-        if (!flowText.active) return
-        val sel = flowText.selection.normalized()
-        val flow = state.document.flow
-        val range = when {
-            !sel.collapsed -> sel
-            sel.start.offset > 0 -> FlowRange(FlowPos(sel.start.para, sel.start.offset - 1), sel.start)
-            sel.start.para > 0 -> FlowRange(FlowPos(sel.start.para - 1, flow.paragraphs[sel.start.para - 1].length), sel.start)
-            else -> return
-        }
-        flowText.mirrorStale = true
-        flowText.applyReplace(range, "")
-        flowInput.reconcile()
-        flowSelTick++
-    }
-
-    fun flowMathEnter() {
-        if (!flowText.active) return
-        flowText.mirrorStale = true
-        flowText.applyReplace(flowText.selection.normalized(), "\n")
-        flowInput.reconcile()
-        flowSelTick++
-    }
-
-    /** Step the caret [by] characters within its paragraph (or onto the neighbouring one). */
-    fun flowMathMove(by: Int) {
-        if (!flowText.active) return
-        val flow = state.document.flow
-        val at = flowText.selection.normalized().let { if (by < 0) it.start else it.end }
-        val len = flow.paragraphs.getOrNull(at.para)?.length ?: return
-        val next = when {
-            at.offset + by in 0..len -> FlowPos(at.para, at.offset + by)
-            by < 0 && at.para > 0 -> FlowPos(at.para - 1, flow.paragraphs[at.para - 1].length)
-            by > 0 && at.para < flow.paragraphs.size - 1 -> FlowPos(at.para + 1, 0)
-            else -> at
-        }
-        flowText.setSelection(FlowRange.caret(next))
-        flowText.pendingStyle = flowCaretStyle().copy(math = true)
-        flowSelTick++
-    }
+        internal set
 
     /**
      * Put [latex] in at the caret as a formula, drawn as one straight away. The

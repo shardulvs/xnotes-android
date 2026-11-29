@@ -94,7 +94,6 @@ data class Preferences(
     val checkUpdatesOnStartup: Boolean = true,
     /** Preferences open on a list of categories; off shows every setting in one long list. */
     val prefsCategories: Boolean = true,
-    /** Horizontal margin (px) on each side of the page column; 0 ⇒ fit-width fills the screen. */
     /** Whether the hairline outline around every page is left undrawn. */
     val hidePageBorders: Boolean = false,
     /** Whole pages of read-only files roll over like paper; notes keep theirs in their View settings. */

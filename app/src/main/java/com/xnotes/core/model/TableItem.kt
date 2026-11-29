@@ -38,12 +38,7 @@ data class CellStyle(val fill: Rgba? = null, val border: Rgba? = null, val borde
     val isEmpty: Boolean get() = fill == null && border == null
 }
 
-/**
- * A grid table (spec: n-notes addition): an outer [rect] divided into columns and rows. Column
- * widths and row heights are stored as fractions that sum to 1, so the grid scales with the box and
- * individual columns/rows can be resized by moving an interior line. Only lines are drawn; cells
- * hold no content of their own (the user writes/draws over them like any paper ruling).
- */
+/** Grid table in [rect]. Column and row sizes are fractions that sum to 1, so it scales. Only lines are drawn. */
 class TableItem(
     var rect: Rect,
     colFractions: List<Double>,
@@ -173,38 +168,6 @@ class TableItem(
 
     // --- structure edits ---
 
-    /** Add a column of average width on the right, keeping the others' proportions. */
-    fun addColumn() {
-        if (cols >= MAX_LINES) return
-        val avg = 1.0 / (cols + 1)
-        val k = cols.toDouble() / (cols + 1)
-        for (i in colFractions.indices) colFractions[i] = colFractions[i] * k
-        colFractions.add(avg)
-    }
-
-    /** Add a row of average height at the bottom, keeping the others' proportions. */
-    fun addRow() {
-        if (rows >= MAX_LINES) return
-        val avg = 1.0 / (rows + 1)
-        val k = rows.toDouble() / (rows + 1)
-        for (i in rowFractions.indices) rowFractions[i] = rowFractions[i] * k
-        rowFractions.add(avg)
-    }
-
-    /** Remove the last column (keeps at least one), renormalizing the rest. */
-    fun removeColumn() {
-        if (cols <= 1) return
-        colFractions.removeAt(colFractions.size - 1)
-        renormalize(colFractions)
-    }
-
-    /** Remove the last row (keeps at least one), renormalizing the rest. */
-    fun removeRow() {
-        if (rows <= 1) return
-        rowFractions.removeAt(rowFractions.size - 1)
-        renormalize(rowFractions)
-    }
-
     /** Insert a column of average width before column [at] (0..cols), keeping the others' proportions. */
     fun insertColumn(at: Int) {
         if (cols >= MAX_LINES) return
@@ -240,11 +203,7 @@ class TableItem(
         cells.putAll(moved)
     }
 
-    /**
-     * Move the far edge ([atEnd]) or the near edge of columns [first]..[last] to absolute [x]. The
-     * chosen columns share the new span in proportion, the other columns keep their widths, and the
-     * table grows or shrinks on the dragged side.
-     */
+    /** Moves the far ([atEnd]) or near edge of columns [first]..[last] to [x]. The table grows or shrinks on that side. */
     fun resizeColumnRange(first: Int, last: Int, x: Double, atEnd: Boolean) {
         val (origin, size) = resizeRange(colFractions, rect.left, rect.w, first, last, x, atEnd) ?: return
         rect = Rect(origin, rect.y, size, rect.h)
@@ -255,9 +214,6 @@ class TableItem(
         val (origin, size) = resizeRange(rowFractions, rect.top, rect.h, first, last, y, atEnd) ?: return
         rect = Rect(rect.x, origin, rect.w, size)
     }
-
-    fun setColumns(n: Int) { val t = n.coerceIn(1, MAX_LINES); while (cols < t) addColumn(); while (cols > t) removeColumn() }
-    fun setRows(n: Int) { val t = n.coerceIn(1, MAX_LINES); while (rows < t) addRow(); while (rows > t) removeRow() }
 
     /** Move interior vertical line [i] (1..cols-1) to absolute x, resizing its two neighbour columns. */
     fun moveColumnLine(i: Int, x: Double) {
@@ -348,7 +304,7 @@ class TableItem(
             return (if (atEnd) origin else origin + old - span) to total
         }
 
-        private fun renormalize(fr: MutableList<Double>) {
+        internal fun renormalize(fr: MutableList<Double>) {
             val sum = fr.sum()
             if (sum <= 0) { val e = 1.0 / fr.size; for (i in fr.indices) fr[i] = e } else for (i in fr.indices) fr[i] = fr[i] / sum
         }

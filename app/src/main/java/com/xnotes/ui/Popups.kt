@@ -419,11 +419,8 @@ internal fun StyleCaption(text: String) {
 
 /** Eraser configuration popup: a STROKE/AREA mode picker and a SIZE slider (the eraser radius). */
 
-/** Lock and save chips for the current zoom, the zoom bar switch, then the saved zooms. */
-/**
- * The zooms starred in [owner]'s settings: a star saves the zoom in view (or drops it), a chip
- * jumps back to one with [onPick], and the optional zoom bar shows them on the page.
- */
+/** The zooms starred in [owner]'s settings. A star saves or drops the zoom in view, and a chip jumps
+ * back to one with [onPick]. The optional zoom bar shows them on the page. */
 @Composable
 internal fun SavedZooms(owner: Editor, zoomPercent: Int, locked: Boolean, zoomBar: Boolean = true, onPick: (Float) -> Unit) {
     val current = zoomPercent / 100f
@@ -595,11 +592,8 @@ private fun selectKindIcon(k: SelectKind): ImageVector = when (k) {
     SelectKind.AUDIO -> XnotesIcons.mic
 }
 
-/**
- * Select/lasso configuration popup: rectangle or lasso ([onPick] re-arms the toolbar select as the
- * other), which kinds of item a selection picks up (shared by both), whether it needs items fully
- * inside it, plus the select tool's SWITCH BACK.
- */
+/** Select or lasso settings: rectangle or lasso ([onPick] switches to the other), which item kinds a
+ * selection picks up, and whether items must lie fully inside it. Also the select tool's SWITCH BACK. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SelectConfigPopup(editor: ToolPopupHost, tool: Tool = Tool.SELECT, onPick: (Tool) -> Unit = {}, onDismiss: () -> Unit) {
@@ -637,10 +631,8 @@ fun SelectConfigPopup(editor: ToolPopupHost, tool: Tool = Tool.SELECT, onPick: (
     }
 }
 
-/**
- * Table-tool configuration popup: everything the next table starts with. The table itself is drawn
- * on the page by dragging, like the shape tool; an existing one is restyled through Change style.
- */
+/** Table tool settings: what the next table starts with. The table is drawn by dragging, like the
+ * shape tool. An existing one is restyled through Change style. */
 @Composable
 fun TableConfigPopup(editor: Editor, onDismiss: () -> Unit) {
     var cols by remember { mutableStateOf(editor.tableToolCols) }

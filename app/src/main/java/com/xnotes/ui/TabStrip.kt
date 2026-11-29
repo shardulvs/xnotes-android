@@ -85,12 +85,8 @@ private fun slots(tabs: List<OpenTab>): List<IntRange> = buildList {
 private fun landing(slots: List<IntRange>, from: Int, to: Int): Int =
     slots.filterIndexed { i, _ -> i != from }.take(to).sumOf { it.count() }
 
-/**
- * The open tabs over the editor, drawn like a browser's: the [shown] tab is cut from the surface just
- * below it (the docked toolbar, or the desk when the bar floats), the rest sit dim on the strip. A
- * split tab's halves are drawn as one tab; [onScreen] are the documents the panes show, matched by [same].
- * A long press picks a tab up to move it along the strip.
- */
+/** Browser-style tabs: the [shown] tab is cut from the surface below, the rest sit dim. A split is one tab.
+ * [onScreen] lists the open documents, matched by [same]. A long press lets a tab be moved. */
 @Composable
 internal fun TabStrip(
     tabs: List<OpenTab>,
@@ -318,11 +314,8 @@ private fun ColorEdge(color: com.xnotes.core.model.Rgba, modifier: Modifier, ins
 /** How much wider than a tab the split tab is: room for two names, not two whole tabs. */
 private const val SPLIT_WIDTH = 1.7f
 
-/**
- * The two tabs of a split screen as one tab with a half for each pane. [focused] is the half whose
- * pane has the focus, 0 or 1, or -1 while the split is not on screen. A half opens the split with its
- * pane focused; the x splits the tab back in two.
- */
+/** One tab for a split screen's two panes. [focused] is 0 or 1, or -1 when the split is off screen.
+ * A half opens the split with its pane focused; the x splits it back. */
 @Composable
 private fun SplitTab(
     first: OpenTab,

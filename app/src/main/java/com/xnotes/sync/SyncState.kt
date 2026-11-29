@@ -5,12 +5,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-/**
- * The per-file sync baseline: what we last saw on each side, keyed by the note's path
- * relative to the browse root. Change detection compares each side to its own baseline,
- * so clock skew between device and cloud does not matter.
- */
-class SyncState(private val map: MutableMap<String, Entry> = HashMap()) {
+/** Per-file baseline: each side's state at the last sync, keyed by path. Each side is compared to itself, so clock skew does not matter. */
+class SyncState(private val map: MutableMap<String, Entry> = HashMap(), private var scope: Scope? = null) {
+    /** The local tree and cloud folder this baseline belongs to; another pair starts from an empty one. */
+    data class Scope(val tree: String, val folder: String)
+
     /** [pages] and [doc] are a note's fingerprints at this sync (see XnoteBundle), null for other files and older baselines. */
     data class Entry(
         val remoteUuid: String,
@@ -24,17 +23,16 @@ class SyncState(private val map: MutableMap<String, Entry> = HashMap()) {
     fun get(path: String): Entry? = map[path]
     fun put(path: String, entry: Entry) { map[path] = entry }
     fun remove(path: String) { map.remove(path) }
-    fun paths(): Set<String> = map.keys.toSet()
 
     /** File baselines; folder baselines are kept under their path plus a trailing slash. */
     fun filePaths(): Set<String> = map.keys.filterTo(HashSet()) { !it.endsWith("/") }
     fun folderPaths(): Set<String> = map.keys.filter { it.endsWith("/") }.mapTo(HashSet()) { it.removeSuffix("/") }
-    fun hasFolder(path: String): Boolean = "$path/" in map
     fun putFolder(path: String, uuid: String) { map["$path/"] = Entry(uuid, 0, 0, 0) }
     fun removeFolder(path: String) { map.remove("$path/") }
 
     fun save(context: Context, serviceId: String) {
         val root = JSONObject()
+        scope?.let { root.put(SCOPE_KEY, JSONObject().put("tree", it.tree).put("folder", it.folder)) }
         for ((path, e) in map) {
             val o = JSONObject()
                 .put("remoteUuid", e.remoteUuid).put("remoteLastModified", e.remoteLastModified)
@@ -51,13 +49,19 @@ class SyncState(private val map: MutableMap<String, Entry> = HashMap()) {
     }
 
     companion object {
-        fun load(context: Context, serviceId: String): SyncState {
+        private const val SCOPE_KEY = "#scope"
+
+        /** A baseline saved for another tree or folder is dropped; an older file without a scope is adopted. */
+        fun load(context: Context, serviceId: String, scope: Scope): SyncState {
             val f = file(context, serviceId)
-            if (!f.exists()) return SyncState()
+            if (!f.exists()) return SyncState(scope = scope)
             return runCatching {
                 val root = JSONObject(f.readText())
+                val saved = root.optJSONObject(SCOPE_KEY)?.let { Scope(it.getString("tree"), it.getString("folder")) }
+                if (saved != null && saved != scope) return SyncState(scope = scope)
                 val map = HashMap<String, Entry>()
                 for (key in root.keys()) {
+                    if (key == SCOPE_KEY) continue
                     val o = root.getJSONObject(key)
                     val pages = o.optJSONArray("pages")?.let { a -> (0 until a.length()).map { a.getString(it) } }
                     map[key] = Entry(
@@ -65,8 +69,8 @@ class SyncState(private val map: MutableMap<String, Entry> = HashMap()) {
                         pages, o.optString("doc").takeIf { it.isNotEmpty() },
                     )
                 }
-                SyncState(map)
-            }.getOrDefault(SyncState())
+                SyncState(map, scope)
+            }.getOrDefault(SyncState(scope = scope))
         }
 
         private fun file(context: Context, serviceId: String): File {

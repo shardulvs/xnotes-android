@@ -88,10 +88,8 @@ internal object MathTokens {
         return out.sortedByDescending { it.third }
     }
 
-    /**
-     * ARGB pixels to a CHW float image, normalized per channel; one channel means grey. Outside
-     * [image] (its width and height from the top-left corner), when given, every value is zero.
-     */
+    /** ARGB pixels to a normalized CHW float image; one channel means grey.
+     * Pixels outside [image] (width and height from the top-left) are zero, when given. */
     fun normalize(px: IntArray, input: MathModel.Input, image: Pair<Int, Int>? = null): FloatArray {
         val plane = px.size
         val out = FloatArray(input.channels * plane)
