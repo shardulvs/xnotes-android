@@ -250,7 +250,7 @@ internal fun GroupHeader(label: String, count: Int, color: Rgba? = null, modifie
 
 /** A colour code as drawn on the explorer's chrome: as stored in the dark themes, deepened in the light one. */
 internal fun codeTint(c: Rgba, palette: Palette): Color =
-    (if (palette.isDark) c else com.xnotes.ui.theme.ColorMath.darkenForLight(c)).toComposeColor()
+    (if (palette.isDark) c else com.xnotes.ui.theme.ColorMath.contrastingOn(c, palette.bg)).toComposeColor()
 
 /** The bar that replaces the chip row while items are selected. */
 @Composable

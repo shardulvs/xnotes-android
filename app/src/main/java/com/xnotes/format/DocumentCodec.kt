@@ -906,7 +906,7 @@ class DocumentCodec(
         val imageFiles = HashMap<String, File>()
         val audioFiles = HashMap<String, File>()
         var pdfFile: File? = null
-        ZipInputStream(input).use { zis ->
+        ZipInputStream(input.buffered(COPY_BUFFER)).use { zis ->
             var entry: ZipEntry? = zis.nextEntry
             while (entry != null) {
                 if (!entry.isDirectory) {
@@ -931,7 +931,7 @@ class DocumentCodec(
                         if (pdfDir != null) {
                             val started = System.nanoTime()
                             val f = File.createTempFile("src", ".pdf", pdfDir)
-                            FileOutputStream(f).use { zis.copyTo(it) }
+                            FileOutputStream(f).use { zis.copyTo(it, COPY_BUFFER) }
                             pdfFile = f
                             timing?.assetsMs += (System.nanoTime() - started) / 1_000_000L
                         }
@@ -2291,6 +2291,9 @@ class DocumentCodec(
     }
 
     companion object {
+        /** Big reads for the multi-gigabyte PDF a note can carry; SAF streams are slow in small chunks. */
+        private const val COPY_BUFFER = 1 shl 20
+
         const val FORMAT = "xnote"
         const val VERSION = 1
 

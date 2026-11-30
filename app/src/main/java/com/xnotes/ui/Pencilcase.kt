@@ -88,6 +88,7 @@ fun BoxScope.Pencilcase(
     onEdit: (index: Int, item: PencilcaseItem) -> Unit,
     canPick: (PencilcaseItem) -> Boolean = { true },
     widthMark: String = "number",
+    selected: PencilcaseItem? = null,
 ) {
     val palette = LocalPalette.current
     var offset by remember { mutableStateOf(Offset.Zero) }
@@ -317,6 +318,7 @@ fun BoxScope.Pencilcase(
                                     Mode.EDIT -> item.tool in EDITABLE
                                     else -> true
                                 },
+                                selected = current == Mode.USE && item.copy(name = null) == selected,
                             ) {
                                 when (current) {
                                     Mode.REMOVE -> onRemove(item)
@@ -505,12 +507,16 @@ private fun CaseButton(
 
 /** A saved tool: its icon in its colour, a pen's width as a dot or a number per [widthMark], and a light backdrop when the colour blends into the bar. */
 @Composable
-private fun ItemButton(item: PencilcaseItem, widthMark: String, description: String, tint: Color, enabled: Boolean, onClick: () -> Unit) {
+private fun ItemButton(item: PencilcaseItem, widthMark: String, description: String, tint: Color, enabled: Boolean, selected: Boolean, onClick: () -> Unit) {
     val palette = LocalPalette.current
     val bar = MenuDefaults.containerColor.luminance()
     val lum = tint.luminance()
     val blends = (maxOf(lum, bar) + 0.05f) / (minOf(lum, bar) + 0.05f) < 1.6f
-    Box(Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(enabled = enabled, onClick = onClick).padding(8.dp)) {
+    Box(
+        Modifier
+            .then(if (selected) Modifier.background(palette.selectionBackground.toComposeColor(), CircleShape) else Modifier)
+            .clip(MaterialTheme.shapes.extraSmall).clickable(enabled = enabled, onClick = onClick).padding(8.dp),
+    ) {
         Icon(
             pencilcaseIcon(item),
             contentDescription = description,

@@ -1733,8 +1733,7 @@ class InteractionController(
     /** Replace the (uncommitted) live stroke with a recognized [ShapeItem], as one undoable add. */
     private fun commitRecognizedShape(stroke: Stroke, pageIndex: Int, rec: RecognizedShape) {
         val page = state.document.pages.getOrNull(pageIndex) ?: return
-        // As thick as the ink it replaces looked, not as its pen is set: pressure draws a pen thinner.
-        val strokeWidth = stroke.drawnWidth()
+        val strokeWidth = stroke.config.baseWidth
         val color = stroke.config.rgba // the as-drawn ink colour (not renderColor's alpha-scaled one)
         val dashed = stroke.tool == Tool.DASHED // a dashed pen snaps to a dashed shape
         // A neon pen snaps to a neon shape (the highlighter never snaps).

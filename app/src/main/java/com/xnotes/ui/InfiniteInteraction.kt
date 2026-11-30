@@ -1915,8 +1915,7 @@ class InfiniteInteraction(
         val path = stroke.tip?.let { stroke.samples + it } ?: stroke.samples
         if (path.size < InteractionController.SHAPE_MIN_SAMPLES) return
         val rec = ShapeRecognizer.recognize(path) ?: return
-        // As thick as the ink it replaces looked, not as its pen is set: pressure draws a pen thinner.
-        val width = stroke.drawnWidth()
+        val width = stroke.config.baseWidth
         val color = stroke.config.rgba // the as-drawn colour, not the alpha-scaled render one
         val dashed = stroke.tool == Tool.DASHED // a dashed pen snaps to a dashed shape
         val shape = rec.toShape(

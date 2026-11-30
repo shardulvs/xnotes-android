@@ -254,12 +254,6 @@ class Stroke(
 
     val isEmpty get() = pts.n == 0
 
-    /** How wide the ink came out, its pressure and direction included: the middle of its widths, else its set width. */
-    fun drawnWidth(): Double {
-        val widths = geometry().halfWidths.takeIf { it.isNotEmpty() }?.sorted() ?: return config.baseWidth
-        return widths[widths.size / 2] * 2.0
-    }
-
     /** Lazily-built ribbon geometry; rebuilt only when samples change. */
     fun geometry(): StrokeGeometry {
         wet?.let { return it.geometry() }
@@ -908,9 +902,7 @@ class Stroke(
         if (s.n == 0) return null
         if (rawBounds().distanceTo(Pt(cx, cy)) > radius) return null
         if (cuts.isNotEmpty() && !CutEdges.keeps(cuts, cx, cy, radius)) return null
-        // A straight stroke is just two endpoints — it has no mid-line samples to split on, so any
-        // contact erases the whole segment (consistent with how the eraser hit-tests it).
-        if (straight) return if (intersectsCircle(cx, cy, radius)) emptyList() else null
+        if (straight) return straightErasedBy(cx, cy, radius)
         val lx = cx - s.ox
         val ly = cy - s.oy
         val r2 = radius * radius
@@ -934,6 +926,49 @@ class Stroke(
         if (!anyErased) return null
         // A cut stroke's pieces keep its edges; one that lies wholly past them would paint nothing.
         return if (cuts.isEmpty()) fragments else fragments.filter { it.showsInk() }
+    }
+
+    /** A straight stroke has no mid-line samples, so cut its segments where they cross the circle. */
+    private fun straightErasedBy(cx: Double, cy: Double, radius: Double): List<Stroke>? {
+        if (!intersectsCircle(cx, cy, radius)) return null
+        val s = pts
+        val r2 = radius * radius
+        val runs = mutableListOf<MutableList<Sample>>()
+        var run: MutableList<Sample>? = null
+        var erased = false
+        fun keep(p: Sample) = (run ?: mutableListOf<Sample>().also { run = it; runs.add(it) }).add(p)
+        fun lerp(a: Sample, b: Sample, t: Double) =
+            Sample(
+                a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.pressure + (b.pressure - a.pressure) * t,
+                a.t + (b.t - a.t) * t, a.widthFactor + (b.widthFactor - a.widthFactor) * t,
+            )
+        for (i in 0 until s.n - 1) {
+            val a = s.sample(i)
+            val b = s.sample(i + 1)
+            val dx = b.x - a.x
+            val dy = b.y - a.y
+            val fx = a.x - cx
+            val fy = a.y - cy
+            val qa = dx * dx + dy * dy
+            val qb = 2 * (fx * dx + fy * dy)
+            val qc = fx * fx + fy * fy - r2
+            val disc = qb * qb - 4 * qa * qc
+            if (qc > 0) keep(a) else erased = true
+            if (qa == 0.0 || disc <= 0) continue
+            val t0 = (-qb - Math.sqrt(disc)) / (2 * qa)
+            val t1 = (-qb + Math.sqrt(disc)) / (2 * qa)
+            if (t1 <= 0 || t0 >= 1) continue
+            if (t0 > 0) keep(lerp(a, b, t0))
+            run = null
+            erased = true
+            if (t1 < 1) keep(lerp(a, b, t1))
+        }
+        val last = s.sample(s.n - 1)
+        if ((last.x - cx) * (last.x - cx) + (last.y - cy) * (last.y - cy) > r2) keep(last) else erased = true
+        if (!erased) return null
+        return runs.filter { it.size >= 2 }
+            .map { Stroke(tool, config, it, speedScale, true, smoothScale).also { piece -> piece.cuts = cuts } }
+            .filter { cuts.isEmpty() || it.showsInk() }
     }
 
     /** A new stroke from [src]'s samples `[from, to)`, copied so it shares no backing storage. */

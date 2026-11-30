@@ -173,19 +173,6 @@ fun Palette.audioLook(): AudioLook = with(materialColors) {
 /** Small pure colour math for accent derivations (spec 11 §1). */
 object ColorMath {
 
-    /**
-     * Cap an accent's perceived luminance for the light theme. Colours brighter
-     * than [maxLuminance] are scaled down in place (hue and saturation kept),
-     * so a bright yellow deepens to gold; colours already dark enough pass through.
-     */
-    fun darkenForLight(c: Rgba, maxLuminance: Double = 0.35): Rgba {
-        val lum = (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) / 255.0
-        if (lum <= maxLuminance) return c
-        val k = maxLuminance / lum
-        fun ch(v: Int) = (v * k).toInt().coerceIn(0, 255)
-        return Rgba(ch(c.r), ch(c.g), ch(c.b), c.a)
-    }
-
 
     /** WCAG relative luminance, 0 for black up to 1 for white. */
     fun relativeLuminance(c: Rgba): Double {

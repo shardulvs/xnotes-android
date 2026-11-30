@@ -97,17 +97,17 @@ object ShapeTessellator {
     }
 
     /** The shape's stroked outline, an arrow's head included. */
-    fun outlineMesh(shape: ShapeItem, tolerance: Double): MeshData =
-        outlineMesh(flatten(shape.paths(), tolerance), shape.pen(), tolerance)
+    fun outlineMesh(shape: ShapeItem, tolerance: Double, solid: Boolean = false): MeshData =
+        outlineMesh(flatten(shape.paths(), tolerance), shape.pen(), tolerance, solid)
 
-    private fun outlineMesh(flat: List<FlatPath>, pen: Pen, tolerance: Double): MeshData {
+    private fun outlineMesh(flat: List<FlatPath>, pen: Pen, tolerance: Double, solid: Boolean = false): MeshData {
         val b = MeshBuilder()
         val half = pen.width / 2.0
         for (path in flat) {
             val use = ShapePainter.strokePen(path.role, pen) ?: continue
             for (c in path.contours) {
                 if (c.points.isEmpty()) continue
-                if (!use.dashed || c.points.size < 2) {
+                if (solid || !use.dashed || c.points.size < 2) {
                     b.polylineRibbon(c.points, half, c.closed, tolerance, StrokeTessellator.JOIN_DISC_ANGLE)
                     continue
                 }

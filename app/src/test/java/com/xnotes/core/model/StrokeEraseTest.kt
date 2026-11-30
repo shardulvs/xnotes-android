@@ -113,4 +113,15 @@ class StrokeEraseTest {
             )
         }
     }
+
+    @Test fun straightStrokeSplitsAtTheCircle() {
+        val s = Stroke(Tool.HIGHLIGHTER, ToolConfig(), listOf(Sample(0.0, 0.0, 1.0), Sample(100.0, 0.0, 1.0)), straight = true)
+        val frags = s.erasedBy(50.0, 0.0, 10.0)!!
+        assertEquals(2, frags.size)
+        assertEquals(listOf(0.0, 40.0), frags[0].samples.map { it.x })
+        assertEquals(listOf(60.0, 100.0), frags[1].samples.map { it.x })
+        assertTrue(frags.all { it.straight })
+        assertEquals(listOf(90.0, 100.0), s.erasedBy(0.0, 0.0, 90.0)!!.single().samples.map { it.x })
+        assertTrue(s.erasedBy(50.0, 0.0, 60.0)!!.isEmpty())
+    }
 }

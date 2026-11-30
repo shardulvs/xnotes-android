@@ -8735,6 +8735,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     override fun updateToolConfig(tool: Tool, config: com.xnotes.core.tools.ToolConfig) {
         controller.setToolConfig(tool, config.copy(rgba = controller.inkColor))
+        toolConfigTick++
     }
 
     /** The colours a picker offers as recent: the ones used, then the toolbar's own. */
@@ -8942,6 +8943,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         saveSettingsSoon()
     }
 
+    private var toolConfigTick by mutableStateOf(0)
+
+    /** [pencilcaseSnapshot], read so the pencilcase redraws its selected item when the armed setup changes. */
+    val pencilcaseArmed: com.xnotes.core.tools.PencilcaseItem?
+        get() { toolConfigTick; activeColorIndex; toolbarColors; return pencilcaseSnapshot() }
+
     /** The armed tool as a pencilcase item, or null when it is not one the pencilcase holds. */
     fun pencilcaseSnapshot(): com.xnotes.core.tools.PencilcaseItem? = tool.takeIf { it in com.xnotes.core.tools.PencilcaseItem.TOOLS }
         ?.let { com.xnotes.core.tools.PencilcaseItem.of(
@@ -8951,6 +8958,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     /** Arm [item]'s tool with its saved setup and ink; the ink goes through its swatch when one matches. */
     fun armPencilcase(item: com.xnotes.core.tools.PencilcaseItem) {
+        toolConfigTick++
         selectTool(item.tool)
         if (item.tool == Tool.TABLE) {
             tableToolCols = item.table.cols

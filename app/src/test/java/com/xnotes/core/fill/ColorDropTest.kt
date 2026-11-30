@@ -121,6 +121,14 @@ class ColorDropTest {
         assertFalse(add.fill.contains(Pt(250.0, 200.0)))
     }
 
+    @Test fun aDashedShapeClosesLikeASolidOne() {
+        val box = rect(100.0, 100.0, 300.0, 300.0)
+        val split = ShapeItem(ShapeKind.LINE, Pt(200.0, 80.0), Pt(200.0, 320.0), ink, 3.0).apply { dashed = true; dashGap = 20.0 }
+        val add = expect<DropAction.AddFill>(drop(listOf(box, split), Pt(150.0, 200.0)))
+        assertTrue(add.fill.contains(Pt(150.0, 200.0)))
+        assertFalse(add.fill.contains(Pt(250.0, 200.0)))
+    }
+
     @Test fun aLockedShapeGetsAFillUnderItInstead() {
         val box = rect(100.0, 100.0, 300.0, 300.0).also { it.locked = true }
         expect<DropAction.AddFill>(drop(listOf(box), Pt(200.0, 200.0)))

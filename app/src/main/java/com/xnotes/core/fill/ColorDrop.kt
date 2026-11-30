@@ -82,7 +82,7 @@ object ColorDrop {
                     for (k in 0 until g.pointCount) half = maxOf(half, g.hw(k))
                     m.addLine(MeshClip.clip(StrokeTessellator.tessellate(g, tol), item.cuts), half)
                 }
-                is ShapeItem -> m.addLine(ShapeTessellator.outlineMesh(item, tol), item.strokeWidth / 2.0)
+                is ShapeItem -> m.addLine(ShapeTessellator.outlineMesh(item, tol, solid = true), item.strokeWidth / 2.0)
                 is ConnectorItem -> for (part in ShapeTessellator.tessellate(item, tol)) m.addLine(part.mesh, item.strokeWidth / 2.0)
                 else -> Unit
             }
@@ -146,7 +146,7 @@ object ColorDrop {
                 break
             }
         }
-        if (above != null) area = map.finish(probe, keepOut = listOf(ShapeTessellator.outlineMesh(above, tol)), smallHole = smallHole)
+        if (above != null) area = map.finish(probe, keepOut = listOf(ShapeTessellator.outlineMesh(above, tol, solid = true)), smallHole = smallHole)
         if (area.isEmpty) return DropAction.None
         val replaced = ArrayList<ShapeItem>()
         for (item in items) {

@@ -163,7 +163,6 @@ import com.xnotes.settings.PinnedFolder
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Sync
 import com.xnotes.ui.icons.XnotesIcons
-import com.xnotes.ui.theme.ColorMath
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.nested
 import com.xnotes.ui.theme.toComposeColor
@@ -869,7 +868,7 @@ private fun ColorCommand(color: Rgba, name: String, selected: Boolean, onClick: 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(12.dp).clip(CircleShape).background(codeOutline(color, palette.isDark).toComposeColor()))
+                Box(Modifier.size(12.dp).clip(CircleShape).background(codeTint(color, palette)))
             }
             Spacer(Modifier.width(14.dp))
             Text(
@@ -2543,9 +2542,6 @@ private fun entryDate(entry: BrowseEntry): String =
             entry.modified, System.currentTimeMillis(), android.text.format.DateUtils.DAY_IN_MILLIS,
         ).toString()
     else ""
-
-/** A colour-coded outline, deepened in the light theme like the accent (dark/oled keep it as stored). */
-private fun codeOutline(c: Rgba, isDark: Boolean): Rgba = if (isDark) c else ColorMath.darkenForLight(c)
 
 /** The per-entry overflow menu. Files get the extra Share/Save-a-copy/Export block (pass [onShare]); folders don't. */
 @Composable
