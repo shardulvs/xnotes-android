@@ -66,6 +66,7 @@ import com.xnotes.sync.CloudStorage
 import com.xnotes.sync.SyncLog
 import com.xnotes.sync.SyncManager
 import com.xnotes.sync.filen.FilenService
+import com.xnotes.sync.gdrive.FlavorSignIn
 import com.xnotes.sync.nextcloud.NextcloudService
 import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.LocalPalette
@@ -159,6 +160,7 @@ private fun ServiceSignIn(service: CloudService, onSignedIn: () -> Unit) {
     when (service) {
         FilenService -> FilenSignIn(onSignedIn)
         NextcloudService -> NextcloudSignIn(onSignedIn)
+        else -> FlavorSignIn(service, onSignedIn)
     }
 }
 

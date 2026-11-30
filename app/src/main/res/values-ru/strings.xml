@@ -1486,6 +1486,9 @@
     <string name="sync_nextcloud_app_password_hint">Создайте пароль приложения в Nextcloud: Настройки - Безопасность - Устройства и сеансы.</string>
     <string name="sync_sign_in_failed">Не удалось войти</string>
     <string name="sync_sign_in">Войти</string>
+    <string name="sync_gdrive_notice_title">Доступ к Google Диску</string>
+    <string name="sync_gdrive_notice">Sponka видит только заметки, которые синхронизировала сама. Файлы, добавленные на Google Диск напрямую, в браузере или в приложении Диск, в Sponka не появятся.</string>
+    <string name="sync_gdrive_hint">n-notes видит только папки и файлы, созданные им самим, поэтому выберите или создайте папку синхронизации здесь.</string>
     <string name="sync_email">Эл. почта</string>
     <string name="sync_password">Пароль</string>
     <string name="sync_two_factor_code">Код двухфакторной аутентификации (необязательно)</string>

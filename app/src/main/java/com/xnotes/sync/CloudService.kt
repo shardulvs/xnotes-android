@@ -2,6 +2,7 @@ package com.xnotes.sync
 
 import android.content.Context
 import com.xnotes.sync.filen.FilenService
+import com.xnotes.sync.gdrive.flavorCloudServices
 import com.xnotes.sync.nextcloud.NextcloudService
 
 /** A cloud provider notes can sync with. It owns its sign-in and hands the shared [SyncEngine] a [CloudStorage]. */
@@ -75,7 +76,7 @@ private inline fun <T> withTemp(block: (java.io.File) -> T): T {
 object CloudServices {
     const val NONE = "none"
 
-    val all: List<CloudService> = listOf(FilenService, NextcloudService)
+    val all: List<CloudService> = listOf(FilenService, NextcloudService) + flavorCloudServices
 
     fun byId(id: String): CloudService? = all.firstOrNull { it.id == id }
 }

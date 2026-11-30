@@ -1441,6 +1441,9 @@
     <string name="sync_nextcloud_app_password_hint">Create an app password in Nextcloud under Settings - Security - Devices &amp; sessions.</string>
     <string name="sync_sign_in_failed">Sign-in failed</string>
     <string name="sync_sign_in">Sign in</string>
+    <string name="sync_gdrive_notice_title">Google Drive access</string>
+    <string name="sync_gdrive_notice">Sponka can only see notes it synced itself. Files you add to Google Drive directly, in the browser or the Drive app, won\'t show up in Sponka.</string>
+    <string name="sync_gdrive_hint">n-notes can only see folders and files it created itself, so pick or create the sync folder here.</string>
     <string name="sync_email">Email</string>
     <string name="sync_password">Password</string>
     <string name="sync_two_factor_code">Two-factor code (optional)</string>

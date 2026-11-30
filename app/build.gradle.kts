@@ -117,8 +117,8 @@ android {
     }
 
     sourceSets {
-        getByName("github").java.srcDir("src/mlkit/java")
-        getByName("play").java.srcDirs("src/mlkit/java", "src/noupdate/java")
+        getByName("github").java.srcDirs("src/mlkit/java", "src/gms/java")
+        getByName("play").java.srcDirs("src/mlkit/java", "src/gms/java", "src/noupdate/java")
         getByName("fdroid").java.srcDir("src/noupdate/java")
     }
 
@@ -181,6 +181,8 @@ dependencies {
     implementation(libs.androidx.work.runtime)
     "githubImplementation"(libs.mlkit.digital.ink)
     "playImplementation"(libs.mlkit.digital.ink)
+    "githubImplementation"(libs.play.services.auth)
+    "playImplementation"(libs.play.services.auth)
     implementation(libs.commonmark.autolink)
     implementation(libs.latex.base)
     implementation(libs.latex.parser)

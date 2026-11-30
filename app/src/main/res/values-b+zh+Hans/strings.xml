@@ -1316,6 +1316,9 @@
     <string name="sync_nextcloud_app_password_hint">请在 Nextcloud 的“设置 - 安全 - 设备和会话”中创建应用密码。</string>
     <string name="sync_sign_in_failed">登录失败</string>
     <string name="sync_sign_in">登录</string>
+    <string name="sync_gdrive_notice_title">Google 云端硬盘访问权限</string>
+    <string name="sync_gdrive_notice">Sponka 只能看到它自己同步的笔记。直接添加到 Google 云端硬盘的文件（在浏览器或云端硬盘应用中）不会显示在 Sponka 中。</string>
+    <string name="sync_gdrive_hint">n-notes 只能看到它自己创建的文件夹和文件，请在这里选择或创建同步文件夹。</string>
     <string name="sync_email">电子邮件</string>
     <string name="sync_password">密码</string>
     <string name="sync_two_factor_code">双重验证码（可选）</string>
