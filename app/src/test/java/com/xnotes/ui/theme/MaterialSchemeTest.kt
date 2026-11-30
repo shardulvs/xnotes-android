@@ -32,18 +32,25 @@ class MaterialSchemeTest {
     @Test fun fidelityMoodExamplesKeepTheirContainers() {
         val expected = listOf(0x800000 to 0xffb4a8, 0xf2b8b5 to 0xffdad7, 0xff5733 to 0xffb4a4)
         for ((seed, darkPrimary) in expected) {
-            for (dark in listOf(false, true)) {
-                val m = MaterialColors.seeded(rgb(seed), dark, MaterialStyle.FIDELITY)
-                if (dark) assertEquals(rgb(darkPrimary), m.primary)
-                assertEquals(rgb(seed), m.primaryContainer)
+            val m = MaterialColors.seeded(rgb(seed), true, MaterialStyle.FIDELITY)
+            assertEquals(rgb(darkPrimary), m.primary)
+            assertEquals(rgb(seed), m.primaryContainer)
+        }
+    }
+
+    @Test fun lightIgnoresTheStyle() {
+        for (seed in seeds) for (surface in listOf(null, 0x7a5cff)) {
+            val soft = MaterialColors.seeded(rgb(seed), false, MaterialStyle.TONAL_SPOT, surface?.let(::rgb))
+            for (style in MaterialStyle.entries) {
+                assertEquals("$seed $style", soft, MaterialColors.seeded(rgb(seed), false, style, surface?.let(::rgb)))
             }
         }
     }
 
     @Test fun lightAccentKeepsThePickedColour() {
-        // Already dark enough for white text: the pick itself in every style that keeps its hue and strength.
+        // Already dark enough for white text: the pick itself, whatever the style.
         val maroon = rgb(0x800000)
-        for (style in listOf(MaterialStyle.TONAL_SPOT, MaterialStyle.VIBRANT, MaterialStyle.FIDELITY, MaterialStyle.RAINBOW)) {
+        for (style in MaterialStyle.entries) {
             val primary = MaterialColors.seeded(maroon, false, style).primary
             val close = listOf(primary.r - maroon.r, primary.g - maroon.g, primary.b - maroon.b).all { kotlin.math.abs(it) <= 2 }
             assertTrue("$style $primary", close)

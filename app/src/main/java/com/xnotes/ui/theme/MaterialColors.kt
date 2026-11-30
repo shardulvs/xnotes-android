@@ -106,9 +106,11 @@ data class MaterialColors(
         ): MaterialColors {
             val spec = SpecVersion.SPEC_2021
             val platform = Platform.PHONE
+            // Light takes the pick as it is, so the style only shapes the dark theme.
+            val look = if (dark) style else MaterialStyle.TONAL_SPOT
             fun generate(colour: Rgba): DynamicScheme {
                 val hct = Hct.fromInt(colour.copy(a = 255).toArgb())
-                return when (style) {
+                return when (look) {
                     MaterialStyle.TONAL_SPOT -> SchemeTonalSpot(hct, dark, contrast, spec, platform)
                     MaterialStyle.VIBRANT -> SchemeVibrant(hct, dark, contrast, spec, platform)
                     MaterialStyle.FIDELITY -> SchemeFidelity(hct, dark, contrast, spec, platform)
@@ -185,12 +187,10 @@ data class MaterialColors(
                 onTertiaryFixedVariant = Rgba.fromArgb(scheme.onTertiaryFixedVariant),
             )
             if (dark) return m
-            // Light keeps the pick's own strength at a tone white text reads on; Grayscale and Muted stay restrained.
-            if (style == MaterialStyle.MONOCHROME) return m
-            val p = calmed(accent.primaryPalette)
-            val chroma = if (style == MaterialStyle.NEUTRAL) p.chroma else max(p.chroma, accentChroma)
-            val tone = min(Hct.fromInt(seed.copy(a = 255).toArgb()).tone, LIGHT_ACCENT_TONE - 18 * max(contrast, 0.0))
-            val primary = Rgba.fromArgb(Hct.from(p.hue, chroma, tone).toInt())
+            // Light keeps the pick's own hue and strength, at a tone white text reads on.
+            val pick = Hct.fromInt(seed.copy(a = 255).toArgb())
+            val tone = min(pick.tone, LIGHT_ACCENT_TONE - 18 * max(contrast, 0.0))
+            val primary = Rgba.fromArgb(Hct.from(pick.hue, accentChroma, tone).toInt())
             return m.copy(primary = primary, onPrimary = Rgba(255, 255, 255, 255), surfaceTint = primary)
         }
 
