@@ -1094,8 +1094,11 @@ private fun SelectionStylePopup(host: SelectionMenuHost, onDismiss: () -> Unit) 
             val captioned = sections.size + (if (shared.isEmpty()) 0 else 1) > 1
             MenuCard(shared)
             for ((kind, groups) in sections) {
-                if (captioned) PanelCaption(stringResource(kind.labelRes), Modifier.padding(start = 10.dp, top = 4.dp))
-                MenuCard(groups)
+                // The caption hugs its own card rather than taking the menu's gap below it too.
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    if (captioned) PanelCaption(stringResource(kind.labelRes), Modifier.padding(start = 10.dp, top = 6.dp))
+                    MenuCard(groups)
+                }
             }
         }
         if (!onlyTables) table?.let { t ->
