@@ -68,7 +68,7 @@ private const val MIN_FILL_MS = 120L
 
 // GitHub logins shown on the About pane.
 private val TEAM = listOf("NeDDy3z", "failure-404")
-private val THANKS = listOf("Luciana650", "rrcccontreras", "frpacificus")
+private val THANKS = listOf("shardulvs", "Luciana650", "rrcccontreras", "frpacificus")
 
 /**
  * The About backstage pane: app identity + the one place that points users back at the
