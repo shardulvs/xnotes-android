@@ -413,7 +413,6 @@ fun PreferencesPane(
                     Chip(stringResource(R.string.toolbar_floating), prefs.sidebarFloating) { updateHome(prefs.copy(sidebarFloating = true)) }
                 }
                 CheckRow(stringResource(R.string.pref_split_categories), prefs.prefsCategories) { updateHome(prefs.copy(prefsCategories = it)) }
-                CheckRow(stringResource(R.string.pref_slider_buttons), prefs.sliderButtons) { updateHome(prefs.copy(sliderButtons = it)) }
                 TextButton(onClick = { update(Preferences()) }) { Text(stringResource(R.string.reset_to_defaults), fontSize = 13.sp) }
             }
             if (shown(PrefCategory.INPUT)) {
@@ -620,6 +619,7 @@ fun PreferencesPane(
                 if (all) HorizontalDivider(color = palette.border.toComposeColor())
                 if (all) SectionTitle(stringResource(R.string.pref_toolbar))
                 ToolbarSettings(editor, prefs, ::updateHome, toolbarDrag)
+                CheckRow(stringResource(R.string.pref_slider_buttons), prefs.sliderButtons) { updateHome(prefs.copy(sliderButtons = it)) }
             }
             if (shown(PrefCategory.EXPORT_IMPORT)) {
                 if (all) HorizontalDivider(color = palette.border.toComposeColor())

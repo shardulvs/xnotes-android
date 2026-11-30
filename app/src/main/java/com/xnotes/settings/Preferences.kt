@@ -89,7 +89,7 @@ data class Preferences(
     /** Keep the screen from sleeping while the app is open. */
     val keepScreenOn: Boolean = false,
     /** Sliders get - and + buttons that move them one step. */
-    val sliderButtons: Boolean = false,
+    val sliderButtons: Boolean = true,
     /** While a note or canvas is open, the Back button does nothing, so a stray press can't leave it. */
     val disableBackButton: Boolean = false,
     /** Look for a newer release on GitHub each time the app starts. */
@@ -489,7 +489,7 @@ data class Preferences(
                 stylusButton2Tap = tapAction("stylus_button_2_tap"),
                 volumeKeysTurnPages = o.optBoolean("volume_keys_turn_pages", false),
                 keepScreenOn = o.optBoolean("keep_screen_on", false),
-                sliderButtons = o.optBoolean("slider_buttons", false),
+                sliderButtons = o.optBoolean("slider_buttons", true),
                 disableBackButton = o.optBoolean("disable_back_button", false),
                 checkUpdatesOnStartup = o.optBoolean("check_updates_on_startup", true),
                 prefsCategories = o.optBoolean("prefs_categories", true),

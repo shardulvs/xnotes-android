@@ -870,7 +870,7 @@ internal fun SliderRow(
 }
 
 /** Whether sliders carry - and + buttons, [com.xnotes.settings.Preferences.sliderButtons]. */
-internal val LocalSliderButtons = androidx.compose.runtime.staticCompositionLocalOf { false }
+internal val LocalSliderButtons = androidx.compose.runtime.staticCompositionLocalOf { true }
 
 /** A Material slider that, with [LocalSliderButtons] on, sits between - and + buttons moving it one step. */
 @Composable

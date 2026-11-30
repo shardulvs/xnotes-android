@@ -649,7 +649,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     var cornerStyle by mutableStateOf(CornerStyle.ROUNDED)
 
     /** [Preferences.sliderButtons]. */
-    var sliderButtons by mutableStateOf(false)
+    var sliderButtons by mutableStateOf(true)
         private set
     /** How the toolbar is drawn, [Preferences.toolbarLook]. */
     var toolbarLook by mutableStateOf(ToolbarLook())
