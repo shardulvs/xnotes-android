@@ -749,25 +749,28 @@ private fun CustomMaterialControls(prefs: Preferences, update: (Preferences) -> 
         MaterialStyle.NEUTRAL to R.string.material_style_muted,
         MaterialStyle.MONOCHROME to R.string.material_style_grayscale,
     )
-    FieldLabel(stringResource(R.string.material_style))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        styles.forEach { (style, label) ->
-            Chip(stringResource(label), prefs.materialStyle == style) {
-                update(prefs.copy(materialStyle = style))
+    // The light theme takes the accent as picked, so only a theme that can turn dark offers a style.
+    if (prefs.uiAppearance != "light") {
+        FieldLabel(stringResource(R.string.material_style))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            styles.forEach { (style, label) ->
+                Chip(stringResource(label), prefs.materialStyle == style) {
+                    update(prefs.copy(materialStyle = style))
+                }
             }
         }
+        val description = when (prefs.materialStyle) {
+            MaterialStyle.TONAL_SPOT -> R.string.material_style_soft_description
+            MaterialStyle.VIBRANT -> R.string.material_style_vivid_description
+            MaterialStyle.FIDELITY -> R.string.material_style_original_description
+            MaterialStyle.EXPRESSIVE -> R.string.material_style_playful_description
+            MaterialStyle.FRUIT_SALAD -> R.string.material_style_fresh_description
+            MaterialStyle.RAINBOW -> R.string.material_style_clean_description
+            MaterialStyle.NEUTRAL -> R.string.material_style_muted_description
+            MaterialStyle.MONOCHROME -> R.string.material_style_grayscale_description
+        }
+        Text(stringResource(description), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
     }
-    val description = when (prefs.materialStyle) {
-        MaterialStyle.TONAL_SPOT -> R.string.material_style_soft_description
-        MaterialStyle.VIBRANT -> R.string.material_style_vivid_description
-        MaterialStyle.FIDELITY -> R.string.material_style_original_description
-        MaterialStyle.EXPRESSIVE -> R.string.material_style_playful_description
-        MaterialStyle.FRUIT_SALAD -> R.string.material_style_fresh_description
-        MaterialStyle.RAINBOW -> R.string.material_style_clean_description
-        MaterialStyle.NEUTRAL -> R.string.material_style_muted_description
-        MaterialStyle.MONOCHROME -> R.string.material_style_grayscale_description
-    }
-    Text(stringResource(description), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
     val percent = Math.round(prefs.materialContrast * 100).toInt()
     FieldLabel(stringResource(R.string.material_contrast, if (percent > 0) "+$percent%" else "$percent%"))
     Slider(
