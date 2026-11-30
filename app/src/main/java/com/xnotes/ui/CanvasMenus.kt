@@ -202,8 +202,8 @@ interface SelectionMenuHost : SwatchHost {
     fun restyleSelectionShapes(preview: Boolean = false, change: (com.xnotes.core.history.ShapeLook) -> com.xnotes.core.history.ShapeLook) {}
     fun selectionPenLook(): com.xnotes.core.history.PenLook? = null
     fun restyleSelectionPens(preview: Boolean = false, change: (com.xnotes.core.history.PenLook) -> com.xnotes.core.history.PenLook) {}
-    fun selectionHighlighterAlpha(): Double? = null
-    fun restyleSelectionHighlighters(preview: Boolean, alpha: Double) {}
+    fun selectionHighlighterLook(): com.xnotes.core.tools.ToolConfig? = null
+    fun restyleSelectionHighlighters(preview: Boolean = false, change: (com.xnotes.core.tools.ToolConfig) -> com.xnotes.core.tools.ToolConfig) {}
     fun selectionTableLook(): com.xnotes.core.model.TableLook? = null
     fun selectionOnlyTables(): Boolean = false
     fun restyleSelectionTables(preview: Boolean = false, change: (com.xnotes.core.model.TableLook) -> com.xnotes.core.model.TableLook) {}
@@ -849,7 +849,7 @@ private fun SelectionStylePopup(host: SelectionMenuHost, onDismiss: () -> Unit) 
     var boxStyle by remember { mutableStateOf(textBox?.box) }
     var look by remember { mutableStateOf(host.selectionShapeLook()) }
     var pen by remember { mutableStateOf(host.selectionPenLook()) }
-    var highlight by remember { mutableStateOf(host.selectionHighlighterAlpha()) }
+    var highlight by remember { mutableStateOf(host.selectionHighlighterLook()) }
     var table by remember { mutableStateOf(host.selectionTableLook()) }
     val onlyTables = remember { host.selectionOnlyTables() }
     val cells = remember { host.selectionTableCells() }
@@ -857,6 +857,10 @@ private fun SelectionStylePopup(host: SelectionMenuHost, onDismiss: () -> Unit) 
     fun restyleShapes(preview: Boolean = false, change: (com.xnotes.core.history.ShapeLook) -> com.xnotes.core.history.ShapeLook = { it }) {
         host.restyleSelectionShapes(preview, change)
         look = host.selectionShapeLook()
+    }
+    fun restyleHighlighters(preview: Boolean = false, change: (com.xnotes.core.tools.ToolConfig) -> com.xnotes.core.tools.ToolConfig = { it }) {
+        host.restyleSelectionHighlighters(preview, change)
+        highlight = host.selectionHighlighterLook()
     }
     fun restylePens(preview: Boolean = false, change: (com.xnotes.core.history.PenLook) -> com.xnotes.core.history.PenLook = { it }) {
         host.restyleSelectionPens(preview, change)
@@ -867,7 +871,7 @@ private fun SelectionStylePopup(host: SelectionMenuHost, onDismiss: () -> Unit) 
         boxStyle?.let { host.setSelectedBoxStyle(it, preview = false) }
         if (look != null) restyleShapes()
         if (pen != null) restylePens()
-        highlight?.let { host.restyleSelectionHighlighters(false, it) }
+        if (highlight != null) restyleHighlighters()
         if (table != null) host.restyleSelectionTables { it }
         onDismiss()
     }
@@ -877,13 +881,6 @@ private fun SelectionStylePopup(host: SelectionMenuHost, onDismiss: () -> Unit) 
             BoxStyleCard(style, host.hostRecentColors) { next, preview ->
                 boxStyle = next
                 host.setSelectedBoxStyle(next, preview)
-            }
-        }
-        pen?.let { p ->
-            PanelCard(padding = PaddingValues(6.dp)) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for (t in Tool.PENS) MenuTile(penIcon(t), stringResource(t.labelRes), t == p.tool, 44.dp) { if (t != p.tool) restylePens { it.asPen(t) } }
-                }
             }
         }
         val colourGroup: MenuGroup = {
@@ -926,173 +923,186 @@ private fun SelectionStylePopup(host: SelectionMenuHost, onDismiss: () -> Unit) 
                 host.restyleSelectionTables(preview) { next }
             }.forEach { MenuCard(it) }
         }
-        if (!onlyTables) MenuCard(buildList<MenuGroup> {
-            if (!fillsOnly) add(colourGroup)
-            host.selectionTapePattern()?.let { opened ->
-                add {
-                    var pattern by remember { mutableStateOf(opened) }
-                    val patterns = com.xnotes.core.model.TapePattern.entries
-                    Column(Modifier.padding(10.dp)) {
-                        PanelCaption(stringResource(R.string.caption_pattern))
-                        PanelSegmented(patterns.map { stringResource(it.labelRes) }, patterns.indexOf(pattern), { pattern = patterns[it]; host.setSelectionTapePattern(patterns[it]) })
-                    }
-                }
-            }
-            pen?.let { p ->
-                val c = p.config
-                if (p.tool == Tool.DASHED) {
-                    add { MenuSlider(stringResource(R.string.caption_dash), c.dashLength.toFloat(), 2f..40f, onChangeFinished = { restylePens() }) { v -> restylePens(true) { it.copy(config = it.config.copy(dashLength = v.toDouble())) } } }
-                    add { MenuSlider(stringResource(R.string.caption_gap), c.dashGap.toFloat(), 2f..40f, onChangeFinished = { restylePens() }) { v -> restylePens(true) { it.copy(config = it.config.copy(dashGap = v.toDouble())) } } }
-                }
-                // Neon paints at full strength whatever the opacity, so opacity hides under it, as on the pen.
-                if (!c.neon) add {
-                    MenuSwitch(stringResource(R.string.caption_opacity), c.opacityEnabled) { on -> restylePens { it.copy(config = it.config.copy(opacityEnabled = on)) } }
-                    if (c.opacityEnabled) {
-                        MenuSlider(stringResource(R.string.caption_intensity), ToolConversions.opacityToPercent(c.opacity).toFloat(), 10f..100f, step = 1f, child = true, onChangeFinished = { restylePens() }) { v ->
-                            restylePens(true) { it.copy(config = it.config.copy(opacity = ToolConversions.percentToOpacity(v.toDouble()))) }
-                        }
-                    }
-                }
-                if (p.tool != Tool.DASHED) add {
-                    MenuSwitch(stringResource(R.string.caption_neon), c.neon) { on -> restylePens { it.copy(config = it.config.copy(neon = on)) } }
-                    if (c.neon) {
-                        MenuSlider(stringResource(R.string.caption_glow_intensity), ToolConversions.neonStrengthToIntensity(c.neonStrength).toFloat(), 0f..100f, child = true, onChangeFinished = { restylePens() }) { v ->
-                            restylePens(true) { it.copy(config = it.config.copy(neonStrength = ToolConversions.intensityToNeonStrength(v.toDouble()))) }
-                        }
-                    }
-                }
-            }
-            highlight?.let { a ->
-                add {
+        if (!onlyTables) {
+            // Colour and thickness reach every selected kind; the rest is per kind, in a card of its own.
+            val shared = buildList<MenuGroup> {
+                if (!fillsOnly) add(colourGroup)
+                // The drag previews live and commits on release, so it is one undo step, not fifty.
+                if (!fillsOnly && sized != null) add {
                     MenuSlider(
-                        stringResource(R.string.caption_opacity), ToolConversions.highlighterAlphaToIntensity(a).toFloat(), 10f..100f, step = 1f,
-                        onChangeFinished = { highlight?.let { host.restyleSelectionHighlighters(false, it) } },
-                    ) { v ->
-                        val next = ToolConversions.intensityToHighlighterAlpha(v.toDouble())
-                        highlight = next
-                        host.restyleSelectionHighlighters(true, next)
+                        stringResource(R.string.caption_thickness),
+                        width,
+                        DrawStyle.MIN_WIDTH.toFloat()..DrawStyle.MAX_WIDTH.toFloat(),
+                        step = ToolConversions.WIDTH_STEP.toFloat(),
+                        onChangeFinished = { host.restyleSelection(null, null) },
+                    ) { w ->
+                        width = w
+                        host.restyleSelection(null, w.toDouble(), preview = true)
                     }
                 }
             }
-            effects.dashed?.let { on ->
-                add {
-                    MenuSwitch(stringResource(R.string.caption_dashed), on) { host.setSelectionEffects(dashed = it); effects = host.selectionEffects() }
-                    val l = look
-                    if (on && l != null) {
-                        MenuSlider(stringResource(R.string.caption_dash), l.dashLength.toFloat(), 2f..40f, child = true, onChangeFinished = { restyleShapes() }) { v -> restyleShapes(true) { it.copy(dashLength = v.toDouble()) } }
-                        MenuSlider(stringResource(R.string.caption_gap), l.dashGap.toFloat(), 2f..40f, child = true, onChangeFinished = { restyleShapes() }) { v -> restyleShapes(true) { it.copy(dashGap = v.toDouble()) } }
-                    }
-                }
-            }
-            effects.neon?.let { on ->
-                add {
-                    MenuSwitch(stringResource(R.string.caption_neon), on) { host.setSelectionEffects(neon = it); effects = host.selectionEffects() }
-                    val l = look
-                    if (on && l != null) {
-                        MenuSlider(stringResource(R.string.caption_glow_intensity), ToolConversions.neonStrengthToIntensity(l.neonStrength).toFloat(), 0f..100f, child = true, onChangeFinished = { restyleShapes() }) { v ->
-                            restyleShapes(true) { it.copy(neonStrength = ToolConversions.intensityToNeonStrength(v.toDouble())) }
-                        }
-                    }
-                }
-            }
-            effects.filled?.let { on ->
-                add {
-                    MenuSwitch(stringResource(R.string.caption_fill), on) { host.setSelectionEffects(filled = it); effects = host.selectionEffects(); look = host.selectionShapeLook() }
-                    val alpha = look?.fill?.a
-                    if (on && alpha != null) {
-                        val minPct = (com.xnotes.core.tools.ShapeConfig.FILL_ALPHA_MIN * 100).toFloat()
-                        MenuSlider(stringResource(R.string.caption_opacity), alpha / 2.55f, minPct..100f, step = 1f, child = true, onChangeFinished = { restyleShapes() }) { v ->
-                            restyleShapes(true) { it.copy(fill = it.fill?.copy(a = (v * 2.55f).roundToInt().coerceIn(0, 255))) }
-                        }
-                    }
-                }
-            }
-            if (fills.isNotEmpty()) add {
-                var fill by remember { mutableStateOf<Rgba?>(fills.first().copy(a = 255)) }
-                var editingFill by remember { mutableStateOf<Int?>(null) }
-                val outline = color
-                Column(Modifier.padding(10.dp)) {
-                    PanelCaption(stringResource(R.string.caption_fill_colour))
-                    // The toolbar's own swatches; tapping the chosen one again opens the picker on it, as the toolbar does.
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (!fillsOnly) {
-                            MatchDot(outline, selected = fill == null || fill == outline) {
-                                fill = null
-                                host.refillSelection(null)
+            val sections = listOf(
+                Tool.PEN to buildList<MenuGroup> {
+                    pen?.let { p ->
+                        val c = p.config
+                        add {
+                            Row(Modifier.padding(6.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                for (t in Tool.PENS) MenuTile(penIcon(t), stringResource(t.labelRes), t == p.tool, 44.dp) { if (t != p.tool) restylePens { it.asPen(t) } }
                             }
                         }
-                        host.shownSwatches.forEachIndexed { i, c ->
-                            val on = fill == c
-                            Box {
-                                ColorDot(c.toComposeColor(), selected = on) {
-                                    if (on) {
-                                        editingFill = i
-                                    } else {
-                                        fill = c
-                                        host.refillSelection(c)
+                        if (p.tool == Tool.DASHED) {
+                            add { MenuSlider(stringResource(R.string.caption_dash), c.dashLength.toFloat(), 2f..40f, onChangeFinished = { restylePens() }) { v -> restylePens(true) { it.copy(config = it.config.copy(dashLength = v.toDouble())) } } }
+                            add { MenuSlider(stringResource(R.string.caption_gap), c.dashGap.toFloat(), 2f..40f, onChangeFinished = { restylePens() }) { v -> restylePens(true) { it.copy(config = it.config.copy(dashGap = v.toDouble())) } } }
+                        }
+                        // Neon paints at full strength whatever the opacity, so opacity hides under it, as on the pen.
+                        if (!c.neon) add {
+                            MenuSwitch(stringResource(R.string.caption_opacity), c.opacityEnabled) { on -> restylePens { it.copy(config = it.config.copy(opacityEnabled = on)) } }
+                            if (c.opacityEnabled) {
+                                MenuSlider(stringResource(R.string.caption_intensity), ToolConversions.opacityToPercent(c.opacity).toFloat(), 10f..100f, step = 1f, child = true, onChangeFinished = { restylePens() }) { v ->
+                                    restylePens(true) { it.copy(config = it.config.copy(opacity = ToolConversions.percentToOpacity(v.toDouble()))) }
+                                }
+                            }
+                        }
+                        if (p.tool != Tool.DASHED) add {
+                            MenuSwitch(stringResource(R.string.caption_neon), c.neon) { on -> restylePens { it.copy(config = it.config.copy(neon = on)) } }
+                            if (c.neon) {
+                                MenuSlider(stringResource(R.string.caption_glow_intensity), ToolConversions.neonStrengthToIntensity(c.neonStrength).toFloat(), 0f..100f, child = true, onChangeFinished = { restylePens() }) { v ->
+                                    restylePens(true) { it.copy(config = it.config.copy(neonStrength = ToolConversions.intensityToNeonStrength(v.toDouble()))) }
+                                }
+                            }
+                        }
+                    }
+                },
+                Tool.HIGHLIGHTER to buildList<MenuGroup> {
+                    highlight?.let { h ->
+                        add {
+                            MenuSlider(
+                                stringResource(R.string.caption_intensity), ToolConversions.highlighterAlphaToIntensity(h.highlighterAlpha).toFloat(), 10f..100f, step = 1f,
+                                onChangeFinished = { restyleHighlighters() },
+                            ) { v -> restyleHighlighters(true) { it.copy(highlighterAlpha = ToolConversions.intensityToHighlighterAlpha(v.toDouble())) } }
+                        }
+                        add { MenuSwitch(stringResource(R.string.caption_inverse), h.highlighterInverse) { on -> restyleHighlighters { it.copy(highlighterInverse = on) } } }
+                    }
+                },
+                Tool.SHAPE to buildList<MenuGroup> {
+                    effects.dashed?.let { on ->
+                        add {
+                            MenuSwitch(stringResource(R.string.caption_dashed), on) { host.setSelectionEffects(dashed = it); effects = host.selectionEffects() }
+                            val l = look
+                            if (on && l != null) {
+                                MenuSlider(stringResource(R.string.caption_dash), l.dashLength.toFloat(), 2f..40f, child = true, onChangeFinished = { restyleShapes() }) { v -> restyleShapes(true) { it.copy(dashLength = v.toDouble()) } }
+                                MenuSlider(stringResource(R.string.caption_gap), l.dashGap.toFloat(), 2f..40f, child = true, onChangeFinished = { restyleShapes() }) { v -> restyleShapes(true) { it.copy(dashGap = v.toDouble()) } }
+                            }
+                        }
+                    }
+                    effects.neon?.let { on ->
+                        add {
+                            MenuSwitch(stringResource(R.string.caption_neon), on) { host.setSelectionEffects(neon = it); effects = host.selectionEffects() }
+                            val l = look
+                            if (on && l != null) {
+                                MenuSlider(stringResource(R.string.caption_glow_intensity), ToolConversions.neonStrengthToIntensity(l.neonStrength).toFloat(), 0f..100f, child = true, onChangeFinished = { restyleShapes() }) { v ->
+                                    restyleShapes(true) { it.copy(neonStrength = ToolConversions.intensityToNeonStrength(v.toDouble())) }
+                                }
+                            }
+                        }
+                    }
+                    effects.filled?.let { on ->
+                        add {
+                            MenuSwitch(stringResource(R.string.caption_fill), on) { host.setSelectionEffects(filled = it); effects = host.selectionEffects(); look = host.selectionShapeLook() }
+                            val alpha = look?.fill?.a
+                            if (on && alpha != null) {
+                                val minPct = (com.xnotes.core.tools.ShapeConfig.FILL_ALPHA_MIN * 100).toFloat()
+                                MenuSlider(stringResource(R.string.caption_opacity), alpha / 2.55f, minPct..100f, step = 1f, child = true, onChangeFinished = { restyleShapes() }) { v ->
+                                    restyleShapes(true) { it.copy(fill = it.fill?.copy(a = (v * 2.55f).roundToInt().coerceIn(0, 255))) }
+                                }
+                            }
+                        }
+                    }
+                    if (fills.isNotEmpty()) add {
+                        var fill by remember { mutableStateOf<Rgba?>(fills.first().copy(a = 255)) }
+                        var editingFill by remember { mutableStateOf<Int?>(null) }
+                        val outline = color
+                        Column(Modifier.padding(10.dp)) {
+                            PanelCaption(stringResource(R.string.caption_fill_colour))
+                            // The toolbar's own swatches; tapping the chosen one again opens the picker on it, as the toolbar does.
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (!fillsOnly) {
+                                    MatchDot(outline, selected = fill == null || fill == outline) {
+                                        fill = null
+                                        host.refillSelection(null)
                                     }
                                 }
-                                if (editingFill == i) {
-                                    // However the picker closes, the drag through it settles as one undo step.
-                                    val latest by rememberUpdatedState(fill)
-                                    DisposableEffect(Unit) { onDispose { host.refillSelection(latest) } }
-                                    ColorPickerPopup(
-                                        initial = c,
-                                        recents = host.hostRecentColors,
-                                        onDismiss = {
-                                            host.rememberSwatchColor(i)
-                                            editingFill = null
-                                        },
-                                        onPick = { picked ->
-                                            host.recolorSwatch(i, picked)
-                                            fill = picked
-                                            host.refillSelection(picked, preview = true)
-                                        },
-                                    )
+                                host.shownSwatches.forEachIndexed { i, c ->
+                                    val on = fill == c
+                                    Box {
+                                        ColorDot(c.toComposeColor(), selected = on) {
+                                            if (on) {
+                                                editingFill = i
+                                            } else {
+                                                fill = c
+                                                host.refillSelection(c)
+                                            }
+                                        }
+                                        if (editingFill == i) {
+                                            // However the picker closes, the drag through it settles as one undo step.
+                                            val latest by rememberUpdatedState(fill)
+                                            DisposableEffect(Unit) { onDispose { host.refillSelection(latest) } }
+                                            ColorPickerPopup(
+                                                initial = c,
+                                                recents = host.hostRecentColors,
+                                                onDismiss = {
+                                                    host.rememberSwatchColor(i)
+                                                    editingFill = null
+                                                },
+                                                onPick = { picked ->
+                                                    host.recolorSwatch(i, picked)
+                                                    fill = picked
+                                                    host.refillSelection(picked, preview = true)
+                                                },
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                }
-            }
-            host.selectionCount()?.let { sc ->
-                add {
-                    MenuRow(stringResource(countLabel(sc.kind))) {
-                        MenuStepper(
-                            "${sc.n}", stringResource(R.string.count_fewer), stringResource(R.string.count_more), Modifier.width(116.dp),
-                            canLess = sc.n > sc.range.first, canMore = sc.n < sc.range.last,
-                            onLess = { host.setSelectionCount(sc.n - 1) }, onMore = { host.setSelectionCount(sc.n + 1) },
-                        )
+                    host.selectionCount()?.let { sc ->
+                        add {
+                            MenuRow(stringResource(countLabel(sc.kind))) {
+                                MenuStepper(
+                                    "${sc.n}", stringResource(R.string.count_fewer), stringResource(R.string.count_more), Modifier.width(116.dp),
+                                    canLess = sc.n > sc.range.first, canMore = sc.n < sc.range.last,
+                                    onLess = { host.setSelectionCount(sc.n - 1) }, onMore = { host.setSelectionCount(sc.n + 1) },
+                                )
+                            }
+                        }
                     }
-                }
+                },
+                Tool.TAPE to buildList<MenuGroup> {
+                    host.selectionTapePattern()?.let { opened ->
+                        add {
+                            var pattern by remember { mutableStateOf(opened) }
+                            val patterns = com.xnotes.core.model.TapePattern.entries
+                            Column(Modifier.padding(10.dp)) {
+                                PanelCaption(stringResource(R.string.caption_pattern))
+                                PanelSegmented(patterns.map { stringResource(it.labelRes) }, patterns.indexOf(pattern), { pattern = patterns[it]; host.setSelectionTapePattern(patterns[it]) })
+                            }
+                        }
+                    }
+                },
+            ).filter { it.second.isNotEmpty() }
+            val captioned = sections.size + (if (shared.isEmpty()) 0 else 1) > 1
+            MenuCard(shared)
+            for ((kind, groups) in sections) {
+                if (captioned) PanelCaption(stringResource(kind.labelRes), Modifier.padding(start = 10.dp, top = 4.dp))
+                MenuCard(groups)
             }
-            // The drag previews live and commits on release, so it is one undo step, not fifty.
-            if (!fillsOnly && sized != null) add {
-                MenuSlider(
-                    stringResource(R.string.caption_thickness),
-                    width,
-                    DrawStyle.MIN_WIDTH.toFloat()..DrawStyle.MAX_WIDTH.toFloat(),
-                    step = ToolConversions.WIDTH_STEP.toFloat(),
-                    onChangeFinished = { host.restyleSelection(null, null) },
-                ) { w ->
-                    width = w
-                    host.restyleSelection(null, w.toDouble(), preview = true)
-                }
-            }
-        })
+        }
         if (!onlyTables) table?.let { t ->
             t.groups(color, host.hostRecentColors, null, emptyList()) { next, preview ->
                 table = next
                 host.restyleSelectionTables(preview) { next }
             }.forEach { MenuCard(it) }
-        }
-        if (!fillsOnly) {
-            Text(
-                stringResource(R.string.change_style_hint),
-                color = palette.textDim.toComposeColor(),
-                fontSize = 12.sp,
-                modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 2.dp),
-            )
         }
     }
 }

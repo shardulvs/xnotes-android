@@ -9889,8 +9889,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     override fun selectionShapeLook() = controller.selectionShapeLook()
     override fun selectionPenLook() = controller.selectionPenLook()
-    override fun selectionHighlighterAlpha() = controller.selectionHighlighterAlpha()
-    override fun restyleSelectionHighlighters(preview: Boolean, alpha: Double) = controller.restyleSelectionHighlighters(preview, alpha)
+    override fun selectionHighlighterLook() = controller.selectionHighlighterLook()
+    override fun restyleSelectionHighlighters(preview: Boolean, change: (com.xnotes.core.tools.ToolConfig) -> com.xnotes.core.tools.ToolConfig) =
+        controller.restyleSelectionHighlighters(preview, change)
     override fun selectionTableLook() = controller.selectionTableLook()
     override fun selectionOnlyTables() = controller.selectionOnlyTables()
     override fun restyleSelectionTables(preview: Boolean, change: (com.xnotes.core.model.TableLook) -> com.xnotes.core.model.TableLook) = controller.restyleSelectionTables(preview, change)
