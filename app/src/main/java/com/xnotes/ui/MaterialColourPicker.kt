@@ -47,10 +47,10 @@ import com.xnotes.ui.theme.toComposeColor
 private data class ColourPreset(@param:StringRes val name: Int, val accent: Rgba, val surface: Rgba? = null)
 private fun rgb(value: Int) = Rgba.fromArgb(value or (0xff shl 24))
 
-// Row one wears the launcher icons' colours; then Base2Tone D3 accents and B3 surfaces (assets/licenses/base2tone.txt).
+// Row one wears the launcher icons' colours, Cobalt aside; then Base2Tone D3 accents and B3 surfaces (assets/licenses/base2tone.txt).
 private val colourPresets = listOf(
     ColourPreset(R.string.material_bubblegum, Preferences.DEFAULT_MATERIAL_ACCENT, Preferences.DEFAULT_MATERIAL_SURFACE),
-    ColourPreset(R.string.material_rose, rgb(0xff6b8e), rgb(0xf5f0e4)),
+    ColourPreset(R.string.material_cobalt, rgb(0x2f6fe4), rgb(0x1b275f)),
     ColourPreset(R.string.material_lime, rgb(0xc8f55a), rgb(0x7a5cff)),
     ColourPreset(R.string.material_aqua, rgb(0x7df4ea), rgb(0x2fa6b3)),
     ColourPreset(R.string.material_morning, rgb(0x9a7c42), rgb(0x3d75e6)),
