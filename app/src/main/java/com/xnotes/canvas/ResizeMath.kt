@@ -106,6 +106,41 @@ object ResizeMath {
         ResizeHandle(HandleId.L, obb.localToWorld(Pt(-obb.halfW, 0.0))),
     )
 
+    /**
+     * The line drawn for handle [id], [gap] outside [obb] so it never covers the content: an L bracket
+     * with [arm]-long legs round a corner, or a pill [arm] each way along a side. Null for a line's ends.
+     */
+    fun handleMark(obb: Obb, id: HandleId, gap: Double, arm: Double): List<Pt>? {
+        val (sx, sy) = when (id) {
+            HandleId.TL -> -1 to -1
+            HandleId.TR -> 1 to -1
+            HandleId.BL -> -1 to 1
+            HandleId.BR -> 1 to 1
+            HandleId.L -> -1 to 0
+            HandleId.R -> 1 to 0
+            HandleId.T -> 0 to -1
+            HandleId.B -> 0 to 1
+            else -> return null
+        }
+        val x = obb.halfW + gap
+        val y = obb.halfH + gap
+        val local = when {
+            sx != 0 && sy != 0 -> listOf(
+                Pt(sx * (x - minOf(arm, x)), sy * y),
+                Pt(sx * x, sy * y),
+                Pt(sx * x, sy * (y - minOf(arm, y))),
+            )
+            sx != 0 -> minOf(arm, obb.halfH).let { listOf(Pt(sx * x, -it), Pt(sx * x, it)) }
+            else -> minOf(arm, obb.halfW).let { listOf(Pt(-it, sy * y), Pt(it, sy * y)) }
+        }
+        return local.map(obb::localToWorld)
+    }
+
+    /** Handle-mark gap from the box, leg length and line width, in screen px. */
+    const val MARK_GAP_PX = 6.0
+    const val MARK_ARM_PX = 13.0
+    const val MARK_WIDTH_PX = 4.5
+
     /** Top-edge midpoint of an oriented box in world space (the rotate stem's base). */
     fun obbTopMid(obb: Obb): Pt = obb.localToWorld(Pt(0.0, -obb.halfH))
 

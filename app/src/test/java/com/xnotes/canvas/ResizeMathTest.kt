@@ -268,4 +268,11 @@ class ResizeMathTest {
         }
         assertEquals("twice as tall as wide", Pt(110.0, 220.0), ResizeMath.drawnEnd(drawing(ArrowKinds.UP_DOWN), Pt(110.0, 120.0), perfect = true))
     }
+
+    @Test fun handleMarksSitOutsideTheBox() {
+        val box = Obb(Pt(0.0, 0.0), 50.0, 20.0, 0.0)
+        assertEquals(listOf(Pt(-45.0, -25.0), Pt(-55.0, -25.0), Pt(-55.0, -15.0)), ResizeMath.handleMark(box, HandleId.TL, 5.0, 10.0))
+        assertEquals(listOf(Pt(55.0, -10.0), Pt(55.0, 10.0)), ResizeMath.handleMark(box, HandleId.R, 5.0, 10.0))
+        assertEquals(null, ResizeMath.handleMark(box, HandleId.START, 5.0, 10.0))
+    }
 }

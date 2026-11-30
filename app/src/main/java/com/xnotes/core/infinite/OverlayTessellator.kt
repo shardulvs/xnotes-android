@@ -81,7 +81,7 @@ object OverlayTessellator {
         accent: Rgba,
         tolerance: Double,
         devicePxPerDp: Double = 1.0,
-        handles: List<Pt>? = null,
+        handles: List<com.xnotes.canvas.ResizeHandle>? = null,
         vertexDots: List<Pt> = emptyList(),
         edgeDots: List<Pt> = emptyList(),
         knobs: List<Pt> = emptyList(),
@@ -96,8 +96,18 @@ object OverlayTessellator {
 
         val marks = MeshBuilder()
         val handleHalf = HANDLE_PX / zoom / 2.0
-        for (c in handles ?: com.xnotes.canvas.ResizeMath.obbHandles(box).map { it.content }) {
-            marks.rect(c.x - handleHalf, c.y - handleHalf, handleHalf * 2, handleHalf * 2)
+        val markHalf = com.xnotes.canvas.ResizeMath.MARK_WIDTH_PX / zoom / 2.0
+        for (h in handles ?: com.xnotes.canvas.ResizeMath.obbHandles(box)) {
+            val mark = com.xnotes.canvas.ResizeMath.handleMark(
+                box, h.id, com.xnotes.canvas.ResizeMath.MARK_GAP_PX / zoom, com.xnotes.canvas.ResizeMath.MARK_ARM_PX / zoom,
+            )
+            if (mark == null) {
+                val c = h.content
+                marks.rect(c.x - handleHalf, c.y - handleHalf, handleHalf * 2, handleHalf * 2)
+                continue
+            }
+            marks.polylineRibbon(mark, markHalf, closed = false, tolerance = tolerance)
+            for (end in listOf(mark.first(), mark.last())) marks.circle(end.x, end.y, markHalf, tolerance)
         }
         if (grip) {
             // The stem out to the grip, so it reads as attached rather than floating. Solid: it is a

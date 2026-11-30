@@ -5404,7 +5404,15 @@ class InteractionController(
                         r.fillCircle(grip, side * 0.6, sel)
                     }
                 }
+                val markBox = selectionChromeBox()?.let { it.copy(center = Pt(it.center.x + moveOffset.x, it.center.y + moveOffset.y)) }
+                val markPen = Pen(sel, ResizeMath.MARK_WIDTH_PX, cosmetic = true)
                 for (h in selectionResizeHandles()) {
+                    val mark = markBox?.let { ResizeMath.handleMark(it, h.id, ResizeMath.MARK_GAP_PX / state.zoom, ResizeMath.MARK_ARM_PX / state.zoom) }
+                    if (mark != null) {
+                        r.strokePolyline(mark, markPen)
+                        for (end in listOf(mark.first(), mark.last())) r.fillCircle(end, ResizeMath.MARK_WIDTH_PX / 2 / state.zoom, sel)
+                        continue
+                    }
                     val c = Pt(h.content.x + moveOffset.x, h.content.y + moveOffset.y)
                     r.fillRect(Rect(c.x - side / 2, c.y - side / 2, side, side), sel)
                 }
