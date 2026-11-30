@@ -86,6 +86,14 @@ class LiveRestyle<S>(private val read: (CanvasItem) -> S?, private val write: (C
             write = { item, look -> look.applyTo(item as com.xnotes.core.model.TableItem) },
         )
 
+        fun highlighters() = LiveRestyle<Double>(
+            read = { item -> (item as? Stroke)?.takeIf { it.tool == Tool.HIGHLIGHTER }?.config?.highlighterAlpha },
+            write = { item, alpha ->
+                (item as Stroke).config = item.config.copy(highlighterAlpha = alpha)
+                item.invalidate()
+            },
+        )
+
         fun pens() = LiveRestyle<PenLook>(
             read = { item -> (item as? Stroke)?.takeIf { it.tool in Tool.PENS }?.let { PenLook(it.tool, it.config) } },
             write = { item, look ->

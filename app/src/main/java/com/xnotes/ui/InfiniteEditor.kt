@@ -859,6 +859,13 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
     override fun selectionShapeLook() = shapeLook.first(selection.items)
     override fun selectionPenLook() = penLook.first(selection.items)
 
+    private val highlighterLook = com.xnotes.core.history.LiveRestyle.highlighters()
+
+    override fun selectionHighlighterAlpha() = highlighterLook.first(selection.items)
+
+    override fun restyleSelectionHighlighters(preview: Boolean, alpha: Double) =
+        settleLook(highlighterLook.apply(selection.items, preview) { alpha })
+
     override fun restyleSelectionShapes(preview: Boolean, change: (com.xnotes.core.history.ShapeLook) -> com.xnotes.core.history.ShapeLook) =
         settleLook(shapeLook.apply(selection.items, preview, change))
 

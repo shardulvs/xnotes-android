@@ -202,6 +202,8 @@ interface SelectionMenuHost : SwatchHost {
     fun restyleSelectionShapes(preview: Boolean = false, change: (com.xnotes.core.history.ShapeLook) -> com.xnotes.core.history.ShapeLook) {}
     fun selectionPenLook(): com.xnotes.core.history.PenLook? = null
     fun restyleSelectionPens(preview: Boolean = false, change: (com.xnotes.core.history.PenLook) -> com.xnotes.core.history.PenLook) {}
+    fun selectionHighlighterAlpha(): Double? = null
+    fun restyleSelectionHighlighters(preview: Boolean, alpha: Double) {}
     fun selectionTableLook(): com.xnotes.core.model.TableLook? = null
     fun selectionOnlyTables(): Boolean = false
     fun restyleSelectionTables(preview: Boolean = false, change: (com.xnotes.core.model.TableLook) -> com.xnotes.core.model.TableLook) {}
@@ -847,6 +849,7 @@ private fun SelectionStylePopup(host: SelectionMenuHost, onDismiss: () -> Unit) 
     var boxStyle by remember { mutableStateOf(textBox?.box) }
     var look by remember { mutableStateOf(host.selectionShapeLook()) }
     var pen by remember { mutableStateOf(host.selectionPenLook()) }
+    var highlight by remember { mutableStateOf(host.selectionHighlighterAlpha()) }
     var table by remember { mutableStateOf(host.selectionTableLook()) }
     val onlyTables = remember { host.selectionOnlyTables() }
     val cells = remember { host.selectionTableCells() }
@@ -864,6 +867,7 @@ private fun SelectionStylePopup(host: SelectionMenuHost, onDismiss: () -> Unit) 
         boxStyle?.let { host.setSelectedBoxStyle(it, preview = false) }
         if (look != null) restyleShapes()
         if (pen != null) restylePens()
+        highlight?.let { host.restyleSelectionHighlighters(false, it) }
         if (table != null) host.restyleSelectionTables { it }
         onDismiss()
     }
@@ -955,6 +959,18 @@ private fun SelectionStylePopup(host: SelectionMenuHost, onDismiss: () -> Unit) 
                         MenuSlider(stringResource(R.string.caption_glow_intensity), ToolConversions.neonStrengthToIntensity(c.neonStrength).toFloat(), 0f..100f, child = true, onChangeFinished = { restylePens() }) { v ->
                             restylePens(true) { it.copy(config = it.config.copy(neonStrength = ToolConversions.intensityToNeonStrength(v.toDouble()))) }
                         }
+                    }
+                }
+            }
+            highlight?.let { a ->
+                add {
+                    MenuSlider(
+                        stringResource(R.string.caption_opacity), ToolConversions.highlighterAlphaToIntensity(a).toFloat(), 10f..100f, step = 1f,
+                        onChangeFinished = { highlight?.let { host.restyleSelectionHighlighters(false, it) } },
+                    ) { v ->
+                        val next = ToolConversions.intensityToHighlighterAlpha(v.toDouble())
+                        highlight = next
+                        host.restyleSelectionHighlighters(true, next)
                     }
                 }
             }

@@ -4410,6 +4410,13 @@ class InteractionController(
     fun selectionShapeLook() = shapeLook.first(selection.map { it.item })
     fun selectionPenLook() = penLook.first(selection.map { it.item })
 
+    private val highlighterLook = com.xnotes.core.history.LiveRestyle.highlighters()
+
+    fun selectionHighlighterAlpha() = highlighterLook.first(selection.map { it.item })
+
+    fun restyleSelectionHighlighters(preview: Boolean, alpha: Double) =
+        settleLook(highlighterLook.apply(selection.map { it.item }, preview) { alpha })
+
     fun restyleSelectionShapes(preview: Boolean, change: (com.xnotes.core.history.ShapeLook) -> com.xnotes.core.history.ShapeLook) =
         settleLook(shapeLook.apply(selection.map { it.item }, preview, change))
 
