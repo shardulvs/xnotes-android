@@ -21,19 +21,20 @@ class MaterialPaletteTest {
         assertFalse(Palette.material("light", light).isDark)
     }
 
-    @Test fun seededLightSurfacesStepDownFromWhitePaper() {
-        val m = MaterialColors.seeded(seed, dark = false)
-        assertEquals(Rgba(255, 255, 255, 255), m.surfaceContainerLowest)
-        val p = Palette.materialLight(m)
-        assertEquals(m.surfaceContainerLowest, p.paper)
-        assertTrue(luminance(p.paper) > luminance(p.menuBg))
-        assertTrue(luminance(p.menuBg) > luminance(p.panel))
-        assertTrue(luminance(p.panel) > luminance(p.bg))
-        assertTrue(luminance(p.bg) > luminance(p.surface))
-        assertTrue(luminance(p.surface) > luminance(p.surfaceHi))
-        assertTrue(luminance(p.text) < 0.3)
-        // The backstage background must sit visibly below white paper, not wash out.
-        assertTrue(luminance(p.menuBg) < 0.95)
+    @Test fun seededLightIsWhiteChromeOverAGreyDesk() {
+        val white = Rgba(255, 255, 255, 255)
+        for (surfaceSeed in listOf(null, Rgba(122, 92, 255), Rgba(205, 169, 86))) {
+            val p = Palette.materialLight(MaterialColors.seeded(seed, dark = false, surfaceSeed = surfaceSeed))
+            for (c in listOf(p.paper, p.panel, p.menuBg, p.surface)) assertEquals(white, c)
+            // Pages read as sheets on the desk; controls on a white sheet sit a shade below it.
+            assertTrue(luminance(p.bg) < 0.95)
+            assertTrue(luminance(p.surfaceHi) < luminance(p.menuBg))
+            for (c in listOf(p.bg, p.surfaceHi, p.border, p.paperBorder, p.text, p.textDim)) {
+                assertEquals(c.r, c.g)
+                assertEquals(c.g, c.b)
+            }
+            assertTrue(luminance(p.text) < 0.3)
+        }
     }
 
     @Test fun seededDarkSurfacesStayDarkWithPastelPrimary() {

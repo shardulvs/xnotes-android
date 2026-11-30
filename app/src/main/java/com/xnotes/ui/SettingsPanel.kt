@@ -69,17 +69,19 @@ private const val PAGE_MS = 220
 
 /**
  * The panel's three layers: the sheet, a card on it, and a button raised off a card. Dark sits each
- * a step under the chrome's own lifts, which glare once they cover a whole panel; light and OLED
- * (whose menu is already its darkest tone) keep the chrome's.
+ * a step under the chrome's own lifts, which glare once they cover a whole panel; OLED (whose menu
+ * is already its darkest tone) keeps the chrome's. Light is a white sheet whose fills are pale greys.
  */
 internal class PanelColors(val sheet: Color, val card: Color, val raised: Color)
 
 @Composable
 internal fun panelColors(): PanelColors {
     val p = LocalPalette.current
-    val deep = p.isDark && p.menuBg != p.bg
-    return if (deep) PanelColors(p.bg.toComposeColor(), p.menuBg.toComposeColor(), p.surface.toComposeColor())
-    else PanelColors(p.menuBg.toComposeColor(), p.surface.toComposeColor(), p.surfaceHi.toComposeColor())
+    return when {
+        p.isDark && p.menuBg != p.bg -> PanelColors(p.bg.toComposeColor(), p.menuBg.toComposeColor(), p.surface.toComposeColor())
+        p.isDark -> PanelColors(p.menuBg.toComposeColor(), p.surface.toComposeColor(), p.surfaceHi.toComposeColor())
+        else -> PanelColors(p.menuBg.toComposeColor(), p.bg.toComposeColor(), p.surfaceHi.toComposeColor())
+    }
 }
 
 /** The gear, and the panel [content] fills while [open]. */
@@ -111,21 +113,31 @@ internal fun <P> PanelPages(page: P, depth: (P) -> Int, content: @Composable Col
     ) { p -> Column(Modifier.fillMaxWidth()) { content(p) } }
 }
 
-/** A raised block of related controls on the panel. */
+/** A block of related controls on the panel: a raised card in dark, flat on the white sheet in light. */
 @Composable
 internal fun PanelCard(
     modifier: Modifier = Modifier,
     padding: PaddingValues = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 14.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val flat = !LocalPalette.current.isDark
     Column(
         modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.medium)
-            .background(panelColors().card)
+            .then(if (flat) Modifier else Modifier.background(panelColors().card))
             .padding(padding),
         content = content,
     )
+}
+
+/** The space between groups on a panel's front page; light, whose cards are flat, rules a hairline across it. */
+@Composable
+internal fun PanelGap() {
+    val palette = LocalPalette.current
+    Box(Modifier.fillMaxWidth().height(10.dp), contentAlignment = Alignment.Center) {
+        if (!palette.isDark) Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(1.dp).background(palette.border.toComposeColor()))
+    }
 }
 
 /** A sub-page's title row: Back, the [title], and an optional Reset. */

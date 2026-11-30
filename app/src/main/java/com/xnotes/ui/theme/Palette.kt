@@ -44,21 +44,19 @@ data class Palette(
             else -> materialDark(m)
         }
 
-        /** Light sits a few tone steps below white so panels and the backstage keep visible
-         *  depth against white paper instead of washing out near the top of the ladder. */
+        /** Clean white: bars, menus and paper are white over a pale grey desk, edged by hairlines, not grey fills. */
         fun materialLight(m: MaterialColors): Palette = Palette(
-            bg = m.surfaceContainerHighest,
-            panel = m.surfaceContainerHigh,
+            bg = m.surfaceContainer,
+            panel = m.surfaceContainerLowest,
             paper = m.surfaceContainerLowest,
-            paperBorder = m.outline,
+            paperBorder = ColorMath.mix(m.outlineVariant, m.surfaceContainerLowest, 0.2),
             accent = m.primary,
-            // Raw outlineVariant reads too hard against the chrome; sink it a third of the way in.
-            border = ColorMath.mix(m.outlineVariant, m.surfaceContainer, 0.35),
+            border = m.surfaceContainerHighest,
             text = m.onSurface,
-            textDim = m.onSurfaceVariant,
-            surface = m.surfaceDim,
-            surfaceHi = ColorMath.darken(m.surfaceDim, 0.06),
-            menuBg = m.surfaceContainer,
+            textDim = ColorMath.mix(m.onSurfaceVariant, m.outline, 0.5),
+            surface = m.surfaceContainerLowest,
+            surfaceHi = m.surfaceContainerHigh,
+            menuBg = m.surfaceContainerLowest,
             isDark = false,
             materialColors = m,
         )

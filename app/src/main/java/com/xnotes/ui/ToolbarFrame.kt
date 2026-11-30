@@ -14,7 +14,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -331,6 +333,23 @@ internal fun Modifier.barPill(): Modifier {
     return shadow(6.dp, shape).clip(shape).background(palette.panel.toComposeColor()).border(1.dp, palette.border.toComposeColor(), shape)
 }
 
+/** Light docks white strips beside white pages, so a hairline on the strip's [side] facing them keeps the two apart. */
+@Composable
+internal fun Modifier.dockedEdge(side: ToolbarPosition): Modifier {
+    val palette = LocalPalette.current
+    if (palette.isDark) return this
+    val line = palette.border.toComposeColor()
+    return drawBehind {
+        val w = 1.dp.toPx()
+        when (side) {
+            ToolbarPosition.TOP -> drawRect(line, Offset.Zero, Size(size.width, w))
+            ToolbarPosition.BOTTOM -> drawRect(line, Offset(0f, size.height - w), Size(size.width, w))
+            ToolbarPosition.LEFT -> drawRect(line, Offset.Zero, Size(w, size.height))
+            ToolbarPosition.RIGHT -> drawRect(line, Offset(size.width - w, 0f), Size(w, size.height))
+        }
+    }
+}
+
 /**
  * A long press on the bar lifts it for [move]; the drag that follows carries it, and it is put down
  * where the finger leaves. Until the press has lasted, a tap, a scroll and a colour pulled off the
@@ -395,7 +414,13 @@ internal fun ToolbarFrame(
     val glide = remember { ToolGlide() }
     val palette = LocalPalette.current
     // Docked, the strip fills its edge; floating, a pill only as long as its tools, up to that edge.
-    val surface = if (!look.floating) Modifier.background(palette.panel.toComposeColor()) else Modifier.barPill()
+    val inner = when (look.position) {
+        ToolbarPosition.TOP -> ToolbarPosition.BOTTOM
+        ToolbarPosition.BOTTOM -> ToolbarPosition.TOP
+        ToolbarPosition.LEFT -> ToolbarPosition.RIGHT
+        ToolbarPosition.RIGHT -> ToolbarPosition.LEFT
+    }
+    val surface = if (!look.floating) Modifier.background(palette.panel.toComposeColor()).dockedEdge(inner) else Modifier.barPill()
     val stretch = when {
         look.floating -> Modifier
         bar.vertical -> Modifier.fillMaxHeight()

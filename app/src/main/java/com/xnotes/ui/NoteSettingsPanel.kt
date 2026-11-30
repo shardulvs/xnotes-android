@@ -134,7 +134,7 @@ private fun NotePanel(editor: Editor, fullscreen: Boolean, onToggleFullscreen: (
 private fun ColumnScope.HomePage(editor: Editor, fullscreen: Boolean, onToggleFullscreen: () -> Unit, go: (NotePage) -> Unit, close: () -> Unit) {
     val vs = editor.viewSettings
     PageCard(editor)
-    Spacer(Modifier.height(10.dp))
+    PanelGap()
     PanelCard {
         val prefs = editor.preferences
         PanelCaption(stringResource(R.string.title_zoom)) {
@@ -151,7 +151,7 @@ private fun ColumnScope.HomePage(editor: Editor, fullscreen: Boolean, onToggleFu
             FitTile(stringResource(R.string.fit_height_short), XnotesIcons.fitHeight, Modifier.weight(1f)) { editor.fitHeight() }
         }
     }
-    Spacer(Modifier.height(10.dp))
+    PanelGap()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         QuickTile(XnotesIcons.fullscreen, stringResource(R.string.toolbar_fullscreen), fullscreenState(fullscreen), fullscreen, Modifier.weight(1f)) { onToggleFullscreen() }
         // Turning it either way shuts the panel, so the page is in view as the bar or the islands come.
@@ -177,7 +177,7 @@ private fun ColumnScope.HomePage(editor: Editor, fullscreen: Boolean, onToggleFu
             enabled = vs.verticalScroll,
         ) { editor.setAutoScroll(!editor.autoScrollOn) }
     }
-    Spacer(Modifier.height(10.dp))
+    PanelGap()
     PanelCard(padding = PaddingValues(0.dp)) {
         // Styles and Margins change the pages, which a read-only note leaves as they are.
         if (!editor.readOnly) {

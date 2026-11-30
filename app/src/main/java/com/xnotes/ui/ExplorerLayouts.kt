@@ -336,7 +336,8 @@ internal fun ColumnsBody(
                                             .background(
                                                 when {
                                                     sel -> palette.selectionBackground.toComposeColor()
-                                                    onPath -> palette.surfaceHi.toComposeColor()
+                                                    // A lift on the desk: lighter in dark, white in light.
+                                                    onPath -> (if (palette.isDark) palette.surfaceHi else palette.surface).toComposeColor()
                                                     else -> Color.Transparent
                                                 },
                                             )

@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xnotes.settings.ToolbarPosition
 import com.xnotes.R
 import com.xnotes.core.model.Rgba
 import com.xnotes.core.pal.FontFace
@@ -99,7 +100,7 @@ fun TextFormatBar(editor: Editor) {
     var tableDialog by remember { mutableStateOf(false) }
     // Docked, the strip fills the bottom edge; floating, a pill only as long as its controls.
     val floating = LocalToolbarLook.current.floating
-    val frame = if (floating) Modifier.barPill() else Modifier.fillMaxWidth().background(palette.panel.toComposeColor())
+    val frame = if (floating) Modifier.barPill() else Modifier.fillMaxWidth().background(palette.panel.toComposeColor()).dockedEdge(ToolbarPosition.TOP)
 
     // The bar rides the bottom edge, so its tips open upward.
     CompositionLocalProvider(LocalTipSide provides TipSide.ABOVE) {

@@ -88,6 +88,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.xnotes.settings.ToolbarPosition
 import com.xnotes.R
 import com.xnotes.core.model.Page
 import com.xnotes.core.model.Rgba
@@ -143,7 +144,8 @@ fun SidePanel(
         Modifier
             .width(224.dp)
             .fillMaxHeight()
-            .background(palette.panel.toComposeColor()),
+            .background(palette.panel.toComposeColor())
+            .dockedEdge(ToolbarPosition.RIGHT),
     ) {
         PanelTabs(editor)
         Box(Modifier.fillMaxWidth().weight(1f)) {
