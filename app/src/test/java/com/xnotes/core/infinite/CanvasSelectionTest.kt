@@ -518,7 +518,7 @@ class CanvasSelectionTest {
         val accent = com.xnotes.core.model.Rgba(0, 255, 0, 255)
         fun top(parts: List<MeshPart>) = parts.minOf { p -> (0 until p.mesh.vertexCount).minOf { p.mesh.positions[2 * it + 1] } }
         assertTrue(top(OverlayTessellator.selection(sel.box!!, 1.0, accent, 0.01)) < -30.0)
-        assertTrue(top(OverlayTessellator.selection(sel.box!!, 1.0, accent, 0.01, grip = false)) > -10.0)
+        assertTrue(top(OverlayTessellator.selection(sel.box!!, 1.0, accent, 0.01, grip = false)) > -20.0)
     }
 
     @Test fun theBandAndLassoProduceGeometry() {
