@@ -30,17 +30,41 @@ class MaterialSchemeTest {
     }
 
     @Test fun fidelityMoodExamplesKeepTheirContainers() {
-        val expected = listOf(
-            Triple(0x800000, 0x570000, 0xffb4a8),
-            Triple(0xf2b8b5, 0x805351, 0xffdad7),
-            Triple(0xff5733, 0xb72301, 0xffb4a4),
-        )
-        for ((seed, lightPrimary, darkPrimary) in expected) {
+        val expected = listOf(0x800000 to 0xffb4a8, 0xf2b8b5 to 0xffdad7, 0xff5733 to 0xffb4a4)
+        for ((seed, darkPrimary) in expected) {
             for (dark in listOf(false, true)) {
                 val m = MaterialColors.seeded(rgb(seed), dark, MaterialStyle.FIDELITY)
-                assertEquals(rgb(if (dark) darkPrimary else lightPrimary), m.primary)
+                if (dark) assertEquals(rgb(darkPrimary), m.primary)
                 assertEquals(rgb(seed), m.primaryContainer)
             }
+        }
+    }
+
+    @Test fun lightAccentKeepsThePickedColour() {
+        // Already dark enough for white text: the pick itself in every style that keeps its hue and strength.
+        val maroon = rgb(0x800000)
+        for (style in listOf(MaterialStyle.TONAL_SPOT, MaterialStyle.VIBRANT, MaterialStyle.FIDELITY, MaterialStyle.RAINBOW)) {
+            val primary = MaterialColors.seeded(maroon, false, style).primary
+            val close = listOf(primary.r - maroon.r, primary.g - maroon.g, primary.b - maroon.b).all { kotlin.math.abs(it) <= 2 }
+            assertTrue("$style $primary", close)
+        }
+        // Too light for white text: the same hue and strength, darkened to tone 48, not Material's mauve.
+        val pink = MaterialColors.seeded(rgb(0xff6b9a), false)
+        val hct = com.xnotes.vendor.materialcolor.hct.Hct.fromInt(pink.primary.toArgb())
+        assertEquals(48.0, hct.tone, 0.5)
+        assertTrue("chroma ${hct.chroma}", hct.chroma > 55)
+        assertTrue(contrast(pink.onPrimary, pink.primary) >= 4.5)
+    }
+
+    @Test fun lightSurfacesStayNeutralWhateverTheSurfaceColour() {
+        fun neutral(c: Rgba) = c.r == c.g && c.g == c.b
+        for (style in MaterialStyle.entries) for (surface in listOf(0x7a5cff, 0xff0000, 0xf5f0e4, 0x2fa6b3)) {
+            val m = MaterialColors.seeded(rgb(0xff6b9a), false, style, rgb(surface))
+            val roles = listOf(
+                m.background, m.surface, m.surfaceDim, m.surfaceContainerLowest, m.surfaceContainer,
+                m.surfaceContainerHighest, m.onSurface, m.onSurfaceVariant, m.outline, m.outlineVariant,
+            )
+            assertTrue("$style ${surface.toString(16)} $roles", roles.all(::neutral))
         }
     }
 
@@ -180,7 +204,8 @@ class MaterialSchemeTest {
             assertEquals(surfaces(blue), surfaces(dual))
             assertEquals(accents(blue), accents(reverse))
             assertEquals(surfaces(red), surfaces(reverse))
-            if (style != MaterialStyle.MONOCHROME && style != MaterialStyle.RAINBOW) {
+            // Light surfaces are neutral whatever the surface colour.
+            if (dark && style != MaterialStyle.MONOCHROME && style != MaterialStyle.RAINBOW) {
                 assertNotEquals(surfaces(red), surfaces(dual))
             } else {
                 assertEquals(red, dual)
