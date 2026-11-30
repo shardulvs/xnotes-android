@@ -3610,6 +3610,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             // Prefer this note's own remembered view (folder notes); fall back to the session's
             // saved view for a non-folder/unsaved note; otherwise fit width.
             val saved = viewKey(snap.document.path)?.let { viewStates.get(it) }
+            Tool.fromId(saved?.tool)?.let(::selectTool)
             installViewOverrides(saved?.overrides ?: snap.viewOverrides)
             state.pendingInitialView = when {
                 saved != null -> InitialView.Restore(saved.zoom, saved.scrollX, saved.scrollY)
@@ -7234,7 +7235,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private fun saveViewState() {
         if (!state.didInitialFit || state.viewportW <= 0) return // nothing meaningful established yet
         val key = viewKey(currentUri) ?: return
-        viewStates.put(key, state.zoom, state.scrollX, state.scrollY, viewOverrides)
+        viewStates.put(key, state.zoom, state.scrollX, state.scrollY, viewOverrides, tool.id)
     }
 
     /** Update the theme's View-menu defaults (the menu's "Default for all notes" checkbox),
@@ -7425,6 +7426,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private fun installInitialView(path: String?) {
         setAutoScroll(false)
         val saved = viewKey(path)?.let { viewStates.get(it) }
+        // A note comes back with its own last tool; one never opened before (a new note) gets the preferred one.
+        (if (saved == null) Tool.fromId(settings.prefs.newNoteTool) else Tool.fromId(saved.tool))?.let(::selectTool)
         installViewOverrides(saved?.overrides ?: com.xnotes.canvas.ViewOverrides())
         state.pendingInitialView =
             if (saved != null) InitialView.Restore(saved.zoom, saved.scrollX, saved.scrollY) else InitialView.FitWidth
@@ -9522,7 +9525,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             }
             if (importCancelled.get()) return@launch onDone(null)
             if (made == null) message = appContext.getString(R.string.err_merge_notes)
-            else viewStates.get(documentKey(uris.first()))?.let { v -> viewStates.put(documentKey(made.uri), v.zoom, v.scrollX, v.scrollY, v.overrides) }
+            else viewStates.get(documentKey(uris.first()))?.let { v -> viewStates.put(documentKey(made.uri), v.zoom, v.scrollX, v.scrollY, v.overrides, v.tool) }
             onDone(made)
         }
     }

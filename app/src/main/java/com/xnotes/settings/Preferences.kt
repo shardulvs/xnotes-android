@@ -36,6 +36,8 @@ data class Preferences(
     val defaultPageSize: PageSize = PageSize.A4,
     /** Filename template for new notes; see [com.xnotes.core.util.NameTemplate]. */
     val newNoteNameTemplate: String = NameTemplate.DEFAULT,
+    /** Tool id armed in a new note; empty keeps the tool in use. */
+    val newNoteTool: String = "",
     val defaultPageOrientation: Orientation = Orientation.PORTRAIT,
     /** Width of a [PageSize.CUSTOM] page, in millimetres. Ignored by every named size. */
     val customPageWidthMm: Double = 210.0,
@@ -246,6 +248,7 @@ data class Preferences(
         .put("default_template", defaultTemplate)
         .put("default_page_size", defaultPageSize.displayName)
         .put("new_note_name_template", newNoteNameTemplate)
+        .put("new_note_tool", newNoteTool)
         .put("default_page_orientation", defaultPageOrientation.toName())
         .put("custom_page_width_mm", customPageWidthMm)
         .put("custom_page_height_mm", customPageHeightMm)
@@ -461,6 +464,7 @@ data class Preferences(
                 defaultPageSize = PageSize.fromName(o.optString("default_page_size", "A4")),
                 newNoteNameTemplate = o.optString("new_note_name_template", NameTemplate.DEFAULT)
                     .ifBlank { NameTemplate.DEFAULT },
+                newNoteTool = o.optString("new_note_tool", ""),
                 defaultPageOrientation = Orientation.fromName(o.optString("default_page_orientation", "portrait")),
                 customPageWidthMm = o.optDouble("custom_page_width_mm", 210.0)
                     .coerceIn(PageSize.CUSTOM_MIN_MM, PageSize.CUSTOM_MAX_MM),

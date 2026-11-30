@@ -88,6 +88,7 @@ import com.xnotes.core.model.Rgba
 import com.xnotes.settings.ExplorerLayout
 import com.xnotes.core.tools.InkPalette
 import com.xnotes.core.util.NameTemplate
+import com.xnotes.core.tools.Tool
 import com.xnotes.settings.Preferences
 import com.xnotes.settings.MaterialStyle
 import com.xnotes.settings.CornerStyle
@@ -459,6 +460,11 @@ fun PreferencesPane(
                     color = palette.textDim.toComposeColor(),
                     fontSize = 12.sp,
                 )
+                FieldLabel(stringResource(R.string.pref_new_note_tool))
+                val toolOptions = listOf("" to stringResource(R.string.pref_new_note_tool_last)) +
+                    listOf(Tool.PAN, Tool.PEN, Tool.HIGHLIGHTER, Tool.ERASER, Tool.LASSO, Tool.SELECT, Tool.SHAPE, Tool.TEXT)
+                        .map { it.id to stringResource(it.labelRes) }
+                OptionDropdown(toolOptions, prefs.newNoteTool) { update(prefs.copy(newNoteTool = it)) }
             }
             if (shown(PrefCategory.NEW_NOTES)) {
                 if (all) HorizontalDivider(color = palette.border.toComposeColor())

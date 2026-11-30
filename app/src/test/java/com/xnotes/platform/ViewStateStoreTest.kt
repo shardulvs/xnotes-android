@@ -82,4 +82,12 @@ class ViewStateStoreTest {
         val entry = json.read().getJSONObject("auth|doc")
         assertEquals(setOf("zoom", "scrollX", "scrollY"), entry.keys().asSequence().toSet())
     }
+
+    @Test fun remembersTheNotesTool() {
+        val json = store()
+        ViewStateStore(json).put("auth|doc", 1.0, 0.0, 0.0, ViewOverrides(), "highlighter")
+        assertEquals("highlighter", ViewStateStore(json).get("auth|doc")!!.tool)
+        ViewStateStore(json).put("auth|old", 1.0, 0.0, 0.0, ViewOverrides())
+        assertEquals(null, ViewStateStore(json).get("auth|old")!!.tool)
+    }
 }
