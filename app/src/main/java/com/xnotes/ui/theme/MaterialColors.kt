@@ -99,10 +99,13 @@ data class MaterialColors(
             val lab = ColorUtils.labFromArgb((surfaceSeed ?: seed).copy(a = 255).toArgb())
             val maxChroma = hypot(lab[1], lab[2])
             fun tamed(p: TonalPalette) = if (p.chroma <= maxChroma) p else TonalPalette.fromHueAndChroma(p.hue, maxChroma)
+            // Accents likewise never outshine their seed, so a grey accent stays grey.
+            val accentChroma = seedChroma(seed)
+            fun calmed(p: TonalPalette) = if (p.chroma <= accentChroma) p else TonalPalette.fromHueAndChroma(p.hue, accentChroma)
             // Combine tonal palettes before Material resolves roles and foreground contrast.
             val scheme = DynamicScheme(
                 accent.sourceColorHct, accent.variant, dark, contrast, platform, spec,
-                accent.primaryPalette, accent.secondaryPalette, accent.tertiaryPalette,
+                calmed(accent.primaryPalette), calmed(accent.secondaryPalette), calmed(accent.tertiaryPalette),
                 tamed(surfaces.neutralPalette), tamed(surfaces.neutralVariantPalette), Optional.of(accent.errorPalette),
             )
             return MaterialColors(
@@ -155,6 +158,13 @@ data class MaterialColors(
                 onTertiaryFixed = Rgba.fromArgb(scheme.onTertiaryFixed),
                 onTertiaryFixedVariant = Rgba.fromArgb(scheme.onTertiaryFixedVariant),
             )
+        }
+
+        /** How colourful [c] is in HCT; a grey's HCT hue is rounding noise, so it counts as none. */
+        private fun seedChroma(c: Rgba): Double {
+            val argb = c.copy(a = 255).toArgb()
+            val lab = ColorUtils.labFromArgb(argb)
+            return if (hypot(lab[1], lab[2]) < 1.0) 0.0 else Hct.fromInt(argb).chroma
         }
     }
 }
