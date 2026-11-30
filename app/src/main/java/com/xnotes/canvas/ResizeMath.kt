@@ -137,7 +137,7 @@ object ResizeMath {
     }
 
     /** Handle-mark gap from the box, leg length and line width, in screen px. */
-    const val MARK_GAP_PX = 6.0
+    const val MARK_GAP_PX = 12.0
     const val MARK_ARM_PX = 13.0
     const val MARK_WIDTH_PX = 4.5
 
