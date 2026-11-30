@@ -1840,7 +1840,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /**
      * Splice ready-made paragraphs at the caret as one undo step (rich paste). Inside a
      * table cell they join the cell as plain rich text (a pasted table flattens); in body
-     * text any pasted table gets the empty lines it needs around it.
+     * text any pasted table gets the empty lines it needs around it. A table pasted in or
+     * over a table lands right after it instead, so a copied table duplicates.
      */
     private fun insertFlowParagraphs(input: List<Paragraph>) {
         if (input.isEmpty()) return
@@ -1849,6 +1850,16 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val ed = FlowEditor(flow)
         val cmds = mutableListOf<Command>()
         val sel = flowText.selection.normalized()
+        if (input.any { it.table != null }) {
+            CellIndex(flow.paragraphs).blockAt(sel.end.para)?.let { block ->
+                val at = block.last + 1
+                val paras = withTableSeparators(input, flow.paragraphs[block.last], flow.paragraphs.getOrNull(at))
+                val cmd = ed.insertParagraphs(at, paras)
+                val last = at + paras.size - 1
+                flowText.commitEdit(cmd, FlowPos(last, flow.paragraphs[last].length))
+                return
+            }
+        }
         var p = sel.start
         if (!sel.collapsed) {
             val (c, np) = ed.replaceRange(sel, "")
