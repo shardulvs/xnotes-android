@@ -371,6 +371,46 @@ class CellIndex(paragraphs: List<Paragraph>) {
         }
         return sb.toString()
     }
+
+    /** [range] as clipboard HTML that keeps its tables, or null when it covers no table cells. */
+    fun htmlOf(paragraphs: List<Paragraph>, range: FlowRange): String? {
+        if (shapeOf(range.normalized()) == SelShape.Text) return null
+        val sb = StringBuilder()
+        var table = -1
+        var row = -1
+        var cell = -1
+        fun closeTable() {
+            if (table >= 0) sb.append("</td></tr></table>")
+            table = -1
+        }
+        for (span in spans(paragraphs, range)) {
+            val text = paragraphs[span.para].plainText().substring(span.from, span.to)
+                .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            val b = blockAt(span.para)
+            if (b == null) {
+                closeTable()
+                sb.append("<p>").append(text).append("</p>")
+                continue
+            }
+            val r = rowOf(span.para)
+            val c = cellAt(span.para)
+            when {
+                b.ordinal != table -> {
+                    closeTable()
+                    sb.append("<table><tr><td>")
+                    table = b.ordinal
+                }
+                r != row -> sb.append("</td></tr><tr><td>")
+                c != cell -> sb.append("</td><td>")
+                else -> sb.append(' ')
+            }
+            sb.append(text)
+            row = r
+            cell = c
+        }
+        closeTable()
+        return sb.toString()
+    }
 }
 
 /**

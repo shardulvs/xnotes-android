@@ -11545,10 +11545,15 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val sel = flowText.selection.normalized()
         if (sel.collapsed) return
         val flow = liveFlow
-        val text = CellIndex(flow.paragraphs).textOf(flow.paragraphs, sel)
+        val cells = CellIndex(flow.paragraphs)
+        val text = cells.textOf(flow.paragraphs, sel)
+        val html = cells.htmlOf(flow.paragraphs, sel)
         val cm = appContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
             as? android.content.ClipboardManager ?: return
-        cm.setPrimaryClip(android.content.ClipData.newPlainText("xnotes text", text))
+        cm.setPrimaryClip(
+            if (html != null) android.content.ClipData.newHtmlText("xnotes text", text, html)
+            else android.content.ClipData.newPlainText("xnotes text", text),
+        )
         if (cut) flowText.replaceExternal(sel, "")
     }
 

@@ -209,6 +209,17 @@ class TableEditorTest {
     }
 
     @Test
+    fun clipboardHtmlKeepsTableAndPastesBackAsOne() {
+        val (flow, _) = flowWithTable(rows = 2, cols = 3)
+        val idx = CellIndex(flow.paragraphs)
+        assertEquals(null, idx.htmlOf(flow.paragraphs, FlowRange(FlowPos(3, 0), FlowPos(3, 1))))
+        val html = idx.htmlOf(flow.paragraphs, FlowRange(FlowPos(3, 0), FlowPos(5, 1)))
+        assertEquals("<table><tr><td>0,1</td><td>0,2</td></tr><tr><td>1,1</td><td>1,2</td></tr></table>", html)
+        val pasted = RichPaste.fromHtml(html!!).flatMap { MarkdownParser.parse(it, TableStyle()) }
+        assertEquals(4, pasted.count { it.table != null })
+    }
+
+    @Test
     fun normalizeRepairsRowsSeparatorsAndSharedTables() {
         val table = FlowTable(listOf(0.0, 3.0))
         val flow = TextFlow()
