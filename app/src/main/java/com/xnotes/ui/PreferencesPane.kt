@@ -625,7 +625,6 @@ fun PreferencesPane(
                 if (all) HorizontalDivider(color = palette.border.toComposeColor())
                 if (all) SectionTitle(stringResource(R.string.pref_toolbar))
                 ToolbarSettings(editor, prefs, ::updateHome, toolbarDrag)
-                CheckRow(stringResource(R.string.pref_slider_buttons), prefs.sliderButtons) { updateHome(prefs.copy(sliderButtons = it)) }
             }
             if (shown(PrefCategory.EXPORT_IMPORT)) {
                 if (all) HorizontalDivider(color = palette.border.toComposeColor())

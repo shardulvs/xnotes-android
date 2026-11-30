@@ -42,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -831,13 +832,17 @@ internal fun ToolbarSettings(editor: Editor, prefs: Preferences, updateHome: (Pr
         }
     }
     FieldLabel(stringResource(R.string.pref_toolbar_colours_n, editor.toolbarColorCount))
-    StepSlider(
-        value = editor.toolbarColorCount.toFloat(),
-        onValueChange = { editor.applyToolbarColorCount(Math.round(it)) },
-        valueRange = 1f..InkPalette.MAX_SWATCHES.toFloat(),
-        steps = InkPalette.MAX_SWATCHES - 2,
-        modifier = Modifier.width(280.dp),
-    )
+    // Follows the switch below straight from these prefs, so flipping it shows at once.
+    CompositionLocalProvider(LocalSliderButtons provides prefs.sliderButtons) {
+        StepSlider(
+            value = editor.toolbarColorCount.toFloat(),
+            onValueChange = { editor.applyToolbarColorCount(Math.round(it)) },
+            valueRange = 1f..InkPalette.MAX_SWATCHES.toFloat(),
+            steps = InkPalette.MAX_SWATCHES - 2,
+            modifier = Modifier.width(280.dp),
+        )
+    }
+    CheckRow(stringResource(R.string.pref_slider_buttons), prefs.sliderButtons) { updateHome(prefs.copy(sliderButtons = it)) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
