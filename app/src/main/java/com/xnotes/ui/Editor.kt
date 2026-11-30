@@ -250,6 +250,9 @@ enum class PdfVersion { OURS, THEIRS }
 
 /** Per-folder colour sidecar: a hidden ".xnote" dir holding "colors.json" (item name -> hex). */
 private const val SIDECAR_DIR = ".xnote"
+
+/** The last table copied (plain text to its HTML), for when a clipboard manager or sync strips the HTML. */
+private var copiedTable: Pair<String, String>? = null
 private const val SIDECAR_FILE = "colors.json"
 /** In the root folder's sidecar only: the names given to colour codes, so they sync with the notes. */
 private const val COLOR_NAMES_FILE = "color-names.json"
@@ -1780,7 +1783,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         if (!flowText.active) return
         val text = clipboardText()
         val chunks = text?.takeIf(com.xnotes.core.text.RichPaste::looksLikeMarkdown)?.let(::listOf)
-            ?: clipboardHtml()?.let(com.xnotes.core.text.RichPaste::fromHtml)?.takeIf { it.isNotEmpty() }
+            ?: (clipboardHtml() ?: copiedTable?.takeIf { it.first == text?.replace("\r", "")?.trimEnd() }?.second)
+                ?.let(com.xnotes.core.text.RichPaste::fromHtml)?.takeIf { it.isNotEmpty() }
             ?: text?.let(com.xnotes.core.text.RichPaste::fromPlain)
             ?: return pastePlainAtCaret()
         pasteParagraphsAtCaret(
@@ -11570,6 +11574,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val cells = CellIndex(flow.paragraphs)
         val text = cells.textOf(flow.paragraphs, sel)
         val html = cells.htmlOf(flow.paragraphs, sel)
+        copiedTable = html?.let { text.replace("\r", "").trimEnd() to it }
         val cm = appContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
             as? android.content.ClipboardManager ?: return
         cm.setPrimaryClip(
