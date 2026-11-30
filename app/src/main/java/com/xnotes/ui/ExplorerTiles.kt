@@ -414,7 +414,7 @@ internal fun FolderChipTile(b: ExplorerBody, e: BrowseEntry, height: Dp = 60.dp)
             .scale(pulse.value)
             .registered(b, e)
             .clip(shape)
-            .background(if (active) palette.selectionBackground.toComposeColor() else Color.Transparent)
+            .background((if (active) palette.selectionBackground else palette.chipFill).toComposeColor())
             .then(if (!active && code != null) Modifier.colorHatch(code) else Modifier)
             .border(1.dp, if (active) accent else (code ?: palette.border.toComposeColor()), shape)
             .combinedClickable(
@@ -676,7 +676,7 @@ internal fun GalleryFolderChip(b: ExplorerBody, e: BrowseEntry) {
             .height(44.dp)
             .registered(b, e)
             .clip(shape)
-            .background(if (active) palette.selectionBackground.toComposeColor() else Color.Transparent)
+            .background((if (active) palette.selectionBackground else palette.chipFill).toComposeColor())
             .then(if (!active && code != null) Modifier.colorHatch(code) else Modifier)
             .border(1.dp, if (active) palette.accent.toComposeColor() else (code ?: palette.border.toComposeColor()), shape)
             .combinedClickable(
@@ -743,7 +743,7 @@ internal fun HomeShelves(
                 pins.forEach { pin ->
                     val shape = MaterialTheme.shapes.small
                     Row(
-                        Modifier.height(44.dp).clip(shape).border(1.dp, palette.border.toComposeColor(), shape)
+                        Modifier.height(44.dp).clip(shape).background(palette.chipFill.toComposeColor()).border(1.dp, palette.border.toComposeColor(), shape)
                             .clickable { onOpenPin(pin) }.padding(start = 12.dp, end = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),

@@ -28,6 +28,9 @@ data class Palette(
     val selectionBackground: Rgba get() = if (isDark) materialColors.primaryContainer else accent
     val selectionForeground: Rgba get() = if (isDark) materialColors.onPrimaryContainer else onAccent
 
+    /** The inside of a folder chip: white in light, so it stands off the grey desk; none in dark, where the desk shows through. */
+    val chipFill: Rgba get() = if (isDark) Rgba(0, 0, 0, 0) else surface
+
     /** Material's disabled content: onSurface at 38%. */
     val disabled: Rgba get() = materialColors.onSurface.withAlpha(97)
 
