@@ -1,6 +1,7 @@
 package com.xnotes.sync
 
 import android.content.Context
+import com.xnotes.sync.dropbox.DropboxService
 import com.xnotes.sync.filen.FilenService
 import com.xnotes.sync.gdrive.flavorCloudServices
 import com.xnotes.sync.nextcloud.NextcloudService
@@ -76,7 +77,7 @@ private inline fun <T> withTemp(block: (java.io.File) -> T): T {
 object CloudServices {
     const val NONE = "none"
 
-    val all: List<CloudService> = listOf(FilenService, NextcloudService) + flavorCloudServices
+    val all: List<CloudService> = listOf(FilenService, NextcloudService, DropboxService) + flavorCloudServices
 
     fun byId(id: String): CloudService? = all.firstOrNull { it.id == id }
 }

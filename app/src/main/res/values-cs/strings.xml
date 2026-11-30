@@ -1467,6 +1467,9 @@
     <string name="sync_user_name">Uživatelské jméno</string>
     <string name="sync_app_password">Heslo aplikace</string>
     <string name="sync_nextcloud_app_password_hint">Heslo aplikace vytvoříš v Nextcloudu v Nastavení - Zabezpečení - Zařízení a relace.</string>
+    <string name="sync_dropbox_hint">Otevři Dropbox v prohlížeči, povol přístup a vlož sem kód, který Dropbox ukáže.</string>
+    <string name="sync_dropbox_open">Otevřít Dropbox</string>
+    <string name="sync_dropbox_code">Kód z Dropboxu</string>
     <string name="sync_sign_in_failed">Přihlášení se nezdařilo</string>
     <string name="sync_sign_in">Přihlásit se</string>
     <string name="sync_gdrive_notice_title">Přístup ke Google Disku</string>

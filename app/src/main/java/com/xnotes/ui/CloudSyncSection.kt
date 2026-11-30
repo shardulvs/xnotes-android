@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import com.xnotes.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.clickable
@@ -46,6 +47,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,6 +67,8 @@ import com.xnotes.sync.CloudServices
 import com.xnotes.sync.CloudStorage
 import com.xnotes.sync.SyncLog
 import com.xnotes.sync.SyncManager
+import com.xnotes.sync.dropbox.DropboxApi
+import com.xnotes.sync.dropbox.DropboxService
 import com.xnotes.sync.filen.FilenService
 import com.xnotes.sync.gdrive.FlavorSignIn
 import com.xnotes.sync.nextcloud.NextcloudService
@@ -160,7 +164,44 @@ private fun ServiceSignIn(service: CloudService, onSignedIn: () -> Unit) {
     when (service) {
         FilenService -> FilenSignIn(onSignedIn)
         NextcloudService -> NextcloudSignIn(onSignedIn)
+        DropboxService -> DropboxSignIn(onSignedIn)
         else -> FlavorSignIn(service, onSignedIn)
+    }
+}
+
+@Composable
+private fun DropboxSignIn(onSignedIn: () -> Unit) {
+    val palette = LocalPalette.current
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    // Saved so the code still matches after the app is recreated while the user is in the browser.
+    val verifier = rememberSaveable { DropboxApi.newVerifier() }
+    var code by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    Text(stringResource(R.string.sync_dropbox_hint), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
+    TextButton(onClick = {
+        runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, DropboxApi.authorizeUrl(verifier).toUri())) }
+    }) { Text(stringResource(R.string.sync_dropbox_open), fontSize = 13.sp) }
+    SyncField(stringResource(R.string.sync_dropbox_code), code, KeyboardType.Text) { code = it }
+    error?.let { Text(it, color = palette.accent.toComposeColor(), fontSize = 12.sp) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Button(
+            onClick = {
+                error = null
+                busy = true
+                scope.launch {
+                    val result = DropboxService.signIn(context, code, verifier)
+                    busy = false
+                    result.fold({ onSignedIn() }, { error = it.message ?: resources.getString(R.string.sync_sign_in_failed) })
+                }
+            },
+            enabled = !busy && code.isNotBlank(),
+            colors = ButtonDefaults.buttonColors(containerColor = palette.accent.toComposeColor(), contentColor = palette.bg.toComposeColor()),
+        ) { Text(stringResource(R.string.sync_sign_in)) }
+        if (busy) CircularProgressIndicator(modifier = Modifier.size(20.dp), color = palette.accent.toComposeColor(), strokeWidth = 2.dp)
     }
 }
 

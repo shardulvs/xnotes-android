@@ -1484,6 +1484,9 @@
     <string name="sync_user_name">Ім\'я користувача</string>
     <string name="sync_app_password">Пароль застосунку</string>
     <string name="sync_nextcloud_app_password_hint">Створіть пароль застосунку в Nextcloud: Налаштування - Безпека - Пристрої та сеанси.</string>
+    <string name="sync_dropbox_hint">Відкрийте Dropbox у браузері, дозвольте доступ і вставте код, який покаже Dropbox.</string>
+    <string name="sync_dropbox_open">Відкрити Dropbox</string>
+    <string name="sync_dropbox_code">Код із Dropbox</string>
     <string name="sync_sign_in_failed">Не вдалося увійти</string>
     <string name="sync_sign_in">Увійти</string>
     <string name="sync_gdrive_notice_title">Доступ до Google Диска</string>

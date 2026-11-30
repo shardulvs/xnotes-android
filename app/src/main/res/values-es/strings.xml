@@ -1444,6 +1444,9 @@
     <string name="sync_user_name">Nombre de usuario</string>
     <string name="sync_app_password">Contraseña de aplicación</string>
     <string name="sync_nextcloud_app_password_hint">Crea una contraseña de aplicación en Nextcloud, en Ajustes - Seguridad - Dispositivos y sesiones.</string>
+    <string name="sync_dropbox_hint">Abre Dropbox en el navegador, permite el acceso y pega el código que muestra Dropbox.</string>
+    <string name="sync_dropbox_open">Abrir Dropbox</string>
+    <string name="sync_dropbox_code">Código de Dropbox</string>
     <string name="sync_sign_in_failed">No se pudo iniciar sesión</string>
     <string name="sync_sign_in">Iniciar sesión</string>
     <string name="sync_gdrive_notice_title">Acceso a Google Drive</string>

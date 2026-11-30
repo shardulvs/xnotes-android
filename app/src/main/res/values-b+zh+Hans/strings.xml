@@ -1314,6 +1314,9 @@
     <string name="sync_user_name">用户名</string>
     <string name="sync_app_password">应用密码</string>
     <string name="sync_nextcloud_app_password_hint">请在 Nextcloud 的“设置 - 安全 - 设备和会话”中创建应用密码。</string>
+    <string name="sync_dropbox_hint">在浏览器中打开 Dropbox，允许访问，然后粘贴 Dropbox 显示的代码。</string>
+    <string name="sync_dropbox_open">打开 Dropbox</string>
+    <string name="sync_dropbox_code">Dropbox 代码</string>
     <string name="sync_sign_in_failed">登录失败</string>
     <string name="sync_sign_in">登录</string>
     <string name="sync_gdrive_notice_title">Google 云端硬盘访问权限</string>
