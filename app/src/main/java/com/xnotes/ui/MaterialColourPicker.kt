@@ -90,6 +90,8 @@ internal fun MaterialColourPicker(prefs: Preferences, update: (Preferences) -> U
     val accent = if (dual) prefs.materialDualSeed else prefs.materialSingleSeed
     val coloured = prefs.materialStyle != MaterialStyle.MONOCHROME
     val tinted = coloured && prefs.materialStyle != MaterialStyle.RAINBOW
+    // The light theme keeps its surfaces neutral, so only a theme that can turn dark uses the surface colour.
+    val lightOnly = prefs.uiAppearance == "light"
     val presets = if (dual) dualTonePresets else singleTonePresets
     val selected = presets.firstOrNull { it.accent == accent && (!dual || it.surface == prefs.materialSurfaceSeed) }
     Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -131,7 +133,7 @@ internal fun MaterialColourPicker(prefs: Preferences, update: (Preferences) -> U
             }
             val surfaceField: @Composable (Modifier) -> Unit = { modifier ->
                 CustomColourField(
-                    stringResource(R.string.material_surface_colour), prefs.materialSurfaceSeed, tinted, modifier,
+                    stringResource(R.string.material_surface_colour), prefs.materialSurfaceSeed, tinted && !lightOnly, modifier,
                 ) { update(prefs.copy(materialSurfaceSeed = it)) }
             }
             if (dual && maxWidth >= 400.dp) {
@@ -147,8 +149,9 @@ internal fun MaterialColourPicker(prefs: Preferences, update: (Preferences) -> U
                 }
             }
         }
-        if (dual && !tinted) {
-            Text(stringResource(R.string.material_untinted_surfaces), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
+        if (dual && (!tinted || lightOnly)) {
+            val note = if (!tinted) R.string.material_untinted_surfaces else R.string.material_light_surfaces
+            Text(stringResource(note), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
         }
     }
 }

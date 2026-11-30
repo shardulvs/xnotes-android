@@ -1192,6 +1192,7 @@
     <string name="material_lake">Lake</string>
     <string name="material_desert">Desert</string>
     <string name="material_untinted_surfaces">This style uses untinted surfaces. Your surface colour is kept for other styles.</string>
+    <string name="material_light_surfaces">The light theme keeps its surfaces neutral. Your surface colour is kept for the dark theme.</string>
     <string name="material_style_soft">Soft</string>
     <string name="material_style_vivid">Vivid</string>
     <string name="material_style_original">Original</string>
