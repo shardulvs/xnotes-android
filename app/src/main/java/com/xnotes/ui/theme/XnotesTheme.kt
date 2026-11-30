@@ -71,13 +71,15 @@ internal fun Palette.composeColorScheme(): ColorScheme {
     val m = materialColors
     return scheme.copy(
         onPrimary = m.onPrimary.toComposeColor(),
-        primaryContainer = m.primaryContainer.toComposeColor(),
-        onPrimaryContainer = m.onPrimaryContainer.toComposeColor(),
+        // The create button reads primaryContainer, so it takes the selection's fill: solid accent in light.
+        primaryContainer = selectionBackground.toComposeColor(),
+        onPrimaryContainer = selectionForeground.toComposeColor(),
         inversePrimary = m.inversePrimary.toComposeColor(),
         secondary = m.secondary.toComposeColor(),
         onSecondary = m.onSecondary.toComposeColor(),
-        secondaryContainer = m.secondaryContainer.toComposeColor(),
-        onSecondaryContainer = m.onSecondaryContainer.toComposeColor(),
+        // A slider's unfilled track reads secondaryContainer; light keeps it grey rather than a pale tint.
+        secondaryContainer = (if (isDark) m.secondaryContainer else surfaceHi).toComposeColor(),
+        onSecondaryContainer = (if (isDark) m.onSecondaryContainer else text).toComposeColor(),
         tertiary = m.tertiary.toComposeColor(),
         onTertiary = m.onTertiary.toComposeColor(),
         tertiaryContainer = m.tertiaryContainer.toComposeColor(),

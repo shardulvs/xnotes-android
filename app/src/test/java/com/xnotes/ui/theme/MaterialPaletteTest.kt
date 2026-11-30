@@ -37,6 +37,21 @@ class MaterialPaletteTest {
         }
     }
 
+    @Test fun lightSelectionsAreSolidAccentWhileDarkKeepsItsContainers() {
+        val light = Palette.materialLight(MaterialColors.seeded(seed, dark = false))
+        assertEquals(light.accent, light.selectionBackground)
+        assertEquals(light.onAccent, light.selectionForeground)
+        val scheme = light.composeColorScheme()
+        assertEquals(light.accent.toComposeColor(), scheme.primaryContainer)
+        assertEquals(light.surfaceHi.toComposeColor(), scheme.secondaryContainer)
+        val m = MaterialColors.seeded(seed, dark = true)
+        for (dark in listOf(Palette.materialDark(m), Palette.materialOled(m))) {
+            assertEquals(m.primaryContainer, dark.selectionBackground)
+            assertEquals(m.onPrimaryContainer, dark.selectionForeground)
+            assertEquals(m.secondaryContainer.toComposeColor(), dark.composeColorScheme().secondaryContainer)
+        }
+    }
+
     @Test fun seededDarkSurfacesStayDarkWithPastelPrimary() {
         val m = MaterialColors.seeded(seed, dark = true)
         val p = Palette.materialDark(m)

@@ -24,8 +24,9 @@ data class Palette(
     fun accentAlpha(alpha: Int): Rgba = accent.withAlpha(alpha)
 
     val onAccent: Rgba get() = materialColors.onPrimary
-    val selectionBackground: Rgba get() = materialColors.primaryContainer
-    val selectionForeground: Rgba get() = materialColors.onPrimaryContainer
+    /** A chosen thing: dark sets it on its tonal container, light fills it with the accent itself. */
+    val selectionBackground: Rgba get() = if (isDark) materialColors.primaryContainer else accent
+    val selectionForeground: Rgba get() = if (isDark) materialColors.onPrimaryContainer else onAccent
 
     /** Material's disabled content: onSurface at 38%. */
     val disabled: Rgba get() = materialColors.onSurface.withAlpha(97)
