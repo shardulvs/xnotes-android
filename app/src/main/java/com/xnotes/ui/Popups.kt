@@ -852,7 +852,7 @@ internal fun SliderRow(
             color = (if (enabled) LocalPalette.current.text else LocalPalette.current.textDim).toComposeColor(),
             fontSize = 12.sp,
         )
-        Slider(
+        StepSlider(
             value = shown,
             onValueChange = { if (step > 0f) onChange(snapTo(it, range, step)) else onChange(it) },
             onValueChangeFinished = onChangeFinished,
@@ -866,6 +866,47 @@ internal fun SliderRow(
             // Stops this fine would draw as a speckled track; the label already names each one.
             colors = if (step > 0f) NoTicks else SliderDefaults.colors(),
         )
+    }
+}
+
+/** Whether sliders carry - and + buttons, [com.xnotes.settings.Preferences.sliderButtons]. */
+internal val LocalSliderButtons = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** A Material slider that, with [LocalSliderButtons] on, sits between - and + buttons moving it one step. */
+@Composable
+internal fun StepSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
+    steps: Int = 0,
+    onValueChangeFinished: (() -> Unit)? = null,
+    colors: androidx.compose.material3.SliderColors = SliderDefaults.colors(),
+    interactionSource: androidx.compose.foundation.interaction.MutableInteractionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+) {
+    @Composable
+    fun bar(m: Modifier) = Slider(
+        value = value, onValueChange = onValueChange, modifier = m, enabled = enabled, valueRange = valueRange,
+        steps = steps, onValueChangeFinished = onValueChangeFinished, colors = colors, interactionSource = interactionSource,
+    )
+    if (!LocalSliderButtons.current) return bar(modifier)
+    val span = valueRange.endInclusive - valueRange.start
+    // Continuous sliders get whole units when wide enough (callers often round to them), else a hundredth.
+    val step = if (steps > 0) span / (steps + 1) else if (span >= 20f) 1f else span / 100f
+    val tint = (if (enabled) LocalPalette.current.text else LocalPalette.current.textDim).toComposeColor()
+    @Composable
+    fun button(icon: androidx.compose.ui.graphics.vector.ImageVector, sign: Int) = Box(
+        Modifier.size(28.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button) {
+            onValueChange((value + sign * step).coerceIn(valueRange.start, valueRange.endInclusive))
+            onValueChangeFinished?.invoke()
+        },
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, tint = tint, modifier = Modifier.size(16.dp)) }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        button(XnotesIcons.minus, -1)
+        bar(Modifier.weight(1f))
+        button(XnotesIcons.plus, 1)
     }
 }
 

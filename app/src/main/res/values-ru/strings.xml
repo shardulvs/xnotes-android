@@ -1550,6 +1550,7 @@
     <string name="canvas_menu_formula">Формула</string>
     <string name="canvas_menu_maths_keys">Клавиши для формул</string>
     <string name="pref_keep_screen_on">Не гасить экран, пока приложение открыто</string>
+    <string name="pref_slider_buttons">Показывать кнопки - и + у ползунков</string>
     <string name="pref_disable_back_button">Отключить кнопку «Назад»</string>
     <string name="pref_updates">Обновления</string>
     <string name="pref_split_categories">Разделить настройки на категории</string>

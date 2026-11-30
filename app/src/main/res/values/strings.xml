@@ -1505,6 +1505,7 @@
     <string name="canvas_menu_formula">Formula</string>
     <string name="canvas_menu_maths_keys">Maths keys</string>
     <string name="pref_keep_screen_on">Keep screen on while the app is open</string>
+    <string name="pref_slider_buttons">Show - and + buttons on sliders</string>
     <string name="pref_disable_back_button">Disable back button</string>
     <string name="pref_updates">Updates</string>
     <string name="pref_split_categories">Split settings into categories</string>

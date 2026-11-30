@@ -647,6 +647,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         private set
     /** How round the chrome is, [Preferences.cornerStyle]. */
     var cornerStyle by mutableStateOf(CornerStyle.ROUNDED)
+
+    /** [Preferences.sliderButtons]. */
+    var sliderButtons by mutableStateOf(false)
         private set
     /** How the toolbar is drawn, [Preferences.toolbarLook]. */
     var toolbarLook by mutableStateOf(ToolbarLook())
@@ -3282,6 +3285,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         com.xnotes.platform.AppNightMode.follow(appContext, p.uiAppearance)
         useSwatchesFor(dark = resolvedAppearance(p) != "light")
         cornerStyle = p.cornerStyle
+        sliderButtons = p.sliderButtons
         toolbarLook = p.toolbarLook
         state.palette = palette
         textMeasurer.autoTextColor = { defaultTextColor(state.document) }
@@ -3425,6 +3429,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     fun applyHomePreferences(p: Preferences) {
         settings = settings.copy(prefs = p)
         cornerStyle = p.cornerStyle
+        sliderButtons = p.sliderButtons
         state.cornerScale = p.cornerStyle.scale.toDouble()
         toolbarLook = p.toolbarLook
         saveSettingsSoon()

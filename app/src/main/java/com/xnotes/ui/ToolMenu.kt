@@ -21,7 +21,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -195,7 +194,7 @@ internal fun MenuSlider(
     val number = if (step % 1f != 0f) "%.1f".format(shown).trimEnd('0').trimEnd('.', ',') else "%.0f".format(shown)
     Column(Modifier.padding(start = 10.dp, end = 10.dp, top = if (child) 0.dp else 10.dp, bottom = 8.dp)) {
         PanelCaption(label) { CaptionValue(number) }
-        Slider(
+        StepSlider(
             value = shown,
             onValueChange = { onChange(if (step > 0f) snapTo(it, range, step) else it) },
             onValueChangeFinished = onChangeFinished,
@@ -255,7 +254,7 @@ internal fun ParamSlider(
                 }
             }
         }
-        Slider(
+        StepSlider(
             value = value.coerceIn(range.start, range.endInclusive),
             onValueChange = onChange,
             valueRange = range,

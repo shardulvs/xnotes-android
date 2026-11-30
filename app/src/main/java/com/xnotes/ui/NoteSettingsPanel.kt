@@ -1112,7 +1112,7 @@ private fun MarginsPage(editor: Editor, s: MarginsState, onBack: () -> Unit) {
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         PanelChip(stringResource(R.string.default_choice), own == null) { s.apply(editor, margins.withEdge(s.edge, null)) }
-        androidx.compose.material3.Slider(
+        StepSlider(
             value = percent,
             onValueChange = { s.apply(editor, margins.withEdge(s.edge, it.toDouble() / 100.0)) },
             valueRange = 0f..100f,
@@ -1196,7 +1196,7 @@ private fun TextMargins(editor: Editor, s: MarginsState) {
     PanelCaption(stringResource(edge?.labelRes ?: R.string.edge_all)) {
         CaptionValue("%.0f mm (%d px)".format(mm, px) + if (tab == 1 && pageMargins == null) stringResource(R.string.default_suffix) else "")
     }
-    androidx.compose.material3.Slider(
+    StepSlider(
         value = mm.toFloat().coerceIn(FlowMargins.MIN_MM.toFloat(), maxMm.toFloat()),
         onValueChange = { apply(margins.withMm(edge, it.roundToInt().toDouble())) }, // whole mm, without steps' tick dots
         valueRange = FlowMargins.MIN_MM.toFloat()..maxMm.toFloat(),

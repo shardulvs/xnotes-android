@@ -40,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -832,7 +831,7 @@ internal fun ToolbarSettings(editor: Editor, prefs: Preferences, updateHome: (Pr
         }
     }
     FieldLabel(stringResource(R.string.pref_toolbar_colours_n, editor.toolbarColorCount))
-    Slider(
+    StepSlider(
         value = editor.toolbarColorCount.toFloat(),
         onValueChange = { editor.applyToolbarColorCount(Math.round(it)) },
         valueRange = 1f..InkPalette.MAX_SWATCHES.toFloat(),

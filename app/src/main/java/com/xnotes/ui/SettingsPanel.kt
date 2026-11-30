@@ -32,7 +32,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -343,7 +342,7 @@ internal fun PanelSlider(
     onChange: (Float) -> Unit,
 ) {
     PanelCaption(label) { CaptionValue(value) }
-    Slider(
+    StepSlider(
         value = position.coerceIn(range.start, range.endInclusive),
         onValueChange = onChange,
         onValueChangeFinished = onChangeFinished,
