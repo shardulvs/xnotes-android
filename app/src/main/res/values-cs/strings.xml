@@ -1450,6 +1450,21 @@
     <string name="sync_none_off">Žádná - vypnuto</string>
     <string name="sync_intro">Zálohuj a synchronizuj poznámky s cloudovou službou. Synchronizuje se jen vybraná služba.</string>
     <string name="sync_new_warning">Synchronizace s cloudem je nová a pořád se testuje. Než ji nastavíš, zkopíruj složku s poznámkami na bezpečné místo, aby tě případná chyba synchronizace nepřipravila o žádné poznámky.</string>
+    <string name="sync_start_setup">Spustit nastavení</string>
+    <string name="sync_setup_title">Nastavit cloudovou synchronizaci</string>
+    <string name="sync_supported_services">Podporované služby: %1$s</string>
+    <string name="sync_log_out">Odhlásit se</string>
+    <string name="sync_log_out_title">Odhlásit se ze služby %1$s?</string>
+    <string name="sync_log_out_text">Zastaví synchronizaci a zapomene složku zálohy. Žádné poznámky se nesmažou, ani v zařízení, ani v cloudu.</string>
+    <string name="sync_exit">Ukončit</string>
+    <string name="sync_continue_setup">Pokračovat v nastavení</string>
+    <string name="sync_start_over">Začít znovu</string>
+    <string name="sync_https_only">Přijímat pouze https</string>
+    <string name="sync_https_off_title">Povolit nešifrované http?</string>
+    <string name="sync_https_off_text">Bez https se vaše heslo aplikace i poznámky posílají nešifrovaně a kdokoli ve stejné síti je může přečíst. Vypínejte jen pro server ve vlastní síti, kterému důvěřujete.</string>
+    <string name="sync_turn_off">Vypnout</string>
+    <string name="sync_turn_back_on">Znovu zapnout</string>
+    <string name="sync_gdrive_verification">Google stále ověřuje přístup aplikace Sponka ke Google Disku. Podle Googlu to může trvat až 5 týdnů (listopad 2026).</string>
     <string name="sync_battery_restricted">Android omezuje této aplikaci spotřebu baterie, takže automatická synchronizace nemusí běžet na pozadí. Povol neomezené používání baterie, aby běžela dál.</string>
     <string name="battery_allow">Povolit</string>
     <string name="pref_permissions">Oprávnění</string>
@@ -1462,7 +1477,6 @@
     <string name="permission_not_granted">Neuděleno</string>
     <string name="permission_open_app_settings">Otevřít nastavení aplikace</string>
     <string name="search_keywords_permissions">Oprávnění baterie neomezeno optimalizace pozadí mikrofon oznámení</string>
-    <string name="sync_cloud_service">Cloudová služba</string>
     <string name="sync_server_address">Adresa serveru</string>
     <string name="sync_user_name">Uživatelské jméno</string>
     <string name="sync_app_password">Heslo aplikace</string>
@@ -1479,7 +1493,6 @@
     <string name="sync_password">Heslo</string>
     <string name="sync_two_factor_code">Dvoufázový kód (volitelné)</string>
     <string name="sync_signed_in_as">Přihlášeno jako %1$s</string>
-    <string name="sync_sign_out">Odhlásit se</string>
     <string name="sync_backup_folder">Složka pro zálohu</string>
     <string name="sync_none_selected">Nic nevybráno</string>
     <string name="sync_choose">Vybrat</string>
@@ -1701,7 +1714,7 @@
     <string name="math_llm_url">URL API</string>
     <string name="math_llm_url_hint">Příklady: OpenAI https://api.openai.com/v1 - Gemini https://generativelanguage.googleapis.com/v1beta/openai - Claude https://api.anthropic.com/v1 - OpenRouter https://openrouter.ai/api/v1 - Ollama http://&lt;počítač&gt;:11434/v1</string>
     <string name="math_llm_insecure">Tato adresa není šifrovaná. Pro servery mimo domácí síť použijte https.</string>
-    <string name="nextcloud_insecure">Pro server Nextcloud mimo domácí síť použijte https, aby se heslo neposílalo nešifrovaně.</string>
+    <string name="nextcloud_https_required">Adresa serveru musí začínat https://. Pro nešifrované http vypněte Přijímat pouze https.</string>
     <string name="math_llm_key">API klíč</string>
     <string name="math_llm_key_hint">U většiny vlastních modelů není potřeba</string>
     <string name="math_llm_model">Model</string>

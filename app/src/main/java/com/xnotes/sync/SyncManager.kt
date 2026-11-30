@@ -123,6 +123,12 @@ object SyncManager {
         }
     }
 
+    /** Signs out and forgets the service and its folder. Notes stay, on the device and in the cloud. */
+    fun removeSetup(context: Context, service: CloudService, prefs: Preferences): Preferences {
+        signOut(context, service)
+        return prefs.copy(cloudService = CloudServices.NONE, cloudFolders = prefs.cloudFolders - service.id)
+    }
+
     suspend fun listFolders(context: Context, service: CloudService, parentId: String): Result<List<CloudStorage.RemoteFolder>> =
         withContext(Dispatchers.IO) {
             runCatching { service.storage(context).list(parentId).folders }

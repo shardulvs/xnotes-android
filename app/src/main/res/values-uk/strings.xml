@@ -1467,6 +1467,21 @@
     <string name="sync_none_off">Немає - вимкнено</string>
     <string name="sync_intro">Резервне копіювання та синхронізація нотаток із хмарним сервісом. Синхронізується лише вибраний сервіс.</string>
     <string name="sync_new_warning">Хмарна синхронізація нова і ще тестується. Перш ніж її налаштувати, скопіюйте папку з нотатками в надійне місце, щоб через збій синхронізації не втратити нотатки.</string>
+    <string name="sync_start_setup">Почати налаштування</string>
+    <string name="sync_setup_title">Налаштувати хмарну синхронізацію</string>
+    <string name="sync_supported_services">Підтримувані сервіси: %1$s</string>
+    <string name="sync_log_out">Вийти</string>
+    <string name="sync_log_out_title">Вийти з %1$s?</string>
+    <string name="sync_log_out_text">Зупиняє синхронізацію та забуває теку резервної копії. Нотатки не видаляються ні на пристрої, ні в хмарі.</string>
+    <string name="sync_exit">Закрити</string>
+    <string name="sync_continue_setup">Продовжити налаштування</string>
+    <string name="sync_start_over">Почати знову</string>
+    <string name="sync_https_only">Приймати лише https</string>
+    <string name="sync_https_off_title">Дозволити незашифрований http?</string>
+    <string name="sync_https_off_text">Без https пароль застосунку та нотатки передаються без шифрування, і будь-хто в тій самій мережі може їх прочитати. Вимикайте це лише для довіреного сервера у своїй мережі.</string>
+    <string name="sync_turn_off">Вимкнути</string>
+    <string name="sync_turn_back_on">Увімкнути знову</string>
+    <string name="sync_gdrive_verification">Google ще перевіряє доступ Sponka до Google Диска. За словами Google, це може тривати до 5 тижнів (листопад 2026).</string>
     <string name="sync_battery_restricted">Android обмежує використання батареї цим застосунком, тому автоматична синхронізація може не працювати у фоні. Дозвольте необмежене використання батареї, щоб вона працювала.</string>
     <string name="battery_allow">Дозволити</string>
     <string name="pref_permissions">Дозволи</string>
@@ -1479,7 +1494,6 @@
     <string name="permission_not_granted">Не надано</string>
     <string name="permission_open_app_settings">Відкрити налаштування застосунку</string>
     <string name="search_keywords_permissions">Дозволи батарея без обмежень оптимізація фон мікрофон сповіщення</string>
-    <string name="sync_cloud_service">Хмарний сервіс</string>
     <string name="sync_server_address">Адреса сервера</string>
     <string name="sync_user_name">Ім\'я користувача</string>
     <string name="sync_app_password">Пароль застосунку</string>
@@ -1496,7 +1510,6 @@
     <string name="sync_password">Пароль</string>
     <string name="sync_two_factor_code">Код двофакторної автентифікації (необов\'язково)</string>
     <string name="sync_signed_in_as">Ви увійшли як %1$s</string>
-    <string name="sync_sign_out">Вийти</string>
     <string name="sync_backup_folder">Папка резервних копій</string>
     <string name="sync_none_selected">Нічого не вибрано</string>
     <string name="sync_choose">Вибрати</string>
@@ -1701,7 +1714,7 @@
     <string name="math_llm_url">URL API</string>
     <string name="math_llm_url_hint">Приклади: OpenAI https://api.openai.com/v1 - Gemini https://generativelanguage.googleapis.com/v1beta/openai - Claude https://api.anthropic.com/v1 - OpenRouter https://openrouter.ai/api/v1 - Ollama http://&lt;computer&gt;:11434/v1</string>
     <string name="math_llm_insecure">Ця адреса не зашифрована. Для серверів поза домашньою мережею використовуйте https.</string>
-    <string name="nextcloud_insecure">Використовуйте https для сервера Nextcloud поза домашньою мережею, щоб пароль не передавався відкритим текстом.</string>
+    <string name="nextcloud_https_required">Адреса сервера має починатися з https://. Щоб використовувати http без шифрування, вимкніть Приймати лише https.</string>
     <string name="math_llm_key">Ключ API</string>
     <string name="math_llm_key_hint">Для більшості власних моделей не потрібен</string>
     <string name="math_llm_model">Модель</string>

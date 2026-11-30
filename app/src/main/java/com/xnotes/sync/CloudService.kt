@@ -12,6 +12,9 @@ interface CloudService {
     val id: String
     val displayName: String
 
+    /** A string res shown before sign-in, for what the user should know first. */
+    val setupNotice: Int? get() = null
+
     /** The signed-in account's name, or null when signed out. */
     fun account(context: Context): String?
     fun signOut(context: Context)
@@ -77,7 +80,7 @@ private inline fun <T> withTemp(block: (java.io.File) -> T): T {
 object CloudServices {
     const val NONE = "none"
 
-    val all: List<CloudService> = listOf(FilenService, NextcloudService, DropboxService) + flavorCloudServices
+    val all: List<CloudService> = (listOf(FilenService, NextcloudService, DropboxService) + flavorCloudServices).sortedBy { it.displayName.lowercase() }
 
     fun byId(id: String): CloudService? = all.firstOrNull { it.id == id }
 }

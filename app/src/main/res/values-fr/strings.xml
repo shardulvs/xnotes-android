@@ -1405,6 +1405,21 @@
     <string name="sync_none_off">Aucune - désactivée</string>
     <string name="sync_intro">Sauvegardez et synchronisez vos notes avec un service cloud. Seul le service sélectionné se synchronise.</string>
     <string name="sync_new_warning">La synchronisation cloud est récente et encore en phase de test. Avant de la configurer, copiez votre dossier de notes dans un endroit sûr, afin qu\'un problème de synchronisation ne vous fasse perdre aucune note.</string>
+    <string name="sync_start_setup">Commencer la configuration</string>
+    <string name="sync_setup_title">Configurer la synchronisation cloud</string>
+    <string name="sync_supported_services">Services pris en charge : %1$s</string>
+    <string name="sync_log_out">Se déconnecter</string>
+    <string name="sync_log_out_title">Se déconnecter de %1$s ?</string>
+    <string name="sync_log_out_text">Arrête la synchronisation et oublie le dossier de sauvegarde. Aucune note n\'est supprimée, ni sur cet appareil ni dans le cloud.</string>
+    <string name="sync_exit">Quitter</string>
+    <string name="sync_continue_setup">Reprendre la configuration</string>
+    <string name="sync_start_over">Recommencer</string>
+    <string name="sync_https_only">Accepter uniquement https</string>
+    <string name="sync_https_off_title">Autoriser http non chiffré ?</string>
+    <string name="sync_https_off_text">Sans https, votre mot de passe d\'application et vos notes sont envoyés en clair, et toute personne sur le même réseau peut les lire. Ne désactivez cette option que pour un serveur de confiance sur votre propre réseau.</string>
+    <string name="sync_turn_off">Désactiver</string>
+    <string name="sync_turn_back_on">Réactiver</string>
+    <string name="sync_gdrive_verification">Google vérifie encore l\'accès de Sponka à Google Drive. Selon Google, cela peut prendre jusqu\'à 5 semaines (novembre 2026).</string>
     <string name="sync_battery_restricted">Android limite l\'utilisation de la batterie par cette application, la synchronisation automatique peut donc ne pas s\'exécuter en arrière-plan. Autorisez l\'utilisation sans restriction de la batterie pour qu\'elle continue de fonctionner.</string>
     <string name="battery_allow">Autoriser</string>
     <string name="pref_permissions">Autorisations</string>
@@ -1417,7 +1432,6 @@
     <string name="permission_not_granted">Non accordée</string>
     <string name="permission_open_app_settings">Ouvrir les paramètres de l\'application</string>
     <string name="search_keywords_permissions">Autorisations batterie sans restriction optimisation arrière-plan microphone notifications</string>
-    <string name="sync_cloud_service">Service cloud</string>
     <string name="sync_server_address">Adresse du serveur</string>
     <string name="sync_user_name">Nom d\'utilisateur</string>
     <string name="sync_app_password">Mot de passe d\'application</string>
@@ -1434,7 +1448,6 @@
     <string name="sync_password">Mot de passe</string>
     <string name="sync_two_factor_code">Code d\'authentification à deux facteurs (facultatif)</string>
     <string name="sync_signed_in_as">Connecté en tant que %1$s</string>
-    <string name="sync_sign_out">Se déconnecter</string>
     <string name="sync_backup_folder">Dossier de sauvegarde</string>
     <string name="sync_none_selected">Aucun sélectionné</string>
     <string name="sync_choose">Choisir</string>
@@ -1652,7 +1665,7 @@
     <string name="math_llm_url">URL de l\'API</string>
     <string name="math_llm_url_hint">Exemples : OpenAI https://api.openai.com/v1 - Gemini https://generativelanguage.googleapis.com/v1beta/openai - Claude https://api.anthropic.com/v1 - OpenRouter https://openrouter.ai/api/v1 - Ollama http://&lt;ordinateur&gt;:11434/v1</string>
     <string name="math_llm_insecure">Cette adresse n\'est pas chiffrée. Utilisez https pour les serveurs hors de votre réseau local.</string>
-    <string name="nextcloud_insecure">Utilisez https pour un serveur Nextcloud hors de votre réseau local, afin que votre mot de passe ne soit pas envoyé en clair.</string>
+    <string name="nextcloud_https_required">L\'adresse du serveur doit commencer par https://. Pour utiliser http non chiffré, désactivez Accepter uniquement https.</string>
     <string name="math_llm_key">Clé d\'API</string>
     <string name="math_llm_key_hint">Inutile pour la plupart des modèles auto-hébergés</string>
     <string name="math_llm_model">Modèle</string>

@@ -54,7 +54,10 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -249,6 +252,8 @@ internal fun DialogField(
     autoFocus: Boolean = false,
     onDone: (() -> Unit)? = null,
     onEscape: (() -> Unit)? = null,
+    keyboard: KeyboardType = KeyboardType.Unspecified,
+    mask: Boolean = false,
 ) {
     val palette = LocalPalette.current
     val focus = remember { FocusRequester() }
@@ -277,7 +282,8 @@ internal fun DialogField(
             singleLine = lines == 1,
             minLines = lines,
             maxLines = if (lines == 1) 1 else 10,
-            keyboardOptions = if (lines == 1) KeyboardOptions(imeAction = ImeAction.Done) else KeyboardOptions.Default,
+            keyboardOptions = if (lines == 1) KeyboardOptions(keyboardType = keyboard, imeAction = ImeAction.Done) else KeyboardOptions(keyboardType = keyboard),
+            visualTransformation = if (mask) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
             cursorBrush = SolidColor(palette.accent.toComposeColor()),
             decorationBox = { inner ->
@@ -322,6 +328,8 @@ internal fun DialogField(
     autoFocus: Boolean = false,
     onDone: (() -> Unit)? = null,
     onEscape: (() -> Unit)? = null,
+    keyboard: KeyboardType = KeyboardType.Unspecified,
+    mask: Boolean = false,
 ) {
     var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
     DialogField(
@@ -337,12 +345,14 @@ internal fun DialogField(
         autoFocus = autoFocus,
         onDone = onDone,
         onEscape = onEscape,
+        keyboard = keyboard,
+        mask = mask,
     )
 }
 
 /** One answer of a dialog that asks which: what it does over what that costs, on a card that takes the tap. */
 @Composable
-internal fun DialogChoice(title: String, detail: String, onClick: () -> Unit) {
+internal fun DialogChoice(title: String, detail: String? = null, onClick: () -> Unit) {
     val palette = LocalPalette.current
     Row(
         Modifier
@@ -356,7 +366,7 @@ internal fun DialogChoice(title: String, detail: String, onClick: () -> Unit) {
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(title, color = palette.text.toComposeColor(), fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text(detail, color = palette.textDim.toComposeColor(), fontSize = 13.sp)
+            if (detail != null) Text(detail, color = palette.textDim.toComposeColor(), fontSize = 13.sp)
         }
         Icon(XnotesIcons.next, null, tint = palette.textDim.toComposeColor(), modifier = Modifier.size(16.dp))
     }

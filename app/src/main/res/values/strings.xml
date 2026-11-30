@@ -1422,6 +1422,21 @@
     <string name="sync_none_off">None - off</string>
     <string name="sync_intro">Back up and sync your notes to a cloud service. Only the selected service syncs.</string>
     <string name="sync_new_warning">Cloud sync is new and still being tested. Before you set it up, copy your notes folder somewhere safe, so a sync problem can\'t cost you any notes.</string>
+    <string name="sync_start_setup">Start setup</string>
+    <string name="sync_setup_title">Set up cloud sync</string>
+    <string name="sync_supported_services">Supported services: %1$s</string>
+    <string name="sync_log_out">Log out</string>
+    <string name="sync_log_out_title">Log out of %1$s?</string>
+    <string name="sync_log_out_text">Stops syncing and forgets the backup folder. No notes are deleted, on this device or in the cloud.</string>
+    <string name="sync_exit">Exit</string>
+    <string name="sync_continue_setup">Continue setup</string>
+    <string name="sync_start_over">Start over</string>
+    <string name="sync_https_only">Accept https only</string>
+    <string name="sync_https_off_title">Allow plain http?</string>
+    <string name="sync_https_off_text">Without https, your app password and notes are sent unencrypted, and anyone on the same network can read them. Only turn this off for a server you trust on your own network.</string>
+    <string name="sync_turn_off">Turn off</string>
+    <string name="sync_turn_back_on">Turn back on</string>
+    <string name="sync_gdrive_verification">Google is still verifying Sponka\'s access to Google Drive. Google says this can take up to 5 weeks (November 2026).</string>
     <string name="sync_battery_restricted">Android limits this app\'s battery use, so automatic sync may not run in the background. Allow unrestricted battery use to keep it running.</string>
     <string name="battery_allow">Allow</string>
     <string name="pref_permissions">Permissions</string>
@@ -1434,7 +1449,6 @@
     <string name="permission_not_granted">Not granted</string>
     <string name="permission_open_app_settings">Open app settings</string>
     <string name="search_keywords_permissions">Permissions battery unrestricted optimization background microphone notifications</string>
-    <string name="sync_cloud_service">Cloud service</string>
     <string name="sync_server_address">Server address</string>
     <string name="sync_user_name">User name</string>
     <string name="sync_app_password">App password</string>
@@ -1451,7 +1465,6 @@
     <string name="sync_password">Password</string>
     <string name="sync_two_factor_code">Two-factor code (optional)</string>
     <string name="sync_signed_in_as">Signed in as %1$s</string>
-    <string name="sync_sign_out">Sign out</string>
     <string name="sync_backup_folder">Backup folder</string>
     <string name="sync_none_selected">None selected</string>
     <string name="sync_choose">Choose</string>
@@ -1654,7 +1667,7 @@
     <string name="math_llm_url">API URL</string>
     <string name="math_llm_url_hint">Examples: OpenAI https://api.openai.com/v1 - Gemini https://generativelanguage.googleapis.com/v1beta/openai - Claude https://api.anthropic.com/v1 - OpenRouter https://openrouter.ai/api/v1 - Ollama http://&lt;computer&gt;:11434/v1</string>
     <string name="math_llm_insecure">This address is not encrypted. Use https for servers outside your home network.</string>
-    <string name="nextcloud_insecure">Use https for a Nextcloud server outside your home network, so your password is not sent in plain text.</string>
+    <string name="nextcloud_https_required">The server address must start with https://. To use plain http, turn off Accept https only.</string>
     <string name="math_llm_key">API key</string>
     <string name="math_llm_key_hint">Not needed for most self-hosted models</string>
     <string name="math_llm_model">Model</string>

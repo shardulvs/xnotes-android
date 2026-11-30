@@ -27,11 +27,13 @@ object NextcloudService : CloudService {
 
     override fun account(context: Context): String? = login(context)?.let { "${it.user} on ${URL(it.server).host}" }
 
-    suspend fun signIn(context: Context, server: String, user: String, appPassword: String): Result<Unit> =
+    fun schemeAllowed(base: String, httpsOnly: Boolean) = !httpsOnly || base.startsWith("https://", ignoreCase = true)
+
+    suspend fun signIn(context: Context, server: String, user: String, appPassword: String, httpsOnly: Boolean): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val base = server.trim().trimEnd('/').let { if ("://" in it) it else "https://$it" }
-                require(!com.xnotes.platform.MathLlm.insecure(base)) { context.getString(com.xnotes.R.string.nextcloud_insecure) }
+                require(schemeAllowed(base, httpsOnly)) { context.getString(com.xnotes.R.string.nextcloud_https_required) }
                 val userId = NextcloudDav(base, user.trim(), appPassword.trim()).userId()
                 val json = JSONObject().put("server", base).put("user", user.trim()).put("userId", userId).put("appPassword", appPassword.trim())
                 blob(context).save(json.toString())

@@ -1297,6 +1297,21 @@
     <string name="sync_none_off">无 - 关闭</string>
     <string name="sync_intro">将笔记备份并同步到云服务。只有所选服务会同步。</string>
     <string name="sync_new_warning">云同步是新功能，仍在测试中。设置之前，请先将笔记文件夹复制到安全的位置，这样即使同步出现问题也不会丢失任何笔记。</string>
+    <string name="sync_start_setup">开始设置</string>
+    <string name="sync_setup_title">设置云同步</string>
+    <string name="sync_supported_services">支持的服务：%1$s</string>
+    <string name="sync_log_out">退出登录</string>
+    <string name="sync_log_out_title">退出 %1$s 的登录？</string>
+    <string name="sync_log_out_text">将停止同步并忘记备份文件夹。不会删除任何笔记，无论是本设备上还是云端。</string>
+    <string name="sync_exit">退出</string>
+    <string name="sync_continue_setup">继续设置</string>
+    <string name="sync_start_over">重新开始</string>
+    <string name="sync_https_only">仅接受 https</string>
+    <string name="sync_https_off_title">允许未加密的 http？</string>
+    <string name="sync_https_off_text">没有 https，你的应用密码和笔记将以明文发送，同一网络中的任何人都能读取。仅对你自己网络中受信任的服务器关闭此选项。</string>
+    <string name="sync_turn_off">关闭</string>
+    <string name="sync_turn_back_on">重新开启</string>
+    <string name="sync_gdrive_verification">Google 仍在验证 Sponka 对 Google 云端硬盘的访问权限。Google 表示这可能需要长达 5 周（2026 年 11 月）。</string>
     <string name="sync_battery_restricted">Android 限制了此应用的电池使用，自动同步可能无法在后台运行。请允许不受限制的电池使用以保持运行。</string>
     <string name="battery_allow">允许</string>
     <string name="pref_permissions">权限</string>
@@ -1309,7 +1324,6 @@
     <string name="permission_not_granted">未授权</string>
     <string name="permission_open_app_settings">打开应用设置</string>
     <string name="search_keywords_permissions">权限 电池 不受限制 优化 后台 麦克风 通知</string>
-    <string name="sync_cloud_service">云服务</string>
     <string name="sync_server_address">服务器地址</string>
     <string name="sync_user_name">用户名</string>
     <string name="sync_app_password">应用密码</string>
@@ -1326,7 +1340,6 @@
     <string name="sync_password">密码</string>
     <string name="sync_two_factor_code">双重验证码（可选）</string>
     <string name="sync_signed_in_as">已登录为 %1$s</string>
-    <string name="sync_sign_out">退出登录</string>
     <string name="sync_backup_folder">备份文件夹</string>
     <string name="sync_none_selected">未选择</string>
     <string name="sync_choose">选择</string>
@@ -1623,7 +1636,7 @@
     <string name="math_llm_url">API 地址</string>
     <string name="math_llm_url_hint">示例：OpenAI https://api.openai.com/v1 - Gemini https://generativelanguage.googleapis.com/v1beta/openai - Claude https://api.anthropic.com/v1 - OpenRouter https://openrouter.ai/api/v1 - Ollama http://&lt;电脑&gt;:11434/v1</string>
     <string name="math_llm_insecure">此地址未加密。家庭网络以外的服务器请使用 https。</string>
-    <string name="nextcloud_insecure">家庭网络以外的 Nextcloud 服务器请使用 https，以免密码以明文发送。</string>
+    <string name="nextcloud_https_required">服务器地址必须以 https:// 开头。要使用未加密的 http，请关闭 仅接受 https 选项。</string>
     <string name="math_llm_key">API 密钥</string>
     <string name="math_llm_key_hint">大多数自托管模型不需要</string>
     <string name="math_llm_model">模型</string>

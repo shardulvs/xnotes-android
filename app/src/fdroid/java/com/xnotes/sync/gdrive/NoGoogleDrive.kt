@@ -9,4 +9,4 @@ val flavorCloudServices: List<CloudService> = emptyList()
 
 @Composable
 @Suppress("UNUSED_PARAMETER")
-fun FlavorSignIn(service: CloudService, onSignedIn: () -> Unit) = Unit
+fun FlavorSignIn(service: CloudService, onBack: () -> Unit, onSignedIn: () -> Unit) = Unit

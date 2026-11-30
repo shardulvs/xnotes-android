@@ -3,10 +3,6 @@ package com.xnotes.sync.gdrive
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,33 +10,29 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
 import com.xnotes.R
 import com.xnotes.sync.CloudService
-import com.xnotes.ui.ButtonKind
 import com.xnotes.ui.ConfirmButtons
-import com.xnotes.ui.SheetButton
 import com.xnotes.ui.SheetDialog
+import com.xnotes.ui.SignInFoot
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
 import kotlinx.coroutines.launch
 
 /** Sign-in for the services only this flavor has. */
 @Composable
-fun FlavorSignIn(service: CloudService, onSignedIn: () -> Unit) {
-    if (service == GoogleDriveService) GoogleDriveSignIn(onSignedIn)
+fun FlavorSignIn(service: CloudService, onBack: () -> Unit, onSignedIn: () -> Unit) {
+    if (service == GoogleDriveService) GoogleDriveSignIn(onBack, onSignedIn)
 }
 
 @Composable
-private fun GoogleDriveSignIn(onSignedIn: () -> Unit) {
+private fun GoogleDriveSignIn(onBack: () -> Unit, onSignedIn: () -> Unit) {
     val palette = LocalPalette.current
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -81,9 +73,5 @@ private fun GoogleDriveSignIn(onSignedIn: () -> Unit) {
     )
 
     Text(stringResource(R.string.sync_gdrive_hint), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
-    error?.let { Text(it, color = palette.accent.toComposeColor(), fontSize = 12.sp) }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        SheetButton(stringResource(R.string.sync_sign_in), kind = ButtonKind.CONFIRM, enabled = !busy) { notice = true }
-        if (busy) CircularProgressIndicator(modifier = Modifier.size(20.dp), color = palette.accent.toComposeColor(), strokeWidth = 2.dp)
-    }
+    SignInFoot(error, busy, enabled = true, onBack = onBack) { notice = true }
 }

@@ -1427,6 +1427,21 @@
     <string name="sync_none_off">Ninguno - desactivado</string>
     <string name="sync_intro">Haz copia de seguridad de tus notas y sincronízalas con un servicio en la nube. Solo se sincroniza el servicio seleccionado.</string>
     <string name="sync_new_warning">La sincronización en la nube es nueva y aún se está probando. Antes de configurarla, copia tu carpeta de notas a un lugar seguro, para que un problema de sincronización no te haga perder ninguna nota.</string>
+    <string name="sync_start_setup">Iniciar configuración</string>
+    <string name="sync_setup_title">Configurar la sincronización en la nube</string>
+    <string name="sync_supported_services">Servicios compatibles: %1$s</string>
+    <string name="sync_log_out">Cerrar sesión</string>
+    <string name="sync_log_out_title">¿Cerrar sesión en %1$s?</string>
+    <string name="sync_log_out_text">Detiene la sincronización y olvida la carpeta de copia. No se borra ninguna nota, ni en este dispositivo ni en la nube.</string>
+    <string name="sync_exit">Salir</string>
+    <string name="sync_continue_setup">Continuar la configuración</string>
+    <string name="sync_start_over">Empezar de nuevo</string>
+    <string name="sync_https_only">Aceptar solo https</string>
+    <string name="sync_https_off_title">¿Permitir http sin cifrar?</string>
+    <string name="sync_https_off_text">Sin https, tu contraseña de aplicación y tus notas se envían sin cifrar y cualquiera en la misma red puede leerlas. Desactívalo solo para un servidor de confianza en tu propia red.</string>
+    <string name="sync_turn_off">Desactivar</string>
+    <string name="sync_turn_back_on">Volver a activar</string>
+    <string name="sync_gdrive_verification">Google todavía está verificando el acceso de Sponka a Google Drive. Según Google, esto puede tardar hasta 5 semanas (noviembre de 2026).</string>
     <string name="sync_battery_restricted">Android limita el uso de batería de esta app, así que la sincronización automática puede no ejecutarse en segundo plano. Permite el uso de batería sin restricciones para que siga funcionando.</string>
     <string name="battery_allow">Permitir</string>
     <string name="pref_permissions">Permisos</string>
@@ -1439,7 +1454,6 @@
     <string name="permission_not_granted">No concedido</string>
     <string name="permission_open_app_settings">Abrir ajustes de la app</string>
     <string name="search_keywords_permissions">Permisos batería sin restricciones optimización segundo plano micrófono notificaciones</string>
-    <string name="sync_cloud_service">Servicio en la nube</string>
     <string name="sync_server_address">Dirección del servidor</string>
     <string name="sync_user_name">Nombre de usuario</string>
     <string name="sync_app_password">Contraseña de aplicación</string>
@@ -1456,7 +1470,6 @@
     <string name="sync_password">Contraseña</string>
     <string name="sync_two_factor_code">Código de verificación en dos pasos (opcional)</string>
     <string name="sync_signed_in_as">Sesión iniciada como %1$s</string>
-    <string name="sync_sign_out">Cerrar sesión</string>
     <string name="sync_backup_folder">Carpeta de copia de seguridad</string>
     <string name="sync_none_selected">Ninguna seleccionada</string>
     <string name="sync_choose">Elegir</string>
@@ -1676,7 +1689,7 @@
     <string name="math_llm_url">URL de la API</string>
     <string name="math_llm_url_hint">Ejemplos: OpenAI https://api.openai.com/v1 - Gemini https://generativelanguage.googleapis.com/v1beta/openai - Claude https://api.anthropic.com/v1 - OpenRouter https://openrouter.ai/api/v1 - Ollama http://&lt;equipo&gt;:11434/v1</string>
     <string name="math_llm_insecure">Esta dirección no está cifrada. Usa https para servidores fuera de tu red doméstica.</string>
-    <string name="nextcloud_insecure">Usa https para un servidor Nextcloud fuera de tu red doméstica, para que tu contraseña no se envíe sin cifrar.</string>
+    <string name="nextcloud_https_required">La dirección del servidor debe empezar por https://. Para usar http sin cifrar, desactiva Aceptar solo https.</string>
     <string name="math_llm_key">Clave de API</string>
     <string name="math_llm_key_hint">No hace falta en la mayoría de modelos propios</string>
     <string name="math_llm_model">Modelo</string>

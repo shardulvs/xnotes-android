@@ -1467,6 +1467,21 @@
     <string name="sync_none_off">Нет - выключено</string>
     <string name="sync_intro">Резервное копирование и синхронизация заметок с облачным сервисом. Синхронизируется только выбранный сервис.</string>
     <string name="sync_new_warning">Облачная синхронизация новая и ещё тестируется. Прежде чем настраивать её, скопируйте папку с заметками в безопасное место, чтобы сбой синхронизации не стоил вам заметок.</string>
+    <string name="sync_start_setup">Начать настройку</string>
+    <string name="sync_setup_title">Настроить облачную синхронизацию</string>
+    <string name="sync_supported_services">Поддерживаемые сервисы: %1$s</string>
+    <string name="sync_log_out">Выйти</string>
+    <string name="sync_log_out_title">Выйти из %1$s?</string>
+    <string name="sync_log_out_text">Останавливает синхронизацию и забывает папку резервной копии. Заметки не удаляются ни на устройстве, ни в облаке.</string>
+    <string name="sync_exit">Закрыть</string>
+    <string name="sync_continue_setup">Продолжить настройку</string>
+    <string name="sync_start_over">Начать заново</string>
+    <string name="sync_https_only">Принимать только https</string>
+    <string name="sync_https_off_title">Разрешить незашифрованный http?</string>
+    <string name="sync_https_off_text">Без https пароль приложения и заметки передаются без шифрования, и любой в той же сети может их прочитать. Отключайте это только для доверенного сервера в своей сети.</string>
+    <string name="sync_turn_off">Отключить</string>
+    <string name="sync_turn_back_on">Включить снова</string>
+    <string name="sync_gdrive_verification">Google ещё проверяет доступ Sponka к Google Диску. По словам Google, это может занять до 5 недель (ноябрь 2026).</string>
     <string name="sync_battery_restricted">Android ограничивает расход заряда для этого приложения, поэтому автоматическая синхронизация может не работать в фоне. Разрешите неограниченное использование батареи, чтобы она продолжала работать.</string>
     <string name="battery_allow">Разрешить</string>
     <string name="pref_permissions">Разрешения</string>
@@ -1479,7 +1494,6 @@
     <string name="permission_not_granted">Не разрешено</string>
     <string name="permission_open_app_settings">Открыть настройки приложения</string>
     <string name="search_keywords_permissions">Разрешения батарея без ограничений оптимизация фон микрофон уведомления</string>
-    <string name="sync_cloud_service">Облачный сервис</string>
     <string name="sync_server_address">Адрес сервера</string>
     <string name="sync_user_name">Имя пользователя</string>
     <string name="sync_app_password">Пароль приложения</string>
@@ -1496,7 +1510,6 @@
     <string name="sync_password">Пароль</string>
     <string name="sync_two_factor_code">Код двухфакторной аутентификации (необязательно)</string>
     <string name="sync_signed_in_as">Вы вошли как %1$s</string>
-    <string name="sync_sign_out">Выйти</string>
     <string name="sync_backup_folder">Папка резервных копий</string>
     <string name="sync_none_selected">Не выбрано</string>
     <string name="sync_choose">Выбрать</string>
@@ -1701,7 +1714,7 @@
     <string name="math_llm_url">URL API</string>
     <string name="math_llm_url_hint">Примеры: OpenAI https://api.openai.com/v1 - Gemini https://generativelanguage.googleapis.com/v1beta/openai - Claude https://api.anthropic.com/v1 - OpenRouter https://openrouter.ai/api/v1 - Ollama http://&lt;computer&gt;:11434/v1</string>
     <string name="math_llm_insecure">Этот адрес не зашифрован. Для серверов вне домашней сети используйте https.</string>
-    <string name="nextcloud_insecure">Используйте https для сервера Nextcloud вне домашней сети, чтобы пароль не передавался в открытом виде.</string>
+    <string name="nextcloud_https_required">Адрес сервера должен начинаться с https://. Чтобы использовать http без шифрования, отключите Принимать только https.</string>
     <string name="math_llm_key">Ключ API</string>
     <string name="math_llm_key_hint">Для большинства собственных моделей не нужен</string>
     <string name="math_llm_model">Модель</string>
