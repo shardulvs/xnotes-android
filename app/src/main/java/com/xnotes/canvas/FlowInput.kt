@@ -334,6 +334,12 @@ class FlowInput(
     }
 
     private inner class FlowInputConnection : BaseInputConnection(view, true) {
+        // A keyboard's clipboard chip types the copied text in; a copied table is caught and pasted whole.
+        override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+            if (text != null && text.contains('\n') && onCommitPaste(text)) return true
+            return super.commitText(text, newCursorPosition)
+        }
+
         override fun getEditable(): Editable = mirror
 
         override fun beginBatchEdit(): Boolean {
@@ -391,6 +397,9 @@ class FlowInput(
 
     /** IME-menu paste lands here; the Editor routes it to the shared text-paste path. */
     var onPaste: () -> Unit = {}
+
+    /** Text an IME commits in one go (a clipboard chip); true when the Editor pasted it itself. */
+    var onCommitPaste: (CharSequence) -> Boolean = { false }
 
     /** Backspace hook: returns true when a paragraph-property rule consumed the key. */
     var onBackspaceSpecial: () -> Boolean = { false }

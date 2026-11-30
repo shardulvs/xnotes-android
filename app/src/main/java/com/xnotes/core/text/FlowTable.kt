@@ -372,6 +372,32 @@ class CellIndex(paragraphs: List<Paragraph>) {
         return sb.toString()
     }
 
+    /**
+     * Copies of the paragraphs [range] covers, each table cut down to the rows and columns
+     * selected but keeping its look, or null when it covers no table cells.
+     */
+    fun paragraphsOf(paragraphs: List<Paragraph>, range: FlowRange): List<Paragraph>? {
+        if (shapeOf(range.normalized()) == SelShape.Text) return null
+        val spans = spans(paragraphs, range)
+        val cut = HashMap<Int, FlowTable>()
+        return spans.map { span ->
+            val src = paragraphs[span.para]
+            val b = blockAt(span.para)
+            if (b == null) {
+                if (span.from == 0 && span.to == src.length) return@map src.deepCopy().also { it.table = null }
+                val one = TextFlow().apply { this.paragraphs.add(src.deepCopy()) }
+                return@map FlowMerge.slice(one, FlowRange(FlowPos(0, span.from), FlowPos(0, span.to))).paragraphs.first()
+            }
+            val table = cut.getOrPut(b.ordinal) {
+                val mine = spans.map { it.para }.filter { it in b }
+                val cols = mine.map(::colOf).distinct().sorted()
+                val rows = mine.map(::rowOf).distinct().sorted()
+                FlowTable(FlowTable.normalized(cols.map { b.table.widths[it] }), rows.map { b.table.minHeightPt(it) }, b.table.style, b.table.width)
+            }
+            src.deepCopy().also { it.table = table }
+        }
+    }
+
     /** [range] as clipboard HTML that keeps its tables, or null when it covers no table cells. */
     fun htmlOf(paragraphs: List<Paragraph>, range: FlowRange): String? {
         if (shapeOf(range.normalized()) == SelShape.Text) return null

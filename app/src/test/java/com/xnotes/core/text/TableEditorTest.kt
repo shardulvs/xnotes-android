@@ -209,6 +209,19 @@ class TableEditorTest {
     }
 
     @Test
+    fun copiedCellsKeepTheirTableLookCutToTheSelection() {
+        val (flow, _) = flowWithTable(rows = 2, cols = 3)
+        val source = CellIndex(flow.paragraphs).tables.first().table
+        val paras = CellIndex(flow.paragraphs).paragraphsOf(flow.paragraphs, FlowRange(FlowPos(3, 0), FlowPos(5, 1)))!!
+        assertEquals(listOf("0,1", "0,2", "1,1", "1,2"), paras.map { it.plainText() })
+        val table = paras.first().table!!
+        assertTrue(paras.all { it.table === table } && table !== source)
+        assertEquals(2, table.cols)
+        assertEquals(source.style, table.style)
+        assertEquals(null, CellIndex(flow.paragraphs).paragraphsOf(flow.paragraphs, FlowRange(FlowPos(3, 0), FlowPos(3, 1))))
+    }
+
+    @Test
     fun clipboardHtmlKeepsTableAndPastesBackAsOne() {
         val (flow, _) = flowWithTable(rows = 2, cols = 3)
         val idx = CellIndex(flow.paragraphs)

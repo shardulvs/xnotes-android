@@ -251,8 +251,14 @@ enum class PdfVersion { OURS, THEIRS }
 /** Per-folder colour sidecar: a hidden ".xnote" dir holding "colors.json" (item name -> hex). */
 private const val SIDECAR_DIR = ".xnote"
 
-/** The last table copied (plain text to its HTML), for when a clipboard manager or sync strips the HTML. */
-private var copiedTable: Pair<String, String>? = null
+/** The last table copied: its plain text and paragraphs, pasted whole while the clipboard still holds that text. */
+private var copiedTable: Pair<String, List<Paragraph>>? = null
+
+/** Fresh copies of [paras], each table they share copied once. */
+private fun copiesOf(paras: List<Paragraph>): List<Paragraph> {
+    val tables = HashMap<com.xnotes.core.text.FlowTable, com.xnotes.core.text.FlowTable>()
+    return paras.map { p -> p.deepCopy().also { c -> c.table = p.table?.let { t -> tables.getOrPut(t) { t.copy() } } } }
+}
 private const val SIDECAR_FILE = "colors.json"
 /** In the root folder's sidecar only: the names given to colour codes, so they sync with the notes. */
 private const val COLOR_NAMES_FILE = "color-names.json"
@@ -1365,6 +1371,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         .also {
             view.flowInput = it
             it.onPaste = { pasteAtCaret() }
+            it.onCommitPaste = { text -> pasteCopiedTable(text) }
             it.onBackspaceSpecial = { flowBackspaceSpecial() }
             it.onForwardDeleteSpecial = { flowForwardDeleteSpecial() }
         }
@@ -1771,6 +1778,14 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return Rect(tl.x, tl.y, br.x - tl.x, br.y - tl.y)
     }
 
+    /** Pastes the last copied table with its look when [text] is still its text; false otherwise. */
+    private fun pasteCopiedTable(text: CharSequence?): Boolean {
+        val (copied, paras) = copiedTable ?: return false
+        if (flowText.box != null || text == null || text.toString().replace("\r", "").trimEnd() != copied) return false
+        insertFlowParagraphs(copiesOf(paras))
+        return true
+    }
+
     /** Paste the clipboard's text verbatim at the flow caret. */
     fun pastePlainAtCaret() {
         if (!flowText.active) return
@@ -1782,9 +1797,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     fun pasteAtCaret() {
         if (!flowText.active) return
         val text = clipboardText()
+        if (pasteCopiedTable(text)) return
         val chunks = text?.takeIf(com.xnotes.core.text.RichPaste::looksLikeMarkdown)?.let(::listOf)
-            ?: (clipboardHtml() ?: copiedTable?.takeIf { it.first == text?.replace("\r", "")?.trimEnd() }?.second)
-                ?.let(com.xnotes.core.text.RichPaste::fromHtml)?.takeIf { it.isNotEmpty() }
+            ?: clipboardHtml()?.let(com.xnotes.core.text.RichPaste::fromHtml)?.takeIf { it.isNotEmpty() }
             ?: text?.let(com.xnotes.core.text.RichPaste::fromPlain)
             ?: return pastePlainAtCaret()
         pasteParagraphsAtCaret(
@@ -11574,7 +11589,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val cells = CellIndex(flow.paragraphs)
         val text = cells.textOf(flow.paragraphs, sel)
         val html = cells.htmlOf(flow.paragraphs, sel)
-        copiedTable = html?.let { text.replace("\r", "").trimEnd() to it }
+        copiedTable = cells.paragraphsOf(flow.paragraphs, sel)?.let { text.replace("\r", "").trimEnd() to it }
         val cm = appContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
             as? android.content.ClipboardManager ?: return
         cm.setPrimaryClip(
