@@ -1584,7 +1584,6 @@
     <string name="sync_found_by">Trouvé par %1$s sur %2$s</string>
     <string name="about_fork_tagline">Un fork personnalisé de xnotes, une application de prise de notes manuscrites et de croquis pour Android. Anciennement n-notes.</string>
     <string name="help_make_n_notes_better">Aidez à améliorer Sponka</string>
-    <string name="enjoying_n_notes">"Vous aimez Sponka ? "</string>
     <string name="about_based_on">"Basé sur "</string>
     <string name="about_team">Équipe</string>
     <string name="about_special_thanks">Remerciements particuliers</string>

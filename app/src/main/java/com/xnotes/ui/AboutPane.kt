@@ -137,6 +137,7 @@ fun AboutPane() {
                 Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                AboutButton(XnotesIcons.github, stringResource(R.string.star_on_github)) { open(N_REPO_URL) }
                 AboutButton(XnotesIcons.bug, stringResource(R.string.report_bug)) { open(bugReportUrl(N_ISSUES_URL, version)) }
                 AboutButton(XnotesIcons.idea, stringResource(R.string.request_feature)) { open(featureRequestUrl(N_ISSUES_URL)) }
             }
@@ -154,15 +155,6 @@ fun AboutPane() {
             }
 
             Spacer(Modifier.height(26.dp))
-            // Quiet, single-line growth nudge (a link, never a popup).
-            Row(
-                Modifier.clickable { open(N_REPO_URL) },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(stringResource(R.string.enjoying_n_notes), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
-                Text(stringResource(R.string.star_on_github), color = palette.accent.toComposeColor(), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            }
-            Spacer(Modifier.height(6.dp))
             Row(
                 Modifier.clickable { open(XNOTES_REPO_URL) },
                 verticalAlignment = Alignment.CenterVertically,

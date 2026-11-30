@@ -1633,7 +1633,6 @@
     <string name="sync_found_by">Найдено: %1$s, %2$s</string>
     <string name="about_fork_tagline">Доработанный форк xnotes, приложения для рукописных заметок и набросков на Android. Ранее n-notes.</string>
     <string name="help_make_n_notes_better">Помогите улучшить Sponka</string>
-    <string name="enjoying_n_notes">"Нравится Sponka? "</string>
     <string name="about_based_on">"Основано на "</string>
     <string name="about_team">Команда</string>
     <string name="about_special_thanks">Особая благодарность</string>
