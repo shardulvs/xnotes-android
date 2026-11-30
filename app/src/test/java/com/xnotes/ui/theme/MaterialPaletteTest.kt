@@ -34,6 +34,8 @@ class MaterialPaletteTest {
                 assertEquals(c.g, c.b)
             }
             assertTrue(luminance(p.text) < 0.3)
+            // A white control's edge has to show on the desk, not only on a white sheet.
+            assertTrue(luminance(p.bg) - luminance(p.border) > 0.1)
         }
     }
 

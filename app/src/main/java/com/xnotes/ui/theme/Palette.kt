@@ -52,7 +52,8 @@ data class Palette(
             paper = m.surfaceContainerLowest,
             paperBorder = ColorMath.mix(m.outlineVariant, m.surfaceContainerLowest, 0.2),
             accent = m.primary,
-            border = m.surfaceContainerHighest,
+            // Near outlineVariant, so a white chip or field still shows its edge on the grey desk.
+            border = ColorMath.mix(m.outlineVariant, m.surfaceContainerHighest, 0.3),
             text = m.onSurface,
             textDim = ColorMath.mix(m.onSurfaceVariant, m.outline, 0.5),
             surface = m.surfaceContainerLowest,
