@@ -39,7 +39,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -239,15 +238,12 @@ fun PreferencesPane(
                 Chip(stringResource(R.string.material_system_colours), systemColours) {
                     update(prefs.copy(materialMode = MaterialColourMode.SYSTEM))
                 }
-                Chip(stringResource(R.string.material_single_tone), prefs.materialMode == MaterialColourMode.SINGLE) {
-                    update(prefs.copy(materialMode = MaterialColourMode.SINGLE))
-                }
-                Chip(stringResource(R.string.material_dual_tone), prefs.materialMode == MaterialColourMode.DUAL) {
-                    update(prefs.copy(materialMode = MaterialColourMode.DUAL))
+                Chip(stringResource(R.string.material_custom), !systemColours) {
+                    update(prefs.copy(materialMode = MaterialColourMode.CUSTOM))
                 }
             }
             if (!systemColours) {
-                key(prefs.materialMode) { MaterialColourPicker(prefs, ::update) }
+                MaterialColourPicker(prefs, ::update)
                 CustomMaterialControls(prefs, ::update)
             } else if (Build.VERSION.SDK_INT < 31) {
                 Text(stringResource(R.string.material_system_fallback), color = palette.textDim.toComposeColor(), fontSize = 12.sp)

@@ -465,65 +465,86 @@ class SettingsTest {
         }
     }
 
-    @Test fun materialDefaultsUseSystemWithFirstPresetsReady() {
+    @Test fun materialDefaultsUseSystemWithBubblegumReady() {
         val defaults = Preferences.fromJson(JSONObject())
         assertEquals(MaterialColourMode.SYSTEM, defaults.materialMode)
-        assertEquals(Rgba(244, 67, 54), defaults.materialSingleSeed)
-        assertEquals(Rgba(255, 107, 154), defaults.materialDualSeed)
-        assertEquals(Rgba(122, 92, 255), defaults.materialSurfaceSeed)
-        for (key in listOf("material_mode", "material_seed", "material_single_seed", "material_dual_seed", "material_surface_seed")) {
-            assertFalse(defaults.toJson().has(key))
-        }
+        assertEquals(Rgba(255, 107, 154), defaults.materialAccent)
+        assertEquals(Rgba(122, 92, 255), defaults.materialSurface)
+        val keys = listOf("material_mode", "material_seed", "material_single_seed", "material_dual_seed", "material_surface_seed", "material_surface_auto")
+        for (key in keys) assertFalse(key, defaults.toJson().has(key))
     }
 
-    @Test fun legacySingleToneMigratesOnlyItsOwnAccent() {
+    @Test fun legacySingleToneLoadsAsAnAccentWithoutSurface() {
         val loaded = Preferences.fromJson(JSONObject().put("material_seed", "#2196f3"))
-        assertEquals(MaterialColourMode.SINGLE, loaded.materialMode)
-        assertEquals(Rgba(33, 150, 243), loaded.materialSingleSeed)
-        assertEquals(Preferences.DEFAULT_MATERIAL_DUAL, loaded.materialDualSeed)
-        assertEquals(Preferences.DEFAULT_MATERIAL_SURFACE, loaded.materialSurfaceSeed)
+        assertEquals(MaterialColourMode.CUSTOM, loaded.materialMode)
+        assertEquals(Rgba(33, 150, 243), loaded.materialAccent)
+        assertNull(loaded.materialSurface)
         assertEquals(loaded, Preferences.fromJson(loaded.toJson()))
     }
 
-    @Test fun legacyDualToneMigratesOnlyItsOwnColours() {
+    @Test fun legacyDualToneLoadsBothColours() {
         val loaded = Preferences.fromJson(JSONObject()
             .put("material_dual_tone", true).put("material_seed", "#800000")
             .put("material_surface_seed", "#000080"))
-        assertEquals(MaterialColourMode.DUAL, loaded.materialMode)
-        assertEquals(Preferences.DEFAULT_MATERIAL_SINGLE, loaded.materialSingleSeed)
-        assertEquals(Rgba(128, 0, 0), loaded.materialDualSeed)
-        assertEquals(Rgba(0, 0, 128), loaded.materialSurfaceSeed)
+        assertEquals(MaterialColourMode.CUSTOM, loaded.materialMode)
+        assertEquals(Rgba(128, 0, 0), loaded.materialAccent)
+        assertEquals(Rgba(0, 0, 128), loaded.materialSurface)
         assertEquals(loaded, Preferences.fromJson(loaded.toJson()))
     }
 
     @Test fun legacyDualToneRetainsOldFallbackColours() {
         val json = JSONObject().put("material_dual_tone", true)
         val loaded = Preferences.fromJson(json)
-        assertEquals(Preferences.LEGACY_ACCENT, loaded.materialDualSeed)
-        assertEquals(Rgba(33, 150, 243), loaded.materialSurfaceSeed)
+        assertEquals(Preferences.LEGACY_ACCENT, loaded.materialAccent)
+        assertEquals(Rgba(33, 150, 243), loaded.materialSurface)
         val classicAccent = Preferences.fromJson(json.put("accent_color", "#123456"))
-        assertEquals(Rgba(18, 52, 86), classicAccent.materialDualSeed)
+        assertEquals(Rgba(18, 52, 86), classicAccent.materialAccent)
         assertEquals(classicAccent, Preferences.fromJson(classicAccent.toJson()))
+    }
+
+    @Test fun separateToneSeedsMergeOnTheActiveModesColours() {
+        // Dual tone active, with an older single-tone accent saved beside it.
+        val dual = Preferences.fromJson(JSONObject().put("material_mode", "dual").put("material_single_seed", "#009688")
+            .put("material_seed", "#ff6b9a").put("material_dual_tone", true).put("material_surface_seed", "#7a5cff"))
+        assertEquals(MaterialColourMode.CUSTOM, dual.materialMode)
+        assertEquals(Rgba(255, 107, 154), dual.materialAccent)
+        assertEquals(Rgba(122, 92, 255), dual.materialSurface)
+        val single = Preferences.fromJson(JSONObject().put("material_mode", "single").put("material_single_seed", "#009688")
+            .put("material_dual_seed", "#800000").put("material_surface_seed", "#000080"))
+        assertEquals(Rgba(0, 150, 136), single.materialAccent)
+        assertNull(single.materialSurface)
+        assertEquals(Rgba(244, 67, 54), Preferences.fromJson(JSONObject().put("material_mode", "single")).materialAccent)
+    }
+
+    @Test fun olderVersionsStillReadTheColours() {
+        val single = Preferences(materialAccent = Rgba(4, 5, 6), materialSurface = null).toJson()
+        assertEquals("single", single.getString("material_mode"))
+        assertEquals("#040506", single.getString("material_single_seed"))
+        val dual = Preferences(materialAccent = Rgba(4, 5, 6), materialSurface = Rgba(7, 8, 9)).toJson()
+        assertEquals("dual", dual.getString("material_mode"))
+        assertEquals("#040506", dual.getString("material_dual_seed"))
+        assertEquals("#070809", dual.getString("material_surface_seed"))
+        assertTrue(dual.getBoolean("material_dual_tone"))
     }
 
     @Test fun untouchedMorningMovesToBubblegum() {
         // What a two-tone install that never changed its colours saved while Morning was the default.
         val loaded = Preferences.fromJson(JSONObject().put("material_mode", "dual")
             .put("material_seed", "#9a7c42").put("material_dual_tone", true).put("material_surface_seed", "#3d75e6"))
-        assertEquals(MaterialColourMode.DUAL, loaded.materialMode)
-        assertEquals(Preferences.DEFAULT_MATERIAL_DUAL, loaded.materialDualSeed)
-        assertEquals(Preferences.DEFAULT_MATERIAL_SURFACE, loaded.materialSurfaceSeed)
+        assertEquals(MaterialColourMode.CUSTOM, loaded.materialMode)
+        assertEquals(Preferences.DEFAULT_MATERIAL_ACCENT, loaded.materialAccent)
+        assertEquals(Preferences.DEFAULT_MATERIAL_SURFACE, loaded.materialSurface)
         assertEquals(loaded, Preferences.fromJson(loaded.toJson()))
     }
 
     @Test fun morningChosenSinceBubblegumStays() {
-        val morning = Preferences(materialMode = MaterialColourMode.DUAL,
-            materialDualSeed = Rgba(154, 124, 66), materialSurfaceSeed = Rgba(61, 117, 230))
+        val morning = Preferences(materialMode = MaterialColourMode.CUSTOM,
+            materialAccent = Rgba(154, 124, 66), materialSurface = Rgba(61, 117, 230))
         assertEquals(morning, Preferences.fromJson(morning.toJson()))
         val ownSurface = Preferences.fromJson(JSONObject().put("material_mode", "dual")
             .put("material_seed", "#9a7c42").put("material_dual_tone", true).put("material_surface_seed", "#000080"))
-        assertEquals(Rgba(154, 124, 66), ownSurface.materialDualSeed)
-        assertEquals(Rgba(0, 0, 128), ownSurface.materialSurfaceSeed)
+        assertEquals(Rgba(154, 124, 66), ownSurface.materialAccent)
+        assertEquals(Rgba(0, 0, 128), ownSurface.materialSurface)
     }
 
     @Test fun customMaterialOptionsDefaultForgivingly() {
@@ -545,51 +566,29 @@ class SettingsTest {
                 .put("material_seed", value).put("material_single_seed", value)
                 .put("material_dual_seed", value).put("material_surface_seed", value))
             assertEquals(MaterialColourMode.SYSTEM, loaded.materialMode)
-            assertEquals(Preferences.DEFAULT_MATERIAL_SINGLE, loaded.materialSingleSeed)
-            assertEquals(Preferences.DEFAULT_MATERIAL_DUAL, loaded.materialDualSeed)
-            assertEquals(Preferences.DEFAULT_MATERIAL_SURFACE, loaded.materialSurfaceSeed)
+            assertEquals(Preferences.DEFAULT_MATERIAL_ACCENT, loaded.materialAccent)
+            assertEquals(Preferences.DEFAULT_MATERIAL_SURFACE, loaded.materialSurface)
         }
     }
 
-    @Test fun materialModesKeepSeparateColoursAcrossSwitchesAndRestarts() {
+    @Test fun customColoursSurviveSystemColoursAndRestarts() {
         fun reload(p: Preferences) = Preferences.fromJson(p.toJson())
-        val single = reload(Preferences(materialMode = MaterialColourMode.SINGLE)
-            .copy(materialSingleSeed = Rgba(4, 5, 6)))
-        val firstDual = reload(single.copy(materialMode = MaterialColourMode.DUAL))
-        assertEquals(Preferences.DEFAULT_MATERIAL_DUAL, firstDual.materialDualSeed)
-        assertEquals(Preferences.DEFAULT_MATERIAL_SURFACE, firstDual.materialSurfaceSeed)
-        val dual = reload(firstDual.copy(materialDualSeed = Rgba(7, 8, 9), materialSurfaceSeed = Rgba(10, 11, 12)))
-        val backToSingle = reload(dual.copy(materialMode = MaterialColourMode.SINGLE))
-        assertEquals(Rgba(4, 5, 6), backToSingle.materialSingleSeed)
-        val changedSingle = reload(backToSingle.copy(materialSingleSeed = Rgba(13, 14, 15)))
-        val system = reload(changedSingle.copy(materialMode = MaterialColourMode.SYSTEM))
-        assertFalse(system.toJson().has("material_seed"))
-        assertFalse(system.toJson().has("material_dual_tone"))
-        val backToDual = reload(system.copy(materialMode = MaterialColourMode.DUAL))
-        assertEquals(Rgba(7, 8, 9), backToDual.materialDualSeed)
-        assertEquals(Rgba(10, 11, 12), backToDual.materialSurfaceSeed)
-        assertEquals(Rgba(13, 14, 15), backToDual.materialSingleSeed)
-    }
-
-    @Test fun firstSingleToneDoesNotInheritDualTone() {
-        val dual = Preferences(materialMode = MaterialColourMode.DUAL,
-            materialDualSeed = Rgba(4, 5, 6), materialSurfaceSeed = Rgba(7, 8, 9))
-        val single = Preferences.fromJson(dual.copy(materialMode = MaterialColourMode.SINGLE).toJson())
-        assertEquals(Preferences.DEFAULT_MATERIAL_SINGLE, single.materialSingleSeed)
-        assertEquals(dual.materialDualSeed, single.materialDualSeed)
-        assertEquals(dual.materialSurfaceSeed, single.materialSurfaceSeed)
+        for (surface in listOf(null, Rgba(10, 11, 12))) {
+            val custom = reload(Preferences(materialAccent = Rgba(7, 8, 9), materialSurface = surface))
+            val system = reload(custom.copy(materialMode = MaterialColourMode.SYSTEM))
+            assertFalse(system.toJson().has("material_seed"))
+            assertFalse(system.toJson().has("material_dual_tone"))
+            assertEquals(custom, reload(system.copy(materialMode = MaterialColourMode.CUSTOM)))
+        }
     }
 
     @Test fun materialColoursAndStylesSurviveAllModesAndAppearanceSwitches() {
-        for (style in MaterialStyle.entries) {
-            for (mode in MaterialColourMode.entries) {
-                val p = Preferences(materialMode = mode, materialSingleSeed = Rgba(128, 0, 0),
-                    materialDualSeed = Rgba(0, 128, 0), materialSurfaceSeed = Rgba(0, 0, 128), materialStyle = style)
-                assertEquals(p, Preferences.fromJson(p.toJson()))
-                for (appearance in listOf("light", "dark", "oled", "system")) {
-                    val changed = p.copy(uiAppearance = appearance)
-                    assertEquals(changed, Preferences.fromJson(changed.toJson()))
-                }
+        for (style in MaterialStyle.entries) for (mode in MaterialColourMode.entries) for (surface in listOf(null, Rgba(0, 0, 128))) {
+            val p = Preferences(materialMode = mode, materialAccent = Rgba(128, 0, 0), materialSurface = surface, materialStyle = style)
+            assertEquals(p, Preferences.fromJson(p.toJson()))
+            for (appearance in listOf("light", "dark", "oled", "system")) {
+                val changed = p.copy(uiAppearance = appearance)
+                assertEquals(changed, Preferences.fromJson(changed.toJson()))
             }
         }
     }

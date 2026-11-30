@@ -13,13 +13,13 @@ import org.json.JSONObject
  */
 data class Preferences(
     val uiAppearance: String = "system", // "system" (follows OS dark/light) | "dark" | "light" | "oled"
-    val materialMode: MaterialColourMode = MaterialColourMode.DUAL,
-    val materialSingleSeed: Rgba = DEFAULT_MATERIAL_SINGLE,
-    val materialDualSeed: Rgba = DEFAULT_MATERIAL_DUAL,
+    val materialMode: MaterialColourMode = MaterialColourMode.CUSTOM,
+    val materialAccent: Rgba = DEFAULT_MATERIAL_ACCENT,
     val materialStyle: MaterialStyle = MaterialStyle.TONAL_SPOT,
     /** Material contrast level, -1 (reduced) .. 0 (standard) .. 1 (high). */
     val materialContrast: Double = 0.0,
-    val materialSurfaceSeed: Rgba = DEFAULT_MATERIAL_SURFACE,
+    /** The surface seed; null takes the surfaces from the accent. */
+    val materialSurface: Rgba? = DEFAULT_MATERIAL_SURFACE,
     val cornerStyle: CornerStyle = CornerStyle.ROUNDED,
     val toolbarLook: ToolbarLook = ToolbarLook(),
     val hideWindowDecoration: Boolean = false,
@@ -161,20 +161,18 @@ data class Preferences(
         .put("cache_memory_mb", cacheMemoryMb)
         .put("disable_front_buffering", disableFrontBuffering)
         .apply {
-            if (materialMode != MaterialColourMode.SYSTEM) put("material_mode", materialMode.id)
-            if (materialSingleSeed != DEFAULT_MATERIAL_SINGLE) put("material_single_seed", Rgba.toHex(materialSingleSeed))
-            if (materialDualSeed != DEFAULT_MATERIAL_DUAL) put("material_dual_seed", Rgba.toHex(materialDualSeed))
-            // Keep the active colours readable by versions with a shared accent seed.
-            when (materialMode) {
-                MaterialColourMode.SYSTEM -> Unit
-                MaterialColourMode.SINGLE -> put("material_seed", Rgba.toHex(materialSingleSeed))
-                MaterialColourMode.DUAL -> put("material_seed", Rgba.toHex(materialDualSeed)).put("material_dual_tone", true)
+            // Saved in the single and dual tone shape older versions read: no surface is single tone.
+            val custom = materialMode == MaterialColourMode.CUSTOM
+            if (custom) put("material_mode", if (materialSurface == null) "single" else "dual")
+            if (custom || materialAccent != DEFAULT_MATERIAL_ACCENT) {
+                put("material_single_seed", Rgba.toHex(materialAccent)).put("material_dual_seed", Rgba.toHex(materialAccent))
             }
+            if (custom) put("material_seed", Rgba.toHex(materialAccent))
+            if (custom && materialSurface != null) put("material_dual_tone", true)
             if (materialStyle != MaterialStyle.TONAL_SPOT) put("material_style", materialStyle.id)
             if (materialContrast != 0.0) put("material_contrast", materialContrast)
-            if (materialMode == MaterialColourMode.DUAL || materialSurfaceSeed != DEFAULT_MATERIAL_SURFACE) {
-                put("material_surface_seed", Rgba.toHex(materialSurfaceSeed))
-            }
+            if (materialSurface == null) put("material_surface_auto", true)
+            else if (custom || materialSurface != DEFAULT_MATERIAL_SURFACE) put("material_surface_seed", Rgba.toHex(materialSurface))
             if (cornerStyle != CornerStyle.ROUNDED) put("corner_style", cornerStyle.id)
             if (toolbarLook.position != ToolbarPosition.TOP) put("toolbar_position", toolbarLook.position.id)
             if (toolbarLook.size != ToolbarSize.REGULAR) put("toolbar_size", toolbarLook.size.id)
@@ -205,10 +203,12 @@ data class Preferences(
     companion object {
         /** The accent a two-tone setting saved without a seed of its own has always loaded as. */
         val LEGACY_ACCENT = Rgba(0, 230, 118, 255)
-        val DEFAULT_MATERIAL_SINGLE = Rgba(244, 67, 54, 255)
-        /** Bubblegum, the default two-tone theme: the launcher icon's pink over its violet. */
-        val DEFAULT_MATERIAL_DUAL = Rgba(255, 107, 154, 255)
+        /** Bubblegum, the default theme: the launcher icon's pink over its violet. */
+        val DEFAULT_MATERIAL_ACCENT = Rgba(255, 107, 154, 255)
         val DEFAULT_MATERIAL_SURFACE = Rgba(122, 92, 255, 255)
+
+        /** The accent a single-tone setting saved without a seed of its own loads as. */
+        private val SINGLE_TONE_ACCENT = Rgba(244, 67, 54, 255)
 
         /** Morning, the default two-tone theme before Bubblegum. */
         private val MORNING_ACCENT = Rgba(154, 124, 66, 255)
@@ -236,30 +236,32 @@ data class Preferences(
             fun tapAction(key: String) = o.optString(key, "none").let { if (it in tapActions) it else "none" }
             val legacySeed = Rgba.fromHex(o.optString("material_seed"))
             val legacyDual = o.optBoolean("material_dual_tone", false)
-            val materialMode = MaterialColourMode.fromId(o.optString("material_mode")) ?: when {
-                legacyDual -> MaterialColourMode.DUAL
-                legacySeed != null -> MaterialColourMode.SINGLE
+            val savedMode = o.optString("material_mode").takeIf { it == "system" || it == "single" || it == "dual" }
+            // Single and dual tone are one custom mode now: single tone is the one without a surface colour.
+            val singleTone = savedMode == "single" || (savedMode == null && !legacyDual && legacySeed != null)
+            val materialMode = when {
+                savedMode != null -> if (savedMode == "system") MaterialColourMode.SYSTEM else MaterialColourMode.CUSTOM
+                legacyDual || legacySeed != null -> MaterialColourMode.CUSTOM
                 else -> MaterialColourMode.SYSTEM
             }
             val legacyDualAccent = legacySeed ?: Rgba.fromHex(o.optString("accent_color")) ?: LEGACY_ACCENT
             var dualSeed = Rgba.fromHex(o.optString("material_dual_seed"))
-                ?: if (legacyDual) legacyDualAccent else DEFAULT_MATERIAL_DUAL
+                ?: if (legacyDual) legacyDualAccent else DEFAULT_MATERIAL_ACCENT
             var surfaceSeed = Rgba.fromHex(o.optString("material_surface_seed"))
                 ?: if (legacyDual && !o.has("material_mode")) Rgba(33, 150, 243, 255) else DEFAULT_MATERIAL_SURFACE
             // Settings that kept Morning while it was the default never wrote its accent; they move to Bubblegum.
             if (!o.has("material_dual_seed") && dualSeed == MORNING_ACCENT && surfaceSeed == MORNING_SURFACE) {
-                dualSeed = DEFAULT_MATERIAL_DUAL
+                dualSeed = DEFAULT_MATERIAL_ACCENT
                 surfaceSeed = DEFAULT_MATERIAL_SURFACE
             }
             return Preferences(
                 uiAppearance = appearance,
                 materialMode = materialMode,
-                materialSingleSeed = Rgba.fromHex(o.optString("material_single_seed"))
-                    ?: legacySeed?.takeIf { !legacyDual } ?: DEFAULT_MATERIAL_SINGLE,
-                materialDualSeed = dualSeed,
+                materialAccent = if (!singleTone) dualSeed
+                else Rgba.fromHex(o.optString("material_single_seed")) ?: legacySeed ?: SINGLE_TONE_ACCENT,
                 materialStyle = MaterialStyle.fromId(o.optString("material_style")),
                 materialContrast = o.optDouble("material_contrast", 0.0).takeIf { it in -1.0..1.0 } ?: 0.0,
-                materialSurfaceSeed = surfaceSeed,
+                materialSurface = surfaceSeed.takeUnless { singleTone || o.optBoolean("material_surface_auto", false) },
                 cornerStyle = CornerStyle.fromId(o.optString("corner_style")),
                 toolbarLook = ToolbarLook(
                     position = ToolbarPosition.fromId(o.optString("toolbar_position")),

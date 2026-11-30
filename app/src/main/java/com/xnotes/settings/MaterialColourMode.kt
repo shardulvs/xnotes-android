@@ -1,9 +1,4 @@
 package com.xnotes.settings
 
-enum class MaterialColourMode(val id: String) {
-    SYSTEM("system"), SINGLE("single"), DUAL("dual");
-
-    companion object {
-        fun fromId(id: String): MaterialColourMode? = entries.firstOrNull { it.id == id }
-    }
-}
+/** Where the chrome's colours come from: the system's scheme, or an accent and surface of one's own. */
+enum class MaterialColourMode { SYSTEM, CUSTOM }

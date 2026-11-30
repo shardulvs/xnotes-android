@@ -36,7 +36,7 @@ data class Palette(
 
     companion object {
         /** Stands in wherever no theme is provided yet (and in tests). */
-        val DEFAULT: Palette by lazy { materialDark(MaterialColors.seeded(Preferences.DEFAULT_MATERIAL_DUAL, dark = true)) }
+        val DEFAULT: Palette by lazy { materialDark(MaterialColors.seeded(Preferences.DEFAULT_MATERIAL_ACCENT, dark = true)) }
 
         /** Build the full chrome from a Material 3 scheme's tonal surfaces. */
         fun material(appearance: String, m: MaterialColors): Palette = when (appearance) {

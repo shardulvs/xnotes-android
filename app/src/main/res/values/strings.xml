@@ -1172,13 +1172,9 @@
     <string name="material_custom_colour">Choose a custom colour</string>
     <string name="material_style">Style</string>
     <string name="material_tone">Colour mode</string>
-    <string name="material_single_tone">Single tone</string>
-    <string name="material_dual_tone">Dual tone</string>
     <string name="material_surface_colour">Surface colour</string>
     <string name="material_colour_presets">Colour presets</string>
     <string name="material_custom">Custom</string>
-    <string name="material_indigo">Indigo</string>
-    <string name="material_amber">Amber</string>
     <string name="material_bubblegum">Bubblegum</string>
     <string name="material_rose">Rose</string>
     <string name="material_lime">Lime</string>
@@ -1192,7 +1188,6 @@
     <string name="material_lake">Lake</string>
     <string name="material_desert">Desert</string>
     <string name="material_untinted_surfaces">This style uses untinted surfaces. Your surface colour is kept for other styles.</string>
-    <string name="material_light_surfaces">The light theme keeps its surfaces neutral. Your surface colour is kept for the dark theme.</string>
     <string name="material_style_soft">Soft</string>
     <string name="material_style_vivid">Vivid</string>
     <string name="material_style_original">Original</string>
