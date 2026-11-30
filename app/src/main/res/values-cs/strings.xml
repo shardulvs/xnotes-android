@@ -1634,6 +1634,8 @@
     <string name="help_make_n_notes_better">Pomoz vylepšit Sponka</string>
     <string name="enjoying_n_notes">"Líbí se ti Sponka? "</string>
     <string name="about_based_on">"Založeno na "</string>
+    <string name="about_team">Tým</string>
+    <string name="about_special_thanks">Zvláštní poděkování</string>
     <string name="ocr_unavailable_fdroid">Rozpoznávání rukopisu a matematiky ve verzi z F-Droidu není, protože F-Droid nepovoluje knihovny, které potřebuje. Pokud ho chceš používat, nainstaluj si Sponku z GitHubu nebo z Google Play.</string>
     <string name="ocr_get_github">Stáhnout Sponku z GitHubu</string>
     <string name="ocr_get_play">Stáhnout Sponku z Google Play</string>

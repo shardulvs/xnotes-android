@@ -66,6 +66,10 @@ private const val N_ISSUES_URL = "https://github.com/NeDDy3z/Sponka/issues/new"
 private const val XNOTES_REPO_URL = "https://github.com/shardulvs/xnotes-android"
 private const val MIN_FILL_MS = 120L
 
+// GitHub logins shown on the About pane.
+private val TEAM = listOf("NeDDy3z", "failure-404")
+private val THANKS = listOf("Luciana650", "rrcccontreras", "frpacificus")
+
 /**
  * The About backstage pane: app identity + the one place that points users back at the
  * project. Since the app ships with no accounts or telemetry, these links are the only
@@ -135,6 +139,18 @@ fun AboutPane() {
             ) {
                 AboutButton(XnotesIcons.bug, stringResource(R.string.report_bug)) { open(bugReportUrl(N_ISSUES_URL, version)) }
                 AboutButton(XnotesIcons.idea, stringResource(R.string.request_feature)) { open(featureRequestUrl(N_ISSUES_URL)) }
+            }
+
+            for ((title, people) in listOf(R.string.about_team to TEAM, R.string.about_special_thanks to THANKS)) {
+                Spacer(Modifier.height(26.dp))
+                Text(stringResource(title), color = palette.text.toComposeColor(), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Spacer(Modifier.height(8.dp))
+                for (login in people) {
+                    Text(
+                        "@$login", color = palette.accent.toComposeColor(), fontSize = 13.sp,
+                        modifier = Modifier.clickable { open("https://github.com/$login") }.padding(4.dp),
+                    )
+                }
             }
 
             Spacer(Modifier.height(26.dp))

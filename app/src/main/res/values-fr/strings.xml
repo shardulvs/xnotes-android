@@ -1585,6 +1585,8 @@
     <string name="help_make_n_notes_better">Aidez à améliorer Sponka</string>
     <string name="enjoying_n_notes">"Vous aimez Sponka ? "</string>
     <string name="about_based_on">"Basé sur "</string>
+    <string name="about_team">Équipe</string>
+    <string name="about_special_thanks">Remerciements particuliers</string>
     <string name="ocr_unavailable_fdroid">La reconnaissance de l\'écriture manuscrite et des maths n\'est pas dans la version F-Droid, car F-Droid n\'autorise pas les bibliothèques nécessaires. Pour l\'utiliser, installez Sponka depuis GitHub ou Google Play.</string>
     <string name="ocr_get_github">Télécharger Sponka sur GitHub</string>
     <string name="ocr_get_play">Télécharger Sponka sur Google Play</string>

@@ -1475,6 +1475,8 @@
     <string name="help_make_n_notes_better">帮助改进 Sponka</string>
     <string name="enjoying_n_notes">"喜欢 Sponka 吗？"</string>
     <string name="about_based_on">"基于 "</string>
+    <string name="about_team">团队</string>
+    <string name="about_special_thanks">特别感谢</string>
     <string name="ocr_unavailable_fdroid">F-Droid 版本不包含手写和数学识别，因为 F-Droid 不允许其所需的库。如需使用，请从 GitHub 或 Google Play 安装 Sponka。</string>
     <string name="ocr_get_github">从 GitHub 获取 Sponka</string>
     <string name="ocr_get_play">在 Google Play 获取 Sponka</string>
