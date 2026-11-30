@@ -10364,15 +10364,13 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     // no down came. HONOR Magic-Pencil 4s -> 333. Lenovo Tab Pen Plus has one button whose firmware
     // sends a Lenovo code per gesture (600-604), nearly always as a lone up.
     // Redmi Smart Pen sends its two buttons as the plain page keys, so 92/93 stay claimable by a
-    // hardware keyboard: an unmapped button falls through and still pages the note.
+    // hardware keyboard: an unmapped button falls through and still pages the note. Its page down
+    // is the second button; every other code is the first.
     private val penButtonTapKeycodes = setOf(333, 600, 601, 602, 603, 604, 92, 93)
     private var penTapDownCode = 0
     private fun onPenButtonTapKey(e: android.view.KeyEvent): Boolean {
-        val action = when (e.keyCode) {
-            android.view.KeyEvent.KEYCODE_PAGE_UP -> preferences.stylusButton1Tap
-            android.view.KeyEvent.KEYCODE_PAGE_DOWN -> preferences.stylusButton2Tap
-            else -> preferences.stylusButtonTap
-        }
+        val action =
+            if (e.keyCode == android.view.KeyEvent.KEYCODE_PAGE_DOWN) preferences.stylusButton2Tap else preferences.stylusButtonTap
         if (action == "none") return false
         when (e.action) {
             android.view.KeyEvent.ACTION_DOWN -> {

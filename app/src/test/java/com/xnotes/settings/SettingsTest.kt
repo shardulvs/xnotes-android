@@ -188,7 +188,6 @@ class SettingsTest {
             threeFingerTap = "redo",
             stylusDoubleTap = "toggle_eraser",
             stylusButtonTap = "toggle_pan",
-            stylusButton1Tap = "toggle_previous",
             stylusButton2Tap = "undo",
         )
         val back = Settings.fromJson(Settings(prefs = prefs).toJson()).prefs
@@ -196,8 +195,15 @@ class SettingsTest {
         assertEquals("redo", back.threeFingerTap)
         assertEquals("toggle_eraser", back.stylusDoubleTap)
         assertEquals("toggle_pan", back.stylusButtonTap)
-        assertEquals("toggle_previous", back.stylusButton1Tap)
         assertEquals("undo", back.stylusButton2Tap)
+    }
+
+    @Test fun redmiFirstButtonBecomesTheFirstButtonsTap() {
+        fun tapOf(prefs: JSONObject) = Settings.fromJson(JSONObject().put("prefs", prefs)).prefs.stylusButtonTap
+        assertEquals("toggle_lasso", tapOf(JSONObject().put("stylus_button_1_tap", "toggle_lasso")))
+        // A tap already set on the first button keeps it.
+        assertEquals("undo", tapOf(JSONObject().put("stylus_button_tap", "undo").put("stylus_button_1_tap", "toggle_lasso")))
+        assertFalse(Settings(prefs = Preferences(stylusButtonTap = "undo")).toJson().getJSONObject("prefs").has("stylus_button_1_tap"))
     }
 
     @Test fun secondSideButtonPansUntilSetOtherwise() {
