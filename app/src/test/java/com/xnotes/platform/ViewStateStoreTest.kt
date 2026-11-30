@@ -1,11 +1,13 @@
 package com.xnotes.platform
 
+import com.xnotes.canvas.NoteViewOverrides
 import com.xnotes.canvas.ViewOverrides
 import com.xnotes.canvas.ViewSettings
 import com.xnotes.canvas.ViewingMode
 import com.xnotes.core.model.Rgba
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.io.File
@@ -32,13 +34,14 @@ class ViewStateStoreTest {
             scrollbar = true,
             freeMovement = true,
         )
-        ViewStateStore(json).put("auth|doc1", 1.5, 12.0, 34.0, vo)
+        val note = NoteViewOverrides().with(dark = true, vo).with(dark = false, vo.copy(invert = 0, sepia = 40, multiply = null))
+        ViewStateStore(json).put("auth|doc1", 1.5, 12.0, 34.0, note)
 
         val v = ViewStateStore(json).get("auth|doc1")!!
         assertEquals(1.5, v.zoom, 1e-9)
         assertEquals(12.0, v.scrollX, 1e-9)
         assertEquals(34.0, v.scrollY, 1e-9)
-        assertEquals(vo, v.overrides)
+        assertEquals(note, v.overrides)
     }
 
     @Test fun legacyEntryWithoutOverridesInheritsEverything() {
@@ -48,8 +51,8 @@ class ViewStateStoreTest {
 
         val v = ViewStateStore(json).get("auth|old")!!
         assertEquals(2.0, v.zoom, 1e-9)
-        assertEquals(ViewOverrides(), v.overrides)
-        assertNull(v.overrides.invert) // every field inherits the global defaults
+        assertEquals(NoteViewOverrides(), v.overrides)
+        assertNull(v.overrides.dark.invert) // every field inherits the global defaults
     }
 
     @Test fun perNoteEraEntryLoadsItsFieldsAsOverrides() {
@@ -64,7 +67,8 @@ class ViewStateStoreTest {
             ),
         )
 
-        val vo = ViewStateStore(json).get("auth|v1")!!.overrides
+        val note = ViewStateStore(json).get("auth|v1")!!.overrides
+        val vo = note.dark
         assertEquals(100, vo.invert)
         assertEquals(180, vo.rotation)
         assertNull(vo.contrast)
@@ -74,11 +78,35 @@ class ViewStateStoreTest {
         assertEquals(100, resolved.invert)
         assertEquals(180, resolved.rotation)
         assertEquals(130, resolved.contrast)
+        // Filters saved before they were per theme are the dark theme's; the layout is both themes'.
+        assertNull(note.light.invert)
+        assertEquals(180, note.light.rotation)
+    }
+
+    @Test fun filtersSetInOneThemeLeaveTheOtherOnItsDefaults() {
+        val dark = NoteViewOverrides().with(dark = true, ViewOverrides(invert = 100, rotation = 90))
+        assertNull(dark.light.invert)
+        assertEquals(90, dark.light.rotation)
+        val both = dark.with(dark = false, dark.light.copy(sepia = 30, mode = ViewingMode.DOUBLE))
+        assertEquals(100, both.dark.invert)
+        assertNull(both.dark.sepia)
+        assertEquals(ViewingMode.DOUBLE, both.dark.mode)
+        assertEquals(30, both.light.sepia)
+        assertNull(both.light.invert)
+
+        // Older versions read the top-level keys, which hold the dark set.
+        val json = store()
+        ViewStateStore(json).put("auth|doc", 1.0, 0.0, 0.0, both)
+        val entry = json.read().getJSONObject("auth|doc")
+        assertEquals(100, entry.getInt("invert"))
+        assertFalse(entry.has("sepia"))
+        assertEquals(setOf("sepia"), entry.getJSONObject("light").keys().asSequence().toSet())
+        assertEquals(both, ViewStateStore(json).get("auth|doc")!!.overrides)
     }
 
     @Test fun inheritedFieldsAreOmittedFromJson() {
         val json = store()
-        ViewStateStore(json).put("auth|doc", 1.0, 0.0, 0.0, ViewOverrides())
+        ViewStateStore(json).put("auth|doc", 1.0, 0.0, 0.0, NoteViewOverrides())
         val entry = json.read().getJSONObject("auth|doc")
         assertEquals(setOf("zoom", "scrollX", "scrollY"), entry.keys().asSequence().toSet())
     }

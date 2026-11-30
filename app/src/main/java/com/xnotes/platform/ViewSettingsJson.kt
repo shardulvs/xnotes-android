@@ -1,5 +1,6 @@
 package com.xnotes.platform
 
+import com.xnotes.canvas.NoteViewOverrides
 import com.xnotes.canvas.ViewOverrides
 import com.xnotes.canvas.ViewSettings
 import com.xnotes.canvas.ViewingMode
@@ -71,6 +72,21 @@ internal object ViewOverridesJson {
         s.keepImages?.let { put("keepImages", it) }
         s.rotation?.let { put("rotation", it) }
         s.scrollbar?.let { put("scrollbar", it) }
+    }
+
+    /**
+     * A note's overrides in both themes: the dark set at the top level, the light theme's filters
+     * under "light". Entries saved before filters were per theme load theirs as the dark theme's.
+     */
+    fun writeNote(o: JSONObject, n: NoteViewOverrides): JSONObject = write(o, n.dark).apply {
+        val light = n.light.filters
+        if (light != ViewOverrides()) put("light", write(JSONObject(), light))
+    }
+
+    fun readNote(o: JSONObject): NoteViewOverrides {
+        val dark = read(o)
+        val light = (o.optJSONObject("light")?.let(::read) ?: ViewOverrides()).filters.withLayoutOf(dark)
+        return NoteViewOverrides(light, dark)
     }
 
     fun read(o: JSONObject): ViewOverrides = ViewOverrides(

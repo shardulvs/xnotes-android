@@ -94,6 +94,22 @@ data class ViewOverrides(
     val rotation: Int? = null,
     val scrollbar: Boolean? = null,
 ) {
+    /** These filters with [o]'s layout, the half both themes share. */
+    fun withLayoutOf(o: ViewOverrides): ViewOverrides = copy(
+        mode = o.mode,
+        verticalScroll = o.verticalScroll,
+        freeMovement = o.freeMovement,
+        rotation = o.rotation,
+        scrollbar = o.scrollbar,
+    )
+
+    /** Only the PDF filters, the half each theme keeps for itself. */
+    val filters: ViewOverrides
+        get() = ViewOverrides(
+            contrast = contrast, invert = invert, brightness = brightness, sepia = sepia,
+            multiply = multiply, screen = screen, keepImages = keepImages,
+        )
+
     /** The note's effective settings: every null falls back to [defaults]. */
     fun resolve(defaults: ViewSettings): ViewSettings = ViewSettings(
         mode = mode ?: defaults.mode,
@@ -109,4 +125,17 @@ data class ViewOverrides(
         rotation = rotation ?: defaults.rotation,
         scrollbar = scrollbar ?: defaults.scrollbar,
     )
+}
+
+/**
+ * A note's [ViewOverrides] in both themes. The layout is shared, while the PDF filters are kept per
+ * theme (dark and OLED share one set), so filters set in one theme leave the other on its defaults.
+ */
+data class NoteViewOverrides(val light: ViewOverrides = ViewOverrides(), val dark: ViewOverrides = ViewOverrides()) {
+    fun forTheme(dark: Boolean): ViewOverrides = if (dark) this.dark else light
+
+    /** [o] as the [dark] theme's overrides: its layout reaches both themes, its filters only that one. */
+    fun with(dark: Boolean, o: ViewOverrides): NoteViewOverrides =
+        if (dark) NoteViewOverrides(light = light.withLayoutOf(o), dark = o)
+        else NoteViewOverrides(light = o, dark = this.dark.withLayoutOf(o))
 }

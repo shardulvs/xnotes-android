@@ -678,7 +678,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     var viewDefaults by mutableStateOf(settings.viewDefaults(viewDefaultsDark))
         private set
 
-    /** The open note's View-menu overrides (stored app-side like zoom/scroll). */
+    /** The open note's View-menu overrides in both themes (stored app-side like zoom/scroll). */
+    private var noteViewOverrides = com.xnotes.canvas.NoteViewOverrides()
+
+    /** The open note's View-menu overrides for the current theme, the set the View menu edits. */
     var viewOverrides by mutableStateOf(com.xnotes.canvas.ViewOverrides())
         private set
 
@@ -3176,7 +3179,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val sx = state.scrollX
         val sy = state.scrollY
         val locked = zoomLocked
-        val vo = viewOverrides
+        val vo = noteViewOverrides
         autosaveScope.launch {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 session.save(snapshot, zoom, sx, sy, locked, vo, writeDocument = contentChanged)
@@ -6476,7 +6479,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private fun saveViewState() {
         if (!state.didInitialFit || state.viewportW <= 0) return // nothing meaningful established yet
         val key = viewKey(currentUri) ?: return
-        viewStates.put(key, state.zoom, state.scrollX, state.scrollY, viewOverrides)
+        viewStates.put(key, state.zoom, state.scrollX, state.scrollY, noteViewOverrides)
     }
 
     /** Update the theme's View-menu defaults (the menu's "Default for all notes" checkbox),
@@ -6496,26 +6499,30 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     val factoryViewDefaults: com.xnotes.canvas.ViewSettings
         get() = com.xnotes.canvas.ViewSettings.factory(viewDefaultsDark)
 
-    /** Follow the [dark] theme's View defaults (dark and OLED share one set). */
+    /** Follow the [dark] theme's View defaults and the open note's filters for it (dark and OLED share one set). */
     private fun useViewDefaultsFor(dark: Boolean) {
         viewDefaultsDark = dark
         val d = settings.viewDefaults(dark)
-        if (d == viewDefaults) return
+        val o = noteViewOverrides.forTheme(dark)
+        if (d == viewDefaults && o == viewOverrides) return
         viewDefaults = d
+        viewOverrides = o
         applyResolvedViewSettings()
     }
 
-    /** Update the open note's View-menu overrides and persist them. */
+    /** Update the open note's View-menu overrides in the current theme and persist them; the layout reaches both themes. */
     fun updateViewOverrides(new: com.xnotes.canvas.ViewOverrides) {
         if (viewOverrides == new) return
         viewOverrides = new
+        noteViewOverrides = noteViewOverrides.with(viewDefaultsDark, new)
         applyResolvedViewSettings()
         saveViewState()
     }
 
     /** Install a just-opened note's View-menu overrides (no persistence — nothing changed yet). */
-    private fun installViewOverrides(o: com.xnotes.canvas.ViewOverrides) {
-        viewOverrides = o
+    private fun installViewOverrides(o: com.xnotes.canvas.NoteViewOverrides) {
+        noteViewOverrides = o
+        viewOverrides = o.forTheme(viewDefaultsDark)
         applyResolvedViewSettings()
     }
 
@@ -6625,7 +6632,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      *  remembered overrides over the global defaults, else the defaults themselves. */
     private fun viewSettingsFor(uri: String?): com.xnotes.canvas.ViewSettings = when {
         uri != null && uri == currentUri -> viewSettings
-        else -> (viewKey(uri)?.let { viewStates.get(it)?.overrides } ?: com.xnotes.canvas.ViewOverrides())
+        else -> (viewKey(uri)?.let { viewStates.get(it)?.overrides?.forTheme(viewDefaultsDark) } ?: com.xnotes.canvas.ViewOverrides())
             .resolve(viewDefaults)
     }
 
@@ -6645,7 +6652,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private fun installInitialView(path: String?) {
         setAutoScroll(false)
         val saved = viewKey(path)?.let { viewStates.get(it) }
-        installViewOverrides(saved?.overrides ?: com.xnotes.canvas.ViewOverrides())
+        installViewOverrides(saved?.overrides ?: com.xnotes.canvas.NoteViewOverrides())
         state.pendingInitialView =
             if (saved != null) InitialView.Restore(saved.zoom, saved.scrollX, saved.scrollY) else InitialView.FitWidth
         state.didInitialFit = false
