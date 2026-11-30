@@ -270,9 +270,18 @@ class InteractionController(
     /** Tool the stylus side button activates while held, or null to ignore the button. */
     var penButtonTool: Tool? = Tool.ERASER
 
+    /** Tool a two-button pen's second side button activates while held, or null to ignore it. */
+    var penButton2Tool: Tool? = Tool.PAN
+
     /** The side button, latched as on the infinite canvas; read only at touch-down, so a press
      *  after the pen is already down does not activate the mapped tool. */
     private val stylusButtons = StylusButtonLatch()
+
+    private fun penButtonToolFor(button: Int): Tool? = when (button) {
+        StylusButtonLatch.BUTTON_1 -> penButtonTool
+        StylusButtonLatch.BUTTON_2 -> penButton2Tool
+        else -> null
+    }
 
     /** When true, the side-button tool also runs off the hover stream (no contact needed); eraser/pan only. */
     var penButtonHover: Boolean = false
@@ -766,23 +775,28 @@ class InteractionController(
     /** Drive the side-button tool (eraser/pan) off the hover stream while the button is held and
      *  "activate during hover" is on, so the pen erases or pans without touching the screen. */
     private fun handleHoverAction(e: MotionEvent): Boolean {
-        val buttonNow = e.actionMasked != MotionEvent.ACTION_HOVER_EXIT && stylusButtons.heldFor(e)
+        val button = if (e.actionMasked == MotionEvent.ACTION_HOVER_EXIT) 0 else stylusButtons.buttonFor(e)
         // A press that may still be a click waits, so a click never erases under the hovering pen.
-        val want = penButtonHover && buttonNow && !StylusButtonLatch.clicks.mayStillClick(e.eventTime) &&
-            (penButtonTool == Tool.ERASER || penButtonTool == Tool.PAN)
+        val want = penButtonToolFor(button).takeIf {
+            penButtonHover && (it == Tool.ERASER || it == Tool.PAN) && !StylusButtonLatch.clicks.mayStillClick(e.eventTime)
+        }
         val vx = e.x.toDouble()
         val vy = e.y.toDouble()
         return when {
-            want && hoverActionTool == null -> { beginHoverAction(vx, vy); true }
-            want && hoverActionTool != null -> { extendHoverAction(vx, vy); true }
+            want != null && want == hoverActionTool -> { extendHoverAction(vx, vy); true }
+            want != null -> {
+                if (hoverActionTool != null) endHoverAction() // the other button took over mid-hover
+                beginHoverAction(vx, vy, want)
+                true
+            }
             hoverActionTool != null -> { endHoverAction(); true }
             else -> false
         }
     }
 
-    private fun beginHoverAction(vx: Double, vy: Double) {
-        hoverActionTool = penButtonTool
-        when (penButtonTool) {
+    private fun beginHoverAction(vx: Double, vy: Double, tool: Tool) {
+        hoverActionTool = tool
+        when (tool) {
             Tool.ERASER -> { clearSelection(); beginErase(vx, vy) }
             Tool.PAN -> beginPan(vx, vy, fromPenButton = true)
             else -> hoverActionTool = null
@@ -848,11 +862,13 @@ class InteractionController(
         //  - the stylus eraser end, or the held side button, force the eraser/side-button tool;
         //  - a finger pans unless finger-draw is enabled;
         //  - otherwise the armed tool.
-        val buttonHeld = stylusButtons.heldFor(e) && !readOnly
+        val button = if (readOnly) 0 else stylusButtons.buttonFor(e)
+        val buttonHeld = button != 0
+        val buttonTool = penButtonToolFor(button)
         val effectiveTool: Tool = when {
             readOnly -> Tool.PAN
             toolType == MotionEvent.TOOL_TYPE_ERASER -> Tool.ERASER
-            buttonHeld && penButtonTool != null -> penButtonTool!!
+            buttonTool != null -> buttonTool
             // While something is selected, the stylus grabs that selection (resize on a handle,
             // move on the body) instead of inking through it, matching the finger. Off the
             // selection a pen or tape draws and dismisses it (see beginDraw); the Shape tool only dismisses.
@@ -984,7 +1000,7 @@ class InteractionController(
             finishPolygonDraft()
         }
         when {
-            effectiveTool == Tool.PAN -> beginPan(vx, vy, fromPenButton = buttonHeld && penButtonTool == Tool.PAN)
+            effectiveTool == Tool.PAN -> beginPan(vx, vy, fromPenButton = buttonTool == Tool.PAN)
             effectiveTool.isStroke -> beginDraw(content, resolvePressure(e, 0, toolType), effectiveTool, e.eventTime, Pt(vx, vy))
             effectiveTool == Tool.ERASER -> {
                 clearSelection()
@@ -5258,11 +5274,6 @@ class InteractionController(
 
         /** The Xiaomi Focus Pen Pro has no button and sends its pinch as a held key with auto-repeat. */
         const val FOCUS_PEN_PRO_PINCH_KEYCODE = KeyEvent.KEYCODE_BUTTON_7
-
-        /** Stylus side-button bits, widened past the S-Pen primary so pens on the secondary/tertiary lines count too. */
-        val STYLUS_BUTTON_MASK =
-            MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY or
-                MotionEvent.BUTTON_SECONDARY or MotionEvent.BUTTON_TERTIARY
 
         /** A finger lifting that Android judged accidental, a resting palm say (FLAG_CANCELED, Android 13 on). */
         fun isCancelledLift(e: MotionEvent): Boolean = isCancelledLift(e.flags, Build.VERSION.SDK_INT)

@@ -200,6 +200,13 @@ class SettingsTest {
         assertEquals("undo", back.stylusButton2Tap)
     }
 
+    @Test fun secondSideButtonPansUntilSetOtherwise() {
+        assertEquals("pan", Settings.fromJson(JSONObject()).prefs.penButton2Tool)
+        val back = Settings.fromJson(Settings(prefs = Preferences(penButton2Tool = "select")).toJson()).prefs
+        assertEquals("select", back.penButton2Tool)
+        assertEquals("eraser", back.penButtonTool)
+    }
+
     @Test fun frontBufferingIsOnUntilItIsTurnedOff() {
         // Settings written before the switch existed, which is every install that has one.
         assertFalse(Settings.fromJson(JSONObject()).prefs.disableFrontBuffering)
