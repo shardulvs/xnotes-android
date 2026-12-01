@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -69,11 +70,8 @@ import com.xnotes.ui.theme.toComposeColor
 /** The strip's height, docked across the top of the window. */
 internal val STRIP_H = 36.dp
 
-/** A lone tab, and each half of a joined pair inside its box. */
-private val TAB_H = 28.dp
-private val TAB_TOP = 4.dp
-private val HALF_H = 24.dp
-private val HALF_TOP = 6.dp
+/** Every tab, lone or half of a pair, fills the strip from its top down to its hairline: no air above or below. */
+private val TAB_H = STRIP_H - 1.dp
 
 /** The hairlines between tabs, and down the middle of a pair, centred on the strip. */
 private val RULE_TOP = 12.dp
@@ -151,8 +149,6 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val measurer = rememberTextMeasurer()
-    val small = MaterialTheme.shapes.small
-    val halfShape = remember(small, density) { small.nested(2.dp, density) }
     var renaming by remember { mutableStateOf<Editor?>(null) }
     var scroll by remember { mutableStateOf(0f) }
     val panel = palette.panel.toComposeColor()
@@ -239,11 +235,8 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
         val iw by animateFloatAsState(indW, tween(260, easing = GLIDE), label = "indW")
         val ifill by animateColorAsState(indFill, tween(260), label = "indFill")
         // In a pair the focused half gets its own, inside the pair's.
-        val focusHalf = curPair != null && curTab != null
         val fx by animateFloatAsState(curTab?.x ?: indX, tween(260, easing = GLIDE), label = "focusX")
         val fw by animateFloatAsState(curTab?.w ?: indW, tween(260, easing = GLIDE), label = "focusW")
-        val fTop by animateFloatAsState(if (focusHalf) HALF_TOP.value else TAB_TOP.value, tween(260, easing = GLIDE), label = "focusTop")
-        val fH by animateFloatAsState(if (focusHalf) HALF_H.value else TAB_H.value, tween(260, easing = GLIDE), label = "focusH")
 
         Box(
             Modifier
@@ -316,21 +309,23 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                 Box(Modifier.offset((u.x - 2f - scroll).dp, RULE_TOP).size(1.dp, RULE_H).background(palette.border.toComposeColor()))
             }
             if (indOn) {
-                Box(Modifier.offset((ix - scroll).dp, TAB_TOP).size(iw.dp, TAB_H).background(ifill, small))
+                Box(Modifier.offset((ix - scroll).dp, 0.dp).size(iw.dp, TAB_H).background(ifill))
             }
             if (curTab != null) {
-                Box(Modifier.offset((fx - scroll).dp, fTop.dp).size(fw.dp, fH.dp).background(selBg, if (focusHalf) halfShape else small))
+                Box(Modifier.offset((fx - scroll).dp, 0.dp).size(fw.dp, TAB_H).background(selBg))
             }
             for (u in placed.units) {
                 if (u.ids.size != 2) continue
                 key("pair", u.ids[0]) {
                     val on = curPair != null && u.ids[0] == curPair.ids[0]
+                    // Off screen a pair is one faint block, its halves parted by a hairline; on screen the pill takes over.
                     val line by animateColorAsState(if (on) Color.Transparent else palette.border.toComposeColor(), tween(200), label = "pairLine")
+                    val wash by animateColorAsState(if (on) Color.Transparent else palette.border.toComposeColor().copy(alpha = 0.45f), tween(200), label = "pairWash")
                     val bx by animateFloatAsState(u.x, tween(200, easing = GLIDE), label = "pairX")
                     val bw by animateFloatAsState(u.w, tween(200, easing = GLIDE), label = "pairW")
                     val mid = (u.x + LAYOUT.pairPad + (widths[u.ids[0]] ?: 0f))
                     val mx by animateFloatAsState(mid, tween(200, easing = GLIDE), label = "pairMid")
-                    Box(Modifier.offset((bx - scroll).dp, TAB_TOP).size(bw.dp, TAB_H).border(1.dp, line, small))
+                    Box(Modifier.offset((bx - scroll).dp, 0.dp).size(bw.dp, TAB_H).background(wash))
                     Box(Modifier.offset((mx - scroll).dp, RULE_TOP).size(1.dp, RULE_H).background(line))
                 }
             }
@@ -349,7 +344,7 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                         closable = t.id == closable,
                         description = describe(tabs, t.id, cur, shown, titles),
                         closeLabel = stringResource(R.string.tab_close_named, titles[t.id].orEmpty()),
-                        modifier = Modifier.offset((tx - scroll).dp, if (t.half) HALF_TOP else TAB_TOP).size(tw.dp, if (t.half) HALF_H else TAB_H),
+                        modifier = Modifier.offset((tx - scroll).dp, 0.dp).size(tw.dp, TAB_H),
                     )
                 }
             }
@@ -361,7 +356,7 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
             }
             bar.menuFor?.let { id ->
                 val at = placed.tabs.firstOrNull { it.id == id }?.x ?: LAYOUT.start
-                Box(Modifier.offset((at - scroll).dp, STRIP_H - TAB_TOP)) {
+                Box(Modifier.offset((at - scroll).dp, STRIP_H)) {
                     TabMenu(tabs, strip, id, onDismiss = { bar.menuFor = null }, onClose = onClose, onRename = { pane -> renaming = pane })
                 }
             }
@@ -617,7 +612,7 @@ internal fun TabDragLayer(editor: Editor, bar: TabBarState) {
         val w = bar.draggedW
         Row(
             Modifier
-                .offset((d.x - d.grab).dp, if (inStrip) TAB_TOP else (d.y - TAB_H.value / 2).dp)
+                .offset((d.x - d.grab).dp, if (inStrip) 0.dp else (d.y - TAB_H.value / 2).dp)
                 .size(w.dp, TAB_H)
                 .scale(1.04f)
                 .shadow(8.dp, small)
@@ -631,7 +626,7 @@ internal fun TabDragLayer(editor: Editor, bar: TabBarState) {
                 Row(
                     Modifier
                         .then(if (ids.size == 2) Modifier.weight(1f) else Modifier.fillMaxWidth())
-                        .height(HALF_H)
+                        .fillMaxHeight()
                         .clip(halfShape)
                         .padding(start = 7.dp, end = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
