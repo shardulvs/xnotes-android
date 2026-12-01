@@ -67,29 +67,31 @@ import com.xnotes.ui.theme.nested
 import com.xnotes.ui.theme.toComposeColor
 
 /** The strip's height, docked across the top of the window. */
-internal val STRIP_H = 32.dp
+internal val STRIP_H = 36.dp
 
 /** A lone tab, and each half of a joined pair inside its box. */
-private val TAB_H = 24.dp
+private val TAB_H = 28.dp
 private val TAB_TOP = 4.dp
-private val HALF_H = 20.dp
+private val HALF_H = 24.dp
 private val HALF_TOP = 6.dp
 
+/** The hairlines between tabs, and down the middle of a pair, centred on the strip. */
+private val RULE_TOP = 12.dp
+private val RULE_H = 12.dp
+
 /** The current tab's ✕. */
-private val CLOSE_W = 20.dp
+private val CLOSE_W = 22.dp
 
 /** A tab dragged down within this far below the strip still drops into it. */
 private val STRIP_SLACK = 24.dp
 
-/** How near a window edge a tab dragged out of the strip opens beside the one on screen. */
-private val EDGE_ZONE = 140.dp
 
 private const val LONG_PRESS_MS = 450L
 private val GLIDE = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 
-private val LAYOUT = StripLayout(start = 6f, gap = 4f, pairPad = 2f, minW = 56f, maxW = 196f)
+private val LAYOUT = StripLayout(start = 6f, gap = 4f, pairPad = 2f, minW = 60f, maxW = 208f)
 
-private val TITLE = TextStyle(fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
+private val TITLE = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium)
 
 /** What a drag on the strip carries: a lone tab, a whole pair, or one half pulled out of its pair. */
 internal enum class DragKind { TAB, PAIR, HALF }
@@ -174,10 +176,10 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
             titles.mapValues { (_, t) -> with(density) { measurer.measure(t, TITLE).size.width.toDp().value } }
         }
         fun natural(id: Long): Float {
-            var w = 37f + (textW[id] ?: 0f)
+            var w = 38f + (textW[id] ?: 0f)
             if (id in unsaved) w += 11f
-            if (id in recording) w += 13f
-            if (id == closable) w += 15f
+            if (id in recording) w += 17f
+            if (id == closable) w += 17f
             return w
         }
         val all = strip.units()
@@ -311,7 +313,7 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                 val prev = placed.units[i - 1]
                 val lit = u.ids.any { it in shown } || prev.ids.any { it in shown }
                 if (u.ids.size > 1 || prev.ids.size > 1 || lit || u.x - (prev.x + prev.w) > LAYOUT.gap + 1f) return@forEachIndexed
-                Box(Modifier.offset((u.x - 2f - scroll).dp, 10.dp).size(1.dp, 12.dp).background(palette.border.toComposeColor()))
+                Box(Modifier.offset((u.x - 2f - scroll).dp, RULE_TOP).size(1.dp, RULE_H).background(palette.border.toComposeColor()))
             }
             if (indOn) {
                 Box(Modifier.offset((ix - scroll).dp, TAB_TOP).size(iw.dp, TAB_H).background(ifill, small))
@@ -329,7 +331,7 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                     val mid = (u.x + LAYOUT.pairPad + (widths[u.ids[0]] ?: 0f))
                     val mx by animateFloatAsState(mid, tween(200, easing = GLIDE), label = "pairMid")
                     Box(Modifier.offset((bx - scroll).dp, TAB_TOP).size(bw.dp, TAB_H).border(1.dp, line, small))
-                    Box(Modifier.offset((mx - scroll).dp, 10.dp).size(1.dp, 12.dp).background(line))
+                    Box(Modifier.offset((mx - scroll).dp, RULE_TOP).size(1.dp, RULE_H).background(line))
                 }
             }
             for (t in placed.tabs) {
@@ -427,7 +429,7 @@ private fun StripTab(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            if (showIcon) Icon(kindIcon(kind), contentDescription = null, tint = iconTint, modifier = Modifier.size(14.dp))
+            if (showIcon) Icon(kindIcon(kind), contentDescription = null, tint = iconTint, modifier = Modifier.size(15.dp))
             Text(
                 title,
                 style = TITLE,
@@ -453,7 +455,7 @@ private fun StripTab(
                     Modifier.size(CLOSE_W).clip(CircleShape).semantics { contentDescription = closeLabel },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(XnotesIcons.close, contentDescription = null, tint = palette.selectionForeground.toComposeColor(), modifier = Modifier.size(12.dp))
+                    Icon(XnotesIcons.close, contentDescription = null, tint = palette.selectionForeground.toComposeColor(), modifier = Modifier.size(13.dp))
                 }
             }
         }
@@ -487,11 +489,8 @@ private fun TabMenu(
             onDismiss(); onClose(strip.rightOf(id))
         }
         MenuDivider()
-        if (paired) {
-            MenuItem(stringResource(R.string.tab_separate), XnotesIcons.separate) { onDismiss(); tabs.separate(id) }
-        } else {
-            MenuItem(stringResource(R.string.tab_open_beside), XnotesIcons.split, enabled = strip.order.size > 1) { onDismiss(); tabs.beside(id) }
-        }
+        // A lone tab opens beside another by being dragged onto a half of the window, not from here.
+        if (paired) MenuItem(stringResource(R.string.tab_separate), XnotesIcons.separate) { onDismiss(); tabs.separate(id) }
         MenuItem(stringResource(R.string.tab_show_in_folder), XnotesIcons.folder, enabled = inFolder) { onDismiss(); tabs.showInFolder(id) }
         MenuItem(stringResource(R.string.rename), XnotesIcons.edit) { onDismiss(); tabs.reveal(id) { pane -> onRename(pane) } }
     }
@@ -540,8 +539,8 @@ private fun drop(tabs: OpenTabs, bar: TabBarState, d: StripDrag, f: StripFrame, 
 
 /**
  * Where a tab dragged off the strip would land, or null. A half pulled over the other pane swaps
- * the pair's sides; with a split on screen a lone tab replaces the pane it is over; otherwise one
- * dragged near the window's far edge opens beside the tab on screen.
+ * the pair's sides; with a split on screen a lone tab replaces the pane it is over; otherwise the
+ * half of the window it is over lights up, and letting go opens it there beside the tab on screen.
  */
 internal fun landing(tabs: OpenTabs, d: StripDrag, w: Float, h: Float, sideBySide: Boolean, editor: Editor): Landing? {
     val strip = tabs.strip
@@ -564,12 +563,12 @@ internal fun landing(tabs: OpenTabs, d: StripDrag, w: Float, h: Float, sideBySid
             if (!inSplit || (strip.b == d.id) == second) null
             else box(second, R.string.tab_swap_sides, XnotesIcons.swapSides) { tabs.swapSides(d.id) }
         }
+        // Only where letting go would change something: a lone tab on screen needs a lone tab to pair with.
         else -> when {
-            strip.split -> if (d.id in strip.shown) null else box(second, R.string.tab_show_here, XnotesIcons.split) { tabs.join(d.id, right = second) }
-            sideBySide && d.x > w - EDGE_ZONE.value -> box(true, R.string.tab_open_beside, XnotesIcons.split) { tabs.join(d.id, right = true) }
-            sideBySide && d.x < EDGE_ZONE.value -> box(false, R.string.tab_open_beside, XnotesIcons.split) { tabs.join(d.id, right = false) }
-            !sideBySide && d.y > h - EDGE_ZONE.value -> box(true, R.string.tab_open_beside, XnotesIcons.split) { tabs.join(d.id, right = true) }
-            else -> null
+            strip.join(d.id, right = second) == strip -> null
+            strip.split -> box(second, R.string.tab_show_here, XnotesIcons.split) { tabs.join(d.id, right = second) }
+            // The halves lit are halves, so the split they open is too.
+            else -> box(second, R.string.tab_open_beside, XnotesIcons.split) { editor.splitRatio = 0.5f; tabs.join(d.id, right = second) }
         }
     }
 }
@@ -618,7 +617,7 @@ internal fun TabDragLayer(editor: Editor, bar: TabBarState) {
         val w = bar.draggedW
         Row(
             Modifier
-                .offset((d.x - d.grab).dp, if (inStrip) TAB_TOP else (d.y - 12f).dp)
+                .offset((d.x - d.grab).dp, if (inStrip) TAB_TOP else (d.y - TAB_H.value / 2).dp)
                 .size(w.dp, TAB_H)
                 .scale(1.04f)
                 .shadow(8.dp, small)
@@ -638,7 +637,7 @@ internal fun TabDragLayer(editor: Editor, bar: TabBarState) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Icon(kindIcon(tabs[id]?.kind ?: DocumentKind.NOTE), contentDescription = null, tint = palette.accent.toComposeColor(), modifier = Modifier.size(14.dp))
+                    Icon(kindIcon(tabs[id]?.kind ?: DocumentKind.NOTE), contentDescription = null, tint = palette.accent.toComposeColor(), modifier = Modifier.size(15.dp))
                     Text(tabs.titleOf(id), style = TITLE, color = palette.text.toComposeColor(), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
             }
