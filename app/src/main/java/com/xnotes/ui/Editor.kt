@@ -591,6 +591,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** How the toolbar is drawn, [Preferences.toolbarLook]. */
     var toolbarLook by mutableStateOf(ToolbarLook())
         private set
+    /** Whether and how tinted the chrome is glass, [Preferences.liquidGlass] and [Preferences.glassIntensity]. */
+    var glassLook by mutableStateOf(com.xnotes.ui.glass.GlassLook())
+        private set
     var zoomPercent by mutableStateOf(100)
         private set
 
@@ -2957,6 +2960,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         useSwatchesFor(dark = resolvedAppearance(p) != "light")
         cornerStyle = p.cornerStyle
         toolbarLook = p.toolbarLook
+        glassLook = com.xnotes.ui.glass.GlassLook.of(p)
         state.palette = palette
         textMeasurer.autoTextColor = { defaultTextColor() }
         // Boxes following the theme take its text colour afresh.
@@ -3103,6 +3107,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         settings = settings.copy(prefs = p)
         cornerStyle = p.cornerStyle
         toolbarLook = p.toolbarLook
+        glassLook = com.xnotes.ui.glass.GlassLook.of(p)
         saveSettingsSoon()
         prefsVersion++
     }

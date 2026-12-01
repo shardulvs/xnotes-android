@@ -257,6 +257,11 @@ fun PreferencesPane(
                     Chip(stringResource(label), prefs.cornerStyle == style) { updateHome(prefs.copy(cornerStyle = style)) }
                 }
             }
+            // Below Android 12 nothing can blur behind the chrome, so glass is not offered there.
+            if (Build.VERSION.SDK_INT >= 31) {
+                CheckRow(stringResource(R.string.pref_liquid_glass), prefs.liquidGlass) { updateHome(prefs.copy(liquidGlass = it)) }
+                if (prefs.liquidGlass) GlassIntensity(prefs.glassIntensity) { updateHome(prefs.copy(glassIntensity = it)) }
+            }
             CheckRow(stringResource(R.string.pref_start_fullscreen), editor.fullscreen) { editor.setFullscreenPref(it) }
             CheckRow(stringResource(R.string.pref_open_in_tabs), prefs.openInTabs) { update(prefs.copy(openInTabs = it)) }
 
@@ -775,6 +780,37 @@ private fun PenButtonRows(
         }
     }
 }
+
+/** The glass slider, as iOS has it: one sweep from more clear to more tinted, held at Default near the middle. */
+@Composable
+private fun GlassIntensity(value: Int, onChange: (Int) -> Unit) {
+    val palette = LocalPalette.current
+    val name = when {
+        value == Preferences.GLASS_DEFAULT -> stringResource(R.string.glass_default)
+        value < Preferences.GLASS_DEFAULT -> stringResource(R.string.glass_more_clear)
+        else -> stringResource(R.string.glass_more_tinted)
+    }
+    FieldLabel(stringResource(R.string.pref_glass_intensity, name))
+    Column(Modifier.width(280.dp)) {
+        Slider(
+            value = value.toFloat(),
+            onValueChange = { v ->
+                val at = Math.round(v)
+                onChange(if (kotlin.math.abs(at - Preferences.GLASS_DEFAULT) <= GLASS_DETENT) Preferences.GLASS_DEFAULT else at)
+            },
+            valueRange = 0f..100f,
+        )
+        Row(Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.glass_more_clear), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
+            Spacer(Modifier.weight(1f))
+            Text(stringResource(R.string.glass_more_tinted), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
+        }
+    }
+    if (Build.VERSION.SDK_INT < 33) Text(stringResource(R.string.glass_blur_only), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
+}
+
+/** How near the middle the glass slider holds at Default. */
+private const val GLASS_DETENT = 3
 
 @Composable
 private fun FieldLabel(text: String) {

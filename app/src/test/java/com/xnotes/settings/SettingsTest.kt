@@ -653,6 +653,18 @@ class SettingsTest {
         assertFalse(Preferences().toJson().has("toolbar_floating"))
     }
 
+    @Test fun liquidGlassIsOffByDefaultAndRoundTrips() {
+        assertFalse(Preferences().liquidGlass)
+        assertEquals(Preferences.GLASS_DEFAULT, Preferences().glassIntensity)
+        assertFalse(Preferences().toJson().has("liquid_glass"))
+        assertFalse(Preferences().toJson().has("glass_intensity"))
+        for (intensity in listOf(0, 37, 50, 100)) {
+            val p = Preferences(liquidGlass = true, glassIntensity = intensity)
+            assertEquals(p, Preferences.fromJson(p.toJson()))
+        }
+        assertEquals(100, Preferences.fromJson(JSONObject().put("glass_intensity", 250)).glassIntensity)
+    }
+
     @Test fun defaultPresetsRoundTripInEveryMode() {
         for (mode in MaterialColourMode.entries) {
             val p = Preferences(materialMode = mode)
