@@ -10568,6 +10568,20 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** The file of the document on screen, note or canvas; null for one never saved. */
     val shownUri: String? get() = if (canvasOpen) infiniteOrNull?.document?.path else state.document.path
 
+    /** The canvas editor when one was ever built, for asking whether a recording is its own. */
+    internal val infiniteOrNullForTabs: InfiniteEditor? get() = infiniteOrNull
+
+    /** The title of the document on screen, following a rename. */
+    val shownTitle: String get() = if (canvasOpen) infinite.title else title
+
+    /** The folder holding the file at [uri], as the explorer names folders, when it lies under the explorer's root. */
+    fun folderUriOf(uri: String): String? {
+        val root = browseRoot ?: return null
+        if (!isUnderTree(uri, root)) return null
+        val parent = parentDocIdOf(uri) ?: return null
+        return android.provider.DocumentsContract.buildDocumentUriUsingTree(android.net.Uri.parse(root), parent).toString()
+    }
+
     /** The file name of the document on screen. */
     val shownName: String? get() = if (canvasOpen) infiniteOrNull?.document?.displayName else state.document.displayName
 

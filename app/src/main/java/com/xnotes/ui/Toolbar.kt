@@ -297,7 +297,7 @@ private val PAGED_TOOL_KEYS = mapOf(
 
 /** Renames the open note: a small prefilled text field; the ".xnote" suffix is implicit. */
 @Composable
-private fun RenameDialog(initial: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
+internal fun RenameDialog(initial: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf(initial) }
     val rename = { if (text.isBlank()) onDismiss() else onConfirm(text) }
     SheetDialog(
@@ -476,11 +476,14 @@ internal fun ToolbarIcon(
     }
 }
 
-/** Closes this pane of a split, leaving the other one to fill the window. Shown on both toolbars. */
+/** What a pane's ✕ says it does: with tabs it takes the pane's tab out of the split, without it closes the pane. */
+internal val LocalClosePaneLabel = androidx.compose.runtime.staticCompositionLocalOf { R.string.close_pane }
+
+/** Closes this pane of a split, or takes its tab out of it, leaving the other to fill the window. Shown on both toolbars. */
 @Composable
 internal fun ClosePaneButton(onClose: () -> Unit) {
     Rule()
-    ToolbarIcon(XnotesIcons.close, stringResource(R.string.close_pane), onClick = onClose)
+    ToolbarIcon(XnotesIcons.close, stringResource(LocalClosePaneLabel.current), onClick = onClose)
 }
 
 /** The air after the pinned end of a bar, matching the scrolling strip's own. */

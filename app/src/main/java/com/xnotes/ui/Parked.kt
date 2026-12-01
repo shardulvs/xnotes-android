@@ -17,6 +17,9 @@ sealed class Parked(
 ) {
     abstract val path: String?
 
+    /** The file name, with its extension. */
+    abstract val name: String?
+
     /** Whether it holds edits its file does not have yet. */
     abstract val dirty: Boolean
 
@@ -48,6 +51,7 @@ class ParkedNote internal constructor(
     recorder: ParkedRecorder,
 ) : Parked(recorder) {
     override val path: String? get() = document.path
+    override val name: String? get() = document.displayName
     override val dirty: Boolean get() = document.dirty
     override val bytes: Long = Footprint.of(document, undo.size)
 }
@@ -61,6 +65,7 @@ class ParkedCanvas internal constructor(
     recorder: ParkedRecorder,
 ) : Parked(recorder) {
     override val path: String? get() = document.path
+    override val name: String? get() = document.displayName
     override val dirty: Boolean get() = document.dirty
     override val bytes: Long = Footprint.of(document.items, undo.size)
 }

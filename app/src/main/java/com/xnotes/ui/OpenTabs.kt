@@ -113,6 +113,38 @@ class OpenTabs internal constructor(private val app: Editor) {
         return paneOf(id)?.needsSaving == true
     }
 
+    /** What tab [id] is called now, following a rename made while it is on screen. */
+    fun titleOf(id: Long): String = paneOf(id)?.shownTitle ?: tabs[id]?.title.orEmpty()
+
+    /** Whether a recording goes on in tab [id]. */
+    fun recording(id: Long): Boolean {
+        val owner = AudioRecording.session?.owner ?: return false
+        tabs[id]?.parked?.let { return owner === it.recorder }
+        val pane = paneOf(id) ?: return false
+        return owner === pane || owner === pane.infiniteOrNullForTabs
+    }
+
+    /** Whether tab [id]'s file lies in the explorer's folder, so Show in folder can find it. */
+    fun inFolder(id: Long): Boolean = tabs[id]?.uri?.let { app.autosaves(it) } == true
+
+    /** A folder the explorer is to open, for Show in folder; taken once it is. */
+    var revealFolder by mutableStateOf<String?>(null)
+
+    /** Show in folder: Home, on the folder holding tab [id]'s file. False when it is not in the explorer's folder. */
+    fun showInFolder(id: Long): Boolean {
+        val folder = tabs[id]?.uri?.let { app.folderUriOf(it) } ?: return false
+        revealFolder = folder
+        showHome()
+        return true
+    }
+
+    /** The tab [pane] shows was renamed there: the tab takes the new name. */
+    fun renamed(pane: Editor) {
+        val tab = tabIn(pane) ?: return
+        pane.shownUri?.let { tab.uri = it }
+        pane.shownName?.let { tab.name = it }
+    }
+
     private fun newTab(uri: String?, name: String): Tab = Tab(nextId++, uri, name).also { tabs[it.id] = it }
 
     // --- what the strip asks for ---
@@ -322,6 +354,7 @@ class OpenTabs internal constructor(private val app: Editor) {
     private fun keep(tab: Tab, parked: Parked) {
         tab.parked = parked
         parked.path?.let { tab.uri = it }
+        parked.name?.let { tab.name = it }
     }
 
     // --- what the panes report ---

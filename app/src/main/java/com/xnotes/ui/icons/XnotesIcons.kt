@@ -270,6 +270,12 @@ object XnotesIcons {
     /** Two panes with a divider down the middle: opening a pair of files side by side. */
     val split = icon(rect(3.0, 3.0, 18.0, 18.0), "M12 3v18")
 
+    // The tab menu: close every other tab, close those to the right, part a split pair, swap its sides.
+    val closeOthers = icon(rect(3.0, 3.0, 18.0, 18.0), "M9 9l6 6", "M15 9l-6 6")
+    val closeRight = icon("M3 12h12", "M10 7l5 5-5 5", "M20 4v16")
+    val separate = icon(rect(2.0, 4.0, 8.0, 16.0), rect(14.0, 4.0, 8.0, 16.0))
+    val swapSides = icon("M7 7h13", "M16 3l4 4-4 4", "M17 17H4", "M8 13l-4 4 4 4")
+
     // Backstage (File area) commands.
     val folder = icon("M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2Z")
     val save = icon("M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z", "M17 21v-8H7v8", "M7 3v5h8")

@@ -749,6 +749,16 @@ private fun EditorScreen(
         if (tabs.enabled) tabs.openPair(firstUri, secondUri) else guardedAll { tabs.openPair(firstUri, secondUri, only = true) }
     }
 
+    /** Closes the tabs [ids], asking about each that would lose edits, shown first so the user sees what is asked about. */
+    fun closeTabs(ids: List<Long>) {
+        val ask = ids.filter { tabs.needsSaving(it) }
+        tabs.close(ids - ask.toSet())
+        val first = ask.firstOrNull() ?: return
+        tabs.reveal(first) { pane -> guarded(pane) { tabs.close(listOf(first)); closeTabs(ask.drop(1)) } }
+    }
+
+    val tabBar = remember { com.xnotes.ui.TabBarState() }
+
     /** Home: over the tabs, or with tabs off in place of what was open, asked about first. */
     fun goHome() {
         if (tabs.enabled) tabs.showHome() else guardedAll { tabs.closeAll() }
@@ -1188,7 +1198,19 @@ private fun EditorScreen(
                     insertPdfLauncher.launch(arrayOf("application/pdf"))
                 },
             )
-            SplitHost(editor, actions)
+            if (!tabs.home && (editor.noteOpen || editor.secondary?.noteOpen == true)) {
+                Box(Modifier.fillMaxSize()) {
+                    Column(Modifier.fillMaxSize()) {
+                        if (com.xnotes.ui.stripShown(tabs)) com.xnotes.ui.TabBar(editor, tabBar, onClose = ::closeTabs)
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            CompositionLocalProvider(
+                                com.xnotes.ui.LocalClosePaneLabel provides if (tabs.enabled) R.string.tab_out_of_split else R.string.close_pane,
+                            ) { SplitHost(editor, actions) }
+                        }
+                    }
+                    if (com.xnotes.ui.stripShown(tabs)) com.xnotes.ui.TabDragLayer(editor, tabBar)
+                }
+            }
         }
     }
     // A PDF another app has written to since xnotes last did: which version it opens as is asked first.
