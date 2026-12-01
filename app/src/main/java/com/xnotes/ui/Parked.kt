@@ -20,6 +20,12 @@ sealed class Parked(
     /** Whether it holds edits its file does not have yet. */
     abstract val dirty: Boolean
 
+    /** Whether it autosaved to its file while on screen, so closing it never needs to ask. */
+    abstract val autosaved: Boolean
+
+    /** Whether closing or unloading it would lose edits, so the user is asked first. */
+    val needsSaving: Boolean get() = dirty && !autosaved && this is ParkedNote
+
     /** A rough count of the heap it holds, for the tab memory budget. */
     abstract val bytes: Long
 
@@ -38,6 +44,7 @@ class ParkedNote internal constructor(
     internal val overrides: com.xnotes.canvas.NoteViewOverrides,
     internal val readOnly: Boolean,
     internal val searchQuery: String,
+    override val autosaved: Boolean,
     recorder: ParkedRecorder,
 ) : Parked(recorder) {
     override val path: String? get() = document.path
@@ -50,6 +57,7 @@ class ParkedCanvas internal constructor(
     val document: InfiniteDocument,
     internal val undo: History.Stacks,
     internal val zoomLocked: Boolean,
+    override val autosaved: Boolean,
     recorder: ParkedRecorder,
 ) : Parked(recorder) {
     override val path: String? get() = document.path

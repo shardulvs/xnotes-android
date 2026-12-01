@@ -923,7 +923,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                 }?.also { it.created = settleCreated(uri, it.created) }
             }.getOrNull()
         } ?: return false
-        takeBeforeSwap()?.invoke()
         openCanvasDocument(doc, uri, name)
         rememberOpened(uri, name)
         return true
@@ -935,6 +934,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         displayName: String?,
         fromSession: Boolean = false,
     ) {
+        yieldPane()
         flushAutosave() // a paged note may be open underneath; do not leave its edits unwritten
         doc.path = uri
         doc.displayName = displayName
@@ -958,6 +958,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         canvasOpen = true
         noteOpen = true
         canvas.recoverRecordings(fromSession)
+        nowShowing()
     }
 
     /** Write [doc] to [uri] through a private temp, so a failed encode never truncates a good file. */
@@ -3249,6 +3250,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             refreshContent()
             view.requestRender()
             recoverRecordings(fromSession = true)
+            // With tabs it is the tab that was on screen, behind Home.
+            if (onShowing != null) {
+                noteOpen = true
+                nowShowing()
+            }
         }
         sessionLoaded = true
     }
@@ -3933,12 +3939,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             doc.path = uri
             doc.displayName = name
             doc.dirty = false
-            takeBeforeSwap()?.invoke()
             replaceDocument(doc)
             state.openFileBytes = fileBytes
             state.lastSaveBytes = fileBytes // the on-disk size, until the first autosave rewrites it
             maybeBindAutosave(uri) // resume autosaving if this note lives in the granted folder
             noteOpen = true // push the editor on top of backstage (only on a successful open)
+            nowShowing()
             opened = true
             rememberOpened(uri, name)
             if (unsaved) {
@@ -7526,6 +7532,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     }
 
     private fun replaceDocument(doc: Document) {
+        yieldPane()
+        if (canvasOpen) { canvasOpen = false; canvasAutosaveUri = null }
         AudioRecording.stopFor(this) // closing the note places its recording
         AudioPlayback.closeFor(this)
         endReadOnly()
@@ -10415,6 +10423,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     }
 
     fun newNote() {
+        yieldPane()
+        if (canvasOpen) { canvasOpen = false; canvasAutosaveUri = null }
         AudioRecording.stopFor(this) // closing the note places its recording
         AudioPlayback.closeFor(this)
         endReadOnly()
@@ -10434,6 +10444,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         refreshContent()
         view.requestRender()
         noteOpen = true // push the editor on top of backstage
+        nowShowing()
     }
 
     // --- split view ---
@@ -10479,6 +10490,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      *  one, and keeps its own document, history, canvas and session slot. */
     fun secondaryPane(): Editor = secondary ?: Editor(viewContext, Pane.SECONDARY).also {
         it.keyActions = keyActions // the shortcuts already resolve their target pane themselves
+        it.onSetAside = onSetAside
+        it.onShowing = onShowing
         it.sibling = this
         sibling = it
         secondaryStarted = false
@@ -10496,6 +10509,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** Give [pane] the keyboard and the file actions. */
     fun focusPane(pane: Pane) {
         if (focusedPane != pane) focusedPane = pane
+        tabsOrNull?.focused(pane)
     }
 
     /** Set once the second pane has actually had a document pushed onto it, so it is not released in
@@ -10523,10 +10537,51 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     // A pane shows one tab's document at a time. The rest are set aside as [Parked] (the model and
     // its undo, their caches let go) or kept only by name until they are opened again.
 
-    /** Runs once, right before the next document a read brings in takes the pane: the tab leaving it is set aside then, so the pane never shows blank. */
-    var beforeSwap: (() -> Unit)? = null
+    private var tabsOrNull: OpenTabs? = null
 
-    private fun takeBeforeSwap(): (() -> Unit)? = beforeSwap.also { beforeSwap = null }
+    /** The open files as tabs; one set for the app, held by the primary editor. */
+    val tabs: OpenTabs get() = app.let { p -> p.tabsOrNull ?: OpenTabs(p).also { p.tabsOrNull = it } }
+
+    /** The name the provider gives the file at [uri]. */
+    fun displayNameOf(uri: String): String? = queryDisplayName(android.net.Uri.parse(uri))
+
+    /** Told of the document this pane lets go when another takes its place: with tabs it is set aside, not closed. */
+    var onSetAside: ((Editor, Parked) -> Unit)? = null
+
+    /** Told whenever this pane starts showing a document. */
+    var onShowing: ((Editor) -> Unit)? = null
+
+    /** Whether the pane holds a document of its own, rather than the blank page between two. */
+    private var holding = false
+
+    private fun nowShowing() {
+        holding = true
+        onShowing?.invoke(this)
+    }
+
+    /** With tabs, the document on screen is set aside for its tab before another takes the pane. */
+    private fun yieldPane() {
+        val hook = onSetAside ?: return
+        park()?.let { hook(this, it) }
+    }
+
+    /** The file of the document on screen, note or canvas; null for one never saved. */
+    val shownUri: String? get() = if (canvasOpen) infiniteOrNull?.document?.path else state.document.path
+
+    /** The file name of the document on screen. */
+    val shownName: String? get() = if (canvasOpen) infiniteOrNull?.document?.displayName else state.document.displayName
+
+    /** Whether the document on screen has edits that only a prompt can keep: no autosave carries them. */
+    val needsSaving: Boolean get() = noteOpen && !canvasOpen && holding && dirty && autosaveUri == null
+
+    /** Whether a document at [uri] autosaves: it lives under the explorer's folder. */
+    fun autosaves(uri: String?): Boolean = uri != null && browseRoot?.let { isUnderTree(uri, it) } == true
+
+    /** Stop a recording going on here, placing it, as closing the document does. */
+    fun stopRecording() {
+        AudioRecording.stopFor(this)
+        infiniteOrNull?.let { AudioRecording.stopFor(it) }
+    }
 
     /** The primary editor, which outlives a second pane; messages from a tab set aside go there. */
     private val app: Editor get() = if (pane == Pane.PRIMARY) this else sibling ?: this
@@ -10542,7 +10597,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      * on a blank page, for the next document or to close. Null with nothing open.
      */
     fun park(): Parked? {
-        if (!noteOpen) return null
+        if (!noteOpen || !holding) return null
+        holding = false
         setAutoScroll(false)
         return if (canvasOpen) parkCanvas() else parkNote()
     }
@@ -10568,7 +10624,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         for (page in doc.pages) for (item in page.items) (item as? com.xnotes.core.model.Stroke)?.releaseGeometry()
         val parked = ParkedNote(
             doc, history.take(), state.zoom, state.scrollX, state.scrollY, zoomLocked, noteViewOverrides,
-            readOnly, searchQuery, recorder,
+            readOnly, searchQuery, autosaveUri != null, recorder,
         )
         releaseOpenPdf() // off the screen: a PDF's pages may be drawn again
         openPdfTemp = null // the tab keeps the file now
@@ -10586,7 +10642,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val doc = canvas.document
         val recorder = recorderFor(canvas)
         AudioRecording.handOver(canvas, recorder)
-        val parked = ParkedCanvas(doc, canvas.history.take(), canvas.zoomLocked, recorder)
+        val parked = ParkedCanvas(doc, canvas.history.take(), canvas.zoomLocked, canvasAutosaveUri != null, recorder)
         canvas.replaceDocument(com.xnotes.core.infinite.InfiniteDocument()) // its GPU geometry goes with it
         canvasAutosaveUri = null
         canvasOpen = false
@@ -10609,7 +10665,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     /** Shows [parked] in this pane as it was set aside, in place of whatever the pane shows. */
     fun unpark(parked: Parked) {
-        takeBeforeSwap()?.invoke()
+        yieldPane()
         when (parked) {
             is ParkedNote -> unparkNote(parked)
             is ParkedCanvas -> unparkCanvas(parked)
@@ -10620,10 +10676,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             owner.placeRecording(f.audio, f.name, f.rid)?.let { AudioRecording.settlePlaced(owner, it) }
         }
         parked.recorder.finished.clear()
+        nowShowing()
     }
 
     private fun unparkNote(p: ParkedNote) {
-        if (canvasOpen) park()
+        if (canvasOpen) parkCanvas()
         val doc = p.document
         replaceDocument(doc)
         history.restore(p.undo)
@@ -10643,7 +10700,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     }
 
     private fun unparkCanvas(p: ParkedCanvas) {
-        if (noteOpen && !canvasOpen) park()
         openCanvasDocument(p.document, p.document.path, p.document.displayName)
         infinite.restoreUndo(p.undo, p.zoomLocked)
     }
@@ -10667,6 +10723,17 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         canvasOpen = false
         noteOpen = false
         endReadOnly()
+    }
+
+    /** Drop the second pane, its document already parked or closed, freeing its canvas and GL surfaces. */
+    fun releaseSecondary() {
+        val other = secondary ?: return
+        com.xnotes.platform.MathRendering.removeListener(other.mathLanded)
+        other.sibling = null
+        sibling = null
+        secondary = null
+        secondaryStarted = false
+        focusedPane = Pane.PRIMARY
     }
 
     /** Close every open pane, so the backstage is what's left. */
