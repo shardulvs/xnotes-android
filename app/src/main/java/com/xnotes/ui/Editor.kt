@@ -2179,7 +2179,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val w = kotlin.math.ceil(content.w * res).toInt().coerceIn(1, maxDim.toInt())
         val h = kotlin.math.ceil(content.h * res).toInt().coerceIn(1, maxDim.toInt())
         val surface = com.xnotes.platform.AndroidRasterSurface.create(w, h)
-        surface.fill(state.palette.bg) // the canvas/gap colour shows through any off-page area
+        surface.fill(state.palette.desk) // the canvas/gap colour shows through any off-page area
         val r = surface.renderer()
         r.scale(res, res)
         r.translate(-content.left, -content.top) // content (left, top) -> output (0, 0)

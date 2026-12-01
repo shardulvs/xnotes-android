@@ -2326,7 +2326,7 @@ class CanvasState(
         val res = z * renderScale
         val o = originFor(sx, sy, z)
         val visible = visibleFor(sx, sy, z)
-        val bg = palette.bg
+        val bg = palette.desk
         // Snapshot the visible pages and their items on the UI thread.
         val drawable = drawablePageRange()
         val draws = ArrayList<SharpPageSnap>()

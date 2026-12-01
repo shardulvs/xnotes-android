@@ -34,7 +34,7 @@ internal fun Palette.composeColorScheme(): ColorScheme {
     val scheme = if (palette.isDark) {
         darkColorScheme(
             primary = accent,
-            background = palette.bg.toComposeColor(),
+            background = palette.desk.toComposeColor(),
             onBackground = palette.text.toComposeColor(),
             surface = palette.menuBg.toComposeColor(),
             onSurface = palette.text.toComposeColor(),
@@ -52,7 +52,7 @@ internal fun Palette.composeColorScheme(): ColorScheme {
     } else {
         lightColorScheme(
             primary = accent,
-            background = palette.bg.toComposeColor(),
+            background = palette.desk.toComposeColor(),
             onBackground = palette.text.toComposeColor(),
             surface = palette.menuBg.toComposeColor(),
             onSurface = palette.text.toComposeColor(),

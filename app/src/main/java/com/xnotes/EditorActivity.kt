@@ -1623,7 +1623,7 @@ private fun EditorPane(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(palette.bg.toComposeColor())
+                .background(palette.desk.toComposeColor())
                 .then(takeFocus)
                 .focusRequester(focusRequester)
                 .focusable()

@@ -28,7 +28,10 @@ data class Palette(
     val selectionBackground: Rgba get() = if (isDark) materialColors.primaryContainer else accent
     val selectionForeground: Rgba get() = if (isDark) materialColors.onPrimaryContainer else onAccent
 
-    /** The inside of a folder chip: white in light, so it stands off the grey desk; none in dark, where the desk shows through. */
+    /** What lies behind the pages and the home screen: Material's near-white surface in light, the darkest fill in dark. */
+    val desk: Rgba get() = if (isDark) bg else materialColors.surface
+
+    /** The inside of a folder chip: white in light, so it stands off the desk; none in dark, where the desk shows through. */
     val chipFill: Rgba get() = if (isDark) Rgba(0, 0, 0, 0) else surface
 
     /** Material's disabled content: onSurface at 38%. */
@@ -48,7 +51,7 @@ data class Palette(
             else -> materialDark(m)
         }
 
-        /** Clean white: bars, menus and paper are white over a pale grey desk, edged by hairlines, not grey fills. */
+        /** Clean white: bars, menus and paper are white over a near-white desk, edged by hairlines, not grey fills. */
         fun materialLight(m: MaterialColors): Palette = Palette(
             bg = m.surfaceContainer,
             panel = m.surfaceContainerLowest,
