@@ -282,7 +282,7 @@ private fun Island(modifier: Modifier = Modifier, content: @Composable RowScope.
 }
 
 /** Holds a touch that lands on an island between its buttons, so the page under it stays put. */
-private fun Modifier.keepsTouches(): Modifier = pointerInput(Unit) {
+internal fun Modifier.keepsTouches(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope { while (true) awaitPointerEvent() }
 }
 

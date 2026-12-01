@@ -1719,19 +1719,20 @@ private fun EditorPane(
                 val backdrop = com.xnotes.ui.glass.rememberGlassBackdrop()
                 CompositionLocalProvider(com.xnotes.ui.glass.LocalGlassBackdrop provides backdrop.takeIf { glassShown }) {
                 ToolbarAround(bar, onCover = editor::setToolbarCover, onPlace = app::placeToolbar, strip = strip, reading = editor.readOnly, islands = islands) { floatingBar ->
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        if (editor.sidebarVisible) {
-                            com.xnotes.ui.SidePanel(
-                                editor,
-                                onSharePages = { pages, asPdf -> actions.onSharePages(editor, pages, asPdf) },
-                                onSavePagesAsPdf = { pages -> actions.onSavePagesAsPdf(editor, pages) },
-                                onSavePagesAsImages = { pages -> actions.onSavePagesAsImages(editor, pages) },
-                                onInsertPdf = { after -> actions.onInsertPdf(editor, after) },
-                                onImportTemplate = actions.onImportTemplate,
-                                onTemplateFromImage = actions.onTemplateFromImage,
-                            )
-                        }
-                        Box(modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds().endsPageSelection(editor)) {
+                    val panel: @Composable (Modifier) -> Unit = { m ->
+                        com.xnotes.ui.SidePanel(
+                            editor,
+                            onSharePages = { pages, asPdf -> actions.onSharePages(editor, pages, asPdf) },
+                            onSavePagesAsPdf = { pages -> actions.onSavePagesAsPdf(editor, pages) },
+                            onSavePagesAsImages = { pages -> actions.onSavePagesAsImages(editor, pages) },
+                            onInsertPdf = { after -> actions.onInsertPdf(editor, after) },
+                            onImportTemplate = actions.onImportTemplate,
+                            onTemplateFromImage = actions.onTemplateFromImage,
+                            modifier = m,
+                        )
+                    }
+                    val page: @Composable (Modifier) -> Unit = { m ->
+                        Box(modifier = m.fillMaxHeight().clipToBounds().endsPageSelection(editor)) {
                             Box(Modifier.fillMaxSize().then(if (glassShown) Modifier.glassSource(backdrop) else Modifier)) {
                                 AndroidView(
                                     factory = { detached(editor.surfaces) },
@@ -1763,6 +1764,18 @@ private fun EditorPane(
                             com.xnotes.ui.FlowTableMenu(editor)
                             com.xnotes.ui.TableChrome(editor)
                             ZoomLockHint(editor)
+                        }
+                    }
+                    // As glass the panel floats over the page, clear of the bar; otherwise it pushes the page aside.
+                    if (glassShown) {
+                        Box(Modifier.fillMaxSize()) {
+                            page(Modifier.fillMaxWidth())
+                            if (editor.sidebarVisible) panel(Modifier.padding(com.xnotes.ui.LocalToolbarCover.current).padding(8.dp))
+                        }
+                    } else {
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            if (editor.sidebarVisible) panel(Modifier)
+                            page(Modifier.weight(1f))
                         }
                     }
                 }

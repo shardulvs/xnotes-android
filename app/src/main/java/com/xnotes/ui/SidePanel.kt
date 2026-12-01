@@ -1,5 +1,7 @@
 package com.xnotes.ui
 
+import com.xnotes.ui.glass.drawGlassBead
+import com.xnotes.ui.glass.glass
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -120,6 +122,7 @@ fun SidePanel(
     onInsertPdf: (after: Int) -> Unit = {},
     onImportTemplate: () -> Unit = {},
     onTemplateFromImage: (com.xnotes.core.template.TemplateKind) -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     val palette = LocalPalette.current
     val tab = editor.sidePanelTab
@@ -140,12 +143,18 @@ fun SidePanel(
             },
         )
     }
+    // As glass the panel floats over the page as a sheet, and keeps the touches that land on it.
+    val sheet = MaterialTheme.shapes.large
+    val frame = if (com.xnotes.ui.glass.LocalGlassLook.current.shown) {
+        Modifier.glass(sheet, sheet = true).clip(sheet).keepsTouches()
+    } else {
+        Modifier.background(palette.panel.toComposeColor()).dockedEdge(ToolbarPosition.RIGHT)
+    }
     Column(
-        Modifier
+        modifier
             .width(224.dp)
             .fillMaxHeight()
-            .background(palette.panel.toComposeColor())
-            .dockedEdge(ToolbarPosition.RIGHT),
+            .then(frame),
     ) {
         PanelTabs(editor)
         Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -170,6 +179,7 @@ private fun PanelTabs(editor: Editor) {
     val glide = rememberGlide(if (cell > 0f) cell * (editor.sidePanelTab.ordinal + 0.5f) else null)
     val shape = MaterialTheme.shapes.small
     val fill = palette.selectionBackground.toComposeColor()
+    val bead = com.xnotes.ui.glass.LocalGlassLook.current.shown
     Row(
         Modifier
             .fillMaxWidth()
@@ -180,8 +190,10 @@ private fun PanelTabs(editor: Editor) {
                 if (glide.visible == 0f) return@drawBehind
                 val w = TAB_PILL_W.toPx().coerceAtMost(cell)
                 val h = TAB_PILL_H.toPx()
+                val faded = fill.copy(alpha = fill.alpha * glide.visible)
                 translate(glide.start(w), (size.height - h) / 2f) {
-                    drawOutline(shape.createOutline(Size(w + glide.stretch, h), layoutDirection, this), fill.copy(alpha = fill.alpha * glide.visible))
+                    if (bead) drawGlassBead(Offset.Zero, Size(w + glide.stretch, h), faded, palette.isDark)
+                    else drawOutline(shape.createOutline(Size(w + glide.stretch, h), layoutDirection, this), faded)
                 }
             },
         verticalAlignment = Alignment.CenterVertically,
