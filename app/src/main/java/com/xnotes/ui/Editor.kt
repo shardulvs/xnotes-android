@@ -234,6 +234,9 @@ private const val SETTINGS_SAVE_DELAY_MS = 400L
 /** How many opened documents Recent remembers. */
 private const val RECENT_MAX = 40
 
+/** A screen whose short side is at least this many dp is a tablet's, where files open in tabs by default. */
+private const val TABLET_SHORT_SIDE_DP = 600.0
+
 /** How long the view must sit still before a PDF text selection's menu shows again. */
 private const val PDF_TEXT_MENU_SETTLE_MS = 250L
 
@@ -3090,7 +3093,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             editor.view.requestRender()
         }
         settingsRepo.save(settings)
-        tabsOrNull?.budgetChanged()
+        tabsOrNull?.let { tabs ->
+            tabs.budgetChanged()
+            tabs.turn(openInTabs)
+        }
     }
 
     /** Apply preferences only the home screen reads, without the canvas refresh [applyPreferences] does. */
@@ -10567,7 +10573,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private var tabsOrNull: OpenTabs? = null
 
     /** The open files as tabs; one set for the app, held by the primary editor. */
-    val tabs: OpenTabs get() = app.let { p -> p.tabsOrNull ?: OpenTabs(p).also { p.tabsOrNull = it } }
+    val tabs: OpenTabs get() = app.let { p -> p.tabsOrNull ?: OpenTabs(p).also { p.tabsOrNull = it; it.enabled = p.openInTabs } }
+
+    /** Whether files open in tabs: the preference, else on for a tablet and off for a phone. */
+    val openInTabs: Boolean get() = settings.prefs.openInTabs ?: (com.xnotes.deviceShortSideDp(viewContext) >= TABLET_SHORT_SIDE_DP)
 
     /** The name the provider gives the file at [uri]. */
     fun displayNameOf(uri: String): String? = queryDisplayName(android.net.Uri.parse(uri))

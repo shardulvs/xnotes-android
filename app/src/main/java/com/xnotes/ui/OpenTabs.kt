@@ -64,6 +64,17 @@ class OpenTabs internal constructor(private val app: Editor) {
 
     /** The Open files in tabs preference. Off, opening a file closes the one before it. */
     var enabled by mutableStateOf(true)
+        internal set
+
+    /** Tabs turned on or off in Preferences; turned off, what is on screen stays and the rest close, any with unsaved edits staying until asked about. */
+    internal fun turn(on: Boolean) {
+        if (enabled == on) return
+        enabled = on
+        if (!on) {
+            closeHidden()
+            settle()
+        }
+    }
 
     private var nextId = 1L
 
