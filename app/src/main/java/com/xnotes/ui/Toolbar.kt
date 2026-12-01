@@ -1,5 +1,6 @@
 package com.xnotes.ui
 
+import com.xnotes.ui.glass.glassHere
 import com.xnotes.ui.glass.drawGlassBead
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -370,7 +371,7 @@ internal fun Modifier.toolGlide(glide: ToolGlide, armed: Any?): Modifier {
     val across = remember { floatArrayOf(0f) }
     if (target != null) across[0] = if (bar.vertical) target.x else target.y
     val fill = LocalPalette.current.selectionBackground.toComposeColor()
-    val bead = com.xnotes.ui.glass.glassHere()
+    val bead = glassHere()
     val dark = LocalPalette.current.isDark
     return onPlaced { glide.row = it }.drawBehind {
         if (motion.visible == 0f) return@drawBehind
@@ -425,6 +426,8 @@ internal fun ToolbarIcon(
     val fill by animateFloatAsState(if (active && glide == null) 1f else 0f, tween(SELECT_FADE_MS), label = "toolFill")
     if (glide != null) DisposableEffect(glide, glideKey) { onDispose { glide.centers.remove(glideKey) } }
     val circle = palette.selectionBackground.toComposeColor()
+    // As glass a button's own mark is the same bead the gliding one is.
+    val bead = glassHere()
     // No ripple: the circle is the feedback, and a white flash over it reads as a glitch.
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -443,7 +446,11 @@ internal fun ToolbarIcon(
                             glide.row?.let { glide.centers[glideKey] = it.localPositionOf(c, Offset(c.size.width / 2f, c.size.height / 2f)) }
                         },
                     )
-                    .drawBehind { if (fill > 0f) drawCircle(circle.copy(alpha = circle.alpha * fill)) },
+                    .drawBehind {
+                        if (fill <= 0f) return@drawBehind
+                        val faded = circle.copy(alpha = circle.alpha * fill)
+                        if (bead) drawGlassBead(Offset.Zero, size, faded, palette.isDark) else drawCircle(faded)
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(bar.icon).graphicsLayer { scaleX = press; scaleY = press })

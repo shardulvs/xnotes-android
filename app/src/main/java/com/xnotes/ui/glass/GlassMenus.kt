@@ -57,9 +57,13 @@ import kotlin.math.roundToInt
  * drawn by [GlassMenuLayer] over the pane, in the order opened.
  */
 @Stable
-class GlassMenus {
+class GlassMenus(internal val window: android.view.View) {
     internal val open = mutableStateListOf<GlassMenuEntry>()
 }
+
+/** The pane's in-window menus if a menu here can join them: not from a dialog or popup, which are windows of their own. */
+@Composable
+internal fun reachableMenus(): GlassMenus? = LocalGlassMenus.current?.takeIf { it.window === androidx.compose.ui.platform.LocalView.current }
 
 /** The pane's in-window menus, or null where menus stay popups (the infinite canvas). */
 val LocalGlassMenus = staticCompositionLocalOf<GlassMenus?> { null }

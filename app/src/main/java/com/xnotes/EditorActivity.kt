@@ -1717,7 +1717,8 @@ private fun EditorPane(
                 // Glass in this pane sees the page view through its backdrop.
                 val glassShown = com.xnotes.ui.glass.LocalGlassLook.current.shown
                 val backdrop = com.xnotes.ui.glass.rememberGlassBackdrop()
-                val glassMenus = remember { com.xnotes.ui.glass.GlassMenus() }
+                val paneWindow = androidx.compose.ui.platform.LocalView.current
+                val glassMenus = remember(paneWindow) { com.xnotes.ui.glass.GlassMenus(paneWindow) }
                 CompositionLocalProvider(
                     com.xnotes.ui.glass.LocalGlassBackdrop provides backdrop.takeIf { glassShown },
                     com.xnotes.ui.glass.LocalGlassMenus provides glassMenus,

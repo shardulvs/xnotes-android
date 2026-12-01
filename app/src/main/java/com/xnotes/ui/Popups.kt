@@ -682,7 +682,8 @@ internal fun DropdownMenu(
     properties: PopupProperties = PopupProperties(focusable = true),
     shape: Shape = MaterialTheme.shapes.large,
     containerColor: Color = LocalPalette.current.menuBg.toComposeColor(),
-    inWindow: Boolean = false,
+    // A menu that does not take focus lets a touch outside it through, which only a popup can do.
+    inWindow: Boolean = properties.focusable,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val palette = LocalPalette.current
@@ -690,7 +691,7 @@ internal fun DropdownMenu(
     val ended = expanded && Eyedropper.ended != opened
     LaunchedEffect(ended) { if (ended) onDismissRequest() }
     // A menu that asks for it is drawn inside the pane's window, where glass can see the page.
-    val menus = com.xnotes.ui.glass.LocalGlassMenus.current
+    val menus = com.xnotes.ui.glass.reachableMenus()
     if (inWindow && menus != null) {
         com.xnotes.ui.glass.GlassMenu(expanded && Eyedropper.target == null && !ended, onDismissRequest, offset, menus, containerColor) {
             CompositionLocalProvider(LocalMenuOffset provides DpOffset.Zero, LocalTipSide provides TipSide.BELOW) { content() }
