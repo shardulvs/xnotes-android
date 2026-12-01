@@ -1,8 +1,9 @@
 package com.xnotes.ui
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -87,7 +88,7 @@ private val STRIP_SLACK = 24.dp
 private const val LONG_PRESS_MS = 450L
 private val GLIDE = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 
-private val LAYOUT = StripLayout(start = 6f, gap = 4f, pairPad = 2f, minW = 60f, maxW = 208f)
+private val LAYOUT = StripLayout(start = 0f, gap = 4f, pairPad = 2f, minW = 60f, maxW = 208f)
 
 private val TITLE = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium)
 
@@ -231,12 +232,15 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
             anyShown != null -> { indX = anyShown.x; indW = anyShown.w; indFill = selDim; indOn = true }
             else -> { indX = 0f; indW = 0f; indFill = selBg; indOn = false }
         }
-        val ix by animateFloatAsState(indX, tween(260, easing = GLIDE), label = "indX")
-        val iw by animateFloatAsState(indW, tween(260, easing = GLIDE), label = "indW")
-        val ifill by animateColorAsState(indFill, tween(260), label = "indFill")
+        // Nothing on the strip moves on its own: a switch, a close or a drop lands at once. Only while
+        // a drag is on do the tabs slide, parting where the dragged one would go.
+        val move: AnimationSpec<Float> = if (drag != null) tween(200, easing = GLIDE) else snap()
+        val ix by animateFloatAsState(indX, move, label = "indX")
+        val iw by animateFloatAsState(indW, move, label = "indW")
+        val ifill = indFill
         // In a pair the focused half gets its own, inside the pair's.
-        val fx by animateFloatAsState(curTab?.x ?: indX, tween(260, easing = GLIDE), label = "focusX")
-        val fw by animateFloatAsState(curTab?.w ?: indW, tween(260, easing = GLIDE), label = "focusW")
+        val fx by animateFloatAsState(curTab?.x ?: indX, move, label = "focusX")
+        val fw by animateFloatAsState(curTab?.w ?: indW, move, label = "focusW")
 
         Box(
             Modifier
@@ -319,20 +323,20 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                 key("pair", u.ids[0]) {
                     val on = curPair != null && u.ids[0] == curPair.ids[0]
                     // Off screen a pair is one faint block, its halves parted by a hairline; on screen the pill takes over.
-                    val line by animateColorAsState(if (on) Color.Transparent else palette.border.toComposeColor(), tween(200), label = "pairLine")
-                    val wash by animateColorAsState(if (on) Color.Transparent else palette.border.toComposeColor().copy(alpha = 0.45f), tween(200), label = "pairWash")
-                    val bx by animateFloatAsState(u.x, tween(200, easing = GLIDE), label = "pairX")
-                    val bw by animateFloatAsState(u.w, tween(200, easing = GLIDE), label = "pairW")
+                    val line = if (on) Color.Transparent else palette.border.toComposeColor()
+                    val wash = if (on) Color.Transparent else palette.border.toComposeColor().copy(alpha = 0.45f)
+                    val bx by animateFloatAsState(u.x, move, label = "pairX")
+                    val bw by animateFloatAsState(u.w, move, label = "pairW")
                     val mid = (u.x + LAYOUT.pairPad + (widths[u.ids[0]] ?: 0f))
-                    val mx by animateFloatAsState(mid, tween(200, easing = GLIDE), label = "pairMid")
+                    val mx by animateFloatAsState(mid, move, label = "pairMid")
                     Box(Modifier.offset((bx - scroll).dp, 0.dp).size(bw.dp, TAB_H).background(wash))
                     Box(Modifier.offset((mx - scroll).dp, RULE_TOP).size(1.dp, RULE_H).background(line))
                 }
             }
             for (t in placed.tabs) {
                 key(t.id) {
-                    val tx by animateFloatAsState(t.x, tween(200, easing = GLIDE), label = "tabX")
-                    val tw by animateFloatAsState(t.w, tween(200, easing = GLIDE), label = "tabW")
+                    val tx by animateFloatAsState(t.x, move, label = "tabX")
+                    val tw by animateFloatAsState(t.w, move, label = "tabW")
                     StripTab(
                         title = titles[t.id].orEmpty(),
                         kind = tabs[t.id]?.kind ?: DocumentKind.NOTE,
@@ -405,15 +409,11 @@ private fun StripTab(
     modifier: Modifier,
 ) {
     val palette = LocalPalette.current
-    val fg by animateColorAsState(
-        when {
-            current -> palette.selectionForeground
-            lit -> palette.text
-            else -> palette.textDim
-        }.toComposeColor(),
-        tween(200),
-        label = "tabFg",
-    )
+    val fg = when {
+        current -> palette.selectionForeground
+        lit -> palette.text
+        else -> palette.textDim
+    }.toComposeColor()
     val iconTint = if (current) palette.selectionForeground.toComposeColor() else palette.accent.toComposeColor()
     BoxWithConstraints(modifier.semantics { contentDescription = description }) {
         val showIcon = lit || maxWidth >= 96.dp
