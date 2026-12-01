@@ -137,7 +137,8 @@ private class StripFrame(
     val units: List<List<Long>>,
     val widths: Map<Long, Float>,
     val placed: StripLayout.Result,
-    val closable: Long?,
+    /** Whether the tabs show their ✕, which they do but while a drag is on. */
+    val closable: Boolean,
     val scroll: Float,
     val width: Float,
     val overflow: Boolean,
@@ -171,7 +172,7 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
         val drag = bar.drag
         val cur = strip.current
         val shown = strip.shown
-        val closable = cur.takeIf { drag == null }
+        val closable = drag == null
         val titles = strip.order.associateWith { tabs.titleOf(it) }
         val unsaved = strip.order.filter { tabs.needsSaving(it) }.toSet()
         val recording = strip.order.filter { tabs.recording(it) }.toSet()
@@ -182,7 +183,7 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
             var w = 38f + (textW[id] ?: 0f) + TITLE_SLACK
             if (id in unsaved) w += 11f
             if (id in recording) w += 17f
-            if (id == closable) w += 19f
+            w += 19f // every tab's ✕, kept even while a drag hides it so nothing shifts
             return w.coerceAtLeast(ROOMY_W)
         }
         val all = strip.units()
@@ -259,7 +260,7 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                         val x0 = down.position.x / px + f.scroll
                         val hit = f.placed.tabs.firstOrNull { x0 >= it.x && x0 < it.x + it.w } ?: return@awaitEachGesture
                         down.consume()
-                        val onCross = hit.id == f.closable && x0 >= hit.x + hit.w - CLOSE_W.value - 2f
+                        val onCross = f.closable && hasCross(hit.id == f.strip.current, hit.w) && x0 >= hit.x + hit.w - CLOSE_W.value - 2f
                         val slop = viewConfiguration.touchSlop
                         val first = withTimeoutOrNull(LONG_PRESS_MS) { pressOutcome(down.id, down.position, slop) }
                         var longed = false
@@ -351,7 +352,7 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                         half = t.half,
                         unsaved = t.id in unsaved,
                         recording = t.id in recording,
-                        closable = t.id == closable,
+                        closable = closable && hasCross(t.id == cur, t.w),
                         description = describe(tabs, t.id, cur, shown, titles),
                         closeLabel = stringResource(R.string.tab_close_named, titles[t.id].orEmpty()),
                         modifier = Modifier.offset((tx - scroll).dp, 0.dp).size(tw.dp, TAB_H),
@@ -399,7 +400,7 @@ private fun describe(tabs: OpenTabs, id: Long, cur: Long?, shown: List<Long>, ti
     }
 }
 
-/** One tab: its kind, its title, and marks for unsaved edits and a recording; the current one carries its ✕. */
+/** One tab: its kind, its title, marks for unsaved edits and a recording, and its ✕. */
 @Composable
 private fun StripTab(
     title: String,
@@ -462,11 +463,14 @@ private fun StripTab(
                     .semantics { contentDescription = closeLabel },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(XnotesIcons.close, contentDescription = null, tint = palette.selectionForeground.toComposeColor(), modifier = Modifier.size(13.dp))
+                Icon(XnotesIcons.close, contentDescription = null, tint = fg, modifier = Modifier.size(13.dp))
             }
         }
     }
 }
+
+/** Every tab carries a ✕, but one squeezed narrow off screen gives its room to the title; the current tab always keeps it. */
+private fun hasCross(current: Boolean, width: Float): Boolean = current || width >= 96f
 
 private fun kindIcon(kind: DocumentKind): ImageVector = when (kind) {
     DocumentKind.CANVAS -> XnotesIcons.canvas
