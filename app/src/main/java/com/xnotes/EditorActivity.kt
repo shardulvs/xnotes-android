@@ -1717,7 +1717,11 @@ private fun EditorPane(
                 // Glass in this pane sees the page view through its backdrop.
                 val glassShown = com.xnotes.ui.glass.LocalGlassLook.current.shown
                 val backdrop = com.xnotes.ui.glass.rememberGlassBackdrop()
-                CompositionLocalProvider(com.xnotes.ui.glass.LocalGlassBackdrop provides backdrop.takeIf { glassShown }) {
+                val glassMenus = remember { com.xnotes.ui.glass.GlassMenus() }
+                CompositionLocalProvider(
+                    com.xnotes.ui.glass.LocalGlassBackdrop provides backdrop.takeIf { glassShown },
+                    com.xnotes.ui.glass.LocalGlassMenus provides glassMenus.takeIf { glassShown },
+                ) {
                 ToolbarAround(bar, onCover = editor::setToolbarCover, onPlace = app::placeToolbar, strip = strip, reading = editor.readOnly, islands = islands) { floatingBar ->
                     val panel: @Composable (Modifier) -> Unit = { m ->
                         com.xnotes.ui.SidePanel(
@@ -1771,6 +1775,7 @@ private fun EditorPane(
                         Box(Modifier.fillMaxSize()) {
                             page(Modifier.fillMaxWidth())
                             if (editor.sidebarVisible) panel(Modifier.padding(com.xnotes.ui.LocalToolbarCover.current).padding(8.dp))
+                            com.xnotes.ui.glass.GlassMenuLayer(glassMenus)
                         }
                     } else {
                         Row(modifier = Modifier.fillMaxSize()) {

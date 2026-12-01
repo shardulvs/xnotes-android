@@ -77,6 +77,11 @@ internal class PanelColors(val sheet: Color, val card: Color, val raised: Color)
 @Composable
 internal fun panelColors(): PanelColors {
     val p = LocalPalette.current
+    // On glass the sheet is the glass itself and cards are faint plates on it.
+    if (com.xnotes.ui.glass.LocalOnGlass.current) {
+        return if (p.isDark) PanelColors(Color.Transparent, Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.10f))
+        else PanelColors(Color.Transparent, Color.White.copy(alpha = 0.5f), Color.Black.copy(alpha = 0.06f))
+    }
     return when {
         p.isDark && p.menuBg != p.bg -> PanelColors(p.bg.toComposeColor(), p.menuBg.toComposeColor(), p.surface.toComposeColor())
         p.isDark -> PanelColors(p.menuBg.toComposeColor(), p.surface.toComposeColor(), p.surfaceHi.toComposeColor())
@@ -89,7 +94,7 @@ internal fun panelColors(): PanelColors {
 internal fun SettingsButton(open: Boolean, onOpen: (Boolean) -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Box {
         ToolbarIcon(XnotesIcons.settings, stringResource(R.string.settings), active = open) { onOpen(!open) }
-        DropdownMenu(expanded = open, onDismissRequest = { onOpen(false) }, shape = MaterialTheme.shapes.large, containerColor = panelColors().sheet) {
+        DropdownMenu(expanded = open, onDismissRequest = { onOpen(false) }, shape = MaterialTheme.shapes.large, containerColor = panelColors().sheet, inWindow = true) {
             // Sized text keeps material's 24sp line otherwise, which the panel's fixed rows and tiles clip.
             ProvideTextStyle(LocalTextStyle.current.copy(lineHeight = 1.3.em)) {
                 Column(Modifier.width(PANEL_WIDTH).padding(horizontal = 12.dp, vertical = 4.dp), content = content)
