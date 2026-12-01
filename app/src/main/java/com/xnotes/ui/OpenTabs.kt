@@ -5,6 +5,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.xnotes.R
+import com.xnotes.core.tabs.TabBudget
 import com.xnotes.core.tabs.TabStrip
 import com.xnotes.core.util.DocumentKind
 import kotlinx.coroutines.CoroutineScope
@@ -67,6 +69,20 @@ class OpenTabs internal constructor(private val app: Editor) {
 
     /** The tab a pane was asked to show, until it shows it. */
     private val expecting = HashMap<Pane, Long>()
+
+    /** Whether the app is on screen, where the user can be asked before an unsaved tab is unloaded. */
+    var foreground = true
+        set(value) {
+            field = value
+            if (value) fitBudget()
+        }
+
+    /** A tab the memory budget would unload whose edits only a prompt can keep: Discard or Save, no Cancel. */
+    var unloadAsk by mutableStateOf<Long?>(null)
+        private set
+
+    /** Tabs whose save for unloading failed, left parked until they are shown again rather than asked about over and over. */
+    private val spared = HashSet<Long>()
 
     /** Files of the tabs closed lately, newest last, for reopening. */
     private val closed = ArrayDeque<Pair<String, String>>()
@@ -152,7 +168,21 @@ class OpenTabs internal constructor(private val app: Editor) {
     /** Opens the file at [uri] in a tab of its own, or goes to its tab when it has one. */
     fun open(uri: String, name: String? = null) {
         val tab = tabFor(uri) ?: newTab(uri, name ?: app.displayNameOf(uri) ?: "Document")
-        change(strip.open(tab.id)) { leaveHomeFor(tab.id) }
+        change(capped(strip.open(tab.id))) { leaveHomeFor(tab.id) }
+    }
+
+    /** Past [TabBudget.MAX_TABS] the least recently used tab closes, and says so; one with unsaved edits or recording is passed over. */
+    private fun capped(s: TabStrip): TabStrip {
+        var next = s
+        while (next.order.size > TabBudget.MAX_TABS) {
+            val gone = next.leastRecent().firstOrNull { !needsSaving(it) && !recording(it) } ?: break
+            tabs[gone]?.let { t ->
+                t.uri?.let { remember(it, t.name) }
+                app.say(app.string(R.string.tab_cap_closed, t.title, TabBudget.MAX_TABS))
+            }
+            next = next.close(listOf(gone))
+        }
+        return next
     }
 
     /** Home stays up while a file opened from it is read, and gives way once it shows. */
@@ -182,14 +212,14 @@ class OpenTabs internal constructor(private val app: Editor) {
         s.mateOf(b.id)?.let { s = s.separate(b.id) }
         s = s.select(a.id).join(b.id, right = true)
         if (only) s = s.close(s.order.filter { it != a.id && it != b.id })
-        change(s) { leaveHomeFor(a.id) }
+        change(capped(s)) { leaveHomeFor(a.id) }
     }
 
     /** Opens the file at [uri] beside the tab on screen. */
     fun openBeside(uri: String) {
         val tab = tabFor(uri) ?: newTab(uri, app.displayNameOf(uri) ?: "Document")
         val s = if (tab.id in strip) strip else strip.copy(order = strip.order + tab.id)
-        change(s.beside(tab.id)) { leaveHomeFor(tab.id) }
+        change(capped(s.beside(tab.id))) { leaveHomeFor(tab.id) }
     }
 
     fun select(id: Long) {
@@ -289,7 +319,68 @@ class OpenTabs internal constructor(private val app: Editor) {
             app.focusPane(if (s.focusB) Pane.SECONDARY else Pane.PRIMARY)
         }
         if (!enabled) closeHidden()
+        strip.shown.forEach { spared.remove(it) }
+        fitBudget()
     }
+
+    // --- memory ---
+
+    /** The tabs off screen over the budget are unloaded, least recently used first; one that would lose edits is asked about, while the app is on screen. */
+    private fun fitBudget() {
+        if (unloadAsk != null) return
+        val lru = strip.leastRecent().filter { tabs[it]?.parked != null }
+        val pick = TabBudget.unload(
+            lru,
+            bytes = { tabs[it]?.parked?.bytes ?: 0L },
+            budget = app.tabBudget(),
+            kept = { id -> val p = tabs[id]?.parked; p == null || p.recording || (p.dirty && !p.needsSaving) || id in spared },
+            asks = { id -> tabs[id]?.parked?.needsSaving == true },
+        )
+        pick.unload.forEach(::unload)
+        if (pick.ask != null && foreground) unloadAsk = pick.ask
+    }
+
+    /** Tab [id] lets go of its document; it opens again from its file. */
+    private fun unload(id: Long) {
+        val tab = tabs[id] ?: return
+        val parked = tab.parked ?: return
+        tab.parked = null
+        app.dropParked(parked)
+    }
+
+    /** The user's answer about [unloadAsk]: Discard unloads it as it is; Save writes it first, [onSaveAs] taking one never saved. */
+    fun answerUnload(save: Boolean, onSaveAs: (Long) -> Unit) {
+        val id = unloadAsk ?: return
+        unloadAsk = null
+        val parked = tabs[id]?.parked
+        when {
+            parked == null -> fitBudget()
+            !save -> { unload(id); fitBudget() }
+            parked !is ParkedNote || parked.path == null -> onSaveAs(id)
+            else -> app.saveParked(parked) { ok ->
+                if (ok && tabs[id]?.parked === parked) unload(id) else spared += id
+                fitBudget()
+            }
+        }
+    }
+
+    /** The budget changed in Preferences. */
+    internal fun budgetChanged() = fitBudget()
+
+    /** Memory runs low: every tab off screen that can go without asking is unloaded. */
+    fun trim() {
+        for (id in strip.leastRecent()) {
+            val parked = tabs[id]?.parked ?: continue
+            if (!parked.recording && !parked.dirty) unload(id)
+        }
+    }
+
+    /** What the tabs off screen hold now, in bytes, for the debug HUD. */
+    val parkedBytes: Long get() = tabs.values.sumOf { it.parked?.bytes ?: 0L }
+
+    /** How many tabs are parked, and how many unloaded, for the debug HUD. */
+    val parkedCount: Int get() = tabs.values.count { it.parked != null }
+    val unloadedCount: Int get() = strip.order.count { tabs[it]?.parked == null && paneOf(it) == null }
 
     /** A tab that would not open has gone; the panes follow the strip again without it. */
     private suspend fun realizeAgain() {

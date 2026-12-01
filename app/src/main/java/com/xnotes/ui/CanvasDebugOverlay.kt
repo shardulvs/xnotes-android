@@ -47,6 +47,7 @@ fun CanvasDebugOverlay(editor: InfiniteEditor) {
         add("draws      ${stats.drawCalls}")
         add("geometry   %.0f / %.0f MB".format(stats.liveGeometryBytes / MB, stats.geometryBytes / MB))
         add("textures   ${stats.textures}  %.0f MB".format(stats.textureBytes / MB))
+        editor.tabsHud()?.let { add("tabs  $it") }
         add("heap  %.0f / %.0f MB".format(memory.heapUsedMb, memory.heapMaxMb))
         add("pss    %.0f MB".format(memory.pssMb))
         add("native %.0f MB".format(memory.nativeMb))

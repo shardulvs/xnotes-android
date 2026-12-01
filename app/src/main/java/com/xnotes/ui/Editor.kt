@@ -866,6 +866,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             // Both editors write inserted images into the same purged-on-launch temp dir.
             it.imageDir = imageDir
             it.onMessage = { m, action -> say(m, action) }
+            it.tabsHud = { tabsHud() }
             for (t in ToolDefaults.persistedTools) it.setToolConfig(t, settings.configFor(t))
             it.armShapeConfig(settings.shapeConfig)
             it.toolbarColors = toolbarColors
@@ -1811,6 +1812,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         pad.onSurfaceLost = { controller.frontInk?.surfaceLost() }
         view.debugOverlay.frontHud = { controller.frontInk?.hud }
         view.debugOverlay.autoScrollHud = { if (autoScrollOn) autoScroll.secondsToEnd() else null }
+        view.debugOverlay.tabsHud = { tabsHud() }
         view.afterLayout = { refreshView() }
         view.onScrollbarScrolled = { refreshView() }
         // The canvas starts at built-in defaults; push any non-default global View settings
@@ -3002,6 +3004,27 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return com.xnotes.canvas.CacheBudget.automatic(m.widthPixels, m.heightPixels, com.xnotes.canvas.CacheBudget.ceiling(ram))
     }
 
+    /** The HUD's tab row: parked tabs and what they hold against the budget, unloaded ones beside; null with one tab. */
+    private fun tabsHud(): String? {
+        val tabs = app.tabsOrNull ?: return null
+        if (tabs.strip.order.size < 2) return null
+        return "%d parked %.0f / %.0f MB  %d unloaded".format(
+            tabs.parkedCount, tabs.parkedBytes / 1048576.0, tabBudget() / 1048576.0, tabs.unloadedCount,
+        )
+    }
+
+    /** What an automatic tab memory budget comes to, in bytes. */
+    fun automaticTabBudget(): Long = com.xnotes.core.tabs.TabBudget.automatic(Runtime.getRuntime().maxMemory())
+
+    /** The most tab memory a user may set, in MB. */
+    fun maxTabMemoryMb(): Int = com.xnotes.core.tabs.TabBudget.maxMb(Runtime.getRuntime().maxMemory())
+
+    /** The memory the tabs off screen may hold, in bytes: the user's figure or the automatic one. */
+    fun tabBudget(): Long = settings.prefs.tabMemoryMb.let { if (it > 0) it.toLong() shl 20 else automaticTabBudget() }
+
+    /** The text of string [id], for chrome that has no resources of its own. */
+    internal fun string(id: Int, vararg args: Any): String = appContext.getString(id, *args)
+
     /** The most cache memory a user may set on this device, in MB. */
     fun maxCacheMemoryMb(): Int = com.xnotes.canvas.CacheBudget.maxMb(com.xnotes.platform.DeviceMemory.total(viewContext))
 
@@ -3067,6 +3090,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             editor.view.requestRender()
         }
         settingsRepo.save(settings)
+        tabsOrNull?.budgetChanged()
     }
 
     /** Apply preferences only the home screen reads, without the canvas refresh [applyPreferences] does. */
@@ -4275,6 +4299,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      * service start.
      */
     fun leftApp() {
+        tabsOrNull?.foreground = false
         secondary?.leftApp()
         setAutoScroll(false)
         val uri = state.document.path ?: return
@@ -4287,6 +4312,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     /** The app is back on screen, and with it the PDF open here: an export of it that is running is dropped. */
     fun returnedToApp() {
+        tabsOrNull?.foreground = true
         secondary?.returnedToApp()
         val uri = state.document.path ?: return
         if (noteOpen && !canvasOpen && openIsPdf) com.xnotes.platform.PdfExports.hold(uri)
@@ -10728,6 +10754,28 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         autosaveScope.launch {
             writes.forEach { it.join() }
             pdf.delete()
+        }
+    }
+
+    /**
+     * Writes a note set aside to its file, as Save does for one on screen; [onDone] hears whether it
+     * landed. For a tab the memory budget would unload, whose edits nothing else would keep.
+     */
+    fun saveParked(parked: ParkedNote, onDone: (Boolean) -> Unit) {
+        val doc = parked.document
+        val uri = doc.path ?: return onDone(false)
+        val snapshot = doc.snapshot()
+        val wasDirty = doc.dirty
+        doc.dirty = false
+        val pending = noteWriteJob
+        noteWriteJob = autosaveScope.launch {
+            pending?.join()
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { writeNoteSafely(uri, snapshot) }
+            if (ok) invalidateThumb(uri) else {
+                if (wasDirty) doc.dirty = true
+                message = appContext.getString(R.string.err_save_note)
+            }
+            onDone(ok)
         }
     }
 

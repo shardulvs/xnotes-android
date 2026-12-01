@@ -482,6 +482,31 @@ fun PreferencesPane(
                 color = palette.textDim.toComposeColor(),
                 fontSize = 12.sp,
             )
+            // Tab memory, the same way: Automatic first, then from the least a user may set to half the heap.
+            val tabMin = com.xnotes.core.tabs.TabBudget.MIN_MB
+            val tabStep = com.xnotes.core.tabs.TabBudget.STEP_MB
+            val tabStops = (editor.maxTabMemoryMb() - tabMin) / tabStep + 1
+            val tabStop = if (prefs.tabMemoryMb <= 0) 0 else ((prefs.tabMemoryMb - tabMin) / tabStep + 1).coerceIn(1, tabStops)
+            FieldLabel(
+                if (tabStop == 0) stringResource(R.string.pref_tab_memory_auto, (editor.automaticTabBudget() shr 20).toInt())
+                else stringResource(R.string.pref_tab_memory_mb, tabMin + (tabStop - 1) * tabStep),
+            )
+            Slider(
+                value = tabStop.toFloat(),
+                onValueChange = {
+                    val stop = Math.round(it)
+                    update(prefs.copy(tabMemoryMb = if (stop == 0) 0 else tabMin + (stop - 1) * tabStep))
+                },
+                valueRange = 0f..tabStops.toFloat(),
+                steps = (tabStops - 1).coerceAtLeast(0),
+                colors = NoTicks,
+                modifier = Modifier.width(280.dp),
+            )
+            Text(
+                stringResource(R.string.pref_tab_memory_help),
+                color = palette.textDim.toComposeColor(),
+                fontSize = 12.sp,
+            )
             CheckRow(stringResource(R.string.pref_disable_front_buffering), prefs.disableFrontBuffering) {
                 update(prefs.copy(disableFrontBuffering = it))
             }

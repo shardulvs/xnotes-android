@@ -28,6 +28,9 @@ class DebugOverlay {
     /** Seconds autoscroll needs to reach the end of the note, or null while it is off; installed by the host. */
     var autoScrollHud: () -> Double? = { null }
 
+    /** What the tabs off screen hold against their budget, or null with one tab open; installed by the host. */
+    var tabsHud: () -> String? = { null }
+
     fun toggle() {
         enabled = !enabled
     }
@@ -109,6 +112,7 @@ class DebugOverlay {
             add("%.0f fps   %.1f ms".format(fps, frameMs))
             add("cache  %.0f / %.0f MB".format(snap.bytes / MB, snap.budget / MB))
             add(layerRow("ink", snap.ink))
+            tabsHud()?.let { add("tabs  $it") }
             if (snap.background.bytes > 0) add(layerRow(if (pdf) "pdf" else "bg ", snap.background))
             add("heap  %.0f / %.0f MB".format(heapUsedMb, heapMaxMb))
             add("pss    %.0f MB".format(pssMb))

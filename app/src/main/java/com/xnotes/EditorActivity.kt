@@ -309,6 +309,10 @@ class EditorActivity : ComponentActivity() {
             com.xnotes.platform.PdfiumDocument.trimAll()
             com.xnotes.platform.ImageDecoder.trim()
         }
+        // Hiding the UI is no reason to unload a tab; only memory running low is.
+        if (level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_MODERATE) {
+            editor?.tabs?.trim()
+        }
     }
 
     private fun applyFullscreen(fullscreen: Boolean) {
@@ -1280,6 +1284,23 @@ private fun EditorScreen(
                 com.xnotes.ui.ConfirmButtons(stringResource(R.string.replace), { pendingBackup = null }) {
                     pendingBackup = null
                     editor.applySettingsBackup(backup)
+                }
+            },
+        )
+    }
+    // The memory budget would unload a tab whose edits nothing else keeps: Discard or Save, and no Cancel.
+    tabs.unloadAsk?.let { id ->
+        val title = tabs.titleOf(id)
+        com.xnotes.ui.SheetDialog(
+            title = title,
+            onDismiss = {},
+            text = stringResource(R.string.tab_unload_body, title),
+            foot = {
+                com.xnotes.ui.DialogButtons {
+                    DialogButton(stringResource(R.string.discard), com.xnotes.ui.ButtonKind.DISCARD) { tabs.answerUnload(save = false) {} }
+                    DialogButton(stringResource(R.string.save), com.xnotes.ui.ButtonKind.CONFIRM) {
+                        tabs.answerUnload(save = true) { unsaved -> tabs.reveal(unsaved) { pane -> launchSaveAs(pane) } }
+                    }
                 }
             },
         )

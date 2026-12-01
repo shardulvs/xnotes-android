@@ -76,6 +76,8 @@ data class Preferences(
     val canvasMaxZoomPercent: Int = 6400,
     /** Memory (MB) the page caches may hold, or 0 to size it to the device ([com.xnotes.canvas.CacheBudget]). */
     val cacheMemoryMb: Int = 0,
+    /** Memory (MB) the tabs off screen may hold, or 0 to size it to the heap ([com.xnotes.core.tabs.TabBudget]). */
+    val tabMemoryMb: Int = 0,
     /** Whether wet ink keeps off the front buffer, so every stroke takes the ordinary canvas path. */
     val disableFrontBuffering: Boolean = false,
     /** Open in fullscreen; null ⇒ auto (on unless the display has a camera cutout). */
@@ -158,6 +160,7 @@ data class Preferences(
         .put("canvas_min_zoom_percent", canvasMinZoomPercent)
         .put("canvas_max_zoom_percent", canvasMaxZoomPercent)
         .put("cache_memory_mb", cacheMemoryMb)
+        .put("tab_memory_mb", tabMemoryMb)
         .put("disable_front_buffering", disableFrontBuffering)
         .apply {
             // Saved in the single and dual tone shape older versions read: no surface is single tone.
@@ -303,6 +306,7 @@ data class Preferences(
                 cacheMemoryMb = o.optInt("cache_memory_mb", 0).let {
                     if (it <= 0) 0 else it.coerceIn(com.xnotes.canvas.CacheBudget.MIN_MB, com.xnotes.canvas.CacheBudget.MAX_MB)
                 },
+                tabMemoryMb = o.optInt("tab_memory_mb", 0).let { if (it <= 0) 0 else it.coerceAtLeast(com.xnotes.core.tabs.TabBudget.MIN_MB) },
                 disableFrontBuffering = o.optBoolean("disable_front_buffering", false),
                 startFullscreen = if (o.has("start_fullscreen")) o.getBoolean("start_fullscreen") else null,
                 codeThemePath = o.optString("code_theme_path").ifEmpty { null },

@@ -347,6 +347,8 @@
     <string name="tab_other_pane">%1$s, in the other pane</string>
     <string name="tab_paired">%1$s, in a split with %2$s</string>
     <string name="tab_not_in_folder">That file is not in your folder</string>
+    <string name="tab_cap_closed">Closed “%1$s” to keep %2$d tabs open</string>
+    <string name="tab_unload_body">To free memory, xnotes unloads the tabs used least recently. “%1$s” is next, and its changes are not saved to its file.</string>
     <string name="paste_image">Paste image</string>
     <string name="insert_image_ellipsis">Insert image…</string>
     <string name="stickers">Stickers</string>
@@ -493,6 +495,9 @@
     <string name="pref_side_margin_px">"Page margin  %1$d px"</string>
     <string name="pref_cache_memory_auto">"Cache memory  Automatic (%1$d MB)"</string>
     <string name="pref_cache_memory_mb">"Cache memory  %1$d MB"</string>
+    <string name="pref_tab_memory_auto">"Tab memory  Automatic (%1$d MB)"</string>
+    <string name="pref_tab_memory_mb">"Tab memory  %1$d MB"</string>
+    <string name="pref_tab_memory_help">Tabs you are not looking at keep their undo while they fit. Past this, the least recently used are unloaded and open again from their file.</string>
     <string name="pref_toolbar_colours_n">"Colours on the toolbar  %1$d"</string>
 
     <!-- Home screen and explorer -->
