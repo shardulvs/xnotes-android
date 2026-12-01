@@ -40,6 +40,9 @@ class OpenTabs internal constructor(private val app: Editor) {
         var parked by mutableStateOf<Parked?>(null)
             internal set
 
+        /** Whether a session on disk holds edits its file does not, from a pause: it wakes from that rather than its file. */
+        internal var session = false
+
         val title: String get() = DocumentKind.stripSuffix(name)
         val kind: DocumentKind get() = DocumentKind.ofName(name) ?: DocumentKind.NOTE
     }
@@ -103,10 +106,10 @@ class OpenTabs internal constructor(private val app: Editor) {
         homeEpoch++
     }
 
-    /** Back from Home to the tabs, when there are any. */
+    /** Back from Home to the tabs, when there are any; the panes take their tabs first if they have not yet. */
     fun leaveHome(): Boolean {
         if (isEmpty) return false
-        home = false
+        change(strip) { if (strip.a != null && paneOf(strip.a!!) != null) home = false }
         return true
     }
 
@@ -398,7 +401,8 @@ class OpenTabs internal constructor(private val app: Editor) {
             pane.unpark(parked)
         } else {
             val uri = tab.uri
-            if (uri != null) {
+            if (tab.session && pane.openTabSession(id)) Unit
+            else if (uri != null) {
                 if (tab.kind == DocumentKind.CANVAS) pane.openCanvasAsync(uri, tab.name) else pane.openAsync(uri, tab.name)
             }
         }
@@ -438,7 +442,9 @@ class OpenTabs internal constructor(private val app: Editor) {
     private fun forgetClosed() {
         for (id in tabs.keys.toList()) {
             if (id in strip || id in inPane.values) continue
-            tabs.remove(id)?.parked?.let { app.dropParked(it) }
+            val tab = tabs.remove(id) ?: continue
+            tab.parked?.let { app.dropParked(it) }
+            if (tab.session) app.dropTabSession(id)
         }
     }
 
@@ -467,7 +473,9 @@ class OpenTabs internal constructor(private val app: Editor) {
     private fun showing(pane: Editor) {
         val uri = pane.shownUri
         val name = pane.shownName ?: tabs[expecting[pane.pane] ?: -1]?.name ?: "Untitled"
+        // Whatever a restart restores is checked against the tab it was meant for.
         val expected = expecting.remove(pane.pane)?.let { tabs[it] }
+            ?.takeIf { t -> t.uri == null || uri == null || app.isSameDocument(t.uri!!, uri) }
         val tab = expected
             ?: uri?.let { u -> tabs.values.firstOrNull { t -> t.parked == null && t.id !in inPane.values && t.uri?.let { app.isSameDocument(it, u) } == true } }
             ?: newTab(uri, name)
@@ -484,6 +492,98 @@ class OpenTabs internal constructor(private val app: Editor) {
             else -> strip
         }
         settle()
+    }
+
+    // --- across a restart ---
+
+    private val store by lazy { com.xnotes.platform.JsonStore(java.io.File(app.filesDir, "tabs.json")) }
+
+    /**
+     * On pause: the tabs, their order and pairs and what is on screen, and a session for each tab
+     * whose edits no autosave carries. The first pane's tab is left to that pane's own session.
+     */
+    fun persist() {
+        val list = org.json.JSONArray()
+        for (id in strip.order) {
+            val tab = tabs[id] ?: continue
+            val parked = tab.parked
+            val pane = paneOf(id)
+            val needs = when {
+                parked != null -> parked.dirty && !parked.autosaved
+                pane != null -> pane.pane == Pane.SECONDARY && pane.holdsUnsaved
+                else -> tab.session
+            }
+            when {
+                needs && parked != null -> if (!parked.inSession || !tab.session) { app.saveTabSession(id, parked); parked.inSession = true }
+                needs && pane != null -> app.secondary?.saveTabSession(id, null)
+                !needs && tab.session -> app.dropTabSession(id)
+            }
+            tab.session = needs
+            list.put(
+                org.json.JSONObject()
+                    .put("id", id)
+                    .put("uri", tab.uri ?: "")
+                    .put("name", tab.name)
+                    .put("session", needs),
+            )
+        }
+        val pairs = org.json.JSONObject()
+        strip.pairs.forEach { (l, r) -> pairs.put(l.toString(), r) }
+        val used = org.json.JSONObject()
+        strip.used.forEach { (k, v) -> used.put(k.toString(), v) }
+        store.write(
+            org.json.JSONObject()
+                .put("next", nextId)
+                .put("tabs", list)
+                .put("pairs", pairs)
+                .put("a", strip.a ?: -1L)
+                .put("b", strip.b ?: -1L)
+                .put("focusB", strip.focusB)
+                .put("used", used)
+                .put("tick", strip.tick),
+        )
+    }
+
+    /**
+     * At launch, before the first pane's session comes back: every tab returns unloaded, and the
+     * session is expected to be the first pane's tab.
+     */
+    fun restore() {
+        val o = runCatching { store.read() }.getOrNull() ?: return
+        val list = o.optJSONArray("tabs") ?: return
+        val order = ArrayList<Long>()
+        for (i in 0 until list.length()) {
+            val t = list.optJSONObject(i) ?: continue
+            val id = t.optLong("id", -1L).takeIf { it > 0 } ?: continue
+            val tab = Tab(id, t.optString("uri").ifEmpty { null }, t.optString("name").ifEmpty { "Document" })
+            tab.session = t.optBoolean("session", false)
+            if (tab.uri == null && !tab.session) continue
+            tabs[id] = tab
+            order += id
+        }
+        val pairsJson = o.optJSONObject("pairs")
+        val pairs = HashMap<Long, Long>()
+        pairsJson?.keys()?.forEach { k ->
+            val l = k.toLongOrNull() ?: return@forEach
+            val r = pairsJson.optLong(k, -1L)
+            val i = order.indexOf(l)
+            if (i >= 0 && order.getOrNull(i + 1) == r) pairs[l] = r
+        }
+        val usedJson = o.optJSONObject("used")
+        val used = HashMap<Long, Long>()
+        usedJson?.keys()?.forEach { k -> k.toLongOrNull()?.let { if (it in order) used[it] = usedJson.optLong(k) } }
+        val a = o.optLong("a", -1L).takeIf { it in order }
+        val b = o.optLong("b", -1L).takeIf { it in order && a != null && pairs[a] == it }
+        strip = TabStrip(order, pairs, a ?: order.firstOrNull(), b, b != null && o.optBoolean("focusB"), used, o.optLong("tick", 0L))
+        nextId = (order.maxOrNull() ?: 0L).coerceAtLeast(o.optLong("next", 1L) - 1) + 1
+        strip.a?.let { expecting[Pane.PRIMARY] = it }
+    }
+
+    /** The first pane's session is back, or there was none: the second pane of a pair on screen follows it in. */
+    fun restored() {
+        expecting.clear()
+        val a = strip.a ?: return
+        if (inPane[Pane.PRIMARY] == a) settle()
     }
 
     companion object {

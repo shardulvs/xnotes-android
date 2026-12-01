@@ -189,7 +189,9 @@ class EditorActivity : ComponentActivity() {
             LaunchedEffect(ed.fullscreen) { applyFullscreen(ed.fullscreen) }
             var ready by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) {
+                ed.tabs.restore() // every tab back unloaded; the session below is the first pane's
                 ed.restoreSession() // heavy load off-thread; the system splash stays up meanwhile
+                ed.tabs.restored()
                 com.xnotes.platform.PdfExports.resume() // PDFs the last run left with pages behind, or half copied
                 ready = true
                 ed.prewarmBackstage() // warm recents/explorer caches so the first backstage open is instant

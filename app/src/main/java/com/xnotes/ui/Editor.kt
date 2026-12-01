@@ -3185,6 +3185,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         saveSession()
         saveCanvasSession()
         secondary?.persist() // the other pane's note has to be flushed on pause too
+        if (pane == Pane.PRIMARY) tabsOrNull?.persist()
     }
 
     /**
@@ -10776,6 +10777,86 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                 message = appContext.getString(R.string.err_save_note)
             }
             onDone(ok)
+        }
+    }
+
+    // --- tab sessions: the edits a tab holds that its file does not, kept across a restart ---
+
+    /** Where the app keeps its own files. */
+    internal val filesDir: java.io.File get() = appContext.filesDir
+
+    private fun tabSessionDir(id: Long) = java.io.File(appContext.filesDir, "tab-sessions/$id")
+
+    /** Whether the document on screen holds edits no autosave carries, so only a session keeps them across a restart. */
+    val holdsUnsaved: Boolean
+        get() = noteOpen && holding && if (canvasOpen) infiniteOrNull?.document?.dirty == true && canvasAutosaveUri == null else state.document.dirty && autosaveUri == null
+
+    /** Writes [parked], or with none the document on screen, as tab [id]'s session; the bytes go out off the main thread. */
+    fun saveTabSession(id: Long, parked: Parked?) {
+        val dir = tabSessionDir(id)
+        val write: () -> Unit = when {
+            parked is ParkedNote -> {
+                val doc = parked.document.snapshot()
+                ({ com.xnotes.platform.SessionStore(dir, codec, pdfDir, imageDir).save(doc, parked.zoom, parked.scrollX, parked.scrollY, parked.zoomLocked, parked.overrides, writeDocument = true) })
+            }
+            parked is ParkedCanvas -> {
+                val doc = parked.document
+                ({ com.xnotes.platform.CanvasSessionStore(dir, canvasCodec, imageDir).save(doc, writeDocument = true) })
+            }
+            canvasOpen -> {
+                val doc = infinite.document
+                ({ com.xnotes.platform.CanvasSessionStore(dir, canvasCodec, imageDir).save(doc, writeDocument = true) })
+            }
+            else -> {
+                val doc = state.document.snapshot()
+                val zoom = state.zoom
+                val sx = state.scrollX
+                val sy = state.scrollY
+                val locked = zoomLocked
+                val vo = noteViewOverrides
+                ({ com.xnotes.platform.SessionStore(dir, codec, pdfDir, imageDir).save(doc, zoom, sx, sy, locked, vo, writeDocument = true) })
+            }
+        }
+        autosaveScope.launch { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { write() } }
+    }
+
+    /** Lets tab [id]'s session go, its edits saved or its tab closed. */
+    fun dropTabSession(id: Long) {
+        val dir = tabSessionDir(id)
+        autosaveScope.launch { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { dir.deleteRecursively() } }
+    }
+
+    /** Shows tab [id]'s session in this pane, its unsaved edits and its view as they were; false when there is none to read. */
+    suspend fun openTabSession(id: Long): Boolean {
+        val dir = tabSessionDir(id)
+        opening = true
+        try {
+            val canvasStore = com.xnotes.platform.CanvasSessionStore(dir, canvasCodec, imageDir)
+            val canvasDoc = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { if (canvasStore.exists()) canvasStore.load() else null }
+            if (canvasDoc != null) {
+                openCanvasDocument(canvasDoc, canvasDoc.path, canvasDoc.displayName, fromSession = true)
+                return true
+            }
+            val snap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.xnotes.platform.SessionStore(dir, codec, pdfDir, imageDir).load()
+            } ?: return false
+            val doc = snap.document
+            replaceDocument(doc)
+            installViewOverrides(snap.viewOverrides)
+            state.pendingInitialView = if (snap.zoom > 0.0) InitialView.Restore(snap.zoom, snap.scrollX, snap.scrollY) else InitialView.FitWidth
+            state.didInitialFit = false
+            if (state.viewportW > 0) state.establishInitialView()
+            zoomLocked = snap.zoomLocked
+            state.zoomLocked = snap.zoomLocked
+            val path = doc.path
+            if (path == null || !isPdfFile(path) || inspectPdf(path) !is XnotesPdf.Inspection.Appended) maybeBindAutosave(path)
+            if (path != null && openIsPdf) com.xnotes.platform.PdfExports.hold(path)
+            noteOpen = true
+            nowShowing()
+            refreshContent()
+            return true
+        } finally {
+            opening = false
         }
     }
 

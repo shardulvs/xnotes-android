@@ -32,6 +32,9 @@ sealed class Parked(
     /** A rough count of the heap it holds, for the tab memory budget. */
     abstract val bytes: Long
 
+    /** Whether its tab's session already holds it, so a pause need not write it again: nothing changes it while parked. */
+    internal var inSession = false
+
     /** Whether a recording still goes on in it. */
     val recording: Boolean get() = AudioRecording.session?.owner === recorder
 }
