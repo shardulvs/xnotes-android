@@ -507,7 +507,7 @@ class OpenTabs internal constructor(private val app: Editor) {
 
     private fun showing(pane: Editor) {
         val uri = pane.shownUri
-        val name = pane.shownName ?: tabs[expecting[pane.pane] ?: -1]?.name ?: "Untitled"
+        val name = pane.shownName ?: tabs[expecting[pane.pane] ?: -1]?.name ?: app.string(R.string.untitled)
         // Whatever a restart restores is checked against the tab it was meant for.
         val expected = expecting.remove(pane.pane)?.let { tabs[it] }
             ?.takeIf { t -> t.uri == null || uri == null || app.isSameDocument(t.uri!!, uri) }

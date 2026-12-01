@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -118,7 +117,6 @@ fun Toolbar(
     )
     var configForTool by remember { mutableStateOf<Tool?>(null) }
     var switcherIndex by remember { mutableStateOf<Int?>(null) }
-    var renaming by remember { mutableStateOf(false) }
     // Pinned outside the scrolling strip, so closing a split pane is always one tap away.
     ToolbarFrame(
         armed = editor.tool,
@@ -142,7 +140,6 @@ fun Toolbar(
                     setConfigForTool = { configForTool = it },
                     switcherIndex = switcherIndex,
                     setSwitcherIndex = { switcherIndex = it },
-                    onRename = { renaming = true },
                     onOpenBackstage = onOpenBackstage,
                     onInsertImage = onInsertImage,
                     onAddStickers = onAddStickers,
@@ -154,18 +151,6 @@ fun Toolbar(
         }
         if (editor.toolbarLayout.visibleSections.isNotEmpty()) Separator()
         NoteSettingsButton(editor, fullscreen, onToggleFullscreen, onImportTemplate)
-    }
-
-    if (renaming) {
-        val renameFailed = stringResource(R.string.err_rename_note)
-        RenameDialog(
-            initial = editor.title,
-            onConfirm = { name ->
-                renaming = false
-                if (!editor.renameCurrentDocument(name)) editor.message = renameFailed
-            },
-            onDismiss = { renaming = false },
-        )
     }
 }
 
@@ -179,7 +164,6 @@ private fun ToolbarItemView(
     setConfigForTool: (Tool?) -> Unit,
     switcherIndex: Int?,
     setSwitcherIndex: (Int?) -> Unit,
-    onRename: () -> Unit,
     onOpenBackstage: () -> Unit,
     onInsertImage: () -> Unit,
     onAddStickers: () -> Unit,
@@ -189,16 +173,6 @@ private fun ToolbarItemView(
 ) {
     when (item) {
         ToolbarItem.HOME -> ToolbarIcon(XnotesIcons.prev, stringResource(R.string.toolbar_home)) { onOpenBackstage() }
-        // A name has no room down a side rail.
-        ToolbarItem.TITLE -> if (!LocalBar.current.vertical) Tooltip(stringResource(R.string.rename_note)) {
-            Label(
-                if (editor.state.document.displayName == null && editor.state.document.path == null) stringResource(R.string.untitled) else editor.title,
-                modifier = Modifier
-                    .widthIn(max = 160.dp)
-                    .clip(MaterialTheme.shapes.extraSmall)
-                    .clickable { onRename() },
-            )
-        }
         ToolbarItem.SIDEBAR ->
             ToolbarIcon(XnotesIcons.sidebar, stringResource(R.string.side_panel), active = editor.sidebarVisible, shortcut = Keys.SIDEBAR) { editor.toggleSidebar() }
 
@@ -295,7 +269,7 @@ private val PAGED_TOOL_KEYS = mapOf(
     Tool.TEXT to "T",
 )
 
-/** Renames the open note: a small prefilled text field; the ".xnote" suffix is implicit. */
+/** Renames a note from its tab's menu: a small prefilled text field; the ".xnote" suffix is implicit. */
 @Composable
 internal fun RenameDialog(initial: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf(initial) }

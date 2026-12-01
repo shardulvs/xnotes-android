@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -100,7 +99,7 @@ import kotlinx.coroutines.delay
 
 /*
  * What a read-only note shows in place of its toolbar: islands on the floating bar's pill, over
- * the page. Home and the side panel, the title and the gear along the top; the page arrows, the
+ * the page. Home and the side panel, and the gear, along the top; the page arrows, the
  * page number and a scrubber along the bottom. A tap on the page shows or hides all but the gear,
  * and moving the page hides them.
  */
@@ -114,10 +113,6 @@ private val PANEL_GAP = 8.dp
 
 /** The widest the bottom island grows. */
 private val BOTTOM_MAX = 560.dp
-
-/** The title drops out once less than this is left between the top corners, and keeps this clear of them. */
-private val TITLE_MIN = 120.dp
-private val TITLE_GAP = 10.dp
 
 /** How far the top and the bottom islands drift toward their edge as they fade. */
 private val TOP_DRIFT = 6.dp
@@ -153,7 +148,6 @@ private const val THUMB_REST_MS = 90L
 private const val THUMB_PX = 300
 
 private const val HOME = "home"
-private const val TITLE = "title"
 private const val GEAR = "gear"
 
 /** One pane's reading islands: up or faded, and what holds them up. */
@@ -235,7 +229,6 @@ internal fun BoxScope.ReadingIslands(
             TopIslands {
                 if (up) {
                     HomeIsland(editor, chrome, onHome, Modifier.layoutId(HOME).drifting(alpha, drift, -TOP_DRIFT))
-                    TitleIsland(editor, Modifier.layoutId(TITLE).drifting(alpha, drift, -TOP_DRIFT))
                 }
                 GearIsland(editor, chrome, fullscreen, onToggleFullscreen, onImportTemplate, onClose, Modifier.layoutId(GEAR).graphicsLayer { this.alpha = gear.value })
             }
@@ -260,10 +253,7 @@ private fun Modifier.drifting(alpha: State<Float>, drift: State<Float>, toward: 
     translationY = toward.toPx() * drift.value
 }
 
-/**
- * The row along the top: the home island at the start, the gear at the end, and between them the
- * title, centred and given what room is left, or left out when that is too little.
- */
+/** The row along the top: the home island at the start, the gear at the end. */
 @Composable
 private fun TopIslands(islands: @Composable () -> Unit) {
     Layout(
@@ -273,13 +263,9 @@ private fun TopIslands(islands: @Composable () -> Unit) {
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val home = measurables.firstOrNull { it.layoutId == HOME }?.measure(loose)
         val end = measurables.firstOrNull { it.layoutId == GEAR }?.measure(loose)
-        val side = maxOf(home?.width ?: 0, end?.width ?: 0) + TITLE_GAP.roundToPx()
-        val room = constraints.maxWidth - 2 * side
-        val title = if (room >= TITLE_MIN.roundToPx()) measurables.firstOrNull { it.layoutId == TITLE }?.measure(loose.copy(maxWidth = room)) else null
-        val height = maxOf(home?.height ?: 0, end?.height ?: 0, title?.height ?: 0)
+        val height = maxOf(home?.height ?: 0, end?.height ?: 0)
         layout(constraints.maxWidth, height) {
             home?.place(0, 0)
-            title?.place((constraints.maxWidth - title.width) / 2, 0)
             end?.place(constraints.maxWidth - end.width, 0)
         }
     }
@@ -308,22 +294,6 @@ private fun HomeIsland(editor: Editor, chrome: ReadingChrome, onHome: () -> Unit
             ToolbarIcon(XnotesIcons.sidebar, stringResource(R.string.side_panel), active = editor.sidebarVisible, shortcut = Keys.SIDEBAR) { editor.toggleSidebar() }
             AudioPlayback.session?.takeIf { it.owner === editor }?.let { session -> PlaybackChip(session) { chrome.playerOpen = it } }
         }
-    }
-}
-
-/** The note's name beside an open book, which says the note is being read. */
-@Composable
-private fun TitleIsland(editor: Editor, modifier: Modifier) {
-    val palette = LocalPalette.current
-    val doc = editor.state.document
-    val name = if (doc.displayName == null && doc.path == null) stringResource(R.string.untitled) else editor.title
-    Row(
-        modifier.height(LocalBar.current.thickness).barPill().keepsTouches().padding(start = 15.dp, end = 18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
-    ) {
-        Icon(XnotesIcons.bookOpen, null, tint = palette.accent.toComposeColor(), modifier = Modifier.size(17.dp))
-        Text(name, color = palette.text.toComposeColor(), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
