@@ -145,7 +145,7 @@ fun SidePanel(
     }
     // As glass the panel floats over the page as a sheet, and keeps the touches that land on it.
     val sheet = MaterialTheme.shapes.large
-    val frame = if (com.xnotes.ui.glass.LocalGlassLook.current.shown) {
+    val frame = if (com.xnotes.ui.glass.glassHere()) {
         Modifier.glass(sheet, sheet = true).clip(sheet).keepsTouches()
     } else {
         Modifier.background(palette.panel.toComposeColor()).dockedEdge(ToolbarPosition.RIGHT)
@@ -179,7 +179,7 @@ private fun PanelTabs(editor: Editor) {
     val glide = rememberGlide(if (cell > 0f) cell * (editor.sidePanelTab.ordinal + 0.5f) else null)
     val shape = MaterialTheme.shapes.small
     val fill = palette.selectionBackground.toComposeColor()
-    val bead = com.xnotes.ui.glass.LocalGlassLook.current.shown
+    val bead = com.xnotes.ui.glass.glassHere()
     Row(
         Modifier
             .fillMaxWidth()

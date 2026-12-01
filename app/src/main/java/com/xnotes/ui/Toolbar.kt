@@ -370,7 +370,7 @@ internal fun Modifier.toolGlide(glide: ToolGlide, armed: Any?): Modifier {
     val across = remember { floatArrayOf(0f) }
     if (target != null) across[0] = if (bar.vertical) target.x else target.y
     val fill = LocalPalette.current.selectionBackground.toComposeColor()
-    val bead = com.xnotes.ui.glass.LocalGlassLook.current.shown
+    val bead = com.xnotes.ui.glass.glassHere()
     val dark = LocalPalette.current.isDark
     return onPlaced { glide.row = it }.drawBehind {
         if (motion.visible == 0f) return@drawBehind

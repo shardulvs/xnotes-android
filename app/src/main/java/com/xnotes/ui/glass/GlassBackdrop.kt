@@ -44,6 +44,10 @@ val LocalGlassBackdrop = staticCompositionLocalOf<GlassBackdrop?> { null }
 @Composable
 internal fun reachableBackdrop(): GlassBackdrop? = LocalGlassBackdrop.current?.takeIf { it.window === LocalView.current }
 
+/** Whether chrome here is glass: glass is on and the page passes under it. Over nothing it stays solid. */
+@Composable
+internal fun glassHere(): Boolean = LocalGlassLook.current.shown && reachableBackdrop() != null
+
 /** Records what this draws as [backdrop], and draws it as before. */
 fun Modifier.glassSource(backdrop: GlassBackdrop): Modifier = this
     .onGloballyPositioned {

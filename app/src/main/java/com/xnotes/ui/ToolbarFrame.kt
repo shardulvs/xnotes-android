@@ -66,7 +66,6 @@ import com.xnotes.settings.ToolbarLook
 import com.xnotes.settings.ToolbarPosition
 import com.xnotes.settings.ToolbarSize
 import com.xnotes.ui.glass.GlassSides
-import com.xnotes.ui.glass.LocalGlassLook
 import com.xnotes.ui.glass.glass
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
@@ -133,7 +132,7 @@ internal fun ColumnScope.ToolbarAround(
     val depth = barMetrics(look.size).thickness + FLOAT_MARGIN
     val floats = look.floating && !reading
     // A docked bar of glass lies over the page as a band, so the pages scroll under it.
-    val band = !look.floating && LocalGlassLook.current.shown
+    val band = !look.floating && com.xnotes.ui.glass.glassHere()
     val px = with(LocalDensity.current) {
         when {
             floats -> depth.toPx().toDouble()
@@ -353,7 +352,7 @@ private fun BoxScope.ToolbarLandingMark(move: ToolbarMove, size: ToolbarSize) {
 internal fun Modifier.barPill(): Modifier {
     val palette = LocalPalette.current
     val shape = MaterialTheme.shapes.large
-    if (LocalGlassLook.current.shown) return glass(shape).clip(shape)
+    if (com.xnotes.ui.glass.glassHere()) return glass(shape).clip(shape)
     return shadow(6.dp, shape).clip(shape).background(palette.panel.toComposeColor()).border(1.dp, palette.border.toComposeColor(), shape)
 }
 
@@ -444,7 +443,7 @@ internal fun ToolbarFrame(
         ToolbarPosition.LEFT -> ToolbarPosition.RIGHT
         ToolbarPosition.RIGHT -> ToolbarPosition.LEFT
     }
-    val glassy = LocalGlassLook.current.shown
+    val glassy = com.xnotes.ui.glass.glassHere()
     val surface = when {
         look.floating -> Modifier.barPill()
         glassy -> Modifier.glass(RectangleShape, sides = GlassSides.only(inner), lifted = false)
