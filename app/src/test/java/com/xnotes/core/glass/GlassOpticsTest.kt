@@ -57,6 +57,15 @@ class GlassOpticsTest {
         }
     }
 
+    @Test fun menusAreTheBarsGlassNotAPanel() {
+        for (dark in listOf(true, false)) for (level in listOf(0.0, 0.25, 0.5, 0.75, 1.0)) {
+            val t = GlassTuning.at(level, dark)
+            assertTrue("$dark $level blur", t.sheetBlurDp <= t.blurDp * 1.5f + 1f)
+            assertTrue("$dark $level matching", t.sheetTintMatching - t.tintMatching in 0f..0.1f)
+            assertTrue("$dark $level contrasting", t.sheetTintContrasting - t.tintContrasting in 0f..0.1f)
+        }
+    }
+
     @Test fun atDefaultLightIconsReadOverAWhitePageThroughDarkGlass() {
         val icon = GlassOptics.luminance(230, 225, 233)
         val page = intArrayOf(244, 243, 240)

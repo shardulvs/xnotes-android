@@ -72,20 +72,21 @@ private const val PAGE_MS = 220
  * a step under the chrome's own lifts, which glare once they cover a whole panel; OLED (whose menu
  * is already its darkest tone) keeps the chrome's. Light is a white sheet whose fills are pale greys.
  */
-internal class PanelColors(val sheet: Color, val card: Color, val raised: Color)
+/** [well] fills a sunken control, a stepper or a track. */
+internal class PanelColors(val sheet: Color, val card: Color, val raised: Color, val well: Color)
 
 @Composable
 internal fun panelColors(): PanelColors {
     val p = LocalPalette.current
     // On glass the sheet is the glass itself and cards are faint plates on it.
     if (com.xnotes.ui.glass.LocalOnGlass.current) {
-        return if (p.isDark) PanelColors(Color.Transparent, Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.10f))
-        else PanelColors(Color.Transparent, Color.White.copy(alpha = 0.5f), Color.Black.copy(alpha = 0.06f))
+        return if (p.isDark) PanelColors(Color.Transparent, Color.White.copy(alpha = 0.06f), Color.White.copy(alpha = 0.10f), Color.Black.copy(alpha = 0.22f))
+        else PanelColors(Color.Transparent, Color.White.copy(alpha = 0.5f), Color.Black.copy(alpha = 0.06f), Color.Black.copy(alpha = 0.05f))
     }
     return when {
-        p.isDark && p.menuBg != p.bg -> PanelColors(p.bg.toComposeColor(), p.menuBg.toComposeColor(), p.surface.toComposeColor())
-        p.isDark -> PanelColors(p.menuBg.toComposeColor(), p.surface.toComposeColor(), p.surfaceHi.toComposeColor())
-        else -> PanelColors(p.menuBg.toComposeColor(), p.bg.toComposeColor(), p.surfaceHi.toComposeColor())
+        p.isDark && p.menuBg != p.bg -> PanelColors(p.bg.toComposeColor(), p.menuBg.toComposeColor(), p.surface.toComposeColor(), p.bg.toComposeColor())
+        p.isDark -> PanelColors(p.menuBg.toComposeColor(), p.surface.toComposeColor(), p.surfaceHi.toComposeColor(), p.bg.toComposeColor())
+        else -> PanelColors(p.menuBg.toComposeColor(), p.bg.toComposeColor(), p.surfaceHi.toComposeColor(), p.bg.toComposeColor())
     }
 }
 
@@ -259,7 +260,7 @@ internal fun PanelSegmented(
             .fillMaxWidth()
             .clip(outer)
             .then(
-                if (sunken) Modifier.background(palette.bg.toComposeColor()).border(1.dp, palette.border.toComposeColor(), outer)
+                if (sunken) Modifier.background(panelColors().well).border(1.dp, palette.border.toComposeColor(), outer)
                 else Modifier.background(panelColors().card),
             )
             .padding(3.dp),
@@ -431,7 +432,7 @@ internal fun ZoomStepper(percent: Int, enabled: Boolean, onOut: () -> Unit, onIn
         modifier
             .height(44.dp)
             .clip(shape)
-            .background(palette.bg.toComposeColor())
+            .background(panelColors().well)
             .border(1.dp, palette.border.toComposeColor(), shape),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -472,7 +473,7 @@ internal fun ZoomLockButton(locked: Boolean, onToggle: () -> Unit) {
             Modifier
                 .size(44.dp)
                 .clip(shape)
-                .background((if (locked) palette.selectionBackground else palette.bg).toComposeColor())
+                .background(if (locked) palette.selectionBackground.toComposeColor() else panelColors().well)
                 .border(1.dp, (if (locked) palette.accent else palette.border).toComposeColor(), shape)
                 .clickable(role = Role.Switch, onClick = onToggle),
             contentAlignment = Alignment.Center,

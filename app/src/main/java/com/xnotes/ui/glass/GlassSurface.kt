@@ -199,7 +199,8 @@ private class GlassPlace {
         val blurPx = (if (sheet) t.sheetBlurDp else t.blurDp) * d.density
         val blur = android.graphics.RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP)
         val effect = if (glassShaded && Build.VERSION.SDK_INT >= 33) {
-            val bezel = min(16f * d.density, min(size.width, size.height) / 2f - 1f).coerceAtLeast(1f)
+            // A sheet's rim is wider, so it still reads as a curved edge on a shape ten times a bar's size.
+            val bezel = min((if (sheet) 24f else 16f) * d.density, min(size.width, size.height) / 2f - 1f).coerceAtLeast(1f)
             val tint = if (dark) floatArrayOf(DARK_TINT.red, DARK_TINT.green, DARK_TINT.blue) else floatArrayOf(1f, 1f, 1f)
             val u = GlassUniforms(
                 left = if (sides.left) 0f else -FAR,

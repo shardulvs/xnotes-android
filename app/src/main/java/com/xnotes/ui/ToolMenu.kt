@@ -318,7 +318,7 @@ internal fun MenuStepper(
         modifier
             .height(36.dp)
             .clip(shape)
-            .background(palette.bg.toComposeColor())
+            .background(panelColors().well)
             .border(1.dp, palette.border.toComposeColor(), shape),
         verticalAlignment = Alignment.CenterVertically,
     ) {

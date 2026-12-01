@@ -92,7 +92,7 @@ object GlassOptics {
 data class GlassTuning(
     /** Blur radius under bars, in dp. */
     val blurDp: Float,
-    /** Blur radius under menus and panels, which hold text, in dp. */
+    /** Blur radius under menus and panels, a little more than a bar's since they hold text, in dp. */
     val sheetBlurDp: Float,
     val saturation: Float,
     /** Rim light strength, 0..1. */
@@ -111,14 +111,15 @@ data class GlassTuning(
                 (if (k < 0.5) clear + (mid - clear) * (k / 0.5) else mid + (tinted - mid) * ((k - 0.5) / 0.5)).toFloat()
             return GlassTuning(
                 blurDp = f(3.0, 9.0, 20.0),
-                sheetBlurDp = f(7.0, 20.0, 34.0),
+                sheetBlurDp = f(4.0, 12.0, 24.0),
                 saturation = f(1.5, 1.8, 1.6),
                 rim = if (dark) f(0.95, 0.85, 0.65) else f(0.9, 0.8, 0.6),
                 bend = f(1.0, 1.0, 0.8),
                 tintMatching = if (dark) f(0.16, 0.42, 0.70) else f(0.12, 0.50, 0.80),
                 tintContrasting = f(0.35, 0.62, 0.82),
-                sheetTintMatching = f(0.46, 0.72, 0.86),
-                sheetTintContrasting = f(0.62, 0.80, 0.90),
+                // Menus are the bars' glass a shade frostier; their cards, not the sheet, carry the text.
+                sheetTintMatching = if (dark) f(0.24, 0.50, 0.78) else f(0.20, 0.58, 0.88),
+                sheetTintContrasting = f(0.41, 0.68, 0.88),
             )
         }
     }
