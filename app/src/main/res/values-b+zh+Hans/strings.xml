@@ -331,6 +331,7 @@
     <string name="pref_pen_button_hover">悬停时启用（无需触碰屏幕）</string>
     <string name="pref_two_finger_tap">双指点按</string>
     <string name="pref_three_finger_tap">三指点按</string>
+    <string name="pref_four_finger_tap">四指点按</string>
     <string name="pref_stylus_double_tap">手写笔双击</string>
     <string name="pref_new_notes">新笔记</string>
     <string name="pref_filename_template">文件名模板</string>
@@ -368,6 +369,8 @@
     <string name="toggle_pan">切换平移</string>
     <string name="toggle_eraser">切换橡皮擦</string>
     <string name="toggle_previous">切换上一个工具</string>
+    <string name="hide_tabs">隐藏标签页</string>
+    <string name="show_debug_menu">显示调试菜单</string>
     <string name="pref_filename_template_help">YYYY YY MM DD HH mm ss 会展开为创建日期和时间。# 会变为序号以确保文件夹中的名称不重复。</string>
     <string name="pref_next_note_named">下一个笔记将命名为 %1$s</string>
     <string name="pref_side_margin_px">"页边距  %1$d px"</string>

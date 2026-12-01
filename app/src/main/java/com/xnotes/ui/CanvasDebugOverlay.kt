@@ -19,7 +19,7 @@ import com.xnotes.platform.AndroidRenderer
 import kotlinx.coroutines.delay
 
 /**
- * The GL canvas's debug HUD, toggled by a four-finger tap and drawn with the paged HUD's panel.
+ * The GL canvas's debug HUD, toggled by the Show debug menu gesture and drawn with the paged HUD's panel.
  * Composed over the surface rather than drawn in the GL frame, so it cannot perturb what it measures.
  */
 @Composable

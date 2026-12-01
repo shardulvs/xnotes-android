@@ -55,6 +55,7 @@ fun InfiniteToolbar(
     onInsertAudio: () -> Unit = {},
     onRecordAudio: () -> Unit = {},
     onTakePhoto: () -> Unit = {},
+    tabs: OpenTabs? = null,
 ) {
     // The stroke tools use the same designed drawables the paged toolbar does, so a pen looks like
     // a pen on either canvas rather than like a generic glyph.
@@ -170,7 +171,7 @@ fun InfiniteToolbar(
             }
         }
         if (sections.isNotEmpty()) Separator()
-        CanvasSettingsButton(editor, fullscreen, onToggleFullscreen)
+        CanvasSettingsButton(editor, fullscreen, onToggleFullscreen, tabs)
 
         if (!LocalBar.current.vertical) editor.renderFailure?.let {
             Separator()

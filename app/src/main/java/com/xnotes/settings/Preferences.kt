@@ -50,6 +50,8 @@ data class Preferences(
     val twoFingerTap: String = "none",
     /** Action mapped to a clean three-finger tap; "none" (default) disables it. */
     val threeFingerTap: String = "none",
+    /** Action mapped to a clean four-finger tap; the debug menu unless changed. */
+    val fourFingerTap: String = "debug",
     /** Action mapped to a stylus barrel double-tap (pens with no side button, e.g. Huawei M-Pencil
      *  whose double-tap arrives as keycode 718); "none" (default) disables it. */
     val stylusDoubleTap: String = "none",
@@ -149,6 +151,7 @@ data class Preferences(
         .put("pen_button_hover", penButtonHover)
         .put("two_finger_tap", twoFingerTap)
         .put("three_finger_tap", threeFingerTap)
+        .put("four_finger_tap", fourFingerTap)
         .put("stylus_double_tap", stylusDoubleTap)
         .put("stylus_button_tap", stylusButtonTap)
         .put("stylus_button_2_tap", stylusButton2Tap)
@@ -237,8 +240,8 @@ data class Preferences(
                 .let { if (it == "dark" || it == "light" || it == "oled") it else "system" }
             val template = o.optString("default_template", "color").let { if (it == "pdf") "pdf" else "color" }
             val zoomLockPan = o.optString("zoom_lock_pan", "single").let { if (it == "double" || it == "none") it else "single" }
-            val tapActions = setOf("none", "undo", "redo", "toggle_pan", "toggle_eraser", "toggle_lasso", "toggle_previous")
-            fun tapAction(key: String) = o.optString(key, "none").let { if (it in tapActions) it else "none" }
+            val tapActions = setOf("none", "undo", "redo", "toggle_pan", "toggle_eraser", "toggle_lasso", "toggle_previous", "hide_tabs", "debug")
+            fun tapAction(key: String, default: String = "none") = o.optString(key, default).let { if (it in tapActions) it else default }
             val legacySeed = Rgba.fromHex(o.optString("material_seed"))
             val legacyDual = o.optBoolean("material_dual_tone", false)
             val savedMode = o.optString("material_mode").takeIf { it == "system" || it == "single" || it == "dual" }
@@ -293,6 +296,7 @@ data class Preferences(
                 penButtonHover = o.optBoolean("pen_button_hover", false),
                 twoFingerTap = tapAction("two_finger_tap"),
                 threeFingerTap = tapAction("three_finger_tap"),
+                fourFingerTap = tapAction("four_finger_tap", "debug"),
                 stylusDoubleTap = tapAction("stylus_double_tap"),
                 // Redmi's first button had its own setting before it became the first button's tap.
                 stylusButtonTap = tapAction("stylus_button_tap").takeIf { it != "none" } ?: tapAction("stylus_button_1_tap"),

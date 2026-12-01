@@ -219,7 +219,7 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
     var waypoints by mutableStateOf<List<Waypoint>>(emptyList())
         private set
 
-    /** Whether the debug HUD is up; toggled by a four-finger tap, as on the paged canvas. */
+    /** Whether the debug HUD is up; the Show debug menu gesture toggles it, as on the paged canvas. */
     var debugVisible by mutableStateOf(false)
         private set
 
@@ -296,7 +296,6 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         view.afterLayout = { applyInitialView() }
         view.onContextReady = { renderFailure = view.failure }
         pad.onSurfaceLost = { endFrontInk(); settleHeld() }
-        view.onFourFingerTap = { toggleDebug() }
         view.minimapVisible = minimapVisible
         view.scene = scene
         // Decoding reads a file and can take tens of milliseconds, so it never runs on the render

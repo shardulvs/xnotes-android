@@ -465,6 +465,19 @@ class SettingsTest {
         assertEquals("none", Preferences.fromJson(o).twoFingerTap)
     }
 
+    @Test fun fourFingerTapShowsTheDebugMenuByDefault() {
+        assertEquals("debug", Preferences.fromJson(JSONObject()).fourFingerTap)
+        assertEquals("debug", Preferences.fromJson(JSONObject().put("four_finger_tap", "explode")).fourFingerTap)
+        assertEquals("none", Preferences.fromJson(Preferences(fourFingerTap = "none").toJson()).fourFingerTap)
+    }
+
+    @Test fun hideTabsAndDebugAreTapActions() {
+        val back = Preferences.fromJson(Preferences(twoFingerTap = "hide_tabs", threeFingerTap = "debug", fourFingerTap = "hide_tabs").toJson())
+        assertEquals("hide_tabs", back.twoFingerTap)
+        assertEquals("debug", back.threeFingerTap)
+        assertEquals("hide_tabs", back.fourFingerTap)
+    }
+
     @Test fun startFullscreenNullByDefaultAndUnwritten() {
         assertNull(Preferences.fromJson(JSONObject()).startFullscreen)
         assertFalse(Preferences().toJson().has("start_fullscreen"))

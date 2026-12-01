@@ -896,6 +896,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             it.onSay = { text -> say(text) }
             it.view.onTwoFingerTap = { dispatchTapGesture(preferences.twoFingerTap) }
             it.view.onThreeFingerTap = { dispatchTapGesture(preferences.threeFingerTap) }
+            it.view.onFourFingerTap = { dispatchTapGesture(preferences.fourFingerTap) }
         }
 
     /** Take on a swatch the canvas recoloured, so both bars show it and the next save keeps it. */
@@ -1808,6 +1809,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
         view.onTwoFingerTap = { dispatchTapGesture(preferences.twoFingerTap) }
         view.onThreeFingerTap = { dispatchTapGesture(preferences.threeFingerTap) }
+        view.onFourFingerTap = { dispatchTapGesture(preferences.fourFingerTap) }
         view.hover = { controller.onHover(it) }
         view.genericMotion = { controller.onGenericMotion(it) }
         view.drawOverlay = { renderer, _ -> controller.drawOverlay(renderer) }
@@ -7654,6 +7656,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     /** Run the action a two/three-finger tap or stylus double-tap is mapped to; "none" does nothing. */
     private fun dispatchTapGesture(action: String) = when {
+        action == "hide_tabs" -> tabs.toggleHidden()
+        action == "debug" -> if (canvasOpen) infinite.toggleDebug() else view.toggleDebug()
         // The pen's taps arrive here whichever surface is up; a canvas on top must not edit the note under it.
         canvasOpen -> infinite.dispatchTapGesture(action)
         readOnly -> Unit

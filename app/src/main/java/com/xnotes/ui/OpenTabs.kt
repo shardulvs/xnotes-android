@@ -65,6 +65,14 @@ class OpenTabs internal constructor(private val app: Editor) {
     var homeEpoch by mutableStateOf(0)
         private set
 
+    /** The strip is hidden; the tabs stay open behind it. */
+    var hidden by mutableStateOf(false)
+        private set
+
+    fun toggleHidden() {
+        hidden = !hidden
+    }
+
     /** The Open files in tabs preference. Off, opening a file closes the one before it. */
     var enabled by mutableStateOf(true)
         internal set
@@ -611,7 +619,8 @@ class OpenTabs internal constructor(private val app: Editor) {
                 .put("b", strip.b ?: -1L)
                 .put("focusB", strip.focusB)
                 .put("used", used)
-                .put("tick", strip.tick),
+                .put("tick", strip.tick)
+                .put("hidden", hidden),
         )
     }
 
@@ -621,6 +630,7 @@ class OpenTabs internal constructor(private val app: Editor) {
      */
     fun restore() {
         val o = runCatching { store.read() }.getOrNull() ?: return
+        hidden = o.optBoolean("hidden", false)
         val list = o.optJSONArray("tabs") ?: return
         val order = ArrayList<Long>()
         for (i in 0 until list.length()) {

@@ -379,6 +379,7 @@ internal fun QuickTile(
     active: Boolean,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    compact: Boolean = false,
     onClick: () -> Unit,
 ) {
     val palette = LocalPalette.current
@@ -394,16 +395,26 @@ internal fun QuickTile(
             .clip(MaterialTheme.shapes.medium)
             .background(if (active) palette.selectionBackground.toComposeColor() else panelColors().card)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(start = 14.dp, top = 14.dp, end = 12.dp, bottom = 13.dp),
+            .padding(start = if (compact) 10.dp else 14.dp, top = 14.dp, end = if (compact) 6.dp else 12.dp, bottom = 13.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
         Icon(icon, null, tint = iconTint, modifier = Modifier.size(22.dp))
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(name, color = if (enabled) fg else palette.disabled.toComposeColor(), fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(state, color = if (active) fg.copy(alpha = 0.8f) else palette.textDim.toComposeColor(), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(name, color = if (enabled) fg else palette.disabled.toComposeColor(), fontSize = if (compact) 12.sp else 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(state, color = if (active) fg.copy(alpha = 0.8f) else palette.textDim.toComposeColor(), fontSize = if (compact) 11.sp else 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
+
+/** Whether the gear offers Hide tabs: tabs are in use, or the strip is hidden. */
+internal fun tabTileShown(tabs: OpenTabs): Boolean = tabs.enabled || tabs.hidden
+
+/** Hides the tab strip or brings it back. */
+@Composable
+internal fun HideTabsTile(tabs: OpenTabs, modifier: Modifier = Modifier, compact: Boolean = false) =
+    QuickTile(XnotesIcons.tabs, stringResource(R.string.hide_tabs), stringResource(if (tabs.hidden) R.string.on else R.string.off), tabs.hidden, modifier, compact = compact) {
+        tabs.toggleHidden()
+    }
 
 /** The zoom stepper: out, the percentage, in. */
 @Composable

@@ -69,6 +69,9 @@ class CanvasView @JvmOverloads constructor(
     /** Clean three-finger tap (finger-only, brief, near-stationary), for the configurable gesture. */
     var onThreeFingerTap: (() -> Unit)? = null
 
+    /** Clean four-finger tap, for the configurable gesture. */
+    var onFourFingerTap: (() -> Unit)? = null
+
     /** Invoked after the viewport is (re)laid out and the initial fit applied. */
     var afterLayout: (() -> Unit)? = null
 
@@ -135,6 +138,13 @@ class CanvasView @JvmOverloads constructor(
     }
 
     /** (Re)start the HUD's idle repaint loop when it's showing; safe to call repeatedly. */
+    /** Shows or hides the debug overlay. */
+    fun toggleDebug() {
+        debugOverlay.toggle()
+        startDebugTick()
+        requestRender()
+    }
+
     private fun startDebugTick() {
         mainHandler.removeCallbacks(debugTick)
         if (debugOverlay.enabled) mainHandler.postDelayed(debugTick, DEBUG_TICK_MS)
@@ -274,7 +284,7 @@ class CanvasView @JvmOverloads constructor(
      * Watch the touch stream for a clean four-finger tap. Once a 4th finger lands we
      * cancel whatever gesture the interaction layer began (e.g. a pinch) and swallow the
      * rest of the gesture; on a quick, near-stationary release with exactly four fingers
-     * we toggle [debugOverlay]. Returns true when the event was consumed here (so the
+     * we call [onFourFingerTap]. Returns true when the event was consumed here (so the
      * caller must not forward it to the interaction layer).
      */
     private fun trackFourFingerTap(e: MotionEvent): Boolean {
@@ -311,11 +321,7 @@ class CanvasView @JvmOverloads constructor(
                 if (fourFingerActive) {
                     fourFingerActive = false
                     val quick = e.eventTime - gestureDownMs <= TAP_TIMEOUT_MS
-                    if (quick && !fourMoved && gestureMaxPointers == 4) {
-                        debugOverlay.toggle()
-                        startDebugTick()
-                        requestRender()
-                    }
+                    if (quick && !fourMoved && gestureMaxPointers == 4) onFourFingerTap?.invoke()
                     return true
                 }
             }

@@ -274,6 +274,7 @@ object XnotesIcons {
     val closeOthers = icon(rect(3.0, 3.0, 18.0, 18.0), "M9 9l6 6", "M15 9l-6 6")
     val closeRight = icon("M3 12h12", "M10 7l5 5-5 5", "M20 4v16")
     val separate = icon(rect(2.0, 4.0, 8.0, 16.0), rect(14.0, 4.0, 8.0, 16.0))
+    val tabs = icon(roundRect(2.0, 4.0, 20.0, 16.0, 2.0), "M2 9h20", "M9 4v5")
     val swapSides = icon("M7 7h13", "M16 3l4 4-4 4", "M17 17H4", "M8 13l-4 4 4 4")
 
     // Backstage (File area) commands.

@@ -10,7 +10,7 @@ import com.xnotes.platform.PdfiumDocument
 
 /**
  * A translucent, non-interactive debug HUD pinned to the top-right of the canvas,
- * toggled by a four-finger tap (detected in [CanvasView]). It reports the live frame
+ * toggled by the Show debug menu gesture (four fingers unless changed). It reports the live frame
  * rate, what the page caches hold and memory use.
  *
  * Frame timing is sampled in [CanvasView.onDraw]; while the HUD is up a low-rate idle ticker keeps
@@ -182,7 +182,7 @@ class DebugOverlay {
         private const val PAD_Y = 12.0
         private const val HINT_GAP = 7.0
 
-        private const val HINT = "four finger tap to dismiss"
+        private const val HINT = "repeat the gesture to dismiss"
         private val FONT = FontSpec(10.0, bold = true)
         private val HINT_FONT = FontSpec(8.0)
         private val PANEL_BG = Rgba(0, 0, 0, 170)

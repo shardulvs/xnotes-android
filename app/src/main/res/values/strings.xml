@@ -453,6 +453,7 @@
     <string name="pref_pen_button_hover">Activate during hover (no need to touch the screen)</string>
     <string name="pref_two_finger_tap">Two-finger tap</string>
     <string name="pref_three_finger_tap">Three-finger tap</string>
+    <string name="pref_four_finger_tap">Four-finger tap</string>
     <string name="pref_stylus_double_tap">Stylus double-tap</string>
     <string name="pref_new_notes">New notes</string>
     <string name="pref_filename_template">Filename template</string>
@@ -491,6 +492,8 @@
     <string name="toggle_eraser">Toggle eraser</string>
     <string name="toggle_lasso">Toggle lasso</string>
     <string name="toggle_previous">Toggle previous tool</string>
+    <string name="hide_tabs">Hide tabs</string>
+    <string name="show_debug_menu">Show debug menu</string>
     <string name="pref_filename_template_help">YYYY YY MM DD HH mm ss expand to the creation date and time. # becomes the number that keeps the name free in its folder.</string>
     <string name="pref_next_note_named">The next note would be named %1$s</string>
     <string name="pref_side_margin_px">"Page margin  %1$d px"</string>

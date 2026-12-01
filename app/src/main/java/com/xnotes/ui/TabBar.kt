@@ -125,11 +125,11 @@ internal class TabBarState {
 }
 
 /**
- * Whether the strip shows: tabs on, two or more of them, and Home not up. With tabs off it stays
+ * Whether the strip shows: tabs on and not hidden, two or more of them, and Home not up. With tabs off it stays
  * while tabs off screen are left, ones with unsaved edits that turning tabs off could not close.
  */
 internal fun stripShown(tabs: OpenTabs): Boolean =
-    !tabs.home && tabs.strip.order.size >= 2 && (tabs.enabled || tabs.strip.order.size > tabs.strip.shown.size)
+    !tabs.home && !tabs.hidden && tabs.strip.order.size >= 2 && (tabs.enabled || tabs.strip.order.size > tabs.strip.shown.size)
 
 /** One laid-out frame of the strip, for the gestures to read. */
 private class StripFrame(
