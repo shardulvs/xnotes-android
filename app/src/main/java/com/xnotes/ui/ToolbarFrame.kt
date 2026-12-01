@@ -105,11 +105,11 @@ private val FLOAT_MARGIN = 8.dp
 internal val LocalToolbarCover = compositionLocalOf { PaddingValues(0.dp) }
 
 /**
- * Lays a pane out with its [bar] along the edge it was last put on and [content] in the rest. A
- * floating bar is handed to [content] to lay over its canvas instead, and [onCover] learns how many
+ * Lays a pane out with its [bar] along the edge it was last put on. The bar, docked as a band or
+ * floating as a pill, is handed to [content] to lay over its canvas, and [onCover] learns how many
  * px of each edge (left, top, right, bottom) it covers so the canvas keeps its pages clear of it.
- * [strip] runs along the bottom as the bar does, docked or floating, and over a bar that is there
- * too. A long press on the bar lifts it, and [onPlace] hears where it was put down. While
+ * [strip] runs along the bottom, over a floating bar or a band docked there, and in a row of its
+ * own under a band on any other edge. A long press on the bar lifts it, and [onPlace] hears where it was put down. While
  * [reading], the bar fades off toward its edge, its room goes to the pages and [islands] lie over
  * the canvas in its place, covering nothing.
  */
@@ -129,20 +129,29 @@ internal fun ColumnScope.ToolbarAround(
     // The canvas keeps its view and the panels their state while the bar changes edge around them.
     val latest by rememberUpdatedState(content)
     val body = remember { movableContentOf<@Composable BoxScope.() -> Unit> { floatingBar -> latest(floatingBar) } }
-    val depth = barMetrics(look.size).thickness + FLOAT_MARGIN
+    val thickness = barMetrics(look.size).thickness
+    val depth = thickness + FLOAT_MARGIN
     val floats = look.floating && !reading
-    // A docked bar of glass lies over the page as a band, so the pages scroll under it.
-    val band = !look.floating && com.xnotes.ui.glass.glassHere()
+    val position = look.position
+    // A docked bar lies over the page as a band, so the pages scroll under it as they do a floating one.
     val px = with(LocalDensity.current) {
         when {
             floats -> depth.toPx().toDouble()
-            band && !reading -> barMetrics(look.size).thickness.toPx().toDouble()
+            !look.floating && !reading -> thickness.toPx().toDouble()
             else -> 0.0
         }
     }
-    // A floating strip covers the bottom too, over a bar floating there.
-    val stripPx = if (floats && move.strip > 0) move.strip + with(LocalDensity.current) { FLOAT_MARGIN.toPx().toDouble() } else 0.0
-    val position = look.position
+    // A band docked along the bottom keeps the edge, so the strip rides over the page just above it.
+    val stripOver = !look.floating && position == ToolbarPosition.BOTTOM
+    // A floating strip covers the bottom too, over a bar floating there, as does one riding a bottom band.
+    val stripPx = with(LocalDensity.current) {
+        when {
+            move.strip <= 0 -> 0.0
+            floats -> move.strip + FLOAT_MARGIN.toPx().toDouble()
+            stripOver -> move.strip.toDouble()
+            else -> 0.0
+        }
+    }
     val fade by animateFloatAsState(if (reading) 0f else 1f, tween(BAR_FADE_MS, easing = Ease), label = "barFade")
     val drift by animateFloatAsState(if (reading) 1f else 0f, tween(BAR_DRIFT_MS, easing = Ease), label = "barDrift")
     // The bar stays only to fade, and takes no touch meanwhile.
@@ -170,42 +179,31 @@ internal fun ColumnScope.ToolbarAround(
     CompositionLocalProvider(LocalToolbarMove provides move) {
         Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { move.area = it }) {
             if (!look.floating) {
-                // A docked bar lays nothing over the canvas but the islands, unless it is a band of glass.
+                // The band lies over the canvas along its edge; read-only, it fades out over the pages it gave its room to.
                 val docked: @Composable BoxScope.() -> Unit = {
-                    if (band && barUp) Box(Modifier.align(edgeOf(position)).zIndex(1f).then(leaving)) {
+                    if (barUp) Box(Modifier.align(edgeOf(position)).zIndex(1f).then(leaving)) {
                         bar()
                         if (reading) TouchSink()
+                    }
+                    if (stripOver) {
+                        Box(
+                            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = if (reading) 0.dp else thickness)
+                                .onSizeChanged { move.strip = it.height },
+                        ) { strip() }
                     }
                     islands()
                 }
-                // Read-only, it gives its room to the pages at once and fades out over them.
-                val dockedBar: @Composable () -> Unit = {
-                    if (barUp) Box(Modifier.zIndex(1f).yieldsRoom(reading, position).then(leaving)) {
-                        bar()
-                        if (reading) TouchSink()
-                    }
-                }
-                // Left and right are the screen's, as the canvas insets are, whatever the language.
-                val across = Arrangement.Absolute.Left
                 val bandCover = when (position) {
-                    ToolbarPosition.TOP -> PaddingValues(top = barMetrics(look.size).thickness)
-                    ToolbarPosition.BOTTOM -> PaddingValues(bottom = barMetrics(look.size).thickness)
-                    ToolbarPosition.LEFT -> PaddingValues.Absolute(left = barMetrics(look.size).thickness)
-                    ToolbarPosition.RIGHT -> PaddingValues.Absolute(right = barMetrics(look.size).thickness)
+                    ToolbarPosition.TOP -> PaddingValues(top = thickness)
+                    ToolbarPosition.BOTTOM -> PaddingValues(bottom = thickness)
+                    ToolbarPosition.LEFT -> PaddingValues.Absolute(left = thickness)
+                    ToolbarPosition.RIGHT -> PaddingValues.Absolute(right = thickness)
                 }
-                CompositionLocalProvider(LocalToolbarCover provides if (reading) readingCover else if (band) bandCover else PaddingValues(0.dp)) {
+                CompositionLocalProvider(LocalToolbarCover provides if (reading) readingCover else bandCover) {
                     Column(Modifier.fillMaxSize()) {
-                        Box(Modifier.weight(1f).fillMaxWidth()) {
-                            if (band) body(docked) else when (position) {
-                                ToolbarPosition.TOP -> Column(Modifier.fillMaxSize()) { dockedBar(); Box(Modifier.weight(1f).fillMaxWidth()) { body(docked) } }
-                                ToolbarPosition.BOTTOM -> body(docked)
-                                ToolbarPosition.LEFT -> Row(Modifier.fillMaxSize(), across) { dockedBar(); Box(Modifier.weight(1f).fillMaxHeight()) { body(docked) } }
-                                ToolbarPosition.RIGHT -> Row(Modifier.fillMaxSize(), across) { Box(Modifier.weight(1f).fillMaxHeight()) { body(docked) }; dockedBar() }
-                            }
-                        }
-                        Box(Modifier.onSizeChanged { move.strip = it.height }) { strip() }
-                        // The bar keeps the edge it is docked on, so the strip shows over it and never moves it.
-                        if (position == ToolbarPosition.BOTTOM && !band) dockedBar()
+                        Box(Modifier.weight(1f).fillMaxWidth()) { body(docked) }
+                        // Under a band on any other edge, the strip takes its own row along the bottom.
+                        if (!stripOver) Box(Modifier.onSizeChanged { move.strip = it.height }) { strip() }
                     }
                 }
             } else {
@@ -238,21 +236,6 @@ internal fun ColumnScope.ToolbarAround(
 private const val BAR_FADE_MS = 200
 private const val BAR_DRIFT_MS = 260
 private val BAR_DRIFT = 10.dp
-
-/**
- * Measures the bar as ever, but while [yielding] takes no room along its edge, so the pages have
- * it at once; the bar still draws there, over them, as it fades.
- */
-private fun Modifier.yieldsRoom(yielding: Boolean, position: ToolbarPosition): Modifier = layout { measurable, constraints ->
-    val p = measurable.measure(constraints)
-    val across = position.vertical
-    layout(if (yielding && across) 0 else p.width, if (yielding && !across) 0 else p.height) {
-        p.place(
-            if (yielding && position == ToolbarPosition.RIGHT) -p.width else 0,
-            if (yielding && position == ToolbarPosition.BOTTOM) -p.height else 0,
-        )
-    }
-}
 
 /** Takes every touch on what it covers, so a fading bar's buttons can no longer be pressed. */
 @Composable
