@@ -1,5 +1,6 @@
 package com.xnotes.ui
 
+import com.xnotes.ui.glass.glass
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -709,6 +710,7 @@ internal val BAR_END = 4.dp
 @Composable
 internal fun Modifier.floatingBar(shape: Shape = MaterialTheme.shapes.large): Modifier {
     val palette = LocalPalette.current
+    if (com.xnotes.ui.glass.LocalGlassLook.current.shown) return glass(shape, sheet = true).clip(shape)
     return shadow(6.dp, shape)
         .background(palette.menuBg.toComposeColor(), shape)
         .border(1.dp, palette.border.toComposeColor(), shape)

@@ -65,6 +65,8 @@ import androidx.compose.ui.unit.sp
 import com.xnotes.settings.ToolbarLook
 import com.xnotes.settings.ToolbarPosition
 import com.xnotes.settings.ToolbarSize
+import com.xnotes.ui.glass.LocalGlassLook
+import com.xnotes.ui.glass.glass
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
 
@@ -330,6 +332,7 @@ private fun BoxScope.ToolbarLandingMark(move: ToolbarMove, size: ToolbarSize) {
 internal fun Modifier.barPill(): Modifier {
     val palette = LocalPalette.current
     val shape = MaterialTheme.shapes.large
+    if (LocalGlassLook.current.shown) return glass(shape).clip(shape)
     return shadow(6.dp, shape).clip(shape).background(palette.panel.toComposeColor()).border(1.dp, palette.border.toComposeColor(), shape)
 }
 

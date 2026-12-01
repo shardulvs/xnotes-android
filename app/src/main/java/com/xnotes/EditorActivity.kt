@@ -1,5 +1,6 @@
 package com.xnotes
 
+import com.xnotes.ui.glass.glassSource
 import android.content.Context
 import android.content.Intent
 import android.hardware.display.DisplayManager
@@ -1657,6 +1658,8 @@ private fun EditorPane(
                         tabs = editor.tabs,
                     )
                 }
+                // The canvas is drawn by OpenGL, which glass cannot see through, so its chrome stays solid.
+                CompositionLocalProvider(com.xnotes.ui.glass.LocalGlassLook provides com.xnotes.ui.glass.GlassLook()) {
                 ToolbarAround(bar, onCover = canvas::setToolbarCover, onPlace = app::placeToolbar) { floatingBar ->
                     Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
                         AndroidView(
@@ -1679,6 +1682,7 @@ private fun EditorPane(
                         com.xnotes.ui.LongPressMenu(canvas, onInsertImageAt = { c -> actions.onInsertCanvasImage(editor, c) })
                         com.xnotes.ui.CanvasDebugOverlay(canvas)
                     }
+                }
                 }
             } else {
                 val bar: @Composable () -> Unit = {
@@ -1710,6 +1714,10 @@ private fun EditorPane(
                         refocus = { runCatching { focusRequester.requestFocus() } },
                     )
                 }
+                // Glass in this pane sees the page view through its backdrop.
+                val glassShown = com.xnotes.ui.glass.LocalGlassLook.current.shown
+                val backdrop = com.xnotes.ui.glass.rememberGlassBackdrop()
+                CompositionLocalProvider(com.xnotes.ui.glass.LocalGlassBackdrop provides backdrop.takeIf { glassShown }) {
                 ToolbarAround(bar, onCover = editor::setToolbarCover, onPlace = app::placeToolbar, strip = strip, reading = editor.readOnly, islands = islands) { floatingBar ->
                     Row(modifier = Modifier.fillMaxSize()) {
                         if (editor.sidebarVisible) {
@@ -1724,11 +1732,13 @@ private fun EditorPane(
                             )
                         }
                         Box(modifier = Modifier.weight(1f).fillMaxHeight().clipToBounds().endsPageSelection(editor)) {
-                            AndroidView(
-                                factory = { detached(editor.surfaces) },
-                                modifier = Modifier.fillMaxSize(),
-                                update = { editor.view.requestRender() }, // repaint on (re)attach so a push never flashes blank
-                            )
+                            Box(Modifier.fillMaxSize().then(if (glassShown) Modifier.glassSource(backdrop) else Modifier)) {
+                                AndroidView(
+                                    factory = { detached(editor.surfaces) },
+                                    modifier = Modifier.fillMaxSize(),
+                                    update = { editor.view.requestRender() }, // repaint on (re)attach so a push never flashes blank
+                                )
+                            }
                             editor.editingField?.let { field ->
                                 com.xnotes.ui.TextEditorOverlay(editor, field)
                             }
@@ -1755,6 +1765,7 @@ private fun EditorPane(
                             ZoomLockHint(editor)
                         }
                     }
+                }
                 }
             }
         }

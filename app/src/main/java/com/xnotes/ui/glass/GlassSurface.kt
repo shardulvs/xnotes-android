@@ -71,7 +71,7 @@ internal fun Modifier.glass(
     lifted: Boolean = true,
 ): Modifier {
     val look = LocalGlassLook.current
-    val backdrop = LocalGlassBackdrop.current
+    val backdrop = reachableBackdrop()
     val dark = LocalPalette.current.isDark
     val tuning = remember(look.intensity, dark) { GlassTuning.at(look.level.toDouble(), dark) }
     val layer = rememberGraphicsLayer()

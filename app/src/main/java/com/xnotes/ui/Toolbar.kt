@@ -1,5 +1,6 @@
 package com.xnotes.ui
 
+import com.xnotes.ui.glass.drawGlassBead
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -369,16 +370,17 @@ internal fun Modifier.toolGlide(glide: ToolGlide, armed: Any?): Modifier {
     val across = remember { floatArrayOf(0f) }
     if (target != null) across[0] = if (bar.vertical) target.x else target.y
     val fill = LocalPalette.current.selectionBackground.toComposeColor()
+    val bead = com.xnotes.ui.glass.LocalGlassLook.current.shown
+    val dark = LocalPalette.current.isDark
     return onPlaced { glide.row = it }.drawBehind {
         if (motion.visible == 0f) return@drawBehind
         val s = motion.stretch
         val start = motion.start(2 * r)
-        drawRoundRect(
-            fill.copy(alpha = fill.alpha * motion.visible),
-            topLeft = if (bar.vertical) Offset(across[0] - r, start) else Offset(start, across[0] - r),
-            size = if (bar.vertical) Size(2 * r, 2 * r + s) else Size(2 * r + s, 2 * r),
-            cornerRadius = CornerRadius(r),
-        )
+        val topLeft = if (bar.vertical) Offset(across[0] - r, start) else Offset(start, across[0] - r)
+        val size = if (bar.vertical) Size(2 * r, 2 * r + s) else Size(2 * r + s, 2 * r)
+        val faded = fill.copy(alpha = fill.alpha * motion.visible)
+        if (bead) drawGlassBead(topLeft, size, faded, dark)
+        else drawRoundRect(faded, topLeft = topLeft, size = size, cornerRadius = CornerRadius(r))
     }
 }
 
