@@ -48,6 +48,14 @@ import kotlin.math.min
 data class GlassSides(val left: Boolean = true, val top: Boolean = true, val right: Boolean = true, val bottom: Boolean = true) {
     companion object {
         val ALL = GlassSides()
+
+        /** A rim on [side] alone, the side of a docked band that faces the page. */
+        fun only(side: com.xnotes.settings.ToolbarPosition) = GlassSides(
+            left = side == com.xnotes.settings.ToolbarPosition.LEFT,
+            top = side == com.xnotes.settings.ToolbarPosition.TOP,
+            right = side == com.xnotes.settings.ToolbarPosition.RIGHT,
+            bottom = side == com.xnotes.settings.ToolbarPosition.BOTTOM,
+        )
     }
 }
 
@@ -112,9 +120,22 @@ internal fun Modifier.glass(
                 drawPath(path, tint.copy(alpha = matching))
             }
             if (!seen || !glassShaded) drawRim(path, dark, tuning.rim)
-            drawPath(path, hairline, style = Stroke(1.dp.toPx()))
+            drawEdges(path, sides, hairline)
             drawContent()
         }
+}
+
+/** A hairline round the glass, or along only the sides with a rim, so a band's screen edges stay bare. */
+private fun DrawScope.drawEdges(path: Path, sides: GlassSides, color: Color) {
+    val w = 1.dp.toPx()
+    if (sides == GlassSides.ALL) {
+        drawPath(path, color, style = Stroke(w))
+        return
+    }
+    if (sides.left) drawRect(color, Offset.Zero, Size(w, size.height))
+    if (sides.top) drawRect(color, Offset.Zero, Size(size.width, w))
+    if (sides.right) drawRect(color, Offset(size.width - w, 0f), Size(w, size.height))
+    if (sides.bottom) drawRect(color, Offset(0f, size.height - w), Size(size.width, w))
 }
 
 /** A soft shadow outside [shape] only, so none of it darkens what shows through the glass. */
