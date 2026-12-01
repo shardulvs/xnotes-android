@@ -663,6 +663,8 @@ class OpenTabs internal constructor(private val app: Editor) {
     /** The first pane's session is back, or there was none: the second pane of a pair on screen follows it in. */
     fun restored() {
         expecting.clear()
+        // Tabs saved while they were on close now that they are off, as turning them off would have closed them.
+        if (!enabled) closeHidden()
         val a = strip.a ?: return
         if (inPane[Pane.PRIMARY] == a) settle()
     }

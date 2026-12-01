@@ -478,6 +478,12 @@ class SettingsTest {
         assertEquals("hide_tabs", back.fourFingerTap)
     }
 
+    @Test fun openInTabsIsOffUntilTurnedOn() {
+        assertFalse(Preferences.fromJson(JSONObject()).openInTabs)
+        assertFalse(Preferences().toJson().has("open_in_tabs"))
+        assertTrue(Preferences.fromJson(Preferences(openInTabs = true).toJson()).openInTabs)
+    }
+
     @Test fun startFullscreenNullByDefaultAndUnwritten() {
         assertNull(Preferences.fromJson(JSONObject()).startFullscreen)
         assertFalse(Preferences().toJson().has("start_fullscreen"))

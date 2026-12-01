@@ -258,7 +258,7 @@ fun PreferencesPane(
                 }
             }
             CheckRow(stringResource(R.string.pref_start_fullscreen), editor.fullscreen) { editor.setFullscreenPref(it) }
-            CheckRow(stringResource(R.string.pref_open_in_tabs), prefs.openInTabs ?: editor.openInTabs) { update(prefs.copy(openInTabs = it)) }
+            CheckRow(stringResource(R.string.pref_open_in_tabs), prefs.openInTabs) { update(prefs.copy(openInTabs = it)) }
 
             HorizontalDivider(color = palette.border.toComposeColor())
             SectionTitle(stringResource(R.string.pref_input))

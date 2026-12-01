@@ -84,8 +84,8 @@ data class Preferences(
     val disableFrontBuffering: Boolean = false,
     /** Open in fullscreen; null ⇒ auto (on unless the display has a camera cutout). */
     val startFullscreen: Boolean? = null,
-    /** Open every file in a tab of its own; null ⇒ auto (on for a tablet, off for a phone). */
-    val openInTabs: Boolean? = null,
+    /** Open every file in a tab of its own; off unless turned on. */
+    val openInTabs: Boolean = false,
     /** An imported Helix code theme's file path, or null for the built-in colours. */
     val codeThemePath: String? = null,
     /** The imported code theme's original file name, shown in preferences. */
@@ -185,7 +185,7 @@ data class Preferences(
             if (toolbarLook.size != ToolbarSize.REGULAR) put("toolbar_size", toolbarLook.size.id)
             if (toolbarLook.floating) put("toolbar_floating", true)
             startFullscreen?.let { put("start_fullscreen", it) }
-            openInTabs?.let { put("open_in_tabs", it) }
+            if (openInTabs) put("open_in_tabs", true)
             codeThemePath?.let { put("code_theme_path", it) }
             codeThemeName?.let { put("code_theme_name", it) }
             put("default_code_language", defaultCodeLanguage)
@@ -316,7 +316,7 @@ data class Preferences(
                 tabMemoryMb = o.optInt("tab_memory_mb", 0).let { if (it <= 0) 0 else it.coerceAtLeast(com.xnotes.core.tabs.TabBudget.MIN_MB) },
                 disableFrontBuffering = o.optBoolean("disable_front_buffering", false),
                 startFullscreen = if (o.has("start_fullscreen")) o.getBoolean("start_fullscreen") else null,
-                openInTabs = if (o.has("open_in_tabs")) o.getBoolean("open_in_tabs") else null,
+                openInTabs = o.optBoolean("open_in_tabs", false),
                 codeThemePath = o.optString("code_theme_path").ifEmpty { null },
                 codeThemeName = o.optString("code_theme_name").ifEmpty { null },
                 defaultCodeLanguage = o.optString("default_code_language", "cpp")
