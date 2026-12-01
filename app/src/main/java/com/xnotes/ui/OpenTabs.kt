@@ -154,6 +154,9 @@ class OpenTabs internal constructor(private val app: Editor) {
         return owner === pane || owner === pane.infiniteOrNullForTabs
     }
 
+    /** The identities of the files open in tabs, for the explorer to mark them by. */
+    fun openKeys(): Set<String> = strip.order.mapNotNullTo(HashSet()) { id -> tabs[id]?.uri?.let { com.xnotes.platform.PdfExports.keyOf(it) } }
+
     /** Whether tab [id]'s file lies in the explorer's folder, so Show in folder can find it. */
     fun inFolder(id: Long): Boolean = tabs[id]?.uri?.let { app.autosaves(it) } == true
 

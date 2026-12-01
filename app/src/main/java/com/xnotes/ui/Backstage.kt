@@ -288,6 +288,13 @@ private fun BackstageContent(
     val link = remember(explorerNav) {
         ExplorerLink(explorerNav, { explorerNav = null }) { folder, color, recent -> explorerFolder = folder; explorerColor = color; explorerRecent = recent }
     }
+    // A tab's Show in folder lands on the folder its file is in.
+    LaunchedEffect(editor.tabs.revealFolder) {
+        val folder = editor.tabs.revealFolder ?: return@LaunchedEffect
+        editor.tabs.revealFolder = null
+        onSelectView(BackstageView.HOME)
+        explorerNav = ExplorerNav(folder)
+    }
     val scope = rememberCoroutineScope()
     var renamingColor by remember { mutableStateOf<Rgba?>(null) }
     // Colour names live in the notes folder, so pick up another device's edits whenever Home comes back.
@@ -1306,8 +1313,11 @@ private fun ExplorerSection(
     val clock24 = android.text.format.DateFormat.is24HourFormat(context)
     // Kept while what it describes holds, so a drag (which recomposes this every frame) leaves the tiles be.
     val restLabel = stringResource(R.string.in_folder, rootName ?: stringResource(R.string.folder))
-    val body = remember(view, folderRow, groups, metas, counts, now, clock24, prefs, host, showRecent, recentByUri, folderNames, layout, words, pinned, restLabel, shelves, rootDocId) { ExplorerBody(
+    // Files open in a tab carry a mark; tapping one goes back to its tab.
+    val openKeys = remember(editor.tabs.strip.order, editor.tabs.homeEpoch) { editor.tabs.openKeys() }
+    val body = remember(view, folderRow, groups, metas, counts, now, clock24, prefs, host, showRecent, recentByUri, folderNames, layout, words, pinned, restLabel, shelves, rootDocId, openKeys) { ExplorerBody(
         editor = editor,
+        openKeys = openKeys,
         view = view,
         folders = folderRow,
         groups = groups,

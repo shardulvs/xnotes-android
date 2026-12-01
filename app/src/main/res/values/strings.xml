@@ -347,6 +347,7 @@
     <string name="tab_other_pane">%1$s, in the other pane</string>
     <string name="tab_paired">%1$s, in a split with %2$s</string>
     <string name="tab_not_in_folder">That file is not in your folder</string>
+    <string name="tab_open_mark">Open in a tab</string>
     <string name="tab_cap_closed">Closed “%1$s” to keep %2$d tabs open</string>
     <string name="tab_unload_body">To free memory, xnotes unloads the tabs used least recently. “%1$s” is next, and its changes are not saved to its file.</string>
     <string name="paste_image">Paste image</string>

@@ -357,7 +357,10 @@ internal fun ColumnsBody(
                                             tint = if (sel) fg else (code ?: palette.textDim.toComposeColor()),
                                             modifier = Modifier.size(18.dp),
                                         )
-                                        Text(b.label(e), color = fg, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                                            OpenMark(b, e)
+                                            Text(b.label(e), color = fg, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
                                         if (e.isDir) Icon(XnotesIcons.next, null, tint = palette.textDim.toComposeColor(), modifier = Modifier.size(14.dp))
                                     }
                                 }
