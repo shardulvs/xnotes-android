@@ -29,7 +29,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import com.xnotes.ui.theme.LocalPalette
+import com.xnotes.ui.theme.toComposeColor
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -46,16 +52,16 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 /**
- * The menus a pane shows inside its own window instead of as popups, so they can be glass over
- * its page: a popup is a window of its own, which cannot see the page. Each is drawn by
- * [GlassMenuLayer] over the pane, in the order opened.
+ * The menus a pane shows inside its own window instead of as popups, glass or not, so there is one
+ * way they open: a popup is a window of its own, which glass could not see the page from. Each is
+ * drawn by [GlassMenuLayer] over the pane, in the order opened.
  */
 @Stable
 class GlassMenus {
     internal val open = mutableStateListOf<GlassMenuEntry>()
 }
 
-/** The pane's in-window menus, or null where menus stay popups. */
+/** The pane's in-window menus, or null where menus stay popups (the infinite canvas). */
 val LocalGlassMenus = staticCompositionLocalOf<GlassMenus?> { null }
 
 /** Whether this is drawn on a glass menu, where cards are faint plates instead of solid fills. */
@@ -68,6 +74,7 @@ internal class GlassMenuEntry {
     var offset by mutableStateOf(DpOffset.Zero)
     var locals by mutableStateOf<CompositionLocalContext?>(null)
     var onDismiss by mutableStateOf({})
+    var container by mutableStateOf(Color.Unspecified)
     var content by mutableStateOf<@Composable ColumnScope.() -> Unit>({})
 }
 
@@ -82,6 +89,7 @@ internal fun GlassMenu(
     onDismissRequest: () -> Unit,
     offset: DpOffset,
     menus: GlassMenus,
+    container: Color,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val entry = remember { GlassMenuEntry() }
@@ -93,6 +101,7 @@ internal fun GlassMenu(
         entry.offset = offset
         entry.locals = locals
         entry.onDismiss = onDismissRequest
+        entry.container = container
         entry.content = content
     }
     DisposableEffect(menus, entry) {
@@ -104,7 +113,7 @@ internal fun GlassMenu(
 /** How far a menu keeps in from the pane's edges. */
 private val EDGE = 8.dp
 
-/** Draws [menus] over the pane: each on a sheet of glass beside what opened it, closed by a touch outside it or Back. */
+/** Draws [menus] over the pane, each beside what opened it, closed by a touch outside it or Back. */
 @Composable
 fun GlassMenuLayer(menus: GlassMenus) {
     val open = menus.open
@@ -135,8 +144,12 @@ private fun GlassMenuSheet(entry: GlassMenuEntry, host: LayoutCoordinates?) {
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val rise = remember { Animatable(0f) }
     LaunchedEffect(Unit) { rise.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 520f)) }
+    val glassy = glassHere()
+    val edge = LocalPalette.current.border.toComposeColor()
+    // Glass where the page passes under it; otherwise the solid sheet a popup menu had.
+    val sheet = if (glassy) Modifier.glass(shape, sheet = true) else Modifier.shadow(6.dp, shape).background(entry.container, shape).border(1.dp, edge, shape)
     CompositionLocalProvider(locals) {
-        CompositionLocalProvider(LocalOnGlass provides true) {
+        CompositionLocalProvider(LocalOnGlass provides glassy) {
             Column(
                 Modifier
                     .placeBy(entry, host, density.run { EDGE.roundToPx() }, rtl)
@@ -144,7 +157,7 @@ private fun GlassMenuSheet(entry: GlassMenuEntry, host: LayoutCoordinates?) {
                         alpha = rise.value.coerceIn(0f, 1f)
                         translationY = (1f - rise.value) * -10.dp.toPx()
                     }
-                    .glass(shape, sheet = true)
+                    .then(sheet)
                     .clip(shape)
                     .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
                     .verticalScroll(rememberScrollState())

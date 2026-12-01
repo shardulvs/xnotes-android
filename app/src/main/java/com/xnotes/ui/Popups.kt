@@ -689,10 +689,10 @@ internal fun DropdownMenu(
     val opened = remember(expanded) { Eyedropper.ended }
     val ended = expanded && Eyedropper.ended != opened
     LaunchedEffect(ended) { if (ended) onDismissRequest() }
-    // As glass, a menu that asks for it is drawn inside the pane's window, where it can see the page.
+    // A menu that asks for it is drawn inside the pane's window, where glass can see the page.
     val menus = com.xnotes.ui.glass.LocalGlassMenus.current
-    if (inWindow && menus != null && com.xnotes.ui.glass.LocalGlassLook.current.shown) {
-        com.xnotes.ui.glass.GlassMenu(expanded && Eyedropper.target == null && !ended, onDismissRequest, offset, menus) {
+    if (inWindow && menus != null) {
+        com.xnotes.ui.glass.GlassMenu(expanded && Eyedropper.target == null && !ended, onDismissRequest, offset, menus, containerColor) {
             CompositionLocalProvider(LocalMenuOffset provides DpOffset.Zero, LocalTipSide provides TipSide.BELOW) { content() }
         }
         return

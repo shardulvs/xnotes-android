@@ -1720,7 +1720,7 @@ private fun EditorPane(
                 val glassMenus = remember { com.xnotes.ui.glass.GlassMenus() }
                 CompositionLocalProvider(
                     com.xnotes.ui.glass.LocalGlassBackdrop provides backdrop.takeIf { glassShown },
-                    com.xnotes.ui.glass.LocalGlassMenus provides glassMenus.takeIf { glassShown },
+                    com.xnotes.ui.glass.LocalGlassMenus provides glassMenus,
                 ) {
                 ToolbarAround(bar, onCover = editor::setToolbarCover, onPlace = app::placeToolbar, strip = strip, reading = editor.readOnly, islands = islands) { floatingBar ->
                     val panel: @Composable (Modifier) -> Unit = { m ->
@@ -1778,9 +1778,12 @@ private fun EditorPane(
                             com.xnotes.ui.glass.GlassMenuLayer(glassMenus)
                         }
                     } else {
-                        Row(modifier = Modifier.fillMaxSize()) {
-                            if (editor.sidebarVisible) panel(Modifier)
-                            page(Modifier.weight(1f))
+                        Box(Modifier.fillMaxSize()) {
+                            Row(modifier = Modifier.fillMaxSize()) {
+                                if (editor.sidebarVisible) panel(Modifier)
+                                page(Modifier.weight(1f))
+                            }
+                            com.xnotes.ui.glass.GlassMenuLayer(glassMenus)
                         }
                     }
                 }
