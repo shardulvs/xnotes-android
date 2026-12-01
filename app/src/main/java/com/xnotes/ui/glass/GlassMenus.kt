@@ -6,6 +6,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -164,6 +166,8 @@ private fun GlassMenuSheet(entry: GlassMenuEntry, host: LayoutCoordinates?) {
                     .then(sheet)
                     .clip(shape)
                     .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
+                    // As material's dropdown does: as wide as the widest row, so rows that fill the width stop there.
+                    .width(IntrinsicSize.Max)
                     .verticalScroll(rememberScrollState())
                     .padding(vertical = 8.dp),
                 content = entry.content,
