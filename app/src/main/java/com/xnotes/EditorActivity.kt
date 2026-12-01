@@ -223,6 +223,12 @@ class EditorActivity : ComponentActivity() {
         // The pen writes in whichever pane has the focus, so its button keys go to that pane too.
         if (editor?.active?.onStylusButtonKey(event) == true) return true
         if (editor?.active?.onVolumeKey(event) == true) return true
+        // Ctrl+Shift+T brings back the tab closed last, wherever the keyboard is.
+        val tabs = editor?.tabs
+        if (tabs != null && tabs.enabled && event.keyCode == KeyEvent.KEYCODE_T && event.isCtrlPressed && event.isShiftPressed) {
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) tabs.reopenClosed()
+            return true
+        }
         return super.dispatchKeyEvent(event)
     }
 
