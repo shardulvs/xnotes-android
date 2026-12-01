@@ -88,7 +88,13 @@ private val STRIP_SLACK = 24.dp
 private const val LONG_PRESS_MS = 450L
 private val GLIDE = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 
-private val LAYOUT = StripLayout(start = 0f, gap = 4f, pairPad = 2f, minW = 60f, maxW = 208f)
+private val LAYOUT = StripLayout(start = 0f, gap = 4f, pairPad = 2f, minW = 60f, maxW = 320f)
+
+/** A tab is at least this wide while the strip has room, however short its title; past that they all shrink toward [StripLayout.minW]. */
+private const val ROOMY_W = 160f
+
+/** Air kept beside a title on top of its measured width, so rounding to whole pixels never cuts it short. */
+private const val TITLE_SLACK = 2f
 
 private val TITLE = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium)
 
@@ -170,14 +176,14 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
         val unsaved = strip.order.filter { tabs.needsSaving(it) }.toSet()
         val recording = strip.order.filter { tabs.recording(it) }.toSet()
         val textW = remember(titles) {
-            titles.mapValues { (_, t) -> with(density) { measurer.measure(t, TITLE).size.width.toDp().value } }
+            titles.mapValues { (_, t) -> with(density) { kotlin.math.ceil(measurer.measure(t, TITLE).size.width.toDp().value) } }
         }
         fun natural(id: Long): Float {
-            var w = 38f + (textW[id] ?: 0f)
+            var w = 38f + (textW[id] ?: 0f) + TITLE_SLACK
             if (id in unsaved) w += 11f
             if (id in recording) w += 17f
-            if (id == closable) w += 17f
-            return w
+            if (id == closable) w += 19f
+            return w.coerceAtLeast(ROOMY_W)
         }
         val all = strip.units()
         val widths = LAYOUT.widths(all, ::natural, shown, width)
@@ -417,10 +423,11 @@ private fun StripTab(
     val iconTint = if (current) palette.selectionForeground.toComposeColor() else palette.accent.toComposeColor()
     BoxWithConstraints(modifier.semantics { contentDescription = description }) {
         val showIcon = lit || maxWidth >= 96.dp
+        // The ✕ sits at the tab's end, outside the row, so the title never shares its room with a spacer.
         Row(
             Modifier
                 .fillMaxSize()
-                .padding(start = if (half) 7.dp else 8.dp, end = if (closable) 2.dp else 9.dp),
+                .padding(start = if (half) 7.dp else 8.dp, end = if (closable) CLOSE_W + 6.dp else 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -444,14 +451,18 @@ private fun StripTab(
                         .background(palette.danger.toComposeColor(), CircleShape),
                 )
             }
-            if (closable) {
-                Box(Modifier.weight(1f, fill = true))
-                Box(
-                    Modifier.size(CLOSE_W).clip(CircleShape).semantics { contentDescription = closeLabel },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(XnotesIcons.close, contentDescription = null, tint = palette.selectionForeground.toComposeColor(), modifier = Modifier.size(13.dp))
-                }
+        }
+        if (closable) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 2.dp)
+                    .size(CLOSE_W)
+                    .clip(CircleShape)
+                    .semantics { contentDescription = closeLabel },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(XnotesIcons.close, contentDescription = null, tint = palette.selectionForeground.toComposeColor(), modifier = Modifier.size(13.dp))
             }
         }
     }
