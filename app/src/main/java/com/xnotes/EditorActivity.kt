@@ -1770,21 +1770,18 @@ private fun EditorPane(
                             ZoomLockHint(editor)
                         }
                     }
-                    // As glass the panel floats over the page, clear of the bar; otherwise it pushes the page aside.
-                    if (glassShown) {
-                        Box(Modifier.fillMaxSize()) {
-                            page(Modifier.fillMaxWidth())
-                            if (editor.sidebarVisible) panel(Modifier.padding(com.xnotes.ui.LocalToolbarCover.current).padding(8.dp))
-                            com.xnotes.ui.glass.GlassMenuLayer(glassMenus)
+                    // The panel follows the toolbar: floating beside a floating bar, docked beside a docked one.
+                    // Docked, it lies over the page's left edge and the pages keep clear of it as they do of the bar.
+                    val floatingPanel = com.xnotes.ui.LocalToolbarLook.current.floating
+                    val panelPx = if (!floatingPanel && editor.sidebarVisible) with(LocalDensity.current) { com.xnotes.ui.SIDE_PANEL_WIDTH.toPx().toDouble() } else 0.0
+                    SideEffect { editor.setPanelCover(panelPx) }
+                    Box(Modifier.fillMaxSize()) {
+                        page(Modifier.fillMaxWidth())
+                        if (editor.sidebarVisible) {
+                            val clear = Modifier.padding(com.xnotes.ui.LocalToolbarCover.current)
+                            panel(if (floatingPanel) clear.padding(8.dp) else clear)
                         }
-                    } else {
-                        Box(Modifier.fillMaxSize()) {
-                            Row(modifier = Modifier.fillMaxSize()) {
-                                if (editor.sidebarVisible) panel(Modifier)
-                                page(Modifier.weight(1f))
-                            }
-                            com.xnotes.ui.glass.GlassMenuLayer(glassMenus)
-                        }
+                        com.xnotes.ui.glass.GlassMenuLayer(glassMenus)
                     }
                 }
                 }

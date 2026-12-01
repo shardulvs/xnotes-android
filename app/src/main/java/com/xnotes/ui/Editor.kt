@@ -9261,11 +9261,35 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** The read-only state the last toolbar cover was reported in. */
     private var coverReadOnly = false
 
+    /** What the toolbar covers of the canvas, left, top, right and bottom, in px. */
+    private val barCover = DoubleArray(4)
+
+    /** What a docked side panel covers along the canvas's left edge, in px. */
+    private var panelCover = 0.0
+
     /**
-     * What a floating toolbar covers of this pane's pages, in px per edge. The fits, page jumps and
+     * What the toolbar covers of this pane's pages, in px per edge. The fits, page jumps and
      * scroll range keep clear of it, and whatever sat at the clear area's corner stays there.
      */
     fun setToolbarCover(left: Double, top: Double, right: Double, bottom: Double) {
+        barCover[0] = left
+        barCover[1] = top
+        barCover[2] = right
+        barCover[3] = bottom
+        applyCover()
+    }
+
+    /** A docked side panel lies over the canvas's left edge, and the pages keep clear of it as they do of the bar. */
+    fun setPanelCover(left: Double) {
+        panelCover = left
+        applyCover()
+    }
+
+    private fun applyCover() {
+        val left = barCover[0] + panelCover
+        val top = barCover[1]
+        val right = barCover[2]
+        val bottom = barCover[3]
         val st = state
         // A cover that comes or goes with read-only leaves the pages where they are on screen.
         val keepPages = coverReadOnly != readOnly

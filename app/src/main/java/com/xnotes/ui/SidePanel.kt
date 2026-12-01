@@ -1,5 +1,7 @@
 package com.xnotes.ui
 
+import com.xnotes.ui.glass.GlassSides
+import androidx.compose.ui.graphics.RectangleShape
 import com.xnotes.ui.glass.drawGlassBead
 import com.xnotes.ui.glass.glass
 import androidx.compose.animation.animateColorAsState
@@ -104,6 +106,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
+/** How wide the side panel is, docked or floating. */
+internal val SIDE_PANEL_WIDTH = 224.dp
+
 /** The side panel's tabs. */
 enum class SidePanelTab { PAGES, CONTENTS, BOOKMARKS, SEARCH }
 
@@ -143,18 +148,21 @@ fun SidePanel(
             },
         )
     }
-    // As glass the panel floats over the page as a sheet, and keeps the touches that land on it.
+    // The panel follows the toolbar: a sheet floating over the page beside a floating bar, a strip
+    // docked along the page's edge beside a docked one. Either lies over the page, so keeps its touches.
     val sheet = MaterialTheme.shapes.large
-    val frame = if (com.xnotes.ui.glass.glassHere()) {
-        Modifier.glass(sheet, sheet = true).clip(sheet).keepsTouches()
-    } else {
-        Modifier.background(palette.panel.toComposeColor()).dockedEdge(ToolbarPosition.RIGHT)
+    val glassy = com.xnotes.ui.glass.glassHere()
+    val frame = when {
+        LocalToolbarLook.current.floating -> Modifier.floatingBar(sheet)
+        glassy -> Modifier.glass(RectangleShape, sheet = true, sides = GlassSides.only(ToolbarPosition.RIGHT), lifted = false)
+        else -> Modifier.background(palette.panel.toComposeColor()).dockedEdge(ToolbarPosition.RIGHT)
     }
     Column(
         modifier
-            .width(224.dp)
+            .width(SIDE_PANEL_WIDTH)
             .fillMaxHeight()
-            .then(frame),
+            .then(frame)
+            .keepsTouches(),
     ) {
         PanelTabs(editor)
         Box(Modifier.fillMaxWidth().weight(1f)) {

@@ -168,6 +168,8 @@ internal fun ColumnScope.ToolbarAround(
     }
     // Overlays keep clear of the islands along the top as they do of a floating bar.
     val readingCover = PaddingValues(top = ISLAND_MARGIN + barMetrics(look.size).thickness)
+    // Overlays keep clear of the strip too where it lies over the canvas.
+    val stripCover = with(LocalDensity.current) { stripPx.toFloat().toDp() }
     SideEffect {
         onCover(
             if (position == ToolbarPosition.LEFT) px else 0.0,
@@ -193,13 +195,7 @@ internal fun ColumnScope.ToolbarAround(
                     }
                     islands()
                 }
-                val bandCover = when (position) {
-                    ToolbarPosition.TOP -> PaddingValues(top = thickness)
-                    ToolbarPosition.BOTTOM -> PaddingValues(bottom = thickness)
-                    ToolbarPosition.LEFT -> PaddingValues.Absolute(left = thickness)
-                    ToolbarPosition.RIGHT -> PaddingValues.Absolute(right = thickness)
-                }
-                CompositionLocalProvider(LocalToolbarCover provides if (reading) readingCover else bandCover) {
+                CompositionLocalProvider(LocalToolbarCover provides if (reading) readingCover else edgeCover(position, thickness, stripCover)) {
                     Column(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f).fillMaxWidth()) { body(docked) }
                         // Under a band on any other edge, the strip takes its own row along the bottom.
@@ -213,7 +209,7 @@ internal fun ColumnScope.ToolbarAround(
                     ToolbarPosition.LEFT -> PaddingValues.Absolute(left = depth)
                     ToolbarPosition.RIGHT -> PaddingValues.Absolute(right = depth)
                 }
-                CompositionLocalProvider(LocalToolbarCover provides if (reading) readingCover else cover) {
+                CompositionLocalProvider(LocalToolbarCover provides if (reading) readingCover else edgeCover(position, depth, stripCover)) {
                     Box(Modifier.fillMaxSize()) {
                         body {
                             if (barUp) Box(Modifier.align(edgeOf(position)).padding(FLOAT_MARGIN).then(leaving)) {
@@ -241,6 +237,14 @@ private val BAR_DRIFT = 10.dp
 @Composable
 private fun BoxScope.TouchSink() {
     Box(Modifier.matchParentSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
+}
+
+/** What a bar [depth] deep on [position] and a strip [strip] tall along the bottom cover of the canvas. */
+private fun edgeCover(position: ToolbarPosition, depth: Dp, strip: Dp): PaddingValues = when (position) {
+    ToolbarPosition.TOP -> PaddingValues.Absolute(top = depth, bottom = strip)
+    ToolbarPosition.BOTTOM -> PaddingValues.Absolute(bottom = depth + strip)
+    ToolbarPosition.LEFT -> PaddingValues.Absolute(left = depth, bottom = strip)
+    ToolbarPosition.RIGHT -> PaddingValues.Absolute(right = depth, bottom = strip)
 }
 
 /** Where a bar on [position] sits in its pane. */
