@@ -56,7 +56,11 @@ interface AudioHost : AudioOwner, RecordOwner
  */
 object AudioRecording {
 
-    class Session(val owner: RecordOwner, val rid: Int, val name: String, val file: File) {
+    class Session(owner: RecordOwner, val rid: Int, val name: String, val file: File) {
+        /** Who the recording lands in; it moves with its document when that is set aside as a tab. */
+        var owner: RecordOwner = owner
+            internal set
+
         /** Recorded seconds, for the chip; it changes once a second. */
         var seconds by mutableIntStateOf(0)
             internal set
@@ -195,6 +199,17 @@ object AudioRecording {
     fun stopFor(owner: RecordOwner) {
         if (session?.owner === owner) stop()
     }
+
+    /** The document [from] showed is moving to [to]: so does the recording going on there. */
+    fun handOver(from: RecordOwner, to: RecordOwner) {
+        val s = session ?: return
+        if (s.owner !== from) return
+        s.owner = to
+        notifyChange()
+    }
+
+    /** [item], placed by [owner] from a recording that ended out of sight, is moved into an .m4a as Stop would have. */
+    fun settlePlaced(owner: RecordOwner, item: AudioItem) = toM4a(owner, item, item.audio.file)
 
     /** Throw the recording away, though Undo on the message brings it back, paused, for a few seconds. */
     fun discard() {

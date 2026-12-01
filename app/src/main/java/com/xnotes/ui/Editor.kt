@@ -298,6 +298,15 @@ private val searchWorker: java.util.concurrent.Executor by lazy {
 }
 
 
+/** What the panes know of the files they write, kept for the process since a tab's document moves between them. */
+private object FileKnowledge {
+    val stamps = java.util.concurrent.ConcurrentHashMap<String, FileStamp>()
+    val entries = java.util.concurrent.ConcurrentHashMap<String, com.xnotes.format.ZipTail.Directory>()
+    val ends = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+    val tails = java.util.concurrent.ConcurrentHashMap<String, XnotesPdf.Tail>()
+    val forks = com.xnotes.core.util.ForkLedger()
+}
+
 /** Recent, shared by both panes of a split so a note opened in either shows up; null until first read from settings. */
 private val sharedRecents = androidx.compose.runtime.mutableStateOf<List<com.xnotes.settings.RecentDoc>?>(null)
 
@@ -914,6 +923,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                 }?.also { it.created = settleCreated(uri, it.created) }
             }.getOrNull()
         } ?: return false
+        takeBeforeSwap()?.invoke()
         openCanvasDocument(doc, uri, name)
         rememberOpened(uri, name)
         return true
@@ -1004,8 +1014,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             if (res != null) {
                 if (infiniteOrNull?.document === doc) res.fork?.let { adoptCanvasFork(it) }
                 invalidateThumb(res.uri)
-            } else if (wasDirty && infiniteOrNull?.document === doc) {
-                doc.dirty = true // nothing was written; the edits are still unsaved
+            } else if (wasDirty) {
+                doc.dirty = true // nothing was written; the edits are still unsaved, on screen or set aside
             }
             onDone?.invoke()
         }
@@ -3923,6 +3933,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             doc.path = uri
             doc.displayName = name
             doc.dirty = false
+            takeBeforeSwap()?.invoke()
             replaceDocument(doc)
             state.openFileBytes = fileBytes
             state.lastSaveBytes = fileBytes // the on-disk size, until the first autosave rewrites it
@@ -5771,17 +5782,20 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     // --- divergence guard (something else rewrote the file underneath the open editor) ---
 
-    /** The stamp each file carried after this editor last opened or wrote it, by uri. */
-    private val knownStamps = java.util.concurrent.ConcurrentHashMap<String, FileStamp>()
+    // What the app knows of each file it wrote is shared by every pane: a tab's document moves from
+    // pane to pane, and one file is only ever open in one tab.
 
-    /** Each file's zip directory as this editor last read or wrote it, by uri: what a moved stamp is checked against. */
-    private val knownEntries = java.util.concurrent.ConcurrentHashMap<String, com.xnotes.format.ZipTail.Directory>()
+    /** The stamp each file carried after xnotes last opened or wrote it, by uri. */
+    private val knownStamps = FileKnowledge.stamps
 
-    /** The last bytes of each PDF as this editor last read or wrote it, by uri: a PDF's stand-in for [knownEntries]. */
-    private val knownEnds = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
+    /** Each file's zip directory as xnotes last read or wrote it, by uri: what a moved stamp is checked against. */
+    private val knownEntries = FileKnowledge.entries
 
-    /** The tail this editor has written into each PDF since that file was last whole, by uri: the one a save may rewrite. */
-    private val pdfTails = java.util.concurrent.ConcurrentHashMap<String, XnotesPdf.Tail>()
+    /** The last bytes of each PDF as xnotes last read or wrote it, by uri: a PDF's stand-in for [knownEntries]. */
+    private val knownEnds = FileKnowledge.ends
+
+    /** The tail xnotes has written into each PDF since that file was last whole, by uri: the one a save may rewrite. */
+    private val pdfTails = FileKnowledge.tails
 
     /** Where a fork landed: the new file's uri, and the name to show the user. */
     private class Fork(val uri: String, val name: String)
@@ -5789,8 +5803,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** Where a guarded save landed; [fork] is null when it wrote the file in place as usual. */
     private class SaveResult(val uri: String, val fork: Fork?)
 
-    /** The forks made here, so a save queued before its document forked follows it into the fork. */
-    private val forks = com.xnotes.core.util.ForkLedger()
+    /** The forks made, so a save queued before its document forked follows it into the fork. */
+    private val forks = FileKnowledge.forks
 
     /** Size + mtime of the document at [uri], or null when the provider will not report either. */
     private fun stampOf(uri: String): FileStamp? = runCatching {
@@ -6412,8 +6426,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                 if (state.document === doc) res.fork?.let { adoptNoteFork(it) }
                 invalidateThumb(res.uri) // file changed on disk; drop the stale tile so the grid re-renders it
                 com.xnotes.platform.PdfExports.kick() // nothing to do while the note is on screen, which holds its file
-            } else if (wasDirty && state.document === doc) {
-                doc.dirty = true; dirty = true // nothing was written; the edits are still unsaved
+            } else if (wasDirty) {
+                doc.dirty = true // nothing was written; the edits are still unsaved, on screen or set aside
+                if (state.document === doc) dirty = true
             }
             state.autosaveStatus = if (res != null) "done" else "failed"
             state.lastSaveTotalMs = msSince(startNs)
@@ -10501,6 +10516,157 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         sibling = null
         secondary = null
         focusedPane = Pane.PRIMARY
+    }
+
+    // --- tabs ---
+    //
+    // A pane shows one tab's document at a time. The rest are set aside as [Parked] (the model and
+    // its undo, their caches let go) or kept only by name until they are opened again.
+
+    /** Runs once, right before the next document a read brings in takes the pane: the tab leaving it is set aside then, so the pane never shows blank. */
+    var beforeSwap: (() -> Unit)? = null
+
+    private fun takeBeforeSwap(): (() -> Unit)? = beforeSwap.also { beforeSwap = null }
+
+    /** The primary editor, which outlives a second pane; messages from a tab set aside go there. */
+    private val app: Editor get() = if (pane == Pane.PRIMARY) this else sibling ?: this
+
+    private fun recorderFor(owner: RecordOwner): ParkedRecorder {
+        val host = app
+        return ParkedRecorder(owner.recordingDir, owner.recordingTitle, owner.recordingKey) { text, action -> host.say(text, action) }
+    }
+
+    /**
+     * Sets the open document aside for its tab: written to its file when it autosaves, its undo and
+     * view kept, its caches and PDF let go. A recording going on in it keeps going. The pane is left
+     * on a blank page, for the next document or to close. Null with nothing open.
+     */
+    fun park(): Parked? {
+        if (!noteOpen) return null
+        setAutoScroll(false)
+        return if (canvasOpen) parkCanvas() else parkNote()
+    }
+
+    private fun parkNote(): ParkedNote {
+        AudioPlayback.closeFor(this)
+        commitText()
+        flowText.endSession()
+        endTableEdit()
+        tableMenu = null
+        flowContextMenu = null
+        markupMenu = null
+        dismissContextMenu()
+        controller.commitTextEdit()
+        controller.clearSelection()
+        controller.resetGestureState()
+        clearPageSelection()
+        saveViewState()
+        flushAutosave()
+        val doc = state.document
+        val recorder = recorderFor(this)
+        AudioRecording.handOver(this, recorder)
+        for (page in doc.pages) for (item in page.items) (item as? com.xnotes.core.model.Stroke)?.releaseGeometry()
+        val parked = ParkedNote(
+            doc, history.take(), state.zoom, state.scrollX, state.scrollY, zoomLocked, noteViewOverrides,
+            readOnly, searchQuery, recorder,
+        )
+        releaseOpenPdf() // off the screen: a PDF's pages may be drawn again
+        openPdfTemp = null // the tab keeps the file now
+        autosaveUri = null
+        endReadOnly()
+        showBlank()
+        return parked
+    }
+
+    private fun parkCanvas(): ParkedCanvas {
+        val canvas = infinite
+        canvas.commitText()
+        AudioPlayback.closeFor(canvas)
+        flushCanvasAutosave()
+        val doc = canvas.document
+        val recorder = recorderFor(canvas)
+        AudioRecording.handOver(canvas, recorder)
+        val parked = ParkedCanvas(doc, canvas.history.take(), canvas.zoomLocked, recorder)
+        canvas.replaceDocument(com.xnotes.core.infinite.InfiniteDocument()) // its GPU geometry goes with it
+        canvasAutosaveUri = null
+        canvasOpen = false
+        return parked
+    }
+
+    /** A blank page in place of a document that left, holding nothing of it. */
+    private fun showBlank() {
+        controller.clearSelection()
+        controller.resetGestureState()
+        state.document = blankDocument()
+        rebuildPdfSource()
+        adoptOpenPdf(state.document)
+        history.clear()
+        state.invalidateAllCaches()
+        state.relayout()
+        refreshContent()
+        view.requestRender()
+    }
+
+    /** Shows [parked] in this pane as it was set aside, in place of whatever the pane shows. */
+    fun unpark(parked: Parked) {
+        takeBeforeSwap()?.invoke()
+        when (parked) {
+            is ParkedNote -> unparkNote(parked)
+            is ParkedCanvas -> unparkCanvas(parked)
+        }
+        val owner: RecordOwner = if (parked is ParkedCanvas) infinite else this
+        AudioRecording.handOver(parked.recorder, owner)
+        for (f in parked.recorder.finished) {
+            owner.placeRecording(f.audio, f.name, f.rid)?.let { AudioRecording.settlePlaced(owner, it) }
+        }
+        parked.recorder.finished.clear()
+    }
+
+    private fun unparkNote(p: ParkedNote) {
+        if (canvasOpen) park()
+        val doc = p.document
+        replaceDocument(doc)
+        history.restore(p.undo)
+        installViewOverrides(p.overrides)
+        state.pendingInitialView = InitialView.Restore(p.zoom, p.scrollX, p.scrollY)
+        state.didInitialFit = false
+        if (state.viewportW > 0) state.establishInitialView()
+        zoomLocked = p.zoomLocked
+        state.zoomLocked = p.zoomLocked
+        val path = doc.path
+        if (path == null || !isPdfFile(path) || inspectPdf(path) !is XnotesPdf.Inspection.Appended) maybeBindAutosave(path)
+        if (path != null && openIsPdf) com.xnotes.platform.PdfExports.hold(path)
+        if (p.searchQuery != searchQuery) searchFor(p.searchQuery)
+        noteOpen = true
+        if (p.readOnly) toggleReadOnly()
+        refreshContent()
+    }
+
+    private fun unparkCanvas(p: ParkedCanvas) {
+        if (noteOpen && !canvasOpen) park()
+        openCanvasDocument(p.document, p.document.path, p.document.displayName)
+        infinite.restoreUndo(p.undo, p.zoomLocked)
+    }
+
+    /**
+     * A closed tab's [parked] document goes: its PDF file once the last write that streams from it
+     * is out. Its pictures wait for the launch purge, as a closed note's always have.
+     */
+    fun dropParked(parked: Parked) {
+        val pdf = (parked as? ParkedNote)?.document?.pdfFile ?: return
+        val writes = listOfNotNull(noteWriteJob, secondary?.noteWriteJob, sibling?.noteWriteJob)
+        autosaveScope.launch {
+            writes.forEach { it.join() }
+            pdf.delete()
+        }
+    }
+
+    /** The pane closes: what it showed has been parked or dropped already, so only the layer goes. */
+    fun leavePane() {
+        if (!noteOpen) return
+        canvasOpen = false
+        noteOpen = false
+        endReadOnly()
     }
 
     /** Close every open pane, so the backstage is what's left. */

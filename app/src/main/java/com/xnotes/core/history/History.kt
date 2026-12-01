@@ -63,6 +63,21 @@ class History(private val limit: Int = DEFAULT_LIMIT) {
         redoStack.clear()
     }
 
+    /** Both stacks, taken out whole for a document set aside; [restore] puts them back. */
+    class Stacks internal constructor(internal val undo: List<Command>, internal val redo: List<Command>) {
+        val size: Int get() = undo.size + redo.size
+    }
+
+    /** Takes both stacks out, leaving this history empty. */
+    fun take(): Stacks = Stacks(undoStack.toList(), redoStack.toList()).also { clear() }
+
+    /** Puts back what [take] took out, in place of whatever this history holds. */
+    fun restore(stacks: Stacks) {
+        clear()
+        undoStack.addAll(stacks.undo)
+        redoStack.addAll(stacks.redo)
+    }
+
     companion object {
         /** Deep enough that no one undoes past it in practice, shallow enough to bound the heap. */
         const val DEFAULT_LIMIT = 200
