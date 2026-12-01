@@ -43,6 +43,9 @@ class OpenTabs internal constructor(private val app: Editor) {
         /** Whether a session on disk holds edits its file does not, from a pause: it wakes from that rather than its file. */
         internal var session = false
 
+        /** Whether it has been on screen, so a read of it cancelled leaves it as a tab rather than taking it away. */
+        internal var seen = false
+
         val title: String get() = DocumentKind.stripSuffix(name)
         val kind: DocumentKind get() = DocumentKind.ofName(name) ?: DocumentKind.NOTE
     }
@@ -323,7 +326,11 @@ class OpenTabs internal constructor(private val app: Editor) {
             showHome()
             return
         }
-        if (!bring(app, first)) return realizeAgain()
+        when (bring(app, first)) {
+            false -> return realizeAgain()
+            null -> return
+            true -> Unit
+        }
         if (second == null) {
             app.secondary?.let { sec ->
                 parkIn(sec)
@@ -332,7 +339,11 @@ class OpenTabs internal constructor(private val app: Editor) {
             }
             app.focusPane(Pane.PRIMARY)
         } else {
-            if (!bring(app.secondaryPane(), second)) return realizeAgain()
+            when (bring(app.secondaryPane(), second)) {
+                false -> return realizeAgain()
+                null -> return
+                true -> Unit
+            }
             app.focusPane(if (s.focusB) Pane.SECONDARY else Pane.PRIMARY)
         }
         if (!enabled) closeHidden()
@@ -404,8 +415,12 @@ class OpenTabs internal constructor(private val app: Editor) {
         if (strip.order.isNotEmpty() || inPane.isNotEmpty()) realize()
     }
 
-    /** Brings tab [id] into [pane]: back from where it was set aside, or read from its file. */
-    private suspend fun bring(pane: Editor, id: Long): Boolean {
+    /**
+     * Brings tab [id] into [pane]: back from where it was set aside, or read from its file. True once
+     * it shows; false when it would not open, the strip then changed for the panes to follow again;
+     * null when its read was cancelled with nothing on screen to go back to, which leaves Home up.
+     */
+    private suspend fun bring(pane: Editor, id: Long): Boolean? {
         if (inPane[pane.pane] == id) return true
         val tab = tabs[id] ?: return false
         expecting[pane.pane] = id
@@ -422,10 +437,16 @@ class OpenTabs internal constructor(private val app: Editor) {
         }
         expecting.remove(pane.pane)
         if (inPane[pane.pane] == id) return true
-        // It would not open: the tab goes, and the pane keeps what it shows.
+        // It would not open: the pane keeps what it shows. A tab that failed goes; one whose read was
+        // cancelled stays, unloaded, unless it was never on screen.
         val keep = inPane[pane.pane]
-        strip = strip.close(listOf(id)).let { s -> if (keep != null && keep in s) s.select(keep) else s }
-        tabs.remove(id)
+        val stays = tab.seen && pane.openWasCancelled
+        strip = (if (stays) strip else strip.close(listOf(id))).let { s -> if (keep != null && keep in s) s.select(keep) else s }
+        if (!stays) tabs.remove(id)
+        if (stays && keep == null) {
+            showHome()
+            return null
+        }
         return false
     }
 
@@ -495,6 +516,7 @@ class OpenTabs internal constructor(private val app: Editor) {
             ?: newTab(uri, name)
         tab.uri = uri
         tab.name = name
+        tab.seen = true
         inPane[pane.pane] = tab.id
         if (expected != null) return
         // Opened from somewhere other than the strip: the strip takes it where it landed.
@@ -506,6 +528,41 @@ class OpenTabs internal constructor(private val app: Editor) {
             else -> strip
         }
         settle()
+    }
+
+    // --- files changing under the tabs ---
+
+    /** Files [matches] picks were deleted: their tabs close, with nothing left to save. */
+    internal fun deleted(matches: (String) -> Boolean) {
+        val ids = strip.order.filter { id -> tabs[id]?.uri?.let(matches) == true }
+        if (ids.isEmpty()) return
+        for (id in ids) {
+            val tab = tabs[id] ?: continue
+            when (val p = tab.parked) {
+                is ParkedNote -> { p.document.dirty = false; p.document.path = null }
+                is ParkedCanvas -> { p.document.dirty = false; p.document.path = null }
+                null -> Unit
+            }
+            tab.uri = null
+            tab.session = false
+            app.dropTabSession(id)
+        }
+        change(strip.close(ids))
+    }
+
+    /** A file moved from [old] to [new], renamed [name] when it was: its tab and its document follow it. */
+    internal fun moved(old: String, new: String, name: String?) {
+        for (tab in tabs.values) {
+            val uri = tab.uri ?: continue
+            if (uri != old && !app.isSameDocument(uri, old)) continue
+            tab.uri = new
+            name?.let { tab.name = it }
+            when (val p = tab.parked) {
+                is ParkedNote -> { p.document.path = new; name?.let { p.document.displayName = it } }
+                is ParkedCanvas -> { p.document.path = new; name?.let { p.document.displayName = it } }
+                null -> paneOf(tab.id)?.followMove(uri, new, name)
+            }
+        }
     }
 
     // --- across a restart ---

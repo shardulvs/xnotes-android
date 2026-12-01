@@ -4006,6 +4006,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** Aborts an in-flight open (the dialog's Cancel) so the loaded note is discarded, not shown. */
     fun cancelOpenInProgress() { openCancelled.set(true) }
 
+    /** Whether the last open was cancelled rather than failing. */
+    val openWasCancelled: Boolean get() = openCancelled.get()
+
     /** A stored PDF that PDFium would not open, and why. */
     private class PdfUnreadable(val error: com.xnotes.platform.PdfOpenError?) : Exception()
 
@@ -5524,6 +5527,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private fun onDocumentMoved(oldUri: String, newUri: String, newName: String? = null) {
         val from = documentKey(oldUri)
         val to = documentKey(newUri)
+        tabsOrNull?.moved(oldUri, newUri, newName)
         if (oldUri != newUri) repin(oldUri, newUri)
         if (oldUri != newUri) {
             createdStore.rekeyTree(from, to)
@@ -5649,6 +5653,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             val rid = runCatching { android.provider.DocumentsContract.getDocumentId(u) }.getOrNull() ?: return false
             return u.authority == auth && (rid == delId || rid.startsWith("$delId/"))
         }
+        // With tabs, every pane lets go of a deleted file, and its tab closes with nothing to save.
+        tabsOrNull?.let { tabs ->
+            for (pane in listOfNotNull(this, secondary)) pane.forgetFile(::matches)
+            tabs.deleted(::matches)
+            return
+        }
         if (currentUri?.let { matches(it) } == true) {
             val deleted = state.document
             noteDebounceJob?.cancel()
@@ -5660,6 +5670,42 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             // (noteOpen == false) the detached buffer is left as-is so we don't pop into a blank editor.
             autosaveScope.launch { if (state.document === deleted && noteOpen) newNote() }
         }
+    }
+
+    /** The file the document on screen came from was deleted: it is let go of, unsaved and bound to nothing. */
+    private fun forgetFile(matches: (String) -> Boolean) {
+        if (canvasOpen) {
+            val doc = infiniteOrNull?.document ?: return
+            if (doc.path?.let(matches) != true) return
+            canvasDebounceJob?.cancel()
+            canvasAutosaveUri = null
+            doc.path = null
+            doc.dirty = false
+            return
+        }
+        if (state.document.path?.let(matches) != true) return
+        noteDebounceJob?.cancel()
+        autosaveUri = null
+        state.document.path = null
+        state.document.dirty = false
+        dirty = false
+    }
+
+    /** A file open here moved from [old] to [new], renamed [name] when it was: the document follows it. */
+    internal fun followMove(old: String, new: String, name: String?) {
+        if (canvasOpen) {
+            val doc = infiniteOrNull?.document ?: return
+            if (doc.path != old) return
+            doc.path = new
+            name?.let { doc.displayName = it }
+            if (canvasAutosaveUri == old) canvasAutosaveUri = new
+            return
+        }
+        if (state.document.path != old) return
+        state.document.path = new
+        name?.let { state.document.displayName = it }
+        if (autosaveUri == old) autosaveUri = new
+        title = state.document.title
     }
 
     /**
