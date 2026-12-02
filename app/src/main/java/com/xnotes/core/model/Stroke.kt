@@ -901,9 +901,8 @@ class Stroke(
         if (s.n == 0) return null
         if (rawBounds().distanceTo(Pt(cx, cy)) > radius) return null
         if (cuts.isNotEmpty() && !CutEdges.keeps(cuts, cx, cy, radius)) return null
-        // A straight stroke is just two endpoints — it has no mid-line samples to split on, so any
-        // contact erases the whole segment (consistent with how the eraser hit-tests it).
-        if (straight) return if (intersectsCircle(cx, cy, radius)) emptyList() else null
+        // A straight stroke has no mid-line samples to split on, so it is cut along its segments.
+        if (straight) return straightErasedBy(s, cx, cy, radius)
         val lx = cx - s.ox
         val ly = cy - s.oy
         val r2 = radius * radius
@@ -928,6 +927,68 @@ class Stroke(
         // A cut stroke's pieces keep its edges; one that lies wholly past them would paint nothing.
         return if (cuts.isEmpty()) fragments else fragments.filter { it.showsInk() }
     }
+
+    /** [erasedBy] for a straight stroke: each segment loses the part inside the circle, cut exactly at its edge. */
+    private fun straightErasedBy(s: Samples, cx: Double, cy: Double, radius: Double): List<Stroke>? {
+        var a = s.sample(0)
+        if (s.n == 1) return if (a.pos.distanceTo(Pt(cx, cy)) <= radius) emptyList() else null
+        var anyErased = false
+        val runs = ArrayList<List<Sample>>()
+        var run = ArrayList<Sample>()
+        for (i in 1 until s.n) {
+            val b = s.sample(i)
+            val inside = circleSpan(a, b, cx, cy, radius)
+            if (inside == null) {
+                if (run.isEmpty()) run.add(a)
+                run.add(b)
+            } else {
+                anyErased = true
+                if (inside.first > 0.0) {
+                    if (run.isEmpty()) run.add(a)
+                    run.add(lerp(a, b, inside.first))
+                }
+                if (run.size >= 2) runs.add(run)
+                run = ArrayList()
+                if (inside.second < 1.0) {
+                    run.add(lerp(a, b, inside.second))
+                    run.add(b)
+                }
+            }
+            a = b
+        }
+        if (run.size >= 2) runs.add(run)
+        if (!anyErased) return null
+        val pieces = runs.filter { r -> r.zipWithNext().any { (p, q) -> p.x != q.x || p.y != q.y } }.map { r ->
+            Stroke(tool, config, r, speedScale, straight = true, smoothScale).also { it.cuts = cuts }
+        }
+        return if (cuts.isEmpty()) pieces else pieces.filter { it.showsInk() }
+    }
+
+    /** The part of the segment [a]..[b] inside the circle, as a range of its 0..1 parameter; null when it stays outside. */
+    private fun circleSpan(a: Sample, b: Sample, cx: Double, cy: Double, radius: Double): Pair<Double, Double>? {
+        val dx = b.x - a.x
+        val dy = b.y - a.y
+        val fx = a.x - cx
+        val fy = a.y - cy
+        val qa = dx * dx + dy * dy
+        val qc = fx * fx + fy * fy - radius * radius
+        if (qa == 0.0) return if (qc <= 0.0) 0.0 to 1.0 else null
+        val qb = 2.0 * (fx * dx + fy * dy)
+        val disc = qb * qb - 4.0 * qa * qc
+        if (disc < 0.0) return null
+        val root = kotlin.math.sqrt(disc)
+        val t0 = maxOf(0.0, (-qb - root) / (2.0 * qa))
+        val t1 = minOf(1.0, (-qb + root) / (2.0 * qa))
+        return if (t0 < t1) t0 to t1 else null
+    }
+
+    private fun lerp(a: Sample, b: Sample, t: Double) = Sample(
+        a.x + (b.x - a.x) * t,
+        a.y + (b.y - a.y) * t,
+        a.pressure + (b.pressure - a.pressure) * t,
+        a.t + (b.t - a.t) * t,
+        a.widthFactor + (b.widthFactor - a.widthFactor) * t,
+    )
 
     /** A new stroke from [src]'s samples `[from, to)`, copied so it shares no backing storage. */
     private fun fragment(src: Samples, from: Int, to: Int): Stroke {
