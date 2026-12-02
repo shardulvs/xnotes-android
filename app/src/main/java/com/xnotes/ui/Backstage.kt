@@ -1052,11 +1052,11 @@ private fun ExplorerSection(
     val searching = query.isNotBlank()
     val flat = searching || colorFilter != null || showRecent
     val layout = when {
-        flat && (view.layout == ExplorerLayout.COLUMNS || view.layout == ExplorerLayout.TIMELINE) -> ExplorerLayout.GRID
-        compactScreen && view.layout == ExplorerLayout.COLUMNS -> ExplorerLayout.LIST
+        flat && (view.layout == ExplorerLayout.COLUMNS || view.layout == ExplorerLayout.TREE || view.layout == ExplorerLayout.TIMELINE) -> ExplorerLayout.GRID
+        compactScreen && (view.layout == ExplorerLayout.COLUMNS || view.layout == ExplorerLayout.TREE) -> ExplorerLayout.LIST
         else -> view.layout
     }
-    val switcherLayouts = prefs.switcherLayouts.filter { !(compactScreen && it == ExplorerLayout.COLUMNS) }
+    val switcherLayouts = prefs.switcherLayouts.filter { !(compactScreen && (it == ExplorerLayout.COLUMNS || it == ExplorerLayout.TREE)) }
 
     // Listing. Re-keyed on each return to Home so coming back from the editor re-queries the folder, picking up
     // the just-closed note's new mtime (its tile refreshes) and any newly created/discovered items.
@@ -1484,7 +1484,7 @@ private fun ExplorerSection(
     }
 
     val viewNow = rememberUpdatedState(view)
-    val pinchable = layout == ExplorerLayout.GRID || layout == ExplorerLayout.GALLERY || layout == ExplorerLayout.TIMELINE
+    val pinchable = layout == ExplorerLayout.TREE || layout == ExplorerLayout.GRID || layout == ExplorerLayout.GALLERY || layout == ExplorerLayout.TIMELINE
     val filesNow = rememberUpdatedState(arranged.orEmpty())
     val pinnedNow = rememberUpdatedState(pinned)
     Box(Modifier.fillMaxSize()) {
@@ -1616,16 +1616,36 @@ private fun ExplorerSection(
                 )
             })
             val gridTop: (LazyGridScope.() -> Unit)? = shelfBlock?.let { c -> { item(key = "shelves", span = { GridItemSpan(maxLineSpan) }, contentType = "shelves") { c() } } }
-            when {
-                empty != null && !shelves -> Column(Modifier.fillMaxSize()) {
+            val emptyContent: @Composable (EmptyState) -> Unit = { state ->
+                Column(Modifier.fillMaxSize()) {
                     Spacer(Modifier.height(EXPLORER_HEADER))
                     chipRow(48.dp)
-                    EmptyPane(empty.text, empty.art, if (!empty.offersCreate) null else { {
+                    EmptyPane(state.text, state.art, if (!state.offersCreate) null else { {
                         PrimaryButton(XnotesIcons.edit, stringResource(R.string.new_note_menu)) { onCreateMode(CreateMode.FILE) }
                         PrimaryButton(XnotesIcons.canvas, stringResource(R.string.new_canvas_menu)) { onCreateMode(CreateMode.CANVAS) }
                         PrimaryButton(XnotesIcons.importDoc, stringResource(R.string.import_pdf), onClick = calls.importPdf)
                     } })
                 }
+            }
+            when {
+                layout == ExplorerLayout.TREE -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val treeWidth = minOf(272.dp, maxWidth * 0.42f)
+                    Row(Modifier.fillMaxSize()) {
+                        key(root) { FolderTree(
+                            body, root, listOf(rootDocId to (rootName ?: stringResource(R.string.folder))) + stack,
+                            Triple(refreshKey, editor.tabs.homeEpoch, editor.treeVersion),
+                            onNavigate = { path -> stack.clear(); stack.addAll(path); clearUp() },
+                            modifier = Modifier.width(treeWidth)
+                                .fillMaxHeight().padding(top = EXPLORER_HEADER),
+                        ) }
+                        Box(Modifier.width(1.dp).fillMaxHeight().padding(top = EXPLORER_HEADER).background(palette.border.toComposeColor()))
+                        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().padding(start = 12.dp)) {
+                            if (empty != null) emptyContent(empty)
+                            else GridBody(body, gridState, gridColumns(maxWidth.value.toInt(), view.tileSize), chipRow, null, Modifier.fillMaxSize())
+                        }
+                    }
+                }
+                empty != null && !shelves -> emptyContent(empty)
                 layout == ExplorerLayout.GRID -> GridBody(body, gridState, gridColumns(screenWidthDp, view.tileSize), chipRow, gridTop, Modifier.fillMaxSize())
                 layout == ExplorerLayout.GALLERY -> GalleryBody(body, galleryState, galleryColumns(railedWidth, view.tileSize), chipRow, gridTop, Modifier.fillMaxSize())
                 layout == ExplorerLayout.LIST -> BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -1748,7 +1768,7 @@ private fun ExplorerSection(
                         if (optionsOpen) {
                             ViewOptionsMenu(
                                 view = view.copy(layout = layout),
-                                layouts = ExplorerLayout.entries.filter { !(compactScreen && it == ExplorerLayout.COLUMNS) },
+                                layouts = ExplorerLayout.entries.filter { !(compactScreen && (it == ExplorerLayout.COLUMNS || it == ExplorerLayout.TREE)) },
                                 everyFolder = !prefs.perFolderViews,
                                 // Results shown in the grid for now leave the folder's own layout alone unless another is picked.
                                 onChange = { v -> setView(if (v.layout == layout) v.copy(layout = view.layout) else v); if (v.layout != layout) columnsPick = null },
