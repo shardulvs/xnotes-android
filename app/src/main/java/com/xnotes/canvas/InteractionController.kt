@@ -389,6 +389,7 @@ class InteractionController(
     private var rulerXformStartCenter = Pt.ZERO
     private var rulerXformStartRuler = 0.0
     private var rulerRotateSign = 1.0                // +1 if dragging the +direction handle, −1 the other
+    private val rulerSnap = AxisSnap()
     // SNAP (per-sample magnet, live for the current stroke only)
     private var snapEngaged = false
     private var snapTopSide = false                  // which long edge the ink is riding
@@ -931,6 +932,7 @@ class InteractionController(
             val hi = ruler.hitHandle(v, rulerHandleDist(), (RULER_HANDLE_HIT * state.devicePxPerDp).coerceAtLeast(ruler.handleRadiusPx()))
             if (hi != null && !ruler.lockAngle) {
                 rulerRotateSign = if (hi == 0) 1.0 else -1.0
+                rulerSnap.begin()
                 mode = PointerMode.RULER_ROTATE
                 cancelLongPress()
                 requestRender()
@@ -5027,6 +5029,7 @@ class InteractionController(
         rulerXformStartFingerAngle = atan2(b.y - a.y, b.x - a.x)
         rulerXformStartCenter = ruler.center
         rulerXformStartRuler = ruler.angleRad
+        rulerSnap.begin()
         mode = PointerMode.RULER_TRANSFORM
         requestRender()
     }
@@ -5039,7 +5042,7 @@ class InteractionController(
             ruler.center = rulerXformStartCenter + ((a + b) * 0.5 - rulerXformStartCentroid)
         }
         if (!ruler.lockAngle) {
-            ruler.angleRad = Ruler.snapToAxes(rulerXformStartRuler + (atan2(b.y - a.y, b.x - a.x) - rulerXformStartFingerAngle))
+            ruler.angleRad = rulerSnap.angle(rulerXformStartRuler + (atan2(b.y - a.y, b.x - a.x) - rulerXformStartFingerAngle), e.eventTime)
         }
         requestRender()
     }
@@ -5053,7 +5056,7 @@ class InteractionController(
         val idx = e.findPointerIndex(drawingPointerId).coerceAtLeast(0)
         val v = (Pt(e.getX(idx).toDouble(), e.getY(idx).toDouble()) - ruler.center) * rulerRotateSign
         if (v.length() < 1e-3) return
-        ruler.angleRad = Ruler.snapToAxes(atan2(v.y, v.x))
+        ruler.angleRad = rulerSnap.angle(atan2(v.y, v.x), e.eventTime)
         requestRender()
     }
 
