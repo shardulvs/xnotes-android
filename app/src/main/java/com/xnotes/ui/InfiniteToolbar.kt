@@ -84,7 +84,6 @@ fun InfiniteToolbar(
 
     // Pinned outside the scrolling strip, so closing a split pane is always one tap away.
     ToolbarFrame(
-        armed = editor.tool,
         trailing = {
             onClosePane?.let {
                 ClosePaneButton(it)
@@ -111,7 +110,6 @@ fun InfiniteToolbar(
                                     icon,
                                     stringResource(tool.labelRes),
                                     active = armed,
-                                    glideKey = tool,
                                     hint = if (armed && configurable) stringResource(R.string.tip_tap_for_settings) else null,
                                 ) {
                                     when {

@@ -490,18 +490,16 @@ private fun Modifier.carriesToolbar(move: ToolbarMove, look: ToolbarLook, thickn
 
 /**
  * The strip both toolbars are laid out in: a row along the top or bottom, a column down either
- * side. [content] runs along it, centred while it is short and scrolling once it runs long,
- * [trailing] stays pinned at the end, and [armed] is the tool the gliding circle sits under.
+ * side. [content] runs along it, centred while it is short and scrolling once it runs long, and
+ * [trailing] stays pinned at the end.
  */
 @Composable
 internal fun ToolbarFrame(
-    armed: Any?,
     trailing: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val look = LocalToolbarLook.current
     val bar = barMetrics(look.size).copy(vertical = look.position.vertical)
-    val glide = remember { ToolGlide() }
     val palette = LocalPalette.current
     // Docked, the strip fills its edge; floating, a pill only as long as its tools, up to that edge.
     val inner = when (look.position) {
@@ -537,7 +535,7 @@ internal fun ToolbarFrame(
     var tools by remember { mutableIntStateOf(0) }
     var pinned by remember { mutableIntStateOf(0) }
     if (move != null) SideEffect { move.hug = (tools + pinned).toFloat() }
-    CompositionLocalProvider(LocalToolGlide provides glide, LocalBar provides bar, LocalMenuOffset provides menuOffset, LocalTipSide provides tipSide) {
+    CompositionLocalProvider(LocalBar provides bar, LocalMenuOffset provides menuOffset, LocalTipSide provides tipSide) {
         if (bar.vertical) {
             Column(
                 stretch.width(bar.thickness).then(carry).then(surface),
@@ -548,8 +546,7 @@ internal fun ToolbarFrame(
                         .weight(1f, fill = !look.floating)
                         .verticalScroll(rememberScrollState())
                         .onSizeChanged { tools = it.height }
-                        .padding(vertical = 4.dp)
-                        .toolGlide(glide, armed),
+                        .padding(vertical = 4.dp),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) { content() }
@@ -565,8 +562,7 @@ internal fun ToolbarFrame(
                         .weight(1f, fill = !look.floating)
                         .horizontalScroll(rememberScrollState())
                         .onSizeChanged { tools = it.width }
-                        .padding(horizontal = 4.dp)
-                        .toolGlide(glide, armed),
+                        .padding(horizontal = 4.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) { content() }
