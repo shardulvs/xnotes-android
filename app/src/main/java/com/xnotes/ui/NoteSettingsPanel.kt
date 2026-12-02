@@ -95,17 +95,33 @@ internal fun NoteSettingsButton(
     onOpenChange: (Boolean) -> Unit = {},
 ) {
     var open by remember { mutableStateOf(false) }
+    // Margins stay open while the pages are turned, so several can be set in one go.
+    var pinned by remember { mutableStateOf(false) }
+    fun show(v: Boolean) {
+        open = v
+        if (!v) pinned = false
+    }
     PrewarmTemplateThumbs(editor, open)
     DisposableEffect(open) {
         onOpenChange(open)
         onDispose { if (open) onOpenChange(false) }
     }
-    SettingsButton(open, { open = it }) { NotePanel(editor, fullscreen, onToggleFullscreen, onImportTemplate) { open = false } }
+    SettingsButton(open, ::show, pinned) {
+        NotePanel(editor, fullscreen, onToggleFullscreen, onImportTemplate, onPage = { pinned = it == NotePage.MARGINS }) { show(false) }
+    }
 }
 
 @Composable
-private fun NotePanel(editor: Editor, fullscreen: Boolean, onToggleFullscreen: () -> Unit, onImportTemplate: () -> Unit, close: () -> Unit) {
+private fun NotePanel(
+    editor: Editor,
+    fullscreen: Boolean,
+    onToggleFullscreen: () -> Unit,
+    onImportTemplate: () -> Unit,
+    onPage: (NotePage) -> Unit,
+    close: () -> Unit,
+) {
     var page by remember { mutableStateOf(NotePage.HOME) }
+    LaunchedEffect(page) { onPage(page) }
     // Each trip in from the front page reads the page as it is now, since the panel can turn pages.
     var visit by remember { mutableIntStateOf(0) }
     val styles = remember(visit) { StylesState(editor) }
@@ -672,6 +688,8 @@ private class MarginsState(editor: Editor) {
 @Composable
 private fun MarginsPage(editor: Editor, s: MarginsState, onBack: () -> Unit) {
     val palette = LocalPalette.current
+    // The panel stays open while the pages turn, so Current page follows the page in view.
+    LaunchedEffect(editor.pageIndex) { s.pageMargins = editor.currentPageMargins }
     val margins = s.margins
     // An unset edge inherits: the current page falls back to the document, the document to none.
     val below = if (s.tab == 1) s.docMargins else null

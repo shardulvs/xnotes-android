@@ -82,6 +82,7 @@ internal class GlassMenuEntry {
     var onDismiss by mutableStateOf({})
     var container by mutableStateOf(Color.Unspecified)
     var content by mutableStateOf<@Composable ColumnScope.() -> Unit>({})
+    var pinned by mutableStateOf(false)
 }
 
 /**
@@ -96,6 +97,7 @@ internal fun GlassMenu(
     offset: DpOffset,
     menus: GlassMenus,
     container: Color,
+    pinned: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val entry = remember { GlassMenuEntry() }
@@ -109,6 +111,7 @@ internal fun GlassMenu(
         entry.onDismiss = onDismissRequest
         entry.container = container
         entry.content = content
+        entry.pinned = pinned
     }
     DisposableEffect(menus, entry) {
         menus.open.add(entry)
@@ -125,11 +128,11 @@ fun GlassMenuLayer(menus: GlassMenus) {
     val open = menus.open
     if (open.isEmpty()) return
     var host by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    BackHandler { open.lastOrNull()?.onDismiss?.invoke() }
+    BackHandler(enabled = open.lastOrNull()?.pinned != true) { open.lastOrNull()?.onDismiss?.invoke() }
     Box(Modifier.fillMaxSize().onGloballyPositioned { host = it }) {
         for (entry in open) key(entry) {
             // A touch anywhere off the menu closes it and goes no further, as it would off a popup.
-            Box(
+            if (!entry.pinned) Box(
                 Modifier.fillMaxSize().pointerInput(entry) {
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false).consume()

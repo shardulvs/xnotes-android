@@ -1,5 +1,6 @@
 package com.xnotes.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
@@ -92,10 +93,19 @@ internal fun panelColors(): PanelColors {
 
 /** The gear, and the panel [content] fills while [open]. */
 @Composable
-internal fun SettingsButton(open: Boolean, onOpen: (Boolean) -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsButton(open: Boolean, onOpen: (Boolean) -> Unit, pinned: Boolean = false, content: @Composable ColumnScope.() -> Unit) {
+    // Pinned, the panel lets the page be used and only the gear or Back closes it.
+    BackHandler(enabled = open && pinned) { onOpen(false) }
     Box {
         ToolbarIcon(XnotesIcons.settings, stringResource(R.string.settings), active = open) { onOpen(!open) }
-        DropdownMenu(expanded = open, onDismissRequest = { onOpen(false) }, shape = MaterialTheme.shapes.large, containerColor = panelColors().sheet, inWindow = true) {
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { if (!pinned) onOpen(false) },
+            shape = MaterialTheme.shapes.large,
+            containerColor = panelColors().sheet,
+            inWindow = true,
+            pinned = pinned,
+        ) {
             // Sized text keeps material's 24sp line otherwise, which the panel's fixed rows and tiles clip.
             ProvideTextStyle(LocalTextStyle.current.copy(lineHeight = 1.3.em)) {
                 Column(Modifier.width(PANEL_WIDTH).padding(horizontal = 12.dp, vertical = 4.dp), content = content)
