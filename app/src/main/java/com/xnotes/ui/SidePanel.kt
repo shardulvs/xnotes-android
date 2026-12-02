@@ -1181,7 +1181,8 @@ private fun AnnotationsTab(editor: Editor) {
         return
     }
     LazyColumn(Modifier.fillMaxWidth()) {
-        itemsIndexed(marks, key = { _, m -> m.second.id }) { i, (page, mark) ->
+        // Keyed by place: a copied page carries its markups with their ids, so an id can show twice.
+        itemsIndexed(marks) { i, (page, mark) ->
             if (i > 0) Box(Modifier.padding(start = 26.dp, end = 8.dp).fillMaxWidth().height(1.dp).background(palette.border.toComposeColor()))
             AnnotationRow(mark, page, here = page == editor.pageIndex) { editor.goToPage(page) }
         }
