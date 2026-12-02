@@ -111,6 +111,9 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Minimum time the Classic icon's launch loader stays up, so its animation is seen even when the session restores at once. */
+private const val MIN_LOADER_MS = 600L
+
 /** How long the maths waits for the font bytes it measures with before going without. */
 private const val MATH_FONT_WAIT_MS = 1500L
 
@@ -191,11 +194,17 @@ class EditorActivity : ComponentActivity() {
             val ed = remember { Editor(context).also { editor = it; it.tabs } }
             LaunchedEffect(ed.fullscreen) { applyFullscreen(ed.fullscreen) }
             var ready by remember { mutableStateOf(false) }
+            // The Classic icon launches on its glitch loader instead of holding the system splash.
+            val glitch = remember { com.xnotes.platform.AppIcons.shows(context, com.xnotes.platform.AppIcon.CLASSIC) }
+            if (glitch) SideEffect { launched = true }
             LaunchedEffect(Unit) {
+                val start = android.os.SystemClock.uptimeMillis()
                 ed.tabs.restore() // every tab back unloaded; the session below is the first pane's
-                ed.restoreSession() // heavy load off-thread; the system splash stays up meanwhile
+                ed.restoreSession() // heavy load off-thread; the system splash or the loader stays up meanwhile
                 ed.tabs.restored()
                 com.xnotes.platform.PdfExports.resume() // PDFs the last run left with pages behind, or half copied
+                val elapsed = android.os.SystemClock.uptimeMillis() - start
+                if (glitch && elapsed < MIN_LOADER_MS) delay(MIN_LOADER_MS - elapsed)
                 ready = true
                 ed.prewarmBackstage() // warm recents/explorer caches so the first backstage open is instant
             }
@@ -211,6 +220,15 @@ class EditorActivity : ComponentActivity() {
                                 onImportConsumed = { pendingImport = null },
                             )
                             SideEffect { launched = true }
+                        }
+                        if (glitch) {
+                            androidx.compose.animation.AnimatedVisibility(
+                                visible = !ready,
+                                enter = androidx.compose.animation.EnterTransition.None,
+                                exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(280)),
+                            ) {
+                                com.xnotes.ui.XnotesLoader()
+                            }
                         }
                         com.xnotes.ui.EyedropperOverlay()
                     }
