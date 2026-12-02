@@ -197,9 +197,18 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
     var minimapVisible by mutableStateOf(true)
         private set
 
+    /** Fired when the user turned the minimap on or off, so the host can remember it for every canvas. */
+    var onMinimapToggled: ((Boolean) -> Unit)? = null
+
     fun toggleMinimap() {
-        minimapVisible = !minimapVisible
-        view.minimapVisible = minimapVisible
+        showMinimap(!minimapVisible)
+        onMinimapToggled?.invoke(minimapVisible)
+    }
+
+    /** Show or hide the minimap without reporting it back; the host's saved choice arrives this way. */
+    fun showMinimap(visible: Boolean) {
+        minimapVisible = visible
+        view.minimapVisible = visible
     }
 
     /**

@@ -876,6 +876,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             it.recentColors = settings.recentColors
             it.toolbarColorCount = toolbarColorCount
             it.toolbarLayout = canvasToolbarLayout
+            it.showMinimap(settings.canvasMinimap)
+            it.onMinimapToggled = { visible ->
+                settings = settings.copy(canvasMinimap = visible)
+                settingsRepo.save(settings)
+                sibling?.infiniteOrNull?.showMinimap(visible)
+            }
             it.pad.frontBuffering = !settings.prefs.disableFrontBuffering
             it.pickColor(activeColorIndex)
             // A style tuned on the canvas is the same style, so it persists through this editor.
@@ -9854,6 +9860,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             editor.infiniteOrNull?.let { c ->
                 c.toolbarLayout = next.canvasToolbarLayout
                 c.toolbarColorCount = next.toolbarColorCount
+                c.showMinimap(next.canvasMinimap)
             }
             editor.republishFlow(invalidate = true)
             editor.state.invalidateAllCaches()
