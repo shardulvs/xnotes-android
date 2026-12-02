@@ -2141,8 +2141,10 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         penButton2Tool: Tool?,
         zoomLockPan: String,
         detectShapes: Boolean,
+        scrollMomentum: Boolean,
     ) {
         interaction.fingerDraws = fingerDraws
+        interaction.flingEnabled = scrollMomentum
         interaction.penButtonTool = penButtonTool
         interaction.penButton2Tool = penButton2Tool
         interaction.zoomLockPan = zoomLockPan

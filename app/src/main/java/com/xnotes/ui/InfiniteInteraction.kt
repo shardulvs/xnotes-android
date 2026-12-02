@@ -178,6 +178,9 @@ class InfiniteInteraction(
     /** Which pans still move a locked view: "single" (default) | "double" | "none". */
     var zoomLockPan: String = "single"
 
+    /** False stops the view where the finger lifts, with no glide after a flick. */
+    var flingEnabled: Boolean = true
+
     private val stylusButtons = StylusButtonLatch()
 
     private var eraseSession: EraseSession? = null
@@ -2017,7 +2020,7 @@ class InfiniteInteraction(
     }
 
     private fun startFling(fingerVel: Pt) {
-        if (fingerVel.length() < InteractionController.FLING_MIN_START) return
+        if (!flingEnabled || fingerVel.length() < InteractionController.FLING_MIN_START) return
         setInteractive(true, true) // the glide is still motion, so the render thread stays up for it
         flingVel = fingerVel
         flinging = true

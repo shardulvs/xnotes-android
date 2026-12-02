@@ -92,6 +92,8 @@ data class Preferences(
     val openInTabs: Boolean = false,
     /** Hold the screen awake while a note or canvas is open. */
     val keepScreenOn: Boolean = false,
+    /** A flick keeps the page gliding after the finger lifts. */
+    val scrollMomentum: Boolean = true,
     /** An imported Helix code theme's file path, or null for the built-in colours. */
     val codeThemePath: String? = null,
     /** The imported code theme's original file name, shown in preferences. */
@@ -195,6 +197,7 @@ data class Preferences(
             startFullscreen?.let { put("start_fullscreen", it) }
             if (openInTabs) put("open_in_tabs", true)
             if (keepScreenOn) put("keep_screen_on", true)
+            if (!scrollMomentum) put("scroll_momentum", false)
             codeThemePath?.let { put("code_theme_path", it) }
             codeThemeName?.let { put("code_theme_name", it) }
             put("default_code_language", defaultCodeLanguage)
@@ -332,6 +335,7 @@ data class Preferences(
                 startFullscreen = if (o.has("start_fullscreen")) o.getBoolean("start_fullscreen") else null,
                 openInTabs = o.optBoolean("open_in_tabs", false),
                 keepScreenOn = o.optBoolean("keep_screen_on", false),
+                scrollMomentum = o.optBoolean("scroll_momentum", true),
                 codeThemePath = o.optString("code_theme_path").ifEmpty { null },
                 codeThemeName = o.optString("code_theme_name").ifEmpty { null },
                 defaultCodeLanguage = o.optString("default_code_language", "cpp")

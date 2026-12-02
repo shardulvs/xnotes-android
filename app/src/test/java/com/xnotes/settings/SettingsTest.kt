@@ -29,6 +29,12 @@ class SettingsTest {
         assertEquals(com.xnotes.canvas.ViewSettings(invert = 95, keepImages = true), s.viewDefaultsDark)
     }
 
+    @Test fun scrollMomentumIsOnUntilTurnedOff() {
+        assertTrue(Settings.fromJson(JSONObject()).prefs.scrollMomentum)
+        val off = Settings(prefs = Preferences(scrollMomentum = false))
+        assertFalse(Settings.fromJson(off.toJson()).prefs.scrollMomentum)
+    }
+
     @Test fun viewDefaultsRoundTrip() {
         val original = Settings(
             viewDefaultsLight = com.xnotes.canvas.ViewSettings(
