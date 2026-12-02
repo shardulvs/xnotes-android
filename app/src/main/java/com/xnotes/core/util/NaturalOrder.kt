@@ -15,7 +15,7 @@ object NaturalOrder : Comparator<String> {
                 j = endB
                 continue
             }
-            val byChar = a[i].lowercaseChar().compareTo(b[j].lowercaseChar())
+            val byChar = rank(a[i]).compareTo(rank(b[j]))
             if (byChar != 0) return byChar
             i++
             j++
@@ -23,6 +23,9 @@ object NaturalOrder : Comparator<String> {
         val byRest = (a.length - i).compareTo(b.length - j)
         return if (byRest != 0) byRest else a.compareTo(b)
     }
+
+    // A number from any script sorts where ASCII digits do, or Hindi digits would sort by value against 5 but by code against letters.
+    private fun rank(c: Char): Char = if (c.isDigit()) '0' else c.lowercaseChar()
 
     private fun digitsEnd(s: String, from: Int): Int {
         var k = from
