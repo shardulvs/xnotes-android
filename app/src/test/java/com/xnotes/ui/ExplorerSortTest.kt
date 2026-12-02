@@ -88,4 +88,20 @@ class ExplorerSortTest {
             ),
         )
     }
+
+    @Test
+    fun namesSortNumbersByValue() {
+        val items = arrayOf(
+            entry("Semaine 10", isDir = true),
+            entry("semaine 2", isDir = true),
+            entry("Semaine 1", isDir = true),
+            entry("Semaine 11", isDir = true),
+            entry("Semaine 9", isDir = true),
+            entry("Semaine 02b", isDir = true),
+        )
+        assertEquals(
+            listOf("Semaine 1", "semaine 2", "Semaine 02b", "Semaine 9", "Semaine 10", "Semaine 11"),
+            order(ExplorerSortKey.NAME, descending = false, *items),
+        )
+    }
 }

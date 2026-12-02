@@ -1,5 +1,6 @@
 package com.xnotes.ui
 
+import com.xnotes.core.util.NaturalOrder
 import com.xnotes.settings.ExplorerSortKey
 
 /**
@@ -17,12 +18,12 @@ internal fun explorerComparator(
     createdOf: (BrowseEntry) -> Long,
 ): Comparator<BrowseEntry> {
     val base: Comparator<BrowseEntry> = when (key) {
-        ExplorerSortKey.NAME -> compareBy { it.name.lowercase() }
+        ExplorerSortKey.NAME -> compareBy(NaturalOrder) { it.name }
         ExplorerSortKey.MODIFIED -> compareBy({ it.modified }, { createdOf(it) })
         ExplorerSortKey.CREATED -> compareBy({ createdOf(it) }, { it.modified })
         ExplorerSortKey.SIZE -> compareBy({ it.size }, { createdOf(it) })
     }
-    val within = (if (descending) base.reversed() else base).thenBy { it.name.lowercase() }
+    val within = (if (descending) base.reversed() else base).thenBy(NaturalOrder) { it.name }
     if (!foldersFirst) return within
     return Comparator { a, b ->
         when {
