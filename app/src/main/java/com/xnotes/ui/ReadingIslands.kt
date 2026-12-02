@@ -172,7 +172,10 @@ private fun fade(reading: Boolean, shown: Boolean, ms: Int, easing: Easing): Ani
     else -> tween(HIDE_MS, easing = EaseIn)
 }
 
-/** The islands over a read-only note's pages; nothing while the note is written in. */
+/**
+ * The islands over a read-only note's pages; nothing while the note is written in, nor while its
+ * pane is not [focused] under the bar a split shares.
+ */
 @Composable
 internal fun BoxScope.ReadingIslands(
     editor: Editor,
@@ -183,18 +186,20 @@ internal fun BoxScope.ReadingIslands(
     onHome: () -> Unit,
     onClose: (() -> Unit)?,
     refocus: () -> Unit,
+    focused: Boolean = true,
 ) {
     val reading = editor.readOnly
-    LaunchedEffect(reading) {
+    LaunchedEffect(reading, focused) {
         chrome.awake = true
         chrome.scrubPage = -1
         chrome.typing = false
     }
-    // A tap on the pages shows or hides the islands, unless it only put the page field away; moving them hides the islands.
+    val focusedNow by rememberUpdatedState(focused)
+    // A tap on the pages shows or hides the islands, unless it only put the page field away or focused the pane; moving them hides the islands.
     DisposableEffect(editor) {
         var heldAtPress = false
         editor.onCanvasPress = {
-            heldAtPress = chrome.held
+            heldAtPress = chrome.held || !focusedNow
             chrome.typing = false
         }
         editor.onCanvasTap = { if (editor.readOnly && !heldAtPress) chrome.awake = !chrome.awake }
@@ -205,12 +210,14 @@ internal fun BoxScope.ReadingIslands(
             editor.onCanvasDrag = null
         }
     }
-    val shown = reading && chrome.awake
+    val present = reading && focused
+    val shown = present && chrome.awake
     val alpha = animateFloatAsState(if (shown) 1f else 0f, fade(reading, shown, SHOW_MS, EaseOut), label = "islandsAlpha")
     val drift = animateFloatAsState(if (shown) 0f else 1f, fade(reading, shown, SHOW_DRIFT_MS, Settle), label = "islandsDrift")
-    val gear = animateFloatAsState(if (reading) 1f else 0f, if (reading) tween(SHOW_MS, easing = EaseOut) else snap(), label = "gearAlpha")
+    val gear = animateFloatAsState(if (present) 1f else 0f, if (reading) tween(SHOW_MS, easing = EaseOut) else snap(), label = "gearAlpha")
     // Once faded out they leave, so a touch where they stood reaches the page.
     val gone by remember { derivedStateOf { alpha.value == 0f } }
+    val gearGone by remember { derivedStateOf { gear.value == 0f } }
     if (!reading) return
     val up = shown || !gone
 
@@ -230,7 +237,9 @@ internal fun BoxScope.ReadingIslands(
                 if (up) {
                     HomeIsland(editor, chrome, onHome, Modifier.layoutId(HOME).drifting(alpha, drift, -TOP_DRIFT))
                 }
-                GearIsland(editor, chrome, fullscreen, onToggleFullscreen, onImportTemplate, onClose, Modifier.layoutId(GEAR).graphicsLayer { this.alpha = gear.value })
+                if (present || !gearGone) {
+                    GearIsland(editor, chrome, fullscreen, onToggleFullscreen, onImportTemplate, onClose, Modifier.layoutId(GEAR).graphicsLayer { this.alpha = gear.value })
+                }
             }
             if (up) {
                 BottomIsland(editor, chrome, chapters, Modifier.drifting(alpha, drift, BOTTOM_DRIFT), refocus) { c ->

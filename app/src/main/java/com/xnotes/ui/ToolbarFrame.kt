@@ -111,7 +111,8 @@ internal val LocalToolbarCover = compositionLocalOf { PaddingValues(0.dp) }
  * [strip] runs along the bottom, over a floating bar or a band docked there, and in a row of its
  * own under a band on any other edge. A long press on the bar lifts it, and [onPlace] hears where it was put down. While
  * [reading], the bar fades off toward its edge, its room goes to the pages and [islands] lie over
- * the canvas in its place, covering nothing.
+ * the canvas in its place, covering nothing. With a [seat], the window draws the bar across the
+ * split instead, and the pane only keeps clear of it where it runs.
  */
 @Composable
 internal fun ColumnScope.ToolbarAround(
@@ -121,11 +122,13 @@ internal fun ColumnScope.ToolbarAround(
     strip: @Composable () -> Unit = {},
     reading: Boolean = false,
     islands: @Composable BoxScope.() -> Unit = {},
+    seat: SplitSeat? = null,
     content: @Composable (floatingBar: @Composable BoxScope.() -> Unit) -> Unit,
 ) {
     val look = LocalToolbarLook.current
     val move = remember { ToolbarMove() }
     move.onPlace = onPlace
+    val own = seat == null
     // The canvas keeps its view and the panels their state while the bar changes edge around them.
     val latest by rememberUpdatedState(content)
     val body = remember { movableContentOf<@Composable BoxScope.() -> Unit> { floatingBar -> latest(floatingBar) } }
@@ -133,12 +136,14 @@ internal fun ColumnScope.ToolbarAround(
     val depth = thickness + FLOAT_MARGIN
     val floats = look.floating && !reading
     val position = look.position
+    val under = seat?.under(position) ?: true
+    if (seat != null) SideEffect { seat.reportStrip(move.strip) }
     // A docked bar lies over the page as a band, so the pages scroll under it as they do a floating one.
     val px = with(LocalDensity.current) {
         when {
-            floats -> depth.toPx().toDouble()
-            !look.floating && !reading -> thickness.toPx().toDouble()
-            else -> 0.0
+            reading || !under -> 0.0
+            look.floating -> depth.toPx().toDouble()
+            else -> thickness.toPx().toDouble()
         }
     }
     // A band docked along the bottom keeps the edge, so the strip rides over the page just above it.
@@ -152,20 +157,7 @@ internal fun ColumnScope.ToolbarAround(
             else -> 0.0
         }
     }
-    val fade by animateFloatAsState(if (reading) 0f else 1f, tween(BAR_FADE_MS, easing = Ease), label = "barFade")
-    val drift by animateFloatAsState(if (reading) 1f else 0f, tween(BAR_DRIFT_MS, easing = Ease), label = "barDrift")
-    // The bar stays only to fade, and takes no touch meanwhile.
-    val barUp = !reading || fade > 0f
-    val leaving = Modifier.graphicsLayer {
-        alpha = fade
-        val d = BAR_DRIFT.toPx() * drift
-        when (position) {
-            ToolbarPosition.TOP -> translationY = -d
-            ToolbarPosition.BOTTOM -> translationY = d
-            ToolbarPosition.LEFT -> translationX = -d
-            ToolbarPosition.RIGHT -> translationX = d
-        }
-    }
+    val (barUp, leaving) = barLeaving(reading, position)
     // Overlays keep clear of the islands along the top as they do of a floating bar.
     val readingCover = PaddingValues(top = ISLAND_MARGIN + barMetrics(look.size).thickness)
     // Overlays keep clear of the strip too where it lies over the canvas.
@@ -178,12 +170,12 @@ internal fun ColumnScope.ToolbarAround(
             (if (position == ToolbarPosition.BOTTOM) px else 0.0) + stripPx,
         )
     }
-    CompositionLocalProvider(LocalToolbarMove provides move) {
+    CompositionLocalProvider(LocalToolbarMove provides move.takeIf { own }) {
         Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { move.area = it }) {
             if (!look.floating) {
                 // The band lies over the canvas along its edge; read-only, it fades out over the pages it gave its room to.
                 val docked: @Composable BoxScope.() -> Unit = {
-                    if (barUp) Box(Modifier.align(edgeOf(position)).zIndex(1f).then(leaving)) {
+                    if (own && barUp) Box(Modifier.align(edgeOf(position)).zIndex(1f).then(leaving)) {
                         bar()
                         if (reading) TouchSink()
                     }
@@ -195,7 +187,7 @@ internal fun ColumnScope.ToolbarAround(
                     }
                     islands()
                 }
-                CompositionLocalProvider(LocalToolbarCover provides if (reading) readingCover else edgeCover(position, thickness, stripCover)) {
+                CompositionLocalProvider(LocalToolbarCover provides if (reading) readingCover else edgeCover(position, if (under) thickness else 0.dp, stripCover)) {
                     Column(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f).fillMaxWidth()) { body(docked) }
                         // Under a band on any other edge, the strip takes its own row along the bottom.
@@ -203,16 +195,17 @@ internal fun ColumnScope.ToolbarAround(
                     }
                 }
             } else {
+                val clear = if (under) depth else 0.dp
                 val cover = when (position) {
-                    ToolbarPosition.TOP -> PaddingValues(top = depth)
-                    ToolbarPosition.BOTTOM -> PaddingValues(bottom = depth)
-                    ToolbarPosition.LEFT -> PaddingValues.Absolute(left = depth)
-                    ToolbarPosition.RIGHT -> PaddingValues.Absolute(right = depth)
+                    ToolbarPosition.TOP -> PaddingValues(top = clear)
+                    ToolbarPosition.BOTTOM -> PaddingValues(bottom = clear)
+                    ToolbarPosition.LEFT -> PaddingValues.Absolute(left = clear)
+                    ToolbarPosition.RIGHT -> PaddingValues.Absolute(right = clear)
                 }
-                CompositionLocalProvider(LocalToolbarCover provides if (reading) readingCover else edgeCover(position, depth, stripCover)) {
+                CompositionLocalProvider(LocalToolbarCover provides if (reading) readingCover else edgeCover(position, clear, stripCover)) {
                     Box(Modifier.fillMaxSize()) {
                         body {
-                            if (barUp) Box(Modifier.align(edgeOf(position)).padding(FLOAT_MARGIN).then(leaving)) {
+                            if (own && barUp) Box(Modifier.align(edgeOf(position)).padding(FLOAT_MARGIN).then(leaving)) {
                                 bar()
                                 if (reading) TouchSink()
                             }
@@ -223,7 +216,91 @@ internal fun ColumnScope.ToolbarAround(
                     }
                 }
             }
-            ToolbarLandingMark(move, look.size)
+            if (own) ToolbarLandingMark(move, look.size) { move.strip }
+        }
+    }
+}
+
+/**
+ * The one bar a side-by-side split shares, drawn by the window along its edge across both panes:
+ * a band the whole way, or a pill centred on the window. [bar] is the focused pane's, and while
+ * [reading] it fades as a read-only pane's own bar does. It sits over the panes but takes no touch
+ * off the bar itself.
+ */
+@Composable
+internal fun SplitToolbar(
+    split: SplitBar,
+    bar: @Composable () -> Unit,
+    reading: Boolean,
+    onPlace: (ToolbarPosition, floating: Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val look = LocalToolbarLook.current
+    val move = split.move
+    move.onPlace = onPlace
+    val position = look.position
+    val (barUp, leaving) = barLeaving(reading, position)
+    // A rail down a side stops above the strip row of the pane it runs beside.
+    val rail = with(LocalDensity.current) { split.stripBeside(position).toDp() }
+    CompositionLocalProvider(LocalToolbarMove provides move) {
+        Box(modifier.fillMaxSize().onGloballyPositioned { move.area = it }) {
+            if (barUp) {
+                val inset = if (look.floating) Modifier.padding(FLOAT_MARGIN) else Modifier.padding(bottom = if (position.vertical) rail else 0.dp)
+                Box(Modifier.align(edgeOf(position)).then(inset).then(leaving)) {
+                    bar()
+                    if (reading) TouchSink()
+                }
+            }
+            ToolbarLandingMark(move, look.size) { split.stripBeside(it) }
+        }
+    }
+}
+
+/** The bar a side-by-side split shares, and what the window needs of each pane to lay it out. */
+internal class SplitBar {
+    val move = ToolbarMove()
+    private var firstStrip by mutableIntStateOf(0)
+    private var secondStrip by mutableIntStateOf(0)
+
+    /** How tall the strip row is in px of the pane a bar docked on [position] runs beside, or 0. */
+    fun stripBeside(position: ToolbarPosition): Int = when (position) {
+        ToolbarPosition.LEFT -> firstStrip
+        ToolbarPosition.RIGHT -> secondStrip
+        else -> 0
+    }
+
+    internal fun report(first: Boolean, strip: Int) {
+        if (first) firstStrip = strip else secondStrip = strip
+    }
+}
+
+/** A pane's place under a [SplitBar]: the first (left) pane, or the second. */
+internal class SplitSeat(val bar: SplitBar, val first: Boolean) {
+    /** Whether the bar on [position] runs over this pane: a band along the top or bottom spans both. */
+    fun under(position: ToolbarPosition): Boolean = when (position) {
+        ToolbarPosition.LEFT -> first
+        ToolbarPosition.RIGHT -> !first
+        else -> true
+    }
+
+    fun reportStrip(strip: Int) = bar.report(first, strip)
+}
+
+/** Whether a bar leaving for read-only is still up, and the fade and drift toward [position] it leaves by. */
+@Composable
+private fun barLeaving(reading: Boolean, position: ToolbarPosition): Pair<Boolean, Modifier> {
+    val fade by animateFloatAsState(if (reading) 0f else 1f, tween(BAR_FADE_MS, easing = Ease), label = "barFade")
+    val drift by animateFloatAsState(if (reading) 1f else 0f, tween(BAR_DRIFT_MS, easing = Ease), label = "barDrift")
+    // The bar stays only to fade, and takes no touch meanwhile.
+    val up = !reading || fade > 0f
+    return up to Modifier.graphicsLayer {
+        alpha = fade
+        val d = BAR_DRIFT.toPx() * drift
+        when (position) {
+            ToolbarPosition.TOP -> translationY = -d
+            ToolbarPosition.BOTTOM -> translationY = d
+            ToolbarPosition.LEFT -> translationX = -d
+            ToolbarPosition.RIGHT -> translationX = d
         }
     }
 }
@@ -314,9 +391,12 @@ internal class ToolbarMove {
 /** The move a toolbar's long press drives; null where a bar cannot be carried. */
 internal val LocalToolbarMove = staticCompositionLocalOf<ToolbarMove?> { null }
 
-/** The outline of where a carried bar would land: the whole edge docked, or as long as its tools floating. */
+/**
+ * The outline of where a carried bar would land: the whole edge docked, or as long as its tools
+ * floating. [stripAt] is how tall the strip row is beside a bar docked on an edge.
+ */
 @Composable
-private fun BoxScope.ToolbarLandingMark(move: ToolbarMove, size: ToolbarSize) {
+private fun BoxScope.ToolbarLandingMark(move: ToolbarMove, size: ToolbarSize, stripAt: (ToolbarPosition) -> Int) {
     val landing = move.landing ?: return
     val accent = LocalPalette.current.accent.toComposeColor()
     val thickness = barMetrics(size).thickness
@@ -330,7 +410,7 @@ private fun BoxScope.ToolbarLandingMark(move: ToolbarMove, size: ToolbarSize) {
         else -> Modifier.padding(FLOAT_MARGIN).width(length).height(thickness)
     }
     // A bar docked on another edge stops at the strip docked along the bottom; any other landing has the strip over it.
-    val strip = if (landing.floating || landing.position == ToolbarPosition.BOTTOM) 0.dp else with(LocalDensity.current) { move.strip.toDp() }
+    val strip = if (landing.floating || landing.position == ToolbarPosition.BOTTOM) 0.dp else with(LocalDensity.current) { stripAt(landing.position).toDp() }
     Box(Modifier.align(edgeOf(landing.position)).padding(bottom = strip).then(frame).background(accent.copy(alpha = 0.22f), shape).border(2.dp, accent, shape))
 }
 
