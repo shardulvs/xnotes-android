@@ -928,6 +928,7 @@ class FlowLayout(private val measurer: TextMeasurer, private val math: MathTypes
             quoteId = quoteId,
             quoteBar = contentRect.left,
             callout = para.quote?.kind,
+            done = para.list == ListKind.CHECK && para.checked,
         )
     }
 

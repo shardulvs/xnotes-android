@@ -99,6 +99,8 @@ class PlacedLine(
     val quoteBar: Double = 0.0,
     /** The callout's kind, null for a plain quote. */
     val callout: CalloutKind? = null,
+    /** Part of a ticked to-do, so its text draws faded and struck through. */
+    val done: Boolean = false,
 ) {
     val height: Double get() = bottom - top
 
