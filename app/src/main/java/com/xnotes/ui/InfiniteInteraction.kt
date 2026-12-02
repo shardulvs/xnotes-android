@@ -7,6 +7,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import com.xnotes.canvas.HandleId
 import com.xnotes.canvas.InteractionController
+import com.xnotes.canvas.PinchGate
 import com.xnotes.canvas.ResizeMath
 import com.xnotes.canvas.SelectionMath
 import com.xnotes.canvas.StylusButtonLatch
@@ -317,6 +318,7 @@ class InfiniteInteraction(
     private var pinchInitDist = 1.0
     private var pinchInitZoom = 1.0
     private var pinchAnchorContent = Pt.ZERO
+    private val pinchGate = PinchGate()
 
     // The view as this touch went down, put back if Android takes the touch back (see takeBackTouch).
     private var downScroll = Pt.ZERO
@@ -698,7 +700,7 @@ class InfiniteInteraction(
     private fun handleUp(e: MotionEvent) {
         cancelLongPress()
         val wasMoving = (mode == CanvasPointerMode.PAN && singleFingerPanAllowed() && !panFromPenButton) ||
-            (mode == CanvasPointerMode.PINCH && pinchPanAllowed())
+            (mode == CanvasPointerMode.PINCH && pinchGate.engaged && pinchPanAllowed())
         // A pan that never moved is a tap, and a tap on a pill plays it, as a finger opens links on a note.
         val panTap = mode == CanvasPointerMode.PAN && !panFromPenButton && panWasTap(e.getX(0).toDouble(), e.getY(0).toDouble())
         // A tape lies over whatever else the tap could reach, so it takes the tap first.
@@ -1955,17 +1957,30 @@ class InfiniteInteraction(
         pinchInitDist = a.distanceTo(b).coerceAtLeast(1.0)
         pinchInitZoom = viewport.zoom
         pinchAnchorContent = viewport.viewportToContent(mid)
+        pinchGate.start(a, b)
+        startTrackingVelocity(mid.x, mid.y)
+    }
+
+    /** The fingers just left the still zone: the pinch starts from where they are, so the view does not jump. */
+    private fun engagePinch(dist: Double, mid: Pt) {
+        pinchInitDist = dist
+        pinchInitZoom = viewport.zoom
+        pinchAnchorContent = viewport.viewportToContent(mid)
         startTrackingVelocity(mid.x, mid.y)
     }
 
     private fun updatePinch(e: MotionEvent) {
         if (e.pointerCount < 2) return
-        onUserMovedView()
         val a = Pt(e.getX(0).toDouble(), e.getY(0).toDouble())
         val b = Pt(e.getX(1).toDouble(), e.getY(1).toDouble())
         val dist = a.distanceTo(b)
         if (dist < 1e-3) return
         val mid = (a + b) * 0.5
+        if (!pinchGate.engaged) {
+            if (!pinchGate.passes(a, b)) return
+            engagePinch(dist, mid)
+        }
+        onUserMovedView()
         trackVelocity(mid.x, mid.y)
         // Zoom about the pinch's own midpoint, and let that midpoint drag the canvas at the same
         // time: the content under the fingers stays under the fingers whether they spread or slide.

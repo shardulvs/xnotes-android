@@ -379,7 +379,7 @@ class InteractionController(
 
     // PINCH
     private var pinchInitDist = 1.0
-    private var pinchInitMid = Pt.ZERO
+    private val pinchGate = PinchGate()
     private var pinchInitZoom = 1.0
     private var pinchAnchorContent = Pt.ZERO
 
@@ -4682,7 +4682,15 @@ class InteractionController(
         pinchInitDist = a.distanceTo(b).coerceAtLeast(1.0)
         pinchInitZoom = state.zoom
         pinchAnchorContent = state.viewportToContent(mid)
-        pinchInitMid = mid
+        pinchGate.start(a, b)
+        startTrackingVelocity(mid.x, mid.y)
+    }
+
+    /** The fingers just left the still zone: the pinch starts from where they are, so the view does not jump. */
+    private fun engagePinch(dist: Double, mid: Pt) {
+        pinchInitDist = dist
+        pinchInitZoom = state.zoom
+        pinchAnchorContent = state.viewportToContent(mid)
         startTrackingVelocity(mid.x, mid.y)
     }
 
@@ -4695,14 +4703,18 @@ class InteractionController(
 
     private fun updatePinch(e: MotionEvent) {
         if (e.pointerCount < 2) return
-        onUserMovedView?.invoke()
         val a = Pt(e.getX(0).toDouble(), e.getY(0).toDouble())
         val b = Pt(e.getX(1).toDouble(), e.getY(1).toDouble())
         val dist = a.distanceTo(b)
         if (dist < 1e-3) return
         val mid = (a + b) * 0.5
+        if (!pinchGate.engaged) {
+            if (!pinchGate.passes(a, b)) return
+            engagePinch(dist, mid)
+        }
+        onUserMovedView?.invoke()
         trackVelocity(mid.x, mid.y)
-        noteViewDragged(abs(dist - pinchInitDist) > TAP_SLOP || mid.distanceTo(pinchInitMid) > TAP_SLOP)
+        noteViewDragged(true)
         // Zoom lock: pan only (keep the initial zoom).
         val raw = (pinchInitZoom * (dist / pinchInitDist)).coerceIn(state.minZoom, state.maxZoom)
         val wasFit = state.fitWidthActive || state.fitHeightActive
@@ -4765,7 +4777,7 @@ class InteractionController(
         }
         onViewChanged()
         requestRender()
-        if (!pinchPanAllowed()) return
+        if (!pinchGate.engaged || !pinchPanAllowed()) return
         when {
             state.overscrollY > 0.0 -> releaseOverscroll()
             !state.verticalScroll && state.flipOffsetX != 0.0 -> endPanPaginated()
