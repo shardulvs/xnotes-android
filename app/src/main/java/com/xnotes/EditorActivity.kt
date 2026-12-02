@@ -1539,7 +1539,7 @@ private const val MIN_PANE_RATIO = 0.18f
 /** How wide the divider is to a finger. Mostly empty around the line, so it is easy to catch. */
 private val DIVIDER = 16.dp
 
-/** The accent line drawn down the middle of the divider, the same weight as a pane's focus line. */
+/** The line drawn down the middle of the divider, the same weight as a pane's focus line. */
 private val DIVIDER_LINE = 2.dp
 
 /** The hairline along the top of each split pane, in the accent over the focused one. */
@@ -1926,19 +1926,18 @@ private fun SplitDivider(
             },
         contentAlignment = Alignment.Center,
     ) {
-        // The line itself: thin, accent, and running the whole way, so it closes the frame the two
-        // panes' focus lines start along their toolbars. The empty margin either side of it is what
-        // the finger actually catches.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .padding(
-                    horizontal = if (sideBySide) (DIVIDER - DIVIDER_LINE) / 2 else 0.dp,
-                    vertical = if (sideBySide) 0.dp else (DIVIDER - DIVIDER_LINE) / 2,
-                )
-                .clip(RoundedCornerShape(DIVIDER_LINE / 2))
-                .background(palette.accent.toComposeColor()),
-        )
+        // The line itself: thin, in the border colour, and running the whole way, so only the focus
+        // line along the top is accent. Stacked, the lower pane's focus line is the seam, so none is
+        // drawn over it. The empty margin either side is what the finger actually catches.
+        if (sideBySide) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = (DIVIDER - DIVIDER_LINE) / 2)
+                    .clip(RoundedCornerShape(DIVIDER_LINE / 2))
+                    .background(palette.border.toComposeColor()),
+            )
+        }
     }
 }
 
