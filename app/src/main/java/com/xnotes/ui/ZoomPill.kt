@@ -48,7 +48,7 @@ interface ZoomPillHost {
 }
 
 /** How long the pill stays after the zoom last changed, so the lock can be reached once the fingers lift. */
-private const val LINGER_MS = 2500L
+private const val LINGER_MS = 1500L
 
 /**
  * The live zoom during a pinch, and a lock to keep it. It shows on any pinch, locked too, so a
