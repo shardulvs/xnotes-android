@@ -861,4 +861,14 @@ class StrokeEngineTest {
         assertTrue("the stroke has to open broad, not climb out of a hole",
             g.hw(0) > 0.95 * 3.0 * (1.0 + ds))
     }
+
+    @Test
+    fun meanWidthIsTheWidthTheStrokeDrew() {
+        val line = { p: Double -> listOf(Sample(0.0, 0.0, p), Sample(50.0, 0.0, p), Sample(100.0, 0.0, p)) }
+        assertEquals(6.0, StrokeEngine.meanWidth(line(0.3), 6.0, pressureEnabled = false, m = 0.35), 1e-9)
+        assertEquals(6.0, StrokeEngine.meanWidth(line(1.0), 6.0, pressureEnabled = true, m = 0.35), 1e-9)
+        assertEquals(6.0 * 0.35, StrokeEngine.meanWidth(line(0.0), 6.0, pressureEnabled = true, m = 0.35), 1e-9)
+        val half = StrokeEngine.meanWidth(line(0.5), 6.0, pressureEnabled = true, m = 0.35)
+        assertEquals(6.0 * (0.35 + 0.65 * 0.5), half, 1e-9)
+    }
 }

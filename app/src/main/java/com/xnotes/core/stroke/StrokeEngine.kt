@@ -209,6 +209,23 @@ object StrokeEngine {
     }
 
     /**
+     * The width [path] draws on average along its length, pressure included and direction left
+     * out: how thick a shape snapped from it is, so it reads as the same line.
+     */
+    fun meanWidth(path: List<Sample>, baseWidth: Double, pressureEnabled: Boolean, m: Double): Double {
+        if (!pressureEnabled || path.isEmpty()) return baseWidth
+        fun w(s: Sample) = 2.0 * halfWidth(baseWidth, true, m, 0.0, s.pressure, 0.0)
+        var sum = 0.0
+        var length = 0.0
+        for (i in 1 until path.size) {
+            val d = hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y)
+            sum += (w(path[i - 1]) + w(path[i])) / 2.0 * d
+            length += d
+        }
+        return if (length > 0.0) sum / length else w(path.last())
+    }
+
+    /**
      * Half-width at a point (spec 03 step 5), given smoothed [pressure] and the
      * tangent's y-component [ty]. The pure-pressure half-width (caps and the
      * single-sample dot) uses `ty = 0`.
