@@ -10461,7 +10461,13 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         if (!extend && stepOutOfMath(delta)) return
         if (!extend && stepIntoMath(delta)) return
         val flow = liveFlow
-        val g = (flow.globalOffset(flowText.selection.end) + delta)
+        val at = flowText.selection.end
+        val text = flow.paragraphs.getOrNull(at.para)?.plainText()
+        if (text != null && (if (delta > 0) at.offset < text.length else at.offset > 0)) {
+            flowMoveTo(FlowPos(at.para, com.xnotes.core.text.Graphemes.step(text, at.offset, delta)), extend)
+            return
+        }
+        val g = (flow.globalOffset(at) + delta)
             .coerceIn(0, flow.globalOffset(flow.endPos()))
         flowMoveTo(flow.posAtGlobal(g), extend)
     }

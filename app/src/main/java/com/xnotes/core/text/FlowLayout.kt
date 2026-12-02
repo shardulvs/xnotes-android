@@ -925,6 +925,7 @@ class FlowLayout(private val measurer: TextMeasurer, private val math: MathTypes
             mathStarts = mathStarts.toIntArray(),
             font = lineFont(shape, bl.startChar),
             rule = para.rule,
+            inner = Graphemes.inner(shape.text, bl.startChar, bl.endChar),
             quoteId = quoteId,
             quoteBar = contentRect.left,
             callout = para.quote?.kind,

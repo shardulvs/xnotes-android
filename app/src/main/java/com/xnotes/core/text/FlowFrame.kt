@@ -93,6 +93,8 @@ class PlacedLine(
     val font: FontSpec = FontSpec(TextFlow.DEFAULT_SIZE_PT),
     /** A horizontal rule's line, drawn across [codeLeft]..[codeRight]. */
     val rule: Boolean = false,
+    /** Paragraph-local offsets inside a cluster, sorted: no caret lands there. */
+    val inner: IntArray = IntArray(0),
     /** Which quote or callout of the flow this line sits in, counted in order, or -1. */
     val quoteId: Int = -1,
     /** Where that container's bar stands. */
@@ -116,6 +118,7 @@ class PlacedLine(
         var best = 0
         var bestD = Double.MAX_VALUE
         for (k in xs.indices) {
+            if (inner.isNotEmpty() && java.util.Arrays.binarySearch(inner, startChar + k) >= 0) continue
             val d = kotlin.math.abs(x - xs[k])
             if (d < bestD) {
                 bestD = d
