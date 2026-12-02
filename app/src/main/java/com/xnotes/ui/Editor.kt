@@ -5815,10 +5815,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         for (e in entries) {
             if (e.parentDocId == targetParentDocId) { moved++; continue }
             if (e.isDir && com.xnotes.core.util.DocKeys.within(targetParentDocId, browseDocId(e.documentUri))) continue
-            if (!moveDocumentInto(treeUri, e.documentUri, e.parentDocId, targetParentDocId)) continue
+            val name = moveDocumentAs(treeUri, e.documentUri, e.name, e.isDir, e.parentDocId, targetParentDocId) ?: continue
             moved++
             val c = e.color ?: continue
-            carried[e.name] = c
+            carried[name] = c
             cleared.getOrPut(e.parentDocId) { HashMap() }[e.name] = null
         }
         for ((parent, changes) in cleared) setItemColors(treeUri, parent, changes)
@@ -5877,21 +5877,42 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     }
 
     /** Moves [sourceUri] from [sourceParentDocId] into [targetParentDocId] within [treeUri]; follows the open note. IO. */
-    fun moveDocumentInto(treeUri: String, sourceUri: String, sourceParentDocId: String, targetParentDocId: String): Boolean = runCatching {
+    fun moveDocumentInto(treeUri: String, sourceUri: String, sourceParentDocId: String, targetParentDocId: String): Boolean {
         // Pasting a cut into the folder the items already live in is a no-op (and SAF would reject the
         // same-parent move), so report success without touching anything.
-        if (sourceParentDocId == targetParentDocId) return@runCatching true
+        if (sourceParentDocId == targetParentDocId) return true
+        val src = android.net.Uri.parse(sourceUri)
+        val name = queryDisplayName(src) ?: return false
+        val isDir = appContext.contentResolver.getType(src) == android.provider.DocumentsContract.Document.MIME_TYPE_DIR
+        return moveDocumentAs(treeUri, sourceUri, name, isDir, sourceParentDocId, targetParentDocId) != null
+    }
+
+    /** Moves [sourceUri] into [targetParentDocId], as "Name (2)" when its [name] is taken there; returns the name it landed under. IO. */
+    private fun moveDocumentAs(
+        treeUri: String, sourceUri: String, name: String, isDir: Boolean, sourceParentDocId: String, targetParentDocId: String,
+    ): String? = runCatching {
+        if (sourceParentDocId == targetParentDocId) return@runCatching name
         val tree = android.net.Uri.parse(treeUri)
+        val resolver = appContext.contentResolver
         val sourceParent = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, sourceParentDocId)
         val target = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, targetParentDocId)
-        val newUri = android.provider.DocumentsContract.moveDocument(appContext.contentResolver, android.net.Uri.parse(sourceUri), sourceParent, target)
-        if (newUri != null && state.document.path == sourceUri) {
+        var uri = android.net.Uri.parse(sourceUri)
+        val taken = childRows(tree, targetParentDocId).mapTo(HashSet()) { it.second.lowercase() }
+        val free = if (name.lowercase() in taken) freeName(name, taken, splitExtension = !isDir) else name
+        if (free != name) uri = android.provider.DocumentsContract.renameDocument(resolver, uri, free) ?: return@runCatching null
+        val newUri = runCatching { android.provider.DocumentsContract.moveDocument(resolver, uri, sourceParent, target) }.getOrNull()
+        if (newUri == null) {
+            if (free != name) runCatching { android.provider.DocumentsContract.renameDocument(resolver, uri, name) }
+            return@runCatching null
+        }
+        if (state.document.path == sourceUri) {
             state.document.path = newUri.toString()
             if (autosaveUri == sourceUri) autosaveUri = newUri.toString()
+            if (free != name) { state.document.displayName = free; title = state.document.title }
         }
-        newUri?.let { onDocumentMoved(sourceUri, it.toString()) }
-        newUri != null
-    }.getOrDefault(false)
+        onDocumentMoved(sourceUri, newUri.toString(), free.takeIf { it != name })
+        free
+    }.getOrNull()
 
     // --- autosave (notes living in the granted folder write back automatically) ---
 
