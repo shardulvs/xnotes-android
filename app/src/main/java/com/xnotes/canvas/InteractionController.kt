@@ -339,6 +339,7 @@ class InteractionController(
     /** Viewport px of the last point that re-armed the dwell timer (sub-slop jitter doesn't reset it). */
     private var dwellAnchor = Pt.ZERO
     /** True for the current stroke when snapping is allowed (pref on, an ink pen, not a straight line). */
+    private var shapeAnchor = Pt.ZERO // where the shape being drawn was pressed
     private var dwellEligible = false
     /** A mid-stroke snap auto-selected a shape; show its menu once the pen lifts (endDraw). */
     private var snappedSelectionPendingMenu = false
@@ -2760,6 +2761,7 @@ class InteractionController(
         clearSelection()
         val startLocal = state.toPageSpace(pageIndex, content)
         pendingShape = shapeConfig.startShape(startLocal, inkColor, shapeConfig.strokeWidth)
+        shapeAnchor = startLocal
         shapePageIndex = pageIndex
         mode = PointerMode.SHAPE
         requestRender()
@@ -2769,7 +2771,9 @@ class InteractionController(
         val shape = pendingShape ?: return
         val pi = shapePageIndex ?: return
         if (state.pageRects.getOrNull(pi) == null) return
-        shape.end = ResizeMath.drawnEnd(shape, state.toPageSpace(pi, content), shapeConfig.perfect)
+        val (start, end) = ResizeMath.drawnFrame(shape, shapeAnchor, state.toPageSpace(pi, content), shapeConfig.perfect, shapeConfig.fromCentre)
+        shape.start = start
+        shape.end = end
         shapeConfig.followDrag(shape)
         requestRender()
     }
@@ -2791,7 +2795,7 @@ class InteractionController(
             setSelection(listOf(Selected(pi, shape)))
             refreshSelectionMenu()
         } else if (shape != null && pi != null) {
-            shapeTap(pi, shape.start)
+            shapeTap(pi, shapeAnchor)
         }
         requestRender()
     }

@@ -8,9 +8,11 @@ import com.xnotes.core.model.CanvasItem
 import com.xnotes.core.model.ImageItem
 import com.xnotes.core.model.ShapeItem
 import com.xnotes.core.model.TextItem
+import com.xnotes.core.shapes.ShapeKind
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sin
 
@@ -270,6 +272,31 @@ object ResizeMath {
             kind.keepsAspect -> aspectCorner(shape.start, pen, 1.0)
             else -> pen
         }
+    }
+
+    /**
+     * Both corners of a shape pressed at [anchor] and drawn out to [pen]. [fromCentre] grows a closed
+     * shape about the press point: a perfect ellipse puts the pen on its edge, anything else on a corner.
+     */
+    fun drawnFrame(shape: ShapeItem, anchor: Pt, pen: Pt, perfect: Boolean, fromCentre: Boolean): Pair<Pt, Pt> {
+        val kind = shape.shape
+        if (!fromCentre || kind.isEndpointShape) return anchor to drawnEnd(shape, pen, perfect)
+        val aspect = when {
+            perfect -> kind.perfectAspect(shape.n)
+            kind.keepsAspect -> 1.0
+            else -> null
+        }
+        val dx = pen.x - anchor.x
+        val dy = pen.y - anchor.y
+        val corner = when {
+            aspect == null -> pen
+            kind == ShapeKind.ELLIPSE -> {
+                val ry = hypot(dx / aspect, dy)
+                Pt(anchor.x + (if (dx < 0) -1 else 1) * ry * aspect, anchor.y + (if (dy < 0) -1 else 1) * ry)
+            }
+            else -> aspectCorner(anchor, pen, aspect)
+        }
+        return Pt(2 * anchor.x - corner.x, 2 * anchor.y - corner.y) to corner
     }
 
     /** [p] pinned to an exact horizontal or vertical run from [anchor] when it lands within

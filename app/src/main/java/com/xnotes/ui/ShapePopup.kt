@@ -75,7 +75,12 @@ fun ShapeConfigPopup(editor: ToolPopupHost, onDismiss: () -> Unit) {
         MenuCard(buildList<MenuGroup> {
             if (!connecting && chip.counted) add { CountRow(config) { emit(config.copy(n = it)) } }
             if (!connecting && !config.placesCorners) {
-                add { MenuSwitch(stringResource(R.string.caption_perfect), config.perfect) { emit(config.copy(perfect = it)) } }
+                add {
+                    MenuSwitch(stringResource(R.string.caption_perfect), config.perfect) { emit(config.copy(perfect = it)) }
+                    if (!chip.kind.isEndpointShape) {
+                        MenuSwitch(stringResource(R.string.caption_from_centre), config.fromCentre) { emit(config.copy(fromCentre = it)) }
+                    }
+                }
             }
             add {
                 MenuSlider(stringResource(R.string.caption_width), config.strokeWidth.toFloat(), 1f..20f, step = ToolConversions.WIDTH_STEP.toFloat()) {

@@ -295,6 +295,7 @@ class InfiniteInteraction(
     // Hold-still-to-snap: a freehand stroke that stops moving becomes the shape it looks like.
     private val handler = Handler(Looper.getMainLooper())
     private var dwellRunnable: Runnable? = null
+    private var shapeAnchor = Pt.ZERO // where the shape being drawn was pressed
     private var dwellEligible = false
     private var dwellAnchor = Pt.ZERO
 
@@ -1585,6 +1586,7 @@ class InfiniteInteraction(
         val cfg = shapeConfig()
         val at = viewport.viewportToContent(Pt(vx, vy))
         pendingShape = cfg.startShape(at, inkColor(), cfg.strokeWidth)
+        shapeAnchor = at
         mode = CanvasPointerMode.SHAPE
         setInteractive(false, false)
         onPendingShape(pendingShape)
@@ -1594,7 +1596,9 @@ class InfiniteInteraction(
     private fun extendShape(vx: Double, vy: Double) {
         val shape = pendingShape ?: return
         val cfg = shapeConfig()
-        shape.end = ResizeMath.drawnEnd(shape, viewport.viewportToContent(Pt(vx, vy)), cfg.perfect)
+        val (start, end) = ResizeMath.drawnFrame(shape, shapeAnchor, viewport.viewportToContent(Pt(vx, vy)), cfg.perfect, cfg.fromCentre)
+        shape.start = start
+        shape.end = end
         cfg.followDrag(shape)
         onPendingShape(shape)
         requestRender()
@@ -1611,7 +1615,7 @@ class InfiniteInteraction(
             selection()?.select(listOf(shape))
             onSelectionChanged()
         } else if (shape != null) {
-            shapeTap(shape.start)
+            shapeTap(shapeAnchor)
         }
         requestRender()
     }

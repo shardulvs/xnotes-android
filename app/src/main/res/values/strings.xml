@@ -317,6 +317,7 @@
     <string name="increase">Increase</string>
     <string name="caption_fill">Fill</string>
     <string name="caption_perfect">Perfect</string>
+    <string name="caption_from_centre">From centre</string>
     <string name="caption_opacity">Opacity</string>
     <string name="caption_dashed">Dashed</string>
     <string name="default_suffix">"  (default)"</string>
