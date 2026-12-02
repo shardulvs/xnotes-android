@@ -207,4 +207,18 @@ class ResizeMathTest {
         assertEquals(Pt(100.0, 100.0), s)
         assertEquals(Pt(130.0, 160.0), e)
     }
+    @Test fun heldLineEndpointSnapsWithoutMovingItsStart() {
+        val start = Pt(10.0, 20.0)
+        val line = ShapeItem(ShapeKind.LINE, start, Pt(110.0, 20.0), Rgba(10, 20, 30), 3.0)
+        for ((pen, expected) in listOf(
+            Pt(210.0, 24.0) to Pt(210.0, 20.0),
+            Pt(13.0, -100.0) to Pt(10.0, -100.0),
+            Pt(-80.0, 80.0) to Pt(-80.0, 80.0),
+            start to start,
+        )) {
+            line.end = ResizeMath.snapAxis(line.start, pen)
+            assertEquals(start, line.start)
+            assertEquals(expected, line.end)
+        }
+    }
 }

@@ -323,6 +323,7 @@ class InteractionController(
             if (value == null) frontInk?.abandon()
         }
     private var strokePageIndex: Int? = null
+    private var heldLine: ShapeItem? = null
 
     /** Event time of the live stroke's first sample; later samples store `eventTime − this` (the speed pen reads it). */
     private var strokeStartTimeMs = 0L
@@ -1167,6 +1168,11 @@ class InteractionController(
     }
 
     private fun handlePointerUp(e: MotionEvent) {
+        if (heldLine != null && e.getPointerId(e.actionIndex) == drawingPointerId) {
+            if (isCancelledLift(e)) abortGesture() else endDraw(e)
+            requestRender()
+            return
+        }
         if (mode == PointerMode.RULER_TRANSFORM) {
             // One finger lifted: fall back to a single-finger move with whichever finger remains.
             val up = e.actionIndex
@@ -1422,6 +1428,13 @@ class InteractionController(
     private fun extendDraw(e: MotionEvent) {
         val idx = e.findPointerIndex(drawingPointerId)
         if (idx < 0) return
+        heldLine?.let { line ->
+            val pi = strokePageIndex ?: return
+            val at = state.viewportToContent(Pt(e.getX(idx).toDouble(), e.getY(idx).toDouble()))
+            line.end = ResizeMath.snapAxis(line.start, state.toPageSpace(pi, at))
+            requestRender()
+            return
+        }
         for (h in 0 until e.historySize) {
             addStrokePoint(
                 e.getHistoricalX(idx, h).toDouble(),
@@ -1611,6 +1624,11 @@ class InteractionController(
             e.getX(idx).toDouble(), e.getY(idx).toDouble(),
             if (drawingIsStylus) e.getPressure(idx).toDouble() else 1.0, e.eventTime, force = true,
         )
+        heldLine?.let { line ->
+            val pi = strokePageIndex
+            heldLine = null
+            if (pi != null && line.start.distanceTo(line.end) > SHAPE_MIN_DRAG) commitSnapped(pi, line, haptic = false)
+        }
         // A mid-stroke snap already committed a shape and cleared liveStroke, so this block is
         // skipped and the freehand stroke is intentionally not also committed.
         val stroke = liveStroke
@@ -1706,8 +1724,8 @@ class InteractionController(
 
     /** Replace the (uncommitted) live stroke with a recognized [ShapeItem], as one undoable add. */
     private fun commitRecognizedShape(stroke: Stroke, pageIndex: Int, rec: RecognizedShape) {
-        val page = state.document.pages.getOrNull(pageIndex) ?: return
-        if (stroke.tool == Tool.HIGHLIGHTER) return commitSnapped(stroke, pageIndex, HighlighterShape.trace(stroke, rec) ?: return)
+        if (state.document.pages.getOrNull(pageIndex) == null) return
+        if (stroke.tool == Tool.HIGHLIGHTER) return commitSnapped(pageIndex, HighlighterShape.trace(stroke, rec) ?: return)
         val strokeWidth = snappedShapeWidth(stroke)
         val color = stroke.config.rgba // the as-drawn ink colour (not renderColor's alpha-scaled one)
         val dashed = stroke.tool == Tool.DASHED // a dashed pen snaps to a dashed shape
@@ -1716,11 +1734,21 @@ class InteractionController(
             color, strokeWidth, shapeConfig.fillFor(rec.kind, color), stroke.config.neon, stroke.config.neonStrength,
             dashed, stroke.config.dashLength, stroke.config.dashGap,
         )
-        commitSnapped(stroke, pageIndex, shape)
+        if (rec.kind == ShapeKind.LINE && crossedSegments.isEmpty()) {
+            // Keep the draw gesture (and its palm rejection) until the pen lifts.
+            heldLine = shape
+            liveStroke = null
+            dwellEligible = false
+            cancelDwell()
+            onHaptic()
+            requestRender()
+            return
+        }
+        commitSnapped(pageIndex, shape)
     }
 
-    /** Swap the live [stroke] for [item], as one undoable add, and select it. */
-    private fun commitSnapped(stroke: Stroke, pageIndex: Int, item: CanvasItem) {
+    /** Commit a recognized [item] as one undoable add, and select it. */
+    private fun commitSnapped(pageIndex: Int, item: CanvasItem, haptic: Boolean = true) {
         val page = state.document.pages.getOrNull(pageIndex) ?: return
         page.items.add(item)
         state.appendToCache(page, item)
@@ -1736,7 +1764,7 @@ class InteractionController(
         setSelection(listOf(Selected(pageIndex, item)))
         snappedSelectionPendingMenu = true
         onContentChanged()
-        onHaptic()
+        if (haptic) onHaptic()
         requestRender()
     }
 
@@ -3847,6 +3875,7 @@ class InteractionController(
         dismissPressAt = null
         // Abort the in-progress gesture (keep eraser removals); commit any text edit.
         commitTextEdit()
+        heldLine = null
         liveStroke = null
         strokePageIndex = null
         pendingShape = null
@@ -4720,6 +4749,7 @@ class InteractionController(
         clearOverscroll()
         cancelDwell()
         clearFading()
+        heldLine = null
         crossedSegments.clear() // they belong to the outgoing document, whose history is gone
         crossedPieces.clear()
         dwellEligible = false
@@ -4748,6 +4778,7 @@ class InteractionController(
     // --- PINCH ---
 
     private fun beginPinch(e: MotionEvent) {
+        heldLine = null
         liveStroke = null
         strokePageIndex = null
         dropTapeDraft()
@@ -4889,6 +4920,7 @@ class InteractionController(
         looseBefore = null
         endFollow()
         pushStrokeEdit(null) // a cancelled crossing still left segments on the pages behind it
+        heldLine = null
         liveStroke = null
         strokePageIndex = null
         snapEngaged = false
@@ -4980,6 +5012,7 @@ class InteractionController(
             if (frontInk?.live != true) {
                 liveStroke?.let { stroke -> paintClippedToPage(r, strokePageIndex) { state.paintLiveStroke(r, stroke) } }
             }
+            heldLine?.let { line -> paintClippedToPage(r, strokePageIndex) { line.paint(r) } }
             pendingShape?.let { shape -> paintClippedToPage(r, shapePageIndex) { shape.paint(r) } }
             pendingTape?.let { tape -> paintClippedToPage(r, tapePageIndex) { tape.paint(r) } }
             connectorDraft?.let { d -> paintClippedToPage(r, connectorPage) { d.connector.paint(r) } }

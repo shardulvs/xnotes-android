@@ -304,6 +304,7 @@ class InfiniteInteraction(
 
     // The stroke being drawn, live until the pen lifts.
     private var liveStroke: Stroke? = null
+    private var heldLine: ShapeItem? = null
     private var drawingPointerId = -1
     private var drawingIsStylus = false
     private var strokeStartTimeMs = 0L
@@ -464,6 +465,8 @@ class InfiniteInteraction(
         dismissPressAt = null
         panVel = Pt.ZERO
         liveStroke = null
+        if (heldLine != null) onPendingShape(null)
+        heldLine = null
         endLift()
         onWetStroke(null)
         onLiftSelection(emptyList(), LiftTransform.NONE)
@@ -693,6 +696,16 @@ class InfiniteInteraction(
     }
 
     private fun handlePointerUp(e: MotionEvent) {
+        if (heldLine != null && e.getPointerId(e.actionIndex) == drawingPointerId) {
+            if (InteractionController.isCancelledLift(e)) abortGesture() else {
+                endDraw(e)
+                mode = CanvasPointerMode.IDLE
+                setInteractive(false, true)
+                onSelectionChanged()
+                requestRender()
+            }
+            return
+        }
         if (mode != CanvasPointerMode.PINCH) return
         // Dropping to one finger continues as a pan from wherever that finger is, so a pinch that
         // relaxes into a drag does not jump.
@@ -837,6 +850,12 @@ class InfiniteInteraction(
     private fun extendDraw(e: MotionEvent) {
         val idx = e.findPointerIndex(drawingPointerId)
         if (idx < 0) return
+        heldLine?.let { line ->
+            line.end = ResizeMath.snapAxis(line.start, viewport.viewportToContent(Pt(e.getX(idx).toDouble(), e.getY(idx).toDouble())))
+            onPendingShape(line)
+            requestRender()
+            return
+        }
         // Historical points first: the digitizer batches several samples into one event, and
         // dropping them coarsens a fast stroke into visible chords.
         for (h in 0 until e.historySize) {
@@ -898,6 +917,16 @@ class InfiniteInteraction(
     private fun endDraw(e: MotionEvent) {
         cancelDwell()
         dwellEligible = false
+        heldLine?.let { line ->
+            heldLine = null
+            onPendingShape(null)
+            if (line.start.distanceTo(line.end) > InteractionController.SHAPE_MIN_DRAG) {
+                onCommitShape(line)
+                selection()?.select(listOf(line))
+                onSelectionChanged()
+            }
+            return
+        }
         val idx = e.findPointerIndex(drawingPointerId).coerceAtLeast(0)
         addStrokePoint(
             e.getX(idx).toDouble(), e.getY(idx).toDouble(),
@@ -1846,6 +1875,12 @@ class InfiniteInteraction(
         onWetStroke(null)
         dwellEligible = false
         cancelDwell()
+        if (shape is ShapeItem && rec.kind == ShapeKind.LINE) {
+            heldLine = shape
+            onPendingShape(shape)
+            requestRender()
+            return
+        }
         onCommitShape(shape)
         mode = CanvasPointerMode.IDLE
         // Leave the new shape selected, as a note does, so it can be resized or turned straight
@@ -1900,6 +1935,8 @@ class InfiniteInteraction(
 
     /** Drop the wet stroke without committing it, when a second finger turns the gesture into a zoom. */
     private fun abandonStroke() {
+        if (heldLine != null) onPendingShape(null)
+        heldLine = null
         liveStroke = null
         onWetStroke(null)
     }
