@@ -67,6 +67,8 @@ class InfiniteInteraction(
     private val requestRender: () -> Unit,
     /** Called whenever the view moved, so the host can refresh a zoom readout or schedule a save. */
     private val onViewChanged: () -> Unit = {},
+    /** Two fingers just moved enough to be a pinch: surface the zoom pill. */
+    private val onPinchEngaged: () -> Unit = {},
     /** True while a gesture or a glide is live, so the renderer can keep drawing every refresh. */
     private val setInteractive: (Boolean, Boolean) -> Unit = { _, _ -> },
     /** The style the armed tool draws with, including the toolbar's active ink colour. */
@@ -1967,6 +1969,7 @@ class InfiniteInteraction(
         pinchInitZoom = viewport.zoom
         pinchAnchorContent = viewport.viewportToContent(mid)
         startTrackingVelocity(mid.x, mid.y)
+        onPinchEngaged()
     }
 
     private fun updatePinch(e: MotionEvent) {

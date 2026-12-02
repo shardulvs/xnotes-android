@@ -102,6 +102,7 @@ import com.xnotes.ui.Editor
 import com.xnotes.ui.Toolbar
 import com.xnotes.ui.ReadingIslands
 import com.xnotes.ui.ToolbarAround
+import com.xnotes.ui.ZoomPill
 import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.XnotesTheme
@@ -1687,6 +1688,7 @@ private fun EditorPane(
                         com.xnotes.ui.CropOverlay(canvas)
                         com.xnotes.ui.TextStyleBar(canvas)
                         com.xnotes.ui.LongPressMenu(canvas, onInsertImageAt = { c -> actions.onInsertCanvasImage(editor, c) })
+                        ZoomPill(canvas)
                         com.xnotes.ui.CanvasDebugOverlay(canvas)
                     }
                 }
@@ -1775,7 +1777,7 @@ private fun EditorPane(
                             com.xnotes.ui.EmojiMenu(editor)
                             com.xnotes.ui.FlowTableMenu(editor)
                             com.xnotes.ui.TableChrome(editor)
-                            ZoomLockHint(editor)
+                            ZoomPill(editor)
                         }
                     }
                     // The panel follows the toolbar: floating beside a floating bar, docked beside a docked one.
@@ -1955,66 +1957,6 @@ private fun PdfBatchExportDialog(p: com.xnotes.platform.PdfBatch.Progress, onCan
         keepScreenOn = true,
         onCancel = onCancel,
     )
-}
-
-/**
- * Transient zoom-lock affordance, centred just below the toolbar. Appears when a pinch snaps to
- * fit-to-width ([Editor.zoomLockHint] bumps) and auto-dismisses after a moment. Tapping toggles the
- * zoom lock, so the same chip both locks and unlocks; each tap re-arms the dismiss timer so it
- * lingers long enough to tap again.
- */
-@Composable
-private fun BoxScope.ZoomLockHint(editor: Editor) {
-    val palette = LocalPalette.current
-    var visible by remember { mutableStateOf(false) }
-    // Bumped on the initial fit-width snap and on every tap; (re)starts the auto-dismiss timer below.
-    var armToken by remember { mutableStateOf(0) }
-    LaunchedEffect(editor.zoomLockHint) {
-        if (editor.zoomLockHint > 0) {
-            visible = true
-            armToken++
-        }
-    }
-    LaunchedEffect(armToken) {
-        if (armToken > 0) {
-            delay(2500)
-            visible = false
-        }
-    }
-    // Breaking past the fit-width magnet dismisses the hint at once.
-    LaunchedEffect(editor.zoomLockHintDismiss) {
-        if (editor.zoomLockHintDismiss > 0) visible = false
-    }
-    val locked = editor.zoomLocked
-    AnimatedVisibility(
-        visible = visible,
-        modifier = Modifier.align(Alignment.TopCenter).padding(com.xnotes.ui.LocalToolbarCover.current).padding(top = 8.dp),
-        enter = fadeIn(),
-        exit = fadeOut(),
-    ) {
-        Row(
-            modifier = Modifier
-                .clip(MaterialTheme.shapes.small)
-                .background(palette.surface.toComposeColor())
-                .border(1.dp, palette.border.toComposeColor(), MaterialTheme.shapes.small)
-                .clickable { editor.toggleZoomLock(); armToken++ }
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                if (locked) XnotesIcons.lock else XnotesIcons.unlock,
-                contentDescription = if (locked) stringResource(R.string.unlock_zoom) else stringResource(R.string.lock_zoom_fit_width),
-                tint = (if (locked) palette.accent else palette.textDim).toComposeColor(),
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                if (locked) stringResource(R.string.unlock_zoom) else stringResource(R.string.lock_zoom),
-                color = palette.text.toComposeColor(),
-                fontSize = 13.sp,
-            )
-        }
-    }
 }
 
 /** Queries the storage provider for a document's user-visible file name, if available. */

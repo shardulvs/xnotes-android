@@ -320,7 +320,7 @@ private val sharedRecents = androidx.compose.runtime.mutableStateOf<List<com.xno
 enum class Pane { PRIMARY, SECONDARY }
 
 @Stable
-class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, SelectionMenuHost, LongPressMenuHost, TextEditHost, SwatchStore, ColorDropHost, AudioHost, CropHost {
+class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, SelectionMenuHost, LongPressMenuHost, TextEditHost, SwatchStore, ColorDropHost, AudioHost, CropHost, ZoomPillHost {
 
     private val appContext = context.applicationContext
 
@@ -594,17 +594,14 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** Whether and how tinted the chrome is glass, [Preferences.liquidGlass] and [Preferences.glassIntensity]. */
     var glassLook by mutableStateOf(com.xnotes.ui.glass.GlassLook())
         private set
-    var zoomPercent by mutableStateOf(100)
+    override var zoomPercent by mutableStateOf(100)
         private set
 
-    /** Bumped each time a pinch snaps to fit-to-width; the toolbar's transient lock hint observes
-     *  this to (re)show itself and re-arm its auto-dismiss timer. */
-    var zoomLockHint by mutableStateOf(0)
+    override var zoomPillShown by mutableStateOf(0)
         private set
 
-    /** Bumped when a pinch breaks past the fit-to-width magnet; the lock hint observes this to
-     *  dismiss itself immediately. */
-    var zoomLockHintDismiss by mutableStateOf(0)
+    /** The fit magnet the view sits on, as its short label, or null between them. */
+    override var zoomFit by mutableStateOf<Int?>(null)
         private set
     var pageIndex by mutableStateOf(0)
         private set
@@ -679,7 +676,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         private set
     /** Flipped by the open dialog's Cancel so a slow open is discarded instead of swapped in. */
     private val openCancelled = java.util.concurrent.atomic.AtomicBoolean(false)
-    var zoomLocked by mutableStateOf(false)
+    override var zoomLocked by mutableStateOf(false)
         private set
 
     /** Whether [viewDefaults] is the dark and OLED set rather than the light one. */
@@ -1110,8 +1107,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         requestRender = { onRender() },
         onContentChanged = { refreshContent() },
         onViewChanged = { refreshView() },
-        onFitWidthSnapped = { showZoomLockHint() },
-        onFitWidthReleased = { hideZoomLockHint() },
+        onPinchEngaged = { zoomPillShown++ },
         onSelectionChanged = { selected -> hasSelection = selected; flowSelTick++; refreshTextBar() },
         onToolChanged = { t ->
             tool = t
@@ -3305,6 +3301,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         followNotePeek()
         if (!canvasTouched) settlePdfTextMenu()
         zoomPercent = (state.zoom * 100).roundToInt()
+        zoomFit = when {
+            state.fitWidthActive -> R.string.fit_width_short
+            state.fitHeightActive -> R.string.fit_height_short
+            else -> null
+        }
         pageIndex = state.currentPageIndex()
         warmVisibleLinks(pageIndex)
         if (controller.isEditingText) editingField = controller.editingField()
@@ -7989,7 +7990,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     fun nextPage() { state.goToPage(state.nextPageIndex(state.currentPageIndex())); afterView() }
     fun goToPage(index: Int) { state.goToPage(index); afterView() }
 
-    fun toggleZoomLock() {
+    override fun toggleZoomLock() {
         zoomLocked = !zoomLocked
         state.zoomLocked = zoomLocked
     }
@@ -8005,12 +8006,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     }
 
     override fun setAllTapePeeled(peeled: Boolean) = controller.setAllTapePeeled(peeled)
-
-    /** Show (or re-arm) the transient "lock zoom" hint after a pinch snaps to fit-to-width. */
-    fun showZoomLockHint() { zoomLockHint += 1 }
-
-    /** Dismiss the "lock zoom" hint when a pinch breaks past the fit-to-width magnet. */
-    fun hideZoomLockHint() { zoomLockHintDismiss += 1 }
 
     // --- pages ---
 

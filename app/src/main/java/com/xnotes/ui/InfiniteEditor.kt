@@ -83,7 +83,7 @@ import com.xnotes.ui.theme.Palette
 /** How near ink a finger tap during playback may land to play from it, in dp. */
 private const val INK_TAP_DP = 8.0
 
-class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongPressMenuHost, TextEditHost, ColorDropHost, AudioHost, CropHost {
+class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongPressMenuHost, TextEditHost, ColorDropHost, AudioHost, CropHost, ZoomPillHost {
 
     private val appContext = context.applicationContext
 
@@ -112,6 +112,7 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         viewport = view.viewport,
         requestRender = { view.publish() },
         onViewChanged = { onViewChanged() },
+        onPinchEngaged = { zoomPillShown++ },
         setInteractive = { active, linger -> view.setInteractive(active, linger) },
         configFor = { configFor(it) },
         onWetStroke = { publishWetStroke(it) },
@@ -166,12 +167,18 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
     private var detectShapes = false
 
     /** Live zoom, mirrored into Compose so a readout can follow a pinch frame by frame. */
-    var zoomPercent by mutableStateOf(100)
+    override var zoomPercent by mutableStateOf(100)
         private set
 
     /** Zoom lock: pinch and the zoom buttons stop changing the zoom, as in the paged editor. */
-    var zoomLocked by mutableStateOf(false)
+    override var zoomLocked by mutableStateOf(false)
         private set
+
+    override var zoomPillShown by mutableStateOf(0)
+        private set
+
+    /** A canvas has no fit magnets, so the pill always reads a percentage. */
+    override val zoomFit: Int? get() = null
 
     var title by mutableStateOf("Untitled")
         private set
@@ -2142,7 +2149,7 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         this.detectShapes = detectShapes
     }
 
-    fun toggleZoomLock() {
+    override fun toggleZoomLock() {
         zoomLocked = !zoomLocked
         interaction.zoomLocked = zoomLocked
     }

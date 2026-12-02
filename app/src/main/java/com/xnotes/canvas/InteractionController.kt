@@ -160,10 +160,8 @@ class InteractionController(
     private val requestRender: () -> Unit,
     private val onContentChanged: () -> Unit = {},
     private val onViewChanged: () -> Unit = {},
-    /** A pinch just snapped the view to fit-to-width (newly): surface the lock hint. */
-    private val onFitWidthSnapped: () -> Unit = {},
-    /** A pinch broke past the fit-to-width magnet: dismiss the lock hint. */
-    private val onFitWidthReleased: () -> Unit = {},
+    /** Two fingers just moved enough to be a pinch: surface the zoom pill. */
+    private val onPinchEngaged: () -> Unit = {},
     private val onSelectionChanged: (Boolean) -> Unit = {},
     private val onToolChanged: (Tool) -> Unit = {},
     private val onTextEditStart: (EditingField?) -> Unit = {},
@@ -4692,6 +4690,7 @@ class InteractionController(
         pinchInitZoom = state.zoom
         pinchAnchorContent = state.viewportToContent(mid)
         startTrackingVelocity(mid.x, mid.y)
+        onPinchEngaged()
     }
 
     /** Tells [onUserDraggedView] the first time this touch has [moved] the view past tap range. */
@@ -4717,20 +4716,12 @@ class InteractionController(
         noteViewDragged(true)
         // Zoom lock: pan only (keep the initial zoom).
         val raw = (pinchInitZoom * (dist / pinchInitDist)).coerceIn(state.minZoom, state.maxZoom)
-        val wasFit = state.fitWidthActive || state.fitHeightActive
-        // Magnetic fit: the live zoom sticks to fit-width — and, paginated, fit-height — while
-        // within the band (pinch past it to break free). The lock hint surfaces the moment a
-        // magnet grabs and is dismissed the moment it breaks free. A locked pinch is pan-only,
-        // so it never snaps.
+        // Magnetic fit: the live zoom sticks to fit-width, and paginated fit-height, while within
+        // the band (pinch past it to break free). A locked pinch is pan-only, so it never snaps.
         val z = if (state.zoomLocked) pinchInitZoom else state.snapZoomToFit(raw)
         // A two-finger pan held at its zoom (locked, or on a fit magnet) keeps prefetching like a one-finger one.
         if (z != pinchInitZoom) state.zoomingInProgress = true
         state.zoom = z
-        if (!state.zoomLocked) {
-            val nowFit = state.fitWidthActive || state.fitHeightActive
-            if (!wasFit && nowFit) onFitWidthSnapped()
-            else if (wasFit && !nowFit) onFitWidthReleased()
-        }
         if (pinchPanAllowed()) {
             val targetX = pinchAnchorContent.x * z - mid.x
             val targetY = pinchAnchorContent.y * z - mid.y
