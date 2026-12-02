@@ -228,7 +228,7 @@ object ToolConversions {
     }
 
     /** Every ink width slider moves in these steps, so the width its label shows is the width drawn. */
-    const val WIDTH_STEP = 0.5
+    const val WIDTH_STEP = 1.0
 
     /** [value] on the [WIDTH_STEP] grid, held inside the tool's own range. */
     fun snapWidth(tool: Tool, value: Double): Double {

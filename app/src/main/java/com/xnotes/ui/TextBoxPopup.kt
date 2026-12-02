@@ -52,7 +52,7 @@ internal fun BoxStyleCard(style: BoxStyle, recents: List<Rgba>, onChange: (BoxSt
         add {
             MenuSlider(
                 stringResource(R.string.box_thickness), style.borderWidth.toFloat(), 0f..BoxStyle.MAX_BORDER.toFloat(),
-                step = 0.5f, onChangeFinished = { onChange(style, false) },
+                onChangeFinished = { onChange(style, false) },
             ) { onChange(style.copy(borderWidth = it.toDouble()), true) }
         }
         add {
