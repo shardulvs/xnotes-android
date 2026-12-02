@@ -426,6 +426,15 @@ fun PreferencesPane(
                 Chip(stringResource(R.string.tap_opens), !prefs.tapPreviews) { updateHome(prefs.copy(tapPreviews = false)) }
                 Chip(stringResource(R.string.tap_previews), prefs.tapPreviews) { updateHome(prefs.copy(tapPreviews = true)) }
             }
+            FieldLabel(stringResource(R.string.pref_import_pdfs))
+            OptionDropdown(
+                listOf(
+                    "ask" to stringResource(R.string.import_as_ask),
+                    "pdf" to stringResource(R.string.import_as_pdf),
+                    "note" to stringResource(R.string.import_as_note),
+                ),
+                prefs.importPdfAs,
+            ) { updateHome(prefs.copy(importPdfAs = it)) }
             FieldLabel(stringResource(R.string.pref_keep_deleted))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(stringResource(R.string.off), prefs.trashDays == 0) { updateHome(prefs.copy(trashDays = 0)) }

@@ -1182,6 +1182,10 @@
     <string name="last_folder">Last folder</string>
     <string name="recent_and_pinned">Recent &amp; pinned</string>
     <string name="pref_tapping_file">Tapping a file</string>
+    <string name="pref_import_pdfs">Imported PDFs become</string>
+    <string name="import_as_ask">Ask each time</string>
+    <string name="import_as_pdf">PDF</string>
+    <string name="import_as_note">Note</string>
     <string name="tap_opens">Opens it</string>
     <string name="tap_previews">Shows a preview</string>
     <string name="pref_keep_deleted">Keep deleted items</string>

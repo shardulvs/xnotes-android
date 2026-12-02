@@ -1884,17 +1884,22 @@ private fun ExplorerSection(
                 if (n > 0) editor.message = context.resources.getQuantityString(R.plurals.imported_pdfs, n, n)
             }
         }
-        SheetDialog(
-            title = pluralStringResource(R.plurals.import_pdfs_title, pendingImports.size, pendingImports.size),
-            onDismiss = { editor.requestImports(emptyList()) },
-            foot = {
-                DialogButtons {
-                    DialogButton(stringResource(R.string.keep_as_pdf), ButtonKind.CHOICE) { land(asPdf = true) }
-                    DialogButton(stringResource(R.string.make_a_note), ButtonKind.CHOICE) { land(asPdf = false) }
-                }
-                SheetButton(stringResource(R.string.cancel), Modifier.fillMaxWidth()) { editor.requestImports(emptyList()) }
-            },
-        )
+        // The Preferences answer stands in for the question when one is set.
+        if (prefs.importPdfAs != "ask") {
+            LaunchedEffect(pendingImports) { land(asPdf = prefs.importPdfAs == "pdf") }
+        } else {
+            SheetDialog(
+                title = pluralStringResource(R.plurals.import_pdfs_title, pendingImports.size, pendingImports.size),
+                onDismiss = { editor.requestImports(emptyList()) },
+                foot = {
+                    DialogButtons {
+                        DialogButton(stringResource(R.string.keep_as_pdf), ButtonKind.CHOICE) { land(asPdf = true) }
+                        DialogButton(stringResource(R.string.make_a_note), ButtonKind.CHOICE) { land(asPdf = false) }
+                    }
+                    SheetButton(stringResource(R.string.cancel), Modifier.fillMaxWidth()) { editor.requestImports(emptyList()) }
+                },
+            )
+        }
     }
 
     val pendingImport = editor.pendingImport
@@ -1932,6 +1937,9 @@ private fun ExplorerSection(
     // actually being written, so only the "Importing…" dialog shows.
     if ((createMode == CreateMode.CANVAS || createMode == CreateMode.FOLDER || pendingImport != null) && !editor.importing) {
         val isFolder = pendingImport == null && createMode == CreateMode.FOLDER
+        // A PDF coming in is asked whether it stays a PDF unless Preferences already says; text only ever becomes a note.
+        val pdfIn = pendingImport != null && !pendingImport.markdown
+        val keepPdf = pdfIn && prefs.importPdfAs == "pdf"
         val default = when {
             pendingImport != null -> pendingImport.defaultName // import names default to the source file
             createMode == CreateMode.FILE || createMode == CreateMode.CANVAS ->
@@ -1949,10 +1957,10 @@ private fun ExplorerSection(
             confirmLabel = when {
                 pendingImport == null -> stringResource(R.string.create)
                 pendingImport.markdown -> stringResource(R.string.save)
+                keepPdf -> stringResource(R.string.keep_as_pdf)
                 else -> stringResource(R.string.make_a_note)
             },
-            // A PDF coming in stays a PDF or becomes a note, asked every time; text only ever becomes a note.
-            secondLabel = if (pendingImport != null && !pendingImport.markdown) stringResource(R.string.keep_as_pdf) else null,
+            secondLabel = if (pdfIn && prefs.importPdfAs == "ask") stringResource(R.string.keep_as_pdf) else null,
             onSecond = { n ->
                 scope.launch {
                     val uri = editor.commitImportAsync(root, currentDocId, n, asPdf = true)
@@ -1972,7 +1980,7 @@ private fun ExplorerSection(
                     pendingImport != null -> scope.launch {
                         // Land the import in the current folder; it opens only when the user taps it.
                         // commitImportAsync drives the "Importing…" dialog and runs the copy off-thread.
-                        val uri = editor.commitImportAsync(root, currentDocId, n)
+                        val uri = editor.commitImportAsync(root, currentDocId, n, asPdf = keepPdf)
                         when {
                             uri != null -> refreshKey++
                             editor.pendingImport != null -> fieldError = context.getString( // genuine failure; keep the prompt
