@@ -1513,7 +1513,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         state, pdfTexts, frame = { publishedFlow?.frame }, onViewChanged = { refreshView() }, requestRender = { onRender() },
     ).also { controller.searchTints = it }
 
-    private val markupOverlay = com.xnotes.canvas.MarkupOverlay(state) { pdfPageFilter() }.also { controller.markupOverlay = it }
+    private val markupOverlay = com.xnotes.canvas.MarkupOverlay(state) { pdfPageFilter() }.also {
+        controller.markupOverlay = it
+        controller.pdfFilter = { pdfPageFilter() }
+    }
 
     private val noteIcons = com.xnotes.canvas.NoteIcons(state).also { controller.noteIcons = it }
 

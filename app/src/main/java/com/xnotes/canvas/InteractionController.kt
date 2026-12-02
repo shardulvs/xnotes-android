@@ -215,6 +215,12 @@ class InteractionController(
     /** A finger tap on page [page]'s top-right corner, which bookmarks it or takes its bookmarks off. */
     var onBookmarkCorner: ((page: Int) -> Unit)? = null
 
+    /** The View menu's PDF colour filter, which decides how dark a PDF page's paper shows. */
+    var pdfFilter: (() -> PdfPageFilter)? = null
+
+    /** This frame's chrome colour, from [chromeColor]. */
+    private var chrome: Rgba = Rgba(0, 0, 0)
+
     /** PDF text selection: a free pointer's long press on a PDF page selects there (installed by the Editor). */
     var pdfText: PdfTextController? = null
 
@@ -1296,6 +1302,28 @@ class InteractionController(
         return Rect.ltrb(min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y))
     }
 
+    /** The accent made to read on the paper under the chrome now: the band's, the lasso's, the selection's or the view's. */
+    private fun chromeColor(): Rgba {
+        val at = when {
+            mode == PointerMode.BAND -> bandRect?.center
+            mode == PointerMode.LASSO_DRAW -> lassoPoints.firstOrNull()
+            selection.isNotEmpty() -> selectionChromeBox()?.center
+            else -> screenshotRect?.center
+        } ?: state.visibleContentRect().center
+        return chromeOver(state.pageIndexAtContent(at)?.let { shownPaper(it) } ?: state.palette.desk)
+    }
+
+    private fun chromeOver(paper: Rgba): Rgba = ChromeInk.over(paper, state.palette.accent, state.palette.isDark)
+
+    /** The paper page [i] shows: a PDF page's white through the View filter, else the page's own colour. */
+    private fun shownPaper(i: Int): Rgba {
+        val page = state.document.pages.getOrNull(i) ?: return state.palette.paper
+        if (page.pdfPage == null) return state.paperColor(page)
+        val white = Rgba(255, 255, 255)
+        val m = pdfFilter?.invoke()?.pageMatrix ?: return white
+        return PdfColorFilter.apply(m, white)
+    }
+
     /** A ribbon on each bookmarked page in view. */
     private fun drawBookmarkRibbons(r: Renderer) {
         val marks = state.document.bookmarks
@@ -1304,7 +1332,7 @@ class InteractionController(
         for (i in state.drawablePageRange()) {
             if (marks.none { it.page == i }) continue
             val ribbon = BookmarkCorner.ribbon(pageOnScreen(i) ?: continue, dp)
-            r.fillPolygon(ribbon, state.palette.accent)
+            r.fillPolygon(ribbon, chromeOver(shownPaper(i)))
         }
     }
 
@@ -1982,7 +2010,7 @@ class InteractionController(
     }
 
     /** The hairline that frame is drawn in: thin and low in contrast, so the text reads through it. */
-    private fun boxFramePen(): Pen = Pen(state.palette.accent.withAlpha(BOX_FRAME_ALPHA), 1.0, cosmetic = true)
+    private fun boxFramePen(): Pen = Pen(chrome.withAlpha(BOX_FRAME_ALPHA), 1.0, cosmetic = true)
 
     /** The lone selected connector, whose chrome is its own handles rather than a box. */
     private fun loneConnector(): Selected? = selection.singleOrNull()?.takeIf { it.item is ConnectorItem }
@@ -2601,7 +2629,7 @@ class InteractionController(
         val shape = sel.item as ShapeItem
         if (state.pageRects.getOrNull(sel.pageIndex) == null) return
         val ot = com.xnotes.core.infinite.OverlayTessellator
-        val accent = state.palette.accent
+        val accent = chrome
         for (d in shape.edgeDots(ot.EDGE_DOT_MIN_PX / state.zoom)) {
             r.fillCircle(state.fromPageSpace(sel.pageIndex, d.at), ot.EDGE_DOT_PX / 2.0 / state.zoom, accent.withAlpha(140))
         }
@@ -2948,7 +2976,7 @@ class InteractionController(
     /** A cross on every connection point of the pages in view, and a ring on each lit one. */
     private fun drawConnectionMarks(r: Renderer) {
         val ot = com.xnotes.core.infinite.OverlayTessellator
-        val accent = state.palette.accent
+        val accent = chrome
         val view = Rect.fromPoints(state.viewportToContent(Pt.ZERO), state.viewportToContent(Pt(state.viewportW.toDouble(), state.viewportH.toDouble())))
         val pen = Pen(accent, ot.MARK_LINE_PX, cosmetic = true)
         val arm = ot.MARK_PX / 2.0 / state.zoom
@@ -3586,7 +3614,7 @@ class InteractionController(
         val c = sel.item as ConnectorItem
         val page = state.document.pages[sel.pageIndex]
         val ot = com.xnotes.core.infinite.OverlayTessellator
-        val accent = state.palette.accent
+        val accent = chrome
         val z = state.zoom
         fun at(p: Pt) = state.fromPageSpace(sel.pageIndex, p)
         for (d in c.midpointDots()) r.fillCircle(at(d), ot.EDGE_DOT_PX / 2.0 / z, accent.withAlpha(140))
@@ -4879,6 +4907,7 @@ class InteractionController(
 
     fun drawOverlay(r: Renderer) {
         val origin = state.origin()
+        chrome = chromeColor()
         r.withSave {
             r.translate(origin.x, origin.y)
             r.scale(state.zoom, state.zoom)
@@ -4961,7 +4990,7 @@ class InteractionController(
                 if (mode != PointerMode.SHOT) {
                     val side = HANDLE_SIZE / state.zoom
                     for (h in ResizeMath.boxHandles(shot)) {
-                        r.fillRect(Rect(h.content.x - side / 2, h.content.y - side / 2, side, side), state.palette.accent)
+                        r.fillRect(Rect(h.content.x - side / 2, h.content.y - side / 2, side, side), chrome)
                     }
                 }
             }
@@ -4995,8 +5024,8 @@ class InteractionController(
                         val base = ResizeMath.obbTopMid(obb)
                         val stemTop = Pt(base.x + moveOffset.x, base.y + moveOffset.y)
                         val grip = Pt(rp.x + moveOffset.x, rp.y + moveOffset.y)
-                        r.strokePolyline(listOf(grip, stemTop), Pen(state.palette.accent, 1.3, cosmetic = true))
-                        r.fillCircle(grip, side * 0.6, state.palette.accent)
+                        r.strokePolyline(listOf(grip, stemTop), Pen(chrome, 1.3, cosmetic = true))
+                        r.fillCircle(grip, side * 0.6, chrome)
                     }
                 }
                 val round = loneTextBox() != null
@@ -5004,9 +5033,9 @@ class InteractionController(
                     val c = Pt(h.content.x + moveOffset.x, h.content.y + moveOffset.y)
                     if (round) {
                         r.fillCircle(c, side * BOX_HANDLE_RADIUS + BOX_HANDLE_RING / state.zoom, state.palette.paper)
-                        r.fillCircle(c, side * BOX_HANDLE_RADIUS, state.palette.accent)
+                        r.fillCircle(c, side * BOX_HANDLE_RADIUS, chrome)
                     } else {
-                        r.fillRect(Rect(c.x - side / 2, c.y - side / 2, side, side), state.palette.accent)
+                        r.fillRect(Rect(c.x - side / 2, c.y - side / 2, side, side), chrome)
                     }
                 }
                 drawEditDots(r)
@@ -5045,7 +5074,7 @@ class InteractionController(
      * in device px, which is what the conversion here produces.
      */
     private fun chromePen(width: Double): Pen = Pen(
-        state.palette.accent,
+        chrome,
         width,
         cosmetic = true,
         dashed = true,

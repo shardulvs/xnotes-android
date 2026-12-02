@@ -1549,7 +1549,8 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
     private fun publishOverlay() {
         hasSelection = !selection.isEmpty
         refreshSelectionMenu()
-        val accent = palette?.accent ?: InkPalette.DEFAULT
+        // The canvas has one paper, so the chrome takes one colour that reads on it.
+        val accent = palette?.let { com.xnotes.canvas.ChromeInk.over(document.background.paperColor ?: it.paper, it.accent, it.isDark) } ?: InkPalette.DEFAULT
         val zoom = viewport.zoom
         // A lasso drag owns the buffer on its own: it clears the selection when it starts and no
         // marquee can be out at the same time, so nothing else needs a place in the same publish.
