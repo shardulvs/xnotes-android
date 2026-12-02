@@ -96,6 +96,13 @@ class Ruler {
         return null
     }
 
+    /** Keep [center] inside the clear area [l]..[r] x [t]..[b], half a band in from its edges. */
+    fun clampCenter(l: Double, t: Double, r: Double, b: Double) {
+        val m = thicknessPx / 2.0
+        fun fit(v: Double, lo: Double, hi: Double) = if (lo > hi) (lo + hi) / 2.0 else v.coerceIn(lo, hi)
+        center = Pt(fit(center.x, l + m, r - m), fit(center.y, t + m, b - m))
+    }
+
     /** Place a sensible default ruler the first time it is shown. */
     fun placeDefault(viewportW: Double, viewportH: Double, density: Double) {
         center = Pt(viewportW / 2.0, viewportH * 0.45)

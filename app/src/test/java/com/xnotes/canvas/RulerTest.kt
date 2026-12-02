@@ -146,4 +146,14 @@ class RulerTest {
         turn(snap, 60, 88, msPerDeg = 8)
         assertEquals(84.0, turn(snap, 88, 84, msPerDeg = 300, startMs = 1000), 1e-9)
     }
+
+    @Test
+    fun theCentreStaysClearOfTheChrome() {
+        val r = Ruler().apply { thicknessPx = 100.0; center = Pt(500.0, 20.0) }
+        r.clampCenter(0.0, 80.0, 1000.0, 800.0)
+        assertEquals(Pt(500.0, 130.0), r.center)
+        r.center = Pt(-40.0, 900.0)
+        r.clampCenter(0.0, 80.0, 1000.0, 800.0)
+        assertEquals(Pt(50.0, 750.0), r.center)
+    }
 }

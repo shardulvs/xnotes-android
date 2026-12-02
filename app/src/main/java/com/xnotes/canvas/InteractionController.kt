@@ -692,6 +692,7 @@ class InteractionController(
         if (ruler.visible && !ruler.initialized) {
             ruler.placeDefault(state.viewportW.toDouble(), state.viewportH.toDouble(), state.devicePxPerDp)
         }
+        if (ruler.visible) clampRuler()
         requestRender()
     }
 
@@ -1132,7 +1133,7 @@ class InteractionController(
             PointerMode.DRAW -> extendDraw(e)
             PointerMode.PAN -> extendPan(vx, vy)
             PointerMode.PINCH -> updatePinch(e)
-            PointerMode.RULER_MOVE -> { ruler.center = Pt(vx, vy) + rulerGrabOffset; requestRender() }
+            PointerMode.RULER_MOVE -> { ruler.center = Pt(vx, vy) + rulerGrabOffset; clampRuler(); requestRender() }
             PointerMode.RULER_TRANSFORM -> updateRulerTransform(e)
             PointerMode.RULER_ROTATE -> updateRulerRotate(e)
             PointerMode.ERASE -> eraseAt(vx, vy)
@@ -5114,12 +5115,16 @@ class InteractionController(
         val b = Pt(e.getX(1).toDouble(), e.getY(1).toDouble())
         if (!ruler.lockPosition) {
             ruler.center = rulerXformStartCenter + ((a + b) * 0.5 - rulerXformStartCentroid)
+            clampRuler()
         }
         if (!ruler.lockAngle) {
             ruler.angleRad = rulerSnap.angle(rulerXformStartRuler + (atan2(b.y - a.y, b.x - a.x) - rulerXformStartFingerAngle), e.eventTime)
         }
         requestRender()
     }
+
+    private fun clampRuler() = ruler.clampCenter(
+        state.insetLeft, state.insetTop, state.insetLeft + state.clearW, state.insetTop + state.clearH)
 
     /** How far the rotation handles sit from the ruler centre (kept on-screen). */
     private fun rulerHandleDist(): Double = 0.30 * minOf(state.viewportW, state.viewportH).toDouble()
