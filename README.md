@@ -61,6 +61,30 @@
 - **Always editable**: nothing gets flattened, so every stroke can be moved, restyled or erased later.
 - **Private**: open source, no account, no ads, no tracking, no internet access.
 
+## Stylus pens
+
+These are the pens that users reported problems with, and support for them has been added. This is not an exhaustive list: xnotes works with many other pens as well.
+
+How a pen's button behaves depends on what the pen reports to Android:
+
+- **Hold:** hold the button to switch to a tool (eraser, pan) while you write, or while hovering if "Activate during hover" is on.
+- **Click:** a click runs an action (toggle eraser, undo).
+
+| Pen | Button | What you can set |
+|---|---|---|
+| Samsung S Pen | Hold | A tool while held |
+| OnePlus Stylo | Hold and click | A tool while held, an action on a click |
+| Xiaomi Focus Pen Pro | Pinch, as hold and click | A tool while pinched, an action on a quick pinch. Double-tap and slides need Xiaomi's own software ([#378](https://github.com/shardulvs/xnotes-android/issues/378)). |
+| Redmi Smart Pen | Two buttons, click | An action for each button |
+| Positivo Vision Pen | Two buttons, hold | A tool for each button |
+| Honor Magic-Pencil 4s | Click | An action on a click |
+| Huawei M-Pencil 3 | Double-tap on the barrel | An action on a double-tap |
+| Lenovo Tab Pen Plus | Click | An action on a click |
+
+You set all of these in Preferences, under Input.
+
+**If your pen is not listed above** and its button doesn't work, install [stylus diagnostics](https://github.com/shardulvs/stylus-diagnostics/releases), record yourself pressing the button, and attach the report to a [new issue](https://github.com/shardulvs/xnotes-android/issues/new). If Android passes the button to apps at all, support can usually be added.
+
 ## Install
 
 | Channel | |
