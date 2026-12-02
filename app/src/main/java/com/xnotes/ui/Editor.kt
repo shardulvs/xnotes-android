@@ -5967,20 +5967,27 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val target = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, targetParentDocId)
         var uri = android.net.Uri.parse(sourceUri)
         val taken = childRows(tree, targetParentDocId).mapTo(HashSet()) { it.second.lowercase() }
-        val free = if (name.lowercase() in taken) freeName(name, taken, splitExtension = !isDir) else name
+        // The rename happens where the file is now, so the new name has to be free in both folders.
+        val free = if (name.lowercase() in taken) {
+            freeName(name, taken + childRows(tree, sourceParentDocId).map { it.second.lowercase() }, splitExtension = !isDir)
+        } else {
+            name
+        }
         if (free != name) uri = android.provider.DocumentsContract.renameDocument(resolver, uri, free) ?: return@runCatching null
         val newUri = runCatching { android.provider.DocumentsContract.moveDocument(resolver, uri, sourceParent, target) }.getOrNull()
         if (newUri == null) {
             if (free != name) runCatching { android.provider.DocumentsContract.renameDocument(resolver, uri, name) }
             return@runCatching null
         }
+        // A provider may still have picked a name of its own, so the one it gave is the one kept.
+        val landed = if (free != name) queryDisplayName(newUri) ?: free else name
         if (state.document.path == sourceUri) {
             state.document.path = newUri.toString()
             if (autosaveUri == sourceUri) autosaveUri = newUri.toString()
-            if (free != name) { state.document.displayName = free; title = state.document.title }
+            if (landed != name) { state.document.displayName = landed; title = state.document.title }
         }
-        onDocumentMoved(sourceUri, newUri.toString(), free.takeIf { it != name })
-        free
+        onDocumentMoved(sourceUri, newUri.toString(), landed.takeIf { it != name })
+        landed
     }.getOrNull()
 
     // --- autosave (notes living in the granted folder write back automatically) ---
