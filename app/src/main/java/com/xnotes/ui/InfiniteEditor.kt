@@ -90,6 +90,9 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
     var document: InfiniteDocument = InfiniteDocument()
         private set
 
+    lateinit var externalDrop: com.xnotes.platform.ExternalDrop.Receiver
+        internal set
+
     val history = History()
 
     val view = InfiniteCanvasView(appContext)
@@ -1704,6 +1707,32 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         refresh()
     }
 
+    /** Keep a pending drop tied to the canvas that was open when the user released it. */
+    fun prepareExternalDrop(viewportPoint: Pt, dir: java.io.File): com.xnotes.platform.ExternalDrop.Target {
+        val doc = document
+        val at = viewport.viewportToContent(viewportPoint)
+        val area = viewport.visibleContentRect()
+        return com.xnotes.platform.ExternalDrop.Target(dir) { content ->
+            if (document !== doc || !surfaces.isAttachedToWindow) false else {
+                commitText()
+                val items = com.xnotes.core.importing.DropPlacement.items(
+                    content.filterIsInstance<com.xnotes.core.importing.DroppedContent.Image>(),
+                    at, area, false, com.xnotes.core.model.BoxDefaults(), textMeasurer,
+                )
+                if (items.isEmpty()) false else {
+                    document.addAll(items)
+                    history.push(AddCanvasItems(document, items))
+                    selection.select(items)
+                    armTool(Tool.SELECT)
+                    markDirty()
+                    refresh()
+                    publishOverlay()
+                    true
+                }
+            }
+        }
+    }
+
     /**
      * Insert an encoded image, centred on [atContent] or on the middle of the view. The bytes are
      * written to a file and the item keeps only that path, so a canvas full of photographs never
@@ -1722,16 +1751,12 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         // Land it at a comfortable size for the current view rather than at its pixel size, which
         // on an unbounded canvas would be arbitrary.
         val turn = com.xnotes.platform.ImageDecoder.exifTurn(file.path)
-        val (iw, ih) = if (turn % 180 != 0) size.height to size.width else size.width to size.height
         val visible = viewport.visibleContentRect()
-        val maxW = visible.w * 0.6
-        val maxH = visible.h * 0.6
-        val scale = minOf(1.0, maxW / iw, maxH / ih)
-        val w = iw * scale
-        val h = ih * scale
         val centre = atContent ?: viewport.centerContent
-        val rect = Rect(centre.x - w / 2.0, centre.y - h / 2.0, w, h)
-        commitItem(ImageItem(ImageData(file, size.width, size.height), rect, orientation = turn))
+        commitItem(ImageItem.fitted(
+            ImageData(file, size.width, size.height), centre,
+            visible.w * 0.6, visible.h * 0.6, turn,
+        ))
         return true
     }
 
