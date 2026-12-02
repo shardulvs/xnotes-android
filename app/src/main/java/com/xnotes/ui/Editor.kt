@@ -2091,6 +2091,53 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         message = if (ok) appContext.getString(R.string.image_copied) else appContext.getString(R.string.err_copy_image)
     }
 
+    /** The screenshot tool's capture placed beside it as a picture, selected, as one undo step. */
+    fun duplicateScreenshot() {
+        val rect = controller.screenshotRect ?: return
+        val bmp = renderRegionBitmap(rect)
+        val file = bmp?.let { b ->
+            runCatching {
+                java.io.File.createTempFile("img", ".png", imageDir).also { f ->
+                    java.io.FileOutputStream(f).use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                }
+            }.getOrNull()
+        }
+        controller.clearScreenshot()
+        controller.switchBackAfterScreenshot()
+        val index = state.pageIndexAtContent(rect.center) ?: state.currentPageIndex()
+        val page = state.document.pages.getOrNull(index)
+        if (file == null || bmp == null || page == null) {
+            file?.delete()
+            message = appContext.getString(R.string.err_copy_image)
+            return
+        }
+        val cover = state.footprint(page)
+        val scale = minOf(1.0, cover.w * 0.9 / rect.w, cover.h * 0.9 / rect.h)
+        val w = rect.w * scale
+        val h = rect.h * scale
+        val at = state.toPageSpace(index, rect.topLeft)
+        val gap = 24.0 // content px between the capture and its copy
+        val x = when {
+            at.x + rect.w + gap + w <= cover.right -> at.x + rect.w + gap
+            at.x - gap - w >= cover.left -> at.x - gap - w
+            else -> at.x
+        }
+        val y = if (x == at.x) at.y + rect.h + gap else at.y
+        val placed = Rect(
+            x.coerceIn(cover.left, (cover.right - w).coerceAtLeast(cover.left)),
+            y.coerceIn(cover.top, (cover.bottom - h).coerceAtLeast(cover.top)),
+            w, h,
+        )
+        val item = ImageItem(ImageData(file, bmp.width, bmp.height), placed)
+        page.items.add(item)
+        state.appendToCache(page, item)
+        history.push(AddItem(page, item))
+        state.document.dirty = true
+        refreshContent()
+        controller.selectPlaced(index, listOf(item))
+        view.requestRender()
+    }
+
     /** The screenshot tool's capture as a PNG for the share sheet, putting the capture away; null when it failed. */
     fun screenshotImageForShare(): java.io.File? {
         val rect = controller.screenshotRect ?: return null
