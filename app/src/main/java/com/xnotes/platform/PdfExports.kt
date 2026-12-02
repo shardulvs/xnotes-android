@@ -191,6 +191,14 @@ object PdfExports {
         if (afterMs > 0L) notBefore[key] = SystemClock.elapsedRealtime() + afterMs else notBefore.remove(key)
     }
 
+    /** The note at [uri], let go with a delay, is to be held again unless that delay has run out. True when it is held. */
+    fun holdAgain(uri: String): Boolean {
+        val at = notBefore[keyOf(uri)] ?: return false
+        if (at <= SystemClock.elapsedRealtime()) return false
+        hold(uri)
+        return true
+    }
+
     // --- running ---
 
     /**

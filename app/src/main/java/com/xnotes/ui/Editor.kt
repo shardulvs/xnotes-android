@@ -567,6 +567,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      */
     private var noteWriteJob: kotlinx.coroutines.Job? = null
 
+    /** Whether a note write is going out. */
+    internal val writingNote: Boolean get() = noteWriteJob?.isActive == true
+
     /** Serializes every write to a note file so an autosave and a flush/Save-As can't truncate and
      *  copy the same destination at once (which would corrupt it). */
     private val saveLock = Any()
@@ -3301,53 +3304,41 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Reopen the last session (document + view state). The heavy load runs off the
-     *  main thread; the apply runs on the caller's (main) dispatcher. A no-op when
-     *  there is no saved session. Drives the launch loader, so it's safe to await. */
-    suspend fun restoreSession() {
-        // A canvas was open last time: it takes precedence, since only one document is ever on top.
-        val canvasDoc = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            if (canvasSession.exists()) canvasSession.load() else null
-        }
-        if (canvasDoc != null) {
-            openCanvasDocument(canvasDoc, canvasDoc.path, canvasDoc.displayName, fromSession = true)
-            sessionLoaded = true
-            return
-        }
-        val snap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { session.load() }
-        if (snap != null) {
-            state.document = snap.document
-            rebuildPdfSource()
-            adoptOpenPdf(snap.document) // track the restored note's temp PDF for later cleanup
-            history.clear()
-            controller.resetGestureState()
-            state.invalidateAllCaches()
-            // Prefer this note's own remembered view (folder notes); fall back to the session's
-            // saved view for a non-folder/unsaved note; otherwise fit width.
-            val saved = viewKey(snap.document.path)?.let { viewStates.get(it) }
-            installViewOverrides(saved?.overrides ?: snap.viewOverrides)
-            state.pendingInitialView = when {
-                saved != null -> InitialView.Restore(saved.zoom, saved.scrollX, saved.scrollY)
-                snap.zoom > 0.0 -> InitialView.Restore(snap.zoom, snap.scrollX, snap.scrollY)
-                else -> InitialView.FitWidth
+    /** What the last run left on screen, as its session's sidecar tells it, and the files that hold it. */
+    private class LeftSession(val uri: String?, val name: String?, val dirty: Boolean, val files: List<String>)
+
+    /**
+     * At launch: the document the last run left on screen. Only its session's sidecar is read. One
+     * holding edits its file lacks moves to the tab session of the tab [adopt] names, to wake from
+     * there; any other is let go, its file holding all of it.
+     */
+    suspend fun adoptLaunchSession(adopt: (uri: String?, name: String?) -> Long) {
+        val left = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            fun read(sidecar: String, nameKey: String, files: List<String>): LeftSession {
+                val m = com.xnotes.platform.JsonStore(java.io.File(sessionDir, sidecar)).read()
+                return LeftSession(m.optString("path").ifEmpty { null }, m.optString(nameKey).ifEmpty { null }, m.optBoolean("dirty", false), files)
             }
-            state.didInitialFit = false
-            zoomLocked = snap.zoomLocked
-            state.zoomLocked = snap.zoomLocked
-            state.relayout()
-            if (state.viewportW > 0) state.establishInitialView()
-            // Resume autosave if the restored note is in the folder. A PDF another app has appended to
-            // since is left alone: its edits stay unsaved until the user says to save over it.
-            val path = state.document.path
-            if (path == null || !isPdfFile(path) || inspectPdf(path) !is XnotesPdf.Inspection.Appended) maybeBindAutosave(path)
-            refreshContent()
-            view.requestRender()
-            recoverRecordings(fromSession = true)
-            // With tabs it is the tab that was on screen, behind Home.
-            if (onShowing != null) {
-                noteOpen = true
-                nowShowing()
+            when {
+                java.io.File(sessionDir, "canvas.xcanvas").exists() ->
+                    read("canvas-session.json", "display_name", listOf("canvas.xcanvas", "canvas-session.json"))
+                java.io.File(sessionDir, "document.xnote").exists() ->
+                    read("session.json", "displayName", listOf("document.xnote", "session.json"))
+                else -> null
             }
+        }
+        val into = left?.takeIf { it.dirty }?.let { tabSessionDir(adopt(it.uri, it.name)) }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            if (into != null && left != null) {
+                into.deleteRecursively()
+                into.mkdirs()
+                for (f in left.files) {
+                    val from = java.io.File(sessionDir, f)
+                    val to = java.io.File(into, f)
+                    if (from.exists() && !from.renameTo(to)) runCatching { from.copyTo(to, overwrite = true) }
+                }
+            }
+            session.clear()
+            canvasSession.clear()
         }
         sessionLoaded = true
     }
@@ -10849,7 +10840,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     /**
      * Sets the open document aside for its tab: written to its file when it autosaves, its undo and
-     * view kept, its caches and PDF let go. A recording going on in it keeps going. The pane is left
+     * view kept, its caches let go; a PDF file stays held for the tabs to let go. A recording going on in it keeps going. The pane is left
      * on a blank page, for the next document or to close. Null with nothing open.
      */
     fun park(): Parked? {
@@ -10882,8 +10873,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             doc, history.take(), state.zoom, state.scrollX, state.scrollY, zoomLocked, noteViewOverrides,
             readOnly, searchQuery, autosaveUri != null, recorder,
         )
-        releaseOpenPdf() // off the screen: a PDF's pages may be drawn again
-        openPdfTemp = null // the tab keeps the file now
+        openPdfTemp = null // the tab keeps the file now, and holds its PDF until the tabs let it go
         autosaveUri = null
         endReadOnly()
         showBlank()
@@ -11042,7 +11032,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     }
 
     /** Shows tab [id]'s session in this pane, its unsaved edits and its view as they were; false when there is none to read. */
-    suspend fun openTabSession(id: Long): Boolean {
+    suspend fun openTabSession(id: Long, fromLaunch: Boolean = false): Boolean {
         val dir = tabSessionDir(id)
         opening = true
         try {
@@ -11069,6 +11059,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             noteOpen = true
             nowShowing()
             refreshContent()
+            if (fromLaunch) recoverRecordings(fromSession = true)
             return true
         } finally {
             opening = false

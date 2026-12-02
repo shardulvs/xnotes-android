@@ -19,7 +19,8 @@ import kotlinx.coroutines.sync.withLock
 /**
  * The open files as tabs. The strip ([TabStrip]) says what the two panes should show; this brings
  * each pane's document in, setting aside the tab that leaves it ([Parked]) or reading a tab that
- * was unloaded. Home shows over the tabs without closing them.
+ * was unloaded. Home is the root: going there sets every tab aside, and only opening a file brings
+ * the panes back.
  *
  * Every document a pane starts showing comes through [showing], and every one it lets go through
  * [setAside], whoever opened it, so the tabs and the panes cannot drift apart.
@@ -57,9 +58,12 @@ class OpenTabs internal constructor(private val app: Editor) {
 
     operator fun get(id: Long): Tab? = tabs[id]
 
-    /** Home is up, over whatever tabs are open. */
+    /** Home is up. */
     var home by mutableStateOf(true)
         private set
+
+    /** The panes hold nothing: every tab is set aside under Home, until something asks for one on screen. */
+    private var resting = true
 
     /** Bumped each time Home comes up, so the explorer lists its folder afresh. */
     var homeEpoch by mutableStateOf(0)
@@ -98,8 +102,14 @@ class OpenTabs internal constructor(private val app: Editor) {
     /** Whether the app is on screen, where the user can be asked before an unsaved tab is unloaded. */
     var foreground = true
         set(value) {
+            val was = field
             field = value
-            if (value) fitBudget()
+            if (value) {
+                if (!was) backWithPdfs()
+                fitBudget()
+            } else if (was) {
+                leftWithPdfs()
+            }
         }
 
     /** A tab the memory budget would unload whose edits only a prompt can keep: Discard or Save, no Cancel. */
@@ -122,17 +132,18 @@ class OpenTabs internal constructor(private val app: Editor) {
 
     val isEmpty: Boolean get() = strip.order.isEmpty()
 
+    /** Home, with every tab set aside: their PDFs may export, and opening a file brings them back. */
     fun showHome() {
-        if (home) return
-        home = true
-        homeEpoch++
+        if (home && resting) return
+        rest()
+        settle()
     }
 
-    /** Back from Home to the tabs, when there are any; the panes take their tabs first if they have not yet. */
-    fun leaveHome(): Boolean {
-        if (isEmpty) return false
-        change(strip) { if (strip.a != null && paneOf(strip.a!!) != null) home = false }
-        return true
+    private fun rest() {
+        if (home && resting) return
+        resting = true
+        home = true
+        homeEpoch++
     }
 
     /** The pane showing tab [id], if one does. */
@@ -151,7 +162,7 @@ class OpenTabs internal constructor(private val app: Editor) {
     fun needsSaving(id: Long): Boolean {
         val tab = tabs[id] ?: return false
         tab.parked?.let { return it.needsSaving }
-        return paneOf(id)?.needsSaving == true
+        return paneOf(id)?.needsSaving ?: tab.session
     }
 
     /** What tab [id] is called now, following a rename made while it is on screen. */
@@ -196,6 +207,7 @@ class OpenTabs internal constructor(private val app: Editor) {
     /** Opens the file at [uri] in a tab of its own, or goes to its tab when it has one. */
     fun open(uri: String, name: String? = null) {
         val tab = tabFor(uri) ?: newTab(uri, name ?: app.displayNameOf(uri) ?: "Document")
+        resting = false
         change(capped(strip.open(tab.id))) { leaveHomeFor(tab.id) }
     }
 
@@ -218,16 +230,20 @@ class OpenTabs internal constructor(private val app: Editor) {
         if (id in strip && paneOf(id) != null) home = false
     }
 
-    /** Opens the file at [uri] in place of every tab, as with tabs off; the caller has asked about unsaved ones. */
+    /** Opens the file at [uri] in place of every tab, as with tabs off; the caller has asked about the ones on screen, and any other with unsaved edits stays. */
     fun openOnly(uri: String, name: String? = null) {
         val tab = tabFor(uri) ?: newTab(uri, name ?: app.displayNameOf(uri) ?: "Document")
-        val others = strip.order.filter { it != tab.id }
+        val others = strip.order.filter { it != tab.id && closesUnasked(it) }
         others.forEach { id -> tabs[id]?.uri?.let { remember(it, tabs[id]!!.name) } }
+        resting = false
         change(strip.open(tab.id).close(others)) { leaveHomeFor(tab.id) }
     }
 
-    /** Closes every tab, as Home does with tabs off; the caller has asked about unsaved ones. */
-    fun closeAll() = close(strip.order)
+    /** Closes every tab, as Home does with tabs off; the caller has asked about the ones on screen, and any other with unsaved edits stays. */
+    fun closeAll() = close(strip.order.filter(::closesUnasked))
+
+    /** Whether tab [id] may close without asking: it is on screen, asked about already, or holds nothing unsaved. */
+    private fun closesUnasked(id: Long): Boolean = paneOf(id) != null || !needsSaving(id)
 
     /** Opens [first] and [second] side by side, as a split pair; [only], with tabs off, closes every other tab. */
     fun openPair(first: String, second: String, only: Boolean = false) {
@@ -239,7 +255,8 @@ class OpenTabs internal constructor(private val app: Editor) {
         s.mateOf(a.id)?.let { s = s.separate(a.id) }
         s.mateOf(b.id)?.let { s = s.separate(b.id) }
         s = s.select(a.id).join(b.id, right = true)
-        if (only) s = s.close(s.order.filter { it != a.id && it != b.id })
+        if (only) s = s.close(s.order.filter { it != a.id && it != b.id && closesUnasked(it) })
+        resting = false
         change(capped(s)) { leaveHomeFor(a.id) }
     }
 
@@ -247,10 +264,12 @@ class OpenTabs internal constructor(private val app: Editor) {
     fun openBeside(uri: String) {
         val tab = tabFor(uri) ?: newTab(uri, app.displayNameOf(uri) ?: "Document")
         val s = if (tab.id in strip) strip else strip.copy(order = strip.order + tab.id)
+        resting = false
         change(capped(s.beside(tab.id))) { leaveHomeFor(tab.id) }
     }
 
     fun select(id: Long) {
+        resting = false
         home = false
         change(strip.select(id))
     }
@@ -280,6 +299,7 @@ class OpenTabs internal constructor(private val app: Editor) {
 
     /** Shows tab [id], then hands [then] the pane it is in, as closing it does to ask first. */
     fun reveal(id: Long, then: (Editor) -> Unit) {
+        resting = false
         home = false
         change(strip.select(id)) { paneOf(id)?.let(then) }
     }
@@ -320,19 +340,22 @@ class OpenTabs internal constructor(private val app: Editor) {
         val s = strip
         val first = s.a
         val second = s.b
+        if (resting || first == null) {
+            app.secondary?.let { parkIn(it); it.leavePane(); app.releaseSecondary() }
+            parkIn(app)
+            app.leavePane()
+            letGo(heldPdfs.values.toList())
+            heldPdfs.clear()
+            rest()
+            fitBudget()
+            return
+        }
         // A tab crossing to the other pane is set aside before either takes theirs.
         app.secondary?.let { sec ->
             val inFirst = inPane[Pane.PRIMARY]
             val inSecond = inPane[Pane.SECONDARY]
             if (inFirst != null && inFirst != first && inFirst == second) parkIn(app)
             if (inSecond != null && inSecond != second && inSecond == first) parkIn(sec)
-        }
-        if (first == null) {
-            app.secondary?.let { parkIn(it); it.leavePane(); app.releaseSecondary() }
-            parkIn(app)
-            app.leavePane()
-            showHome()
-            return
         }
         when (bring(app, first)) {
             false -> return realizeAgain()
@@ -432,13 +455,14 @@ class OpenTabs internal constructor(private val app: Editor) {
         if (inPane[pane.pane] == id) return true
         val tab = tabs[id] ?: return false
         expecting[pane.pane] = id
+        heldPdfs.remove(id) // on screen the pane holds its PDF
         val parked = tab.parked
         if (parked != null) {
             tab.parked = null
             pane.unpark(parked)
         } else {
             val uri = tab.uri
-            if (tab.session && pane.openTabSession(id)) Unit
+            if (tab.session && pane.openTabSession(id, fromLaunch = id == launchTab)) Unit
             else if (uri != null) {
                 if (tab.kind == DocumentKind.CANVAS) pane.openCanvasAsync(uri, tab.name) else pane.openAsync(uri, tab.name)
             }
@@ -463,19 +487,19 @@ class OpenTabs internal constructor(private val app: Editor) {
         val id = inPane.remove(pane.pane)
         val parked = pane.park() ?: return
         val tab = id?.let { tabs[it] }
-        if (tab != null && id in strip) keep(tab, parked) else app.dropParked(parked)
+        if (tab != null && id in strip) keep(tab, parked) else drop(parked)
     }
 
     /** Closes what [pane] shows: a recording going on there is placed, and the document saved where it autosaves. */
     private fun closeIn(pane: Editor) {
         pane.stopRecording()
         inPane.remove(pane.pane)
-        pane.park()?.let { app.dropParked(it) }
+        pane.park()?.let(::drop)
     }
 
-    /** With tabs off, only the tabs on screen stay. */
+    /** With tabs off, only the tabs on screen stay, and any holding unsaved edits. */
     private fun closeHidden() {
-        val hidden = strip.order.filter { it !in strip.shown && !needsSaving(it) }
+        val hidden = strip.order.filter { (resting || it !in strip.shown) && !needsSaving(it) }
         if (hidden.isEmpty()) return
         strip = strip.close(hidden)
         forgetClosed()
@@ -483,18 +507,60 @@ class OpenTabs internal constructor(private val app: Editor) {
 
     /** Tabs the strip no longer holds let go of what they kept. */
     private fun forgetClosed() {
+        val pdfs = ArrayList<String>()
         for (id in tabs.keys.toList()) {
             if (id in strip || id in inPane.values) continue
             val tab = tabs.remove(id) ?: continue
             tab.parked?.let { app.dropParked(it) }
+            heldPdfs.remove(id)?.let { pdfs += it }
             if (tab.session) app.dropTabSession(id)
         }
+        letGo(pdfs)
     }
 
     private fun keep(tab: Tab, parked: Parked) {
         tab.parked = parked
         parked.path?.let { tab.uri = it }
         parked.name?.let { tab.name = it }
+        pdfOf(parked)?.let { heldPdfs[tab.id] = it }
+    }
+
+    /** A document set aside for no tab: it goes, and its PDF may export. */
+    private fun drop(parked: Parked) {
+        app.dropParked(parked)
+        pdfOf(parked)?.let { letGo(listOf(it)) }
+    }
+
+    // --- PDF exports ---
+    // A PDF tab set aside by a switch keeps its file held, so flipping between tabs never starts an
+    // export. Home, closing the tab and leaving the app let it go.
+
+    /** The files of PDF tabs set aside while the app is on screen, by tab. */
+    private val heldPdfs = HashMap<Long, String>()
+
+    private fun pdfOf(parked: Parked): String? =
+        (parked as? ParkedNote)?.path?.takeIf { DocumentKind.ofName(parked.name.orEmpty()) == DocumentKind.PDF }
+
+    /** The PDFs at [uris] are off the screen for good: their exports may start. */
+    private fun letGo(uris: Collection<String>) {
+        if (uris.isEmpty()) return
+        uris.forEach { com.xnotes.platform.PdfExports.release(it) }
+        com.xnotes.platform.PdfExports.kick()
+    }
+
+    /** The app left the screen: the PDF tabs set aside may export once a picker's moment has passed. */
+    private fun leftWithPdfs() {
+        val uris = heldPdfs.values
+        if (uris.isEmpty()) return
+        uris.forEach { com.xnotes.platform.PdfExports.release(it, com.xnotes.platform.PdfExports.LEAVE_HOLD_MS) }
+        val waits = uris.any { com.xnotes.platform.PdfExports.isWaiting(it) }
+        val writing = listOfNotNull(app, app.secondary).any { it.writingNote }
+        if (waits || writing) com.xnotes.platform.PdfExports.kick(expecting = !waits)
+    }
+
+    /** Back on screen: a PDF tab whose export has not had the chance to start is held again; the rest stay let go. */
+    private fun backWithPdfs() {
+        heldPdfs.entries.removeAll { (_, uri) -> !com.xnotes.platform.PdfExports.holdAgain(uri) }
     }
 
     // --- what the panes report ---
@@ -510,7 +576,7 @@ class OpenTabs internal constructor(private val app: Editor) {
     private fun setAside(pane: Editor, parked: Parked) {
         val id = inPane.remove(pane.pane)
         val tab = id?.let { tabs[it] }
-        if (tab != null && id in strip) keep(tab, parked) else app.dropParked(parked)
+        if (tab != null && id in strip) keep(tab, parked) else drop(parked)
     }
 
     private fun showing(pane: Editor) {
@@ -527,7 +593,9 @@ class OpenTabs internal constructor(private val app: Editor) {
         tab.seen = true
         inPane[pane.pane] = tab.id
         if (expected != null) return
-        // Opened from somewhere other than the strip: the strip takes it where it landed.
+        // Opened from somewhere other than the strip, a new note say: the strip takes it where it landed, over Home.
+        resting = false
+        home = false
         strip = when {
             pane.pane == Pane.SECONDARY && strip.split && tab.id != strip.b ->
                 (if (tab.id in strip) strip else strip.copy(order = strip.order + tab.id)).join(tab.id, right = true)
@@ -565,6 +633,7 @@ class OpenTabs internal constructor(private val app: Editor) {
             if (uri != old && !app.isSameDocument(uri, old)) continue
             tab.uri = new
             name?.let { tab.name = it }
+            if (tab.id in heldPdfs) heldPdfs[tab.id] = new
             when (val p = tab.parked) {
                 is ParkedNote -> { p.document.path = new; name?.let { p.document.displayName = it } }
                 is ParkedCanvas -> { p.document.path = new; name?.let { p.document.displayName = it } }
@@ -624,10 +693,7 @@ class OpenTabs internal constructor(private val app: Editor) {
         )
     }
 
-    /**
-     * At launch, before the first pane's session comes back: every tab returns unloaded, and the
-     * session is expected to be the first pane's tab.
-     */
+    /** At launch: every tab returns unloaded, under Home. */
     fun restore() {
         val o = runCatching { store.read() }.getOrNull() ?: return
         hidden = o.optBoolean("hidden", false)
@@ -657,16 +723,28 @@ class OpenTabs internal constructor(private val app: Editor) {
         val b = o.optLong("b", -1L).takeIf { it in order && a != null && pairs[a] == it }
         strip = TabStrip(order, pairs, a ?: order.firstOrNull(), b, b != null && o.optBoolean("focusB"), used, o.optLong("tick", 0L))
         nextId = (order.maxOrNull() ?: 0L).coerceAtLeast(o.optLong("next", 1L) - 1) + 1
-        strip.a?.let { expecting[Pane.PRIMARY] = it }
     }
 
-    /** The first pane's session is back, or there was none: the second pane of a pair on screen follows it in. */
+    /**
+     * The document the last run left in the first pane holds edits its file lacks: its tab wakes from
+     * that session, a tab of its own made when it has none. Returns the tab.
+     */
+    internal fun adoptSession(uri: String?, name: String?): Long {
+        val a = strip.a?.let { tabs[it] }
+        val tab = a?.takeIf { t -> if (uri == null) t.uri == null else t.uri?.let { app.isSameDocument(it, uri) } == true }
+            ?: uri?.let(::tabFor)
+            ?: newTab(uri, name ?: app.string(R.string.untitled)).also { strip = strip.copy(order = strip.order + it.id) }
+        tab.session = true
+        launchTab = tab.id
+        return tab.id
+    }
+
+    /** The tab woken from the last run's own session, which may hold a recording that run cut short. */
+    private var launchTab: Long? = null
+
+    /** The tabs are back, unloaded; with tabs off, only ones holding unsaved edits stay. */
     fun restored() {
-        expecting.clear()
-        // Tabs saved while they were on close now that they are off, as turning them off would have closed them.
         if (!enabled) closeHidden()
-        val a = strip.a ?: return
-        if (inPane[Pane.PRIMARY] == a) settle()
     }
 
     companion object {

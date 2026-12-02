@@ -186,7 +186,7 @@ fun Backstage(
     onShareFile: (String) -> Unit,
     onSaveCopyFile: (String) -> Unit,
     onExportFilePdf: (String) -> Unit,
-    /** Back at the bare Home screen: it returns to the tabs open underneath, or with none leaves the app. */
+    /** Home is the app's root: back from here leaves the app rather than dropping into the editor. */
     onExitApp: () -> Unit,
     /** Preferences asked to import a Helix code theme. */
     onImportCodeTheme: () -> Unit = {},

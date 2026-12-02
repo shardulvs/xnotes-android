@@ -202,8 +202,8 @@ class EditorActivity : ComponentActivity() {
             if (glitch) SideEffect { launched = true }
             LaunchedEffect(Unit) {
                 val start = android.os.SystemClock.uptimeMillis()
-                ed.tabs.restore() // every tab back unloaded; the session below is the first pane's
-                ed.restoreSession() // heavy load off-thread; the system splash or the loader stays up meanwhile
+                ed.tabs.restore() // every tab back unloaded, under Home
+                ed.adoptLaunchSession(ed.tabs::adoptSession) // unsaved edits left on screen wait in their tab
                 ed.tabs.restored()
                 com.xnotes.platform.PdfExports.resume() // PDFs the last run left with pages behind, or half copied
                 val elapsed = android.os.SystemClock.uptimeMillis() - start
@@ -807,7 +807,7 @@ private fun EditorScreen(
 
     val tabBar = remember { com.xnotes.ui.TabBarState() }
 
-    /** Home: over the tabs, or with tabs off in place of what was open, asked about first. */
+    /** Home, every tab set aside; with tabs off in place of what was open, asked about first. */
     fun goHome() {
         if (tabs.enabled) tabs.showHome() else guardedAll { tabs.closeAll() }
     }
@@ -1100,7 +1100,7 @@ private fun EditorScreen(
                 editor = editor,
                 view = backstageView,
                 onSelectView = { backstageView = it },
-                onExitApp = { if (!tabs.leaveHome()) (context as? android.app.Activity)?.finish() },
+                onExitApp = { (context as? android.app.Activity)?.finish() },
                 onImportCodeTheme = { importCodeThemeLauncher.launch(arrayOf("*/*")) },
                 onImportFont = { importFontLauncher.launch(arrayOf("*/*")) },
                 onBackup = { export ->
@@ -1157,7 +1157,7 @@ private fun EditorScreen(
                 BackHandler(enabled = focused.editingField != null) { focused.commitText() }
                 // A live flow caret session ends first (flushing its typing burst).
                 BackHandler(enabled = focused.flowEditingActive) { focused.flowText.endSession() }
-                // Otherwise Back shows Home over the tabs; with tabs off it closes that pane, asking about unsaved edits.
+                // Otherwise Back goes Home, setting every tab aside; with tabs off it closes that pane, asking about unsaved edits.
                 BackHandler(enabled = focused.editingField == null && !focused.flowEditingActive) {
                     if (tabs.enabled) tabs.showHome() else guarded(focused) { tabs.tabIn(focused)?.let { tabs.close(listOf(it.id)) } }
                 }
