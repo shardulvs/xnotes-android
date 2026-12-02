@@ -31,7 +31,7 @@ class GraphemesTest {
         // ป is 10 wide, ี adds nothing: boundaries 1 and 2 tie, and 1 is inside the cluster.
         val line = PlacedLine(
             0, 0, 2, 0.0, 10.0, 12.0, doubleArrayOf(0.0, 10.0, 10.0),
-            emptyList(), emptyList(), null, false, 0.0, 0.0, inner = intArrayOf(1),
+            emptyList(), emptyList(), null, false, 0.0, 0.0, text = "ปี",
         )
         assertEquals(2, line.offsetAt(11.0))
         assertEquals(0, line.offsetAt(2.0))
