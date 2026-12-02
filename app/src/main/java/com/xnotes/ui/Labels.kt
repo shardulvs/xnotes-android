@@ -82,6 +82,7 @@ val ToolbarItem.labelRes: Int
     get() = when (this) {
         ToolbarItem.HOME -> R.string.toolbar_home
         ToolbarItem.SIDEBAR -> R.string.toolbar_sidebar
+        ToolbarItem.UNIFIED_PEN -> R.string.toolbar_unified_pen
         ToolbarItem.PEN -> R.string.tool_pen
         ToolbarItem.DASHED -> R.string.tool_dashed
         ToolbarItem.CALLIGRAPHY -> R.string.tool_calligraphy

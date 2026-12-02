@@ -102,30 +102,35 @@ import kotlin.math.roundToInt
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ToolConfigPopup(editor: ToolPopupHost, tool: Tool, onDismiss: () -> Unit) {
-    val base = remember { editor.toolConfig(tool) }
-    var pressure by remember { mutableStateOf(base.pressureEnabled) }
-    var sensitivity by remember { mutableStateOf(ToolConversions.minFactorToSensitivity(base.pressureMinFactor).toFloat()) }
-    var multiplier by remember { mutableStateOf(ToolConversions.directionStrengthToMultiplier(base.directionStrength).toFloat()) }
-    var speed by remember { mutableStateOf(ToolConversions.strengthToSpeed(base.speedStrength).toFloat()) }
-    var smoothing by remember { mutableStateOf(ToolConversions.blurToSmoothing(base.speedSmoothing).toFloat()) }
-    var topSpeed by remember { mutableStateOf(ToolConversions.dpPerMsToTopSpeed(base.speedTop).toFloat()) }
-    var taperTip by remember { mutableStateOf((base.taperMinFactor * 100).toFloat()) }
-    var width by remember { mutableStateOf(ToolConversions.snapWidth(tool, base.baseWidth).toFloat()) }
-    var glow by remember { mutableStateOf(base.neon) }
-    var glowIntensity by remember { mutableStateOf(ToolConversions.neonStrengthToIntensity(base.neonStrength).toFloat()) }
-    var dashLen by remember { mutableStateOf(base.dashLength.toFloat()) }
-    var gapLen by remember { mutableStateOf(base.dashGap.toFloat()) }
-    var straight by remember { mutableStateOf(base.straightLine) }
-    var scale by remember { mutableStateOf(base.scale) }
-    var intensity by remember { mutableStateOf(ToolConversions.highlighterAlphaToIntensity(base.highlighterAlpha).toFloat()) }
-    var inverse by remember { mutableStateOf(base.highlighterInverse) }
-    var faded by remember { mutableStateOf(base.opacityEnabled) }
-    var opacity by remember { mutableStateOf(ToolConversions.opacityToPercent(base.opacity).toFloat()) }
-    var colorOverride by remember { mutableStateOf(base.colorOverride) }
-    var steady by remember { mutableStateOf(base.stabilize) }
-    var steadyStrength by remember { mutableStateOf(ToolConversions.trailToStrength(base.stabilizeTrail).toFloat()) }
-    var crossover by remember { mutableStateOf(ToolConversions.dpPerSToCrossover(base.stabilizeCrossover).toFloat()) }
+fun ToolConfigPopup(
+    editor: ToolPopupHost,
+    tool: Tool,
+    penPicker: (@Composable () -> Unit)? = null,
+    onDismiss: () -> Unit,
+) {
+    val base = remember(editor, tool) { editor.toolConfig(tool) }
+    var pressure by remember(editor, tool) { mutableStateOf(base.pressureEnabled) }
+    var sensitivity by remember(editor, tool) { mutableStateOf(ToolConversions.minFactorToSensitivity(base.pressureMinFactor).toFloat()) }
+    var multiplier by remember(editor, tool) { mutableStateOf(ToolConversions.directionStrengthToMultiplier(base.directionStrength).toFloat()) }
+    var speed by remember(editor, tool) { mutableStateOf(ToolConversions.strengthToSpeed(base.speedStrength).toFloat()) }
+    var smoothing by remember(editor, tool) { mutableStateOf(ToolConversions.blurToSmoothing(base.speedSmoothing).toFloat()) }
+    var topSpeed by remember(editor, tool) { mutableStateOf(ToolConversions.dpPerMsToTopSpeed(base.speedTop).toFloat()) }
+    var taperTip by remember(editor, tool) { mutableStateOf((base.taperMinFactor * 100).toFloat()) }
+    var width by remember(editor, tool) { mutableStateOf(ToolConversions.snapWidth(tool, base.baseWidth).toFloat()) }
+    var glow by remember(editor, tool) { mutableStateOf(base.neon) }
+    var glowIntensity by remember(editor, tool) { mutableStateOf(ToolConversions.neonStrengthToIntensity(base.neonStrength).toFloat()) }
+    var dashLen by remember(editor, tool) { mutableStateOf(base.dashLength.toFloat()) }
+    var gapLen by remember(editor, tool) { mutableStateOf(base.dashGap.toFloat()) }
+    var straight by remember(editor, tool) { mutableStateOf(base.straightLine) }
+    var scale by remember(editor, tool) { mutableStateOf(base.scale) }
+    var intensity by remember(editor, tool) { mutableStateOf(ToolConversions.highlighterAlphaToIntensity(base.highlighterAlpha).toFloat()) }
+    var inverse by remember(editor, tool) { mutableStateOf(base.highlighterInverse) }
+    var faded by remember(editor, tool) { mutableStateOf(base.opacityEnabled) }
+    var opacity by remember(editor, tool) { mutableStateOf(ToolConversions.opacityToPercent(base.opacity).toFloat()) }
+    var colorOverride by remember(editor, tool) { mutableStateOf(base.colorOverride) }
+    var steady by remember(editor, tool) { mutableStateOf(base.stabilize) }
+    var steadyStrength by remember(editor, tool) { mutableStateOf(ToolConversions.trailToStrength(base.stabilizeTrail).toFloat()) }
+    var crossover by remember(editor, tool) { mutableStateOf(ToolConversions.dpPerSToCrossover(base.stabilizeCrossover).toFloat()) }
 
     fun current(): ToolConfig {
         val m = ToolConversions.sensitivityToMinFactor(sensitivity.toDouble())
@@ -173,6 +178,7 @@ fun ToolConfigPopup(editor: ToolPopupHost, tool: Tool, onDismiss: () -> Unit) {
     val range = ToolConversions.widthRange(tool)
 
     ToolMenu(stringResource(tool.labelRes), onDismiss) {
+        penPicker?.invoke()
         // The stroke itself: how it comes out, its colour and its width.
         MenuCard(buildList<MenuGroup> {
             add {
