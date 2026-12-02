@@ -99,7 +99,7 @@ import kotlinx.coroutines.delay
 
 /*
  * What a read-only note shows in place of its toolbar: islands on the floating bar's pill, over
- * the page. Home and the side panel, and the gear, along the top; the page arrows, the
+ * the page. Home, the side panel and search, and the gear, along the top; the page arrows, the
  * page number and a scrubber along the bottom. A tap on the page shows or hides all but the gear,
  * and moving the page hides them.
  */
@@ -301,6 +301,7 @@ private fun HomeIsland(editor: Editor, chrome: ReadingChrome, onHome: () -> Unit
         Island(modifier) {
             ToolbarIcon(XnotesIcons.prev, stringResource(R.string.toolbar_home), onClick = onHome)
             ToolbarIcon(XnotesIcons.sidebar, stringResource(R.string.side_panel), active = editor.sidebarVisible, shortcut = Keys.SIDEBAR) { editor.toggleSidebar() }
+            ToolbarIcon(XnotesIcons.search, stringResource(R.string.search), active = editor.searchOpen, shortcut = Keys.SEARCH) { editor.toggleSearch() }
             AudioPlayback.session?.takeIf { it.owner === editor }?.let { session -> PlaybackChip(session) { chrome.playerOpen = it } }
         }
     }
