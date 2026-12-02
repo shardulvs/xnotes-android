@@ -84,6 +84,15 @@ class ColorDropTest {
         assertSame(box, expect<DropAction.FillShape>(drop(listOf(box), Pt(200.0, 200.0))).shape)
     }
 
+    @Test fun aDashedShapeClosesLikeASolidOne() {
+        val box = rect(100.0, 100.0, 300.0, 300.0).apply { dashed = true; dashLength = 10.0; dashGap = 30.0 }
+        assertSame(box, expect<DropAction.FillShape>(drop(listOf(box), Pt(200.0, 200.0))).shape)
+        val outer = loop(50.0, 50.0, 350.0, 350.0)
+        val split = ShapeItem(ShapeKind.LINE, Pt(200.0, 40.0), Pt(200.0, 360.0), ink, 3.0, null).apply { dashed = true; dashGap = 30.0 }
+        val add = expect<DropAction.AddFill>(drop(listOf(outer, split), Pt(120.0, 200.0)))
+        assertFalse(add.fill.contains(Pt(280.0, 200.0)))
+    }
+
     @Test fun writingInsideAShapeStillFillsTheShape() {
         val box = rect(100.0, 100.0, 300.0, 300.0)
         val word = stroke(Pt(150.0, 200.0), Pt(160.0, 190.0), Pt(170.0, 210.0), Pt(180.0, 195.0))

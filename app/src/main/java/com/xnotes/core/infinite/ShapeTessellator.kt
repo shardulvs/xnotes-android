@@ -100,10 +100,15 @@ object ShapeTessellator {
     fun outlineMesh(shape: ShapeItem, tolerance: Double): MeshData =
         outlineMesh(flatten(shape.paths(), tolerance), shape.pen(), tolerance)
 
-    private fun outlineMesh(flat: List<FlatPath>, pen: Pen, tolerance: Double): MeshData {
+    /** The outline as an unbroken line, dashes closed up and hidden edges left out: what bounds a colour drop. */
+    fun solidOutlineMesh(shape: ShapeItem, tolerance: Double): MeshData =
+        outlineMesh(flatten(shape.paths(), tolerance), shape.pen().copy(dashed = false), tolerance, hidden = false)
+
+    private fun outlineMesh(flat: List<FlatPath>, pen: Pen, tolerance: Double, hidden: Boolean = true): MeshData {
         val b = MeshBuilder()
         val half = pen.width / 2.0
         for (path in flat) {
+            if (!hidden && path.role == PathRole.HIDDEN) continue
             val use = ShapePainter.strokePen(path.role, pen) ?: continue
             for (c in path.contours) {
                 if (c.points.isEmpty()) continue

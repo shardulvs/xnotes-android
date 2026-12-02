@@ -78,7 +78,7 @@ object ColorDrop {
                     for (k in 0 until g.pointCount) half = maxOf(half, g.hw(k))
                     m.addLine(MeshClip.clip(StrokeTessellator.tessellate(g, tol), item.cuts), half)
                 }
-                is ShapeItem -> m.addLine(ShapeTessellator.outlineMesh(item, tol), item.strokeWidth / 2.0)
+                is ShapeItem -> m.addLine(ShapeTessellator.solidOutlineMesh(item, tol), item.strokeWidth / 2.0)
                 is ConnectorItem -> for (part in ShapeTessellator.tessellate(item, tol)) m.addLine(part.mesh, item.strokeWidth / 2.0)
                 else -> Unit
             }
