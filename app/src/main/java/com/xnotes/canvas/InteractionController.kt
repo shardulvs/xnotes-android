@@ -212,6 +212,9 @@ class InteractionController(
     /** A pan tap or a markup tool tap at viewport point [at], told before anything acts on it; true when it put something away. */
     var onTap: ((at: Pt) -> Boolean)? = null
 
+    /** A finger tap on page [page]'s top-right corner, which bookmarks it or takes its bookmarks off. */
+    var onBookmarkCorner: ((page: Int) -> Unit)? = null
+
     /** PDF text selection: a free pointer's long press on a PDF page selects there (installed by the Editor). */
     var pdfText: PdfTextController? = null
 
@@ -1199,10 +1202,12 @@ class InteractionController(
                     if (textCleared) pdfText?.clear()
                     // A finger tap (no drag) that didn't just halt a glide, landing off the current
                     // selection, dismisses it — the finger's counterpart to the stylus's empty-tap clear.
-                    val linkHandled = !textCleared && tap && state.overscrollY <= 0.0 && tryLinkTap(content)
-                    if (tap && !putAway && !textCleared && !linkHandled && !hasSelection && e.eventTime - e.downTime < LONG_PRESS_MS) onBareTap?.invoke()
+                    val finger = e.getToolType(idx) == MotionEvent.TOOL_TYPE_FINGER
+                    val cornerHandled = !textCleared && tap && !putAway && finger && state.overscrollY <= 0.0 && tryBookmarkCorner(upViewport)
+                    val linkHandled = !textCleared && !cornerHandled && tap && state.overscrollY <= 0.0 && tryLinkTap(content)
+                    if (tap && !putAway && !textCleared && !cornerHandled && !linkHandled && !hasSelection && e.eventTime - e.downTime < LONG_PRESS_MS) onBareTap?.invoke()
                     when {
-                        textCleared || linkHandled -> Unit
+                        textCleared || linkHandled || cornerHandled -> Unit
                         state.overscrollY > 0.0 -> releaseOverscroll()
                         tap && hasSelection && selectionChromeBox()?.contains(content) != true -> clearSelection()
                         !state.verticalScroll -> endPanPaginated()
@@ -1268,6 +1273,41 @@ class InteractionController(
     }
 
     /** Offer a finger tap at [content] to [onMarkupTap], then as a page + page-space point to [onLinkTap]. */
+    /** Toggles the bookmark of the page whose top-right corner [viewport] lands in; true when one did. */
+    private fun tryBookmarkCorner(viewport: Pt): Boolean {
+        val toggle = onBookmarkCorner ?: return false
+        val dp = state.devicePxPerDp
+        for (i in state.drawablePageRange()) {
+            val page = pageOnScreen(i) ?: continue
+            if (BookmarkCorner.zone(page, dp).contains(viewport)) {
+                toggle(i)
+                requestRender()
+                return true
+            }
+        }
+        return false
+    }
+
+    /** Page [i] as it sits on screen, in viewport px. */
+    private fun pageOnScreen(i: Int): Rect? {
+        val pr = state.pageRects.getOrNull(i) ?: return null
+        val a = state.contentToViewport(Pt(pr.left, pr.top))
+        val b = state.contentToViewport(Pt(pr.right, pr.bottom))
+        return Rect.ltrb(min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y))
+    }
+
+    /** A ribbon on each bookmarked page in view. */
+    private fun drawBookmarkRibbons(r: Renderer) {
+        val marks = state.document.bookmarks
+        if (marks.isEmpty()) return
+        val dp = state.devicePxPerDp
+        for (i in state.drawablePageRange()) {
+            if (marks.none { it.page == i }) continue
+            val ribbon = BookmarkCorner.ribbon(pageOnScreen(i) ?: continue, dp)
+            r.fillPolygon(ribbon, state.palette.accent)
+        }
+    }
+
     private fun tryLinkTap(content: Pt): Boolean {
         state.pageIndexAtContent(content)?.let { i ->
             // A tape lies over whatever else the tap could reach, so it takes the tap first.
@@ -4982,6 +5022,8 @@ class InteractionController(
 
         // Note icons: chrome of one size at any zoom, so in viewport space.
         noteIcons?.draw(r)
+
+        drawBookmarkRibbons(r)
 
         // Each room's close button while Insert space is armed, and the room's height beside the pen while it drags.
         if ((tool == Tool.INSERT_SPACE && !readOnly) || insertSpace.active) insertSpace.drawViewport(r)

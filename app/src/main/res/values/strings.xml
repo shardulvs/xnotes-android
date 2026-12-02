@@ -853,6 +853,7 @@
     <string name="no_bookmarks">— no bookmarks —</string>
     <string name="add">Add</string>
     <string name="page_n">Page %1$d</string>
+    <string name="bookmark_removed">Bookmark removed</string>
     <string name="expand_entry">Expand</string>
     <string name="collapse_entry">Collapse</string>
 

@@ -1831,6 +1831,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         controller.onMarkupTap = { at, withLink -> tapMarkup(at, withLink) }
         controller.onTap = { at -> tapClosesNotePeek(at) }
         controller.onBareTap = { onCanvasTap?.invoke() }
+        controller.onBookmarkCorner = { toggleBookmark(it) }
         controller.onUserDraggedView = { onCanvasDrag?.invoke() }
         controller.onAudioTap = { pageIndex, local -> tapAudio(pageIndex, local) }
         controller.onUserMovedView = { AudioPlayback.userMoved(this) }
@@ -3900,9 +3901,30 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     fun addBookmark(label: String) {
         state.document.bookmarks.add(Bookmark(state.currentPageIndex(), label))
+        bookmarksChanged()
+    }
+
+    /** Bookmark page [index], or take its bookmarks off, with Undo, when it has some. */
+    fun toggleBookmark(index: Int) {
+        val marks = state.document.bookmarks
+        val taken = marks.withIndex().filter { it.value.page == index }
+        if (taken.isEmpty()) {
+            marks.add(Bookmark(index, appContext.getString(R.string.page_n, index + 1)))
+        } else {
+            for ((slot, _) in taken.asReversed()) marks.removeAt(slot)
+            say(appContext.getString(R.string.bookmark_removed), appContext.getString(R.string.undo) to {
+                for ((slot, mark) in taken) marks.add(slot.coerceAtMost(marks.size), mark)
+                bookmarksChanged()
+            })
+        }
+        bookmarksChanged()
+    }
+
+    private fun bookmarksChanged() {
         state.document.dirty = true
         bookmarkVersion++
         dirty = true
+        view.requestRender()
     }
 
     fun renameBookmark(mark: Bookmark, label: String) {
@@ -3918,9 +3940,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val i = state.document.bookmarks.indexOfFirst { it === mark }
         if (i < 0) return
         state.document.bookmarks.removeAt(i)
-        state.document.dirty = true
-        bookmarkVersion++
-        dirty = true
+        bookmarksChanged()
     }
 
     // --- file operations (SAF streams provided by the activity) ---
