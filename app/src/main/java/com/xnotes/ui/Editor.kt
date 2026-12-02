@@ -3077,6 +3077,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         fullscreen = v
         settings = settings.copy(prefs = settings.prefs.copy(startFullscreen = v))
         settingsRepo.save(settings)
+        // An open Preferences pane holds its own copy, which would write the old value back.
+        prefsVersion++
     }
 
     fun toggleFullscreen() = setFullscreenPref(!fullscreen)
