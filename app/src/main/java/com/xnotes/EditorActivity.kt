@@ -59,6 +59,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -1212,6 +1213,12 @@ private fun EditorScreen(
                 },
             )
             if (!tabs.home && (editor.noteOpen || editor.secondary?.noteOpen == true)) {
+                val keepAwake = remember(editor.prefsVersion) { editor.preferences.keepScreenOn }
+                val window = androidx.compose.ui.platform.LocalView.current
+                DisposableEffect(keepAwake) {
+                    window.keepScreenOn = keepAwake
+                    onDispose { window.keepScreenOn = false }
+                }
                 Box(Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxSize()) {
                         if (com.xnotes.ui.stripShown(tabs)) com.xnotes.ui.TabBar(editor, tabBar, onClose = ::closeTabs)

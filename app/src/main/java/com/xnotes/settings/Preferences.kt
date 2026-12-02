@@ -90,6 +90,8 @@ data class Preferences(
     val startFullscreen: Boolean? = null,
     /** Open every file in a tab of its own; off unless turned on. */
     val openInTabs: Boolean = false,
+    /** Hold the screen awake while a note or canvas is open. */
+    val keepScreenOn: Boolean = false,
     /** An imported Helix code theme's file path, or null for the built-in colours. */
     val codeThemePath: String? = null,
     /** The imported code theme's original file name, shown in preferences. */
@@ -192,6 +194,7 @@ data class Preferences(
             if (glassIntensity != GLASS_DEFAULT) put("glass_intensity", glassIntensity)
             startFullscreen?.let { put("start_fullscreen", it) }
             if (openInTabs) put("open_in_tabs", true)
+            if (keepScreenOn) put("keep_screen_on", true)
             codeThemePath?.let { put("code_theme_path", it) }
             codeThemeName?.let { put("code_theme_name", it) }
             put("default_code_language", defaultCodeLanguage)
@@ -328,6 +331,7 @@ data class Preferences(
                 disableFrontBuffering = o.optBoolean("disable_front_buffering", false),
                 startFullscreen = if (o.has("start_fullscreen")) o.getBoolean("start_fullscreen") else null,
                 openInTabs = o.optBoolean("open_in_tabs", false),
+                keepScreenOn = o.optBoolean("keep_screen_on", false),
                 codeThemePath = o.optString("code_theme_path").ifEmpty { null },
                 codeThemeName = o.optString("code_theme_name").ifEmpty { null },
                 defaultCodeLanguage = o.optString("default_code_language", "cpp")
