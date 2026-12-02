@@ -75,6 +75,7 @@ import com.xnotes.core.pdf.MarkupPainter
 import com.xnotes.core.stroke.RecognizedShape
 import com.xnotes.core.stroke.Scribble
 import com.xnotes.core.stroke.Sample
+import com.xnotes.core.stroke.HighlighterShape
 import com.xnotes.core.stroke.ShapeRecognizer
 import com.xnotes.core.stroke.Stabilizer
 import com.xnotes.core.stroke.StrokeEngine
@@ -1406,8 +1407,8 @@ class InteractionController(
         liveStroke = stroke
         strokePageIndex = pageIndex
         mode = PointerMode.DRAW
-        // Hold-to-shape: solid ink pens only, never on the ruler or under the wand (its ink is ephemeral).
-        dwellEligible = detectShapes && drawTool.isStroke && drawTool != Tool.HIGHLIGHTER && !straight &&
+        // Hold-to-shape: ink pens and the highlighter, never on the ruler or under the wand (its ink is ephemeral).
+        dwellEligible = detectShapes && drawTool.isStroke && !straight &&
             !snapEngaged && !wandMode
         if (dwellEligible) {
             dwellAnchor = downViewport
@@ -1705,17 +1706,24 @@ class InteractionController(
     /** Replace the (uncommitted) live stroke with a recognized [ShapeItem], as one undoable add. */
     private fun commitRecognizedShape(stroke: Stroke, pageIndex: Int, rec: RecognizedShape) {
         val page = state.document.pages.getOrNull(pageIndex) ?: return
+        if (stroke.tool == Tool.HIGHLIGHTER) return commitSnapped(stroke, pageIndex, HighlighterShape.trace(stroke, rec) ?: return)
         val strokeWidth = snappedShapeWidth(stroke)
         val color = stroke.config.rgba // the as-drawn ink colour (not renderColor's alpha-scaled one)
         val dashed = stroke.tool == Tool.DASHED // a dashed pen snaps to a dashed shape
-        // A neon pen snaps to a neon shape (the highlighter never snaps).
+        // A neon pen snaps to a neon shape.
         val shape = rec.toShape(
             color, strokeWidth, shapeConfig.fillFor(rec.kind, color), stroke.config.neon, stroke.config.neonStrength,
             dashed, stroke.config.dashLength, stroke.config.dashGap,
         )
-        page.items.add(shape)
-        state.appendToCache(page, shape)
-        history.push(AddItem(page, shape))
+        commitSnapped(stroke, pageIndex, shape)
+    }
+
+    /** Swap the live [stroke] for [item], as one undoable add, and select it. */
+    private fun commitSnapped(stroke: Stroke, pageIndex: Int, item: CanvasItem) {
+        val page = state.document.pages.getOrNull(pageIndex) ?: return
+        page.items.add(item)
+        state.appendToCache(page, item)
+        history.push(AddItem(page, item))
         state.document.dirty = true
         // The stroke was never added to the page, so clearing liveStroke makes the live ink preview
         // vanish the instant it snaps; the eventual pen-up in endDraw then commits nothing.
@@ -1724,7 +1732,7 @@ class InteractionController(
         cancelDwell()
         // Auto-select the new shape so it can be resized right away. The menu only shows once the
         // gesture settles, so flag it for the pen lift (endDraw) rather than mid-stroke here.
-        setSelection(listOf(Selected(pageIndex, shape)))
+        setSelection(listOf(Selected(pageIndex, item)))
         snappedSelectionPendingMenu = true
         onContentChanged()
         onHaptic()
