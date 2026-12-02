@@ -73,9 +73,9 @@ import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
 
 /**
- * The side panel's Search tab: the query and its toggles, where the current match stands with
- * prev/next, then every match grouped by page, each in a line of its context. The search session
- * lives exactly as long as the tab is on screen.
+ * The side panel's search, opened from the toolbar: the query and its toggles, where the current
+ * match stands with prev/next, then every match grouped by page, each in a line of its context.
+ * The search session lives exactly as long as it is on screen.
  */
 @Composable
 internal fun SearchTab(editor: Editor) {

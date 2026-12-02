@@ -3670,11 +3670,33 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     var searchFocusTick by mutableStateOf(0)
         private set
 
-    /** Shows the Search tab with its field focused (Ctrl+F). */
+    /** The tab the panel goes back to when search closes. */
+    private var tabBeforeSearch = SidePanelTab.PAGES
+
+    /** Whether the side panel is showing search instead of its tabs. */
+    val searchOpen: Boolean get() = sidebarVisible && sidePanelTab == SidePanelTab.SEARCH
+
+    /** Shows the side panel's search with its field focused (Ctrl+F, the toolbar's Search). */
     fun openSearch() {
+        if (sidePanelTab != SidePanelTab.SEARCH) tabBeforeSearch = if (sidebarVisible) sidePanelTab else SidePanelTab.PAGES
         sidePanelTab = SidePanelTab.SEARCH
         sidebarVisible = true
         searchFocusTick++
+    }
+
+    /** Search gives the panel back to its tabs, where it was before. */
+    fun closeSearch() {
+        if (sidePanelTab == SidePanelTab.SEARCH) sidePanelTab = tabBeforeSearch
+    }
+
+    /** The toolbar's Search: opens search, or puts the panel away when search is what it shows. */
+    fun toggleSearch() {
+        if (searchOpen) {
+            sidebarVisible = false
+            sidePanelTab = tabBeforeSearch
+        } else {
+            openSearch()
+        }
     }
 
     // --- search (the side panel's Search tab) ---

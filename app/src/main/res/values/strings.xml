@@ -851,6 +851,9 @@
     <string name="pref_volume_keys_turn_pages">Volume keys turn pages</string>
     <string name="rename_bookmark">Rename bookmark</string>
     <string name="bookmark_options">Bookmark options</string>
+    <string name="annotations">Annotations</string>
+    <string name="no_annotations">No highlights or other marks yet</string>
+    <string name="close_search">Close search</string>
     <string name="no_bookmarks">— no bookmarks —</string>
     <string name="add">Add</string>
     <string name="page_n">Page %1$d</string>

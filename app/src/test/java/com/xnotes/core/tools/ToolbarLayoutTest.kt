@@ -14,7 +14,7 @@ class ToolbarLayoutTest {
 
     @Test fun defaultMirrorsToolbarGrouping() {
         val d = ToolbarLayout.DEFAULT
-        assertEquals(8, d.sections.size)
+        assertEquals(9, d.sections.size)
         assertEquals(listOf(ToolbarItem.HOME), d.sections[0].entries.map { it.item })
         assertEquals(
             listOf(
@@ -32,6 +32,7 @@ class ToolbarLayoutTest {
             d.sections[4].entries.map { it.item },
         )
         assertEquals(listOf(ToolbarItem.UNDO, ToolbarItem.REDO), d.sections[7].entries.map { it.item })
+        assertEquals(listOf(ToolbarItem.SEARCH), d.sections[8].entries.map { it.item })
     }
 
     @Test fun defaultContainsEveryItemOnce() {
@@ -277,5 +278,12 @@ class ToolbarLayoutTest {
         assertTrue(ToolbarItem.INSERT_SPACE !in ToolbarLayout.CANVAS_DEFAULT.items())
         val canvas = ToolbarLayout.fromRaw(listOf(listOf("lasso" to true, "insert_space" to true)), ToolbarLayout.CANVAS_ITEMS, ToolbarLayout.CANVAS_DEFAULT)
         assertTrue(ToolbarItem.INSERT_SPACE !in canvas.items())
+    }
+
+    @Test fun searchJoinsAStoredNoteBarLastInASectionOfItsOwn() {
+        val note = ToolbarLayout.fromRaw(listOf(listOf("pen" to true), listOf("undo" to true, "redo" to true)))
+        assertEquals(listOf(ToolbarItem.SEARCH), note.sections.last().entries.map { it.item })
+        assertEquals(listOf(ToolbarItem.UNDO, ToolbarItem.REDO), note.sections[1].entries.map { it.item }.filter { it == ToolbarItem.UNDO || it == ToolbarItem.REDO })
+        assertTrue(ToolbarItem.SEARCH !in ToolbarLayout.CANVAS_ITEMS)
     }
 }
