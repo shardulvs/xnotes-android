@@ -1233,7 +1233,7 @@
     <string name="corners_sharp">Sharp</string>
     <string name="corners_rounded">Rounded</string>
     <string name="corners_soft">Soft</string>
-    <string name="pref_liquid_glass">Liquid glass</string>
+    <string name="pref_liquid_glass">Liquid glass (experimental)</string>
     <string name="pref_glass_intensity">"Intensity  %1$s"</string>
     <string name="glass_more_clear">More clear</string>
     <string name="glass_default">Default</string>
