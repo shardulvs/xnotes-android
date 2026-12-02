@@ -109,13 +109,16 @@ object ColorDrop {
 
     /** The line a drop at [at] lands on, the topmost within [reach]; null for none, a locked one, or one something covers there. */
     fun lineAt(items: List<CanvasItem>, at: Pt, reach: Double): CanvasItem? {
+        // A highlighter takes the colour only where no ink shows, so a drop on highlighted words recolours the words.
+        var marker: CanvasItem? = null
         for (i in items.indices.reversed()) {
             val item = items[i]
             if (!item.bounds().outset(reach).contains(at)) continue
             if (isLine(item) && onLine(item, at, reach)) return item.takeUnless { it.locked }
-            if (hides(item, at)) return null
+            if (marker == null && isMarker(item) && onLine(item, at, reach)) marker = item
+            if (hides(item, at)) break
         }
-        return null
+        return marker?.takeUnless { it.locked }
     }
 
     /** What a drop on a closed area does, once found. */
@@ -163,6 +166,8 @@ object ColorDrop {
         }
         return null
     }
+
+    private fun isMarker(item: CanvasItem) = item is Stroke && item.tool == Tool.HIGHLIGHTER && !item.isEmpty
 
     private fun isLine(item: CanvasItem) = when (item) {
         is Stroke -> item.tool != Tool.HIGHLIGHTER && !item.isEmpty

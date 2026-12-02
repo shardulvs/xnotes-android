@@ -73,10 +73,17 @@ class ColorDropTest {
         assertFalse(add.fill.contains(Pt(80.0, 200.0)))
     }
 
-    @Test fun aHighlighterNeitherClosesNorRecolours() {
+    @Test fun aHighlighterRecoloursButNeverCloses() {
         val marker = loop(100.0, 100.0, 300.0, 300.0, tool = Tool.HIGHLIGHTER)
-        assertSame(DropAction.NotClosed, drop(listOf(marker), Pt(200.0, 100.0)))
+        assertSame(marker, expect<DropAction.Recolour>(drop(listOf(marker), Pt(200.0, 100.0))).item)
         assertSame(DropAction.NotClosed, drop(listOf(marker), Pt(200.0, 200.0)))
+    }
+
+    @Test fun inkUnderAHighlighterTakesTheDropFirst() {
+        val word = stroke(Pt(100.0, 200.0), Pt(300.0, 200.0))
+        val marker = stroke(Pt(80.0, 200.0), Pt(320.0, 200.0), tool = Tool.HIGHLIGHTER, width = 30.0)
+        assertSame(word, expect<DropAction.Recolour>(drop(listOf(word, marker), Pt(200.0, 200.0))).item)
+        assertSame(marker, expect<DropAction.Recolour>(drop(listOf(word, marker), Pt(200.0, 210.0))).item)
     }
 
     @Test fun aDropInsideAHollowShapeFillsTheShape() {
