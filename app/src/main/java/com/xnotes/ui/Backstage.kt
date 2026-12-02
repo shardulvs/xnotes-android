@@ -2582,59 +2582,63 @@ internal fun EntryMenu(
     LaunchedEffect(expanded) { if (!expanded) { page = null; showColors = false } }
     val run: (() -> Unit) -> () -> Unit = { f -> { onDismiss(); f() } }
     val organize = listOfNotNull(
-        onMoveTo?.let { stringResource(R.string.move_to_folder_ellipsis) to run(it) },
-        onCopy?.let { stringResource(R.string.copy) to run(it) },
-        onCut?.let { stringResource(R.string.cut) to run(it) },
-        onTogglePin?.let { stringResource(if (pinned) R.string.unpin_from_sidebar else R.string.pin_to_sidebar) to run(it) },
-        onToggleNotePin?.let { stringResource(if (notePinned) R.string.unpin_from_top else R.string.pin_to_top) to run(it) },
-        onToggleHidden?.let { stringResource(if (hidden) R.string.unhide else R.string.hide_on_device) to run(it) },
+        onMoveTo?.let { EntryMenuRow(stringResource(R.string.move_to_folder_ellipsis), XnotesIcons.moveToFolder, run(it)) },
+        onCopy?.let { EntryMenuRow(stringResource(R.string.copy), XnotesIcons.copy, run(it)) },
+        onCut?.let { EntryMenuRow(stringResource(R.string.cut), XnotesIcons.cut, run(it)) },
+        onToggleHidden?.let { EntryMenuRow(stringResource(if (hidden) R.string.unhide else R.string.hide_on_device), if (hidden) XnotesIcons.eye else XnotesIcons.eyeOff, run(it)) },
     )
     val colour = listOfNotNull(
-        onColor?.let { stringResource(R.string.colour_code) to { showColors = true } },
-        onNameColor?.let { stringResource(R.string.name_colour_ellipsis) to run(it) },
+        onColor?.let { EntryMenuRow(stringResource(R.string.colour_code), XnotesIcons.palette) { showColors = true } },
+        onNameColor?.let { EntryMenuRow(stringResource(R.string.name_colour_ellipsis), XnotesIcons.tag, run(it)) },
     )
-    val export = if (onShare == null) emptyList() else listOfNotNull(
-        stringResource(R.string.save_copy_ellipsis) to run { onSaveCopy?.invoke() },
-        stringResource(R.string.export_pdf) to run { onExportPdf?.invoke() },
-        convertLabel?.let { stringResource(it) to run { onConvert?.invoke() } },
-    )
-    val useIn = listOfNotNull(
-        onImportInto?.let { stringResource(R.string.import_into_note) to run(it) },
-        onSaveAsTemplate?.let { stringResource(R.string.save_as_template) to run(it) },
-        onConvertToNote?.let { stringResource(R.string.convert_to_note) to run(it) },
+    val export = listOfNotNull(
+        onShare?.let { EntryMenuRow(stringResource(R.string.save_copy_ellipsis), XnotesIcons.save, run { onSaveCopy?.invoke() }) },
+        onShare?.let { EntryMenuRow(stringResource(R.string.export_pdf), XnotesIcons.pdf, run { onExportPdf?.invoke() }) },
+        convertLabel?.takeIf { onShare != null }?.let { EntryMenuRow(stringResource(it), XnotesIcons.convertText, run { onConvert?.invoke() }) },
+        onConvertToNote?.let { EntryMenuRow(stringResource(R.string.convert_to_note), XnotesIcons.convertText, run(it)) },
+        onSaveAsTemplate?.let { EntryMenuRow(stringResource(R.string.save_as_template), XnotesIcons.layers, run(it)) },
+        onImportInto?.let { EntryMenuRow(stringResource(R.string.import_into_note), XnotesIcons.importDoc, run(it)) },
     )
     val groups = listOf(
-        R.string.menu_organize to organize,
-        R.string.colour to colour,
-        R.string.menu_export to export,
-        R.string.menu_use_in to useIn,
+        EntryMenuGroup(R.string.colour, XnotesIcons.palette, colour),
+        EntryMenuGroup(R.string.menu_organize, XnotesIcons.moveToFolder, organize),
+        EntryMenuGroup(R.string.menu_export, XnotesIcons.exportDoc, export),
     )
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        val open = groups.firstOrNull { it.first == page }
+        val open = groups.firstOrNull { it.title == page }
         when {
             showColors -> ColorCodeMenuContent({ showColors = false }) { c -> onDismiss(); onColor?.invoke(c) }
             open != null -> {
-                MenuBack(stringResource(open.first)) { page = null }
-                for ((label, action) in open.second) MenuItem(label, onClick = action)
+                MenuBack(stringResource(open.title)) { page = null }
+                for (r in open.rows) MenuItem(r.label, r.icon, onClick = r.action)
             }
             else -> {
                 if (onSyncConflict != null) MenuItem(stringResource(R.string.sync_conflict), XnotesIcons.warning, onClick = run(onSyncConflict))
-                if (onPreview != null) MenuItem(stringResource(R.string.preview), XnotesIcons.eye, onClick = run(onPreview))
-                if (onInfo != null) MenuItem(stringResource(R.string.file_info), XnotesIcons.info, onClick = run(onInfo))
-                MenuItem(stringResource(R.string.rename), XnotesIcons.edit, onClick = run { onRename?.invoke() })
-                if (onDescribe != null) MenuItem(stringResource(R.string.folder_description), XnotesIcons.text, onClick = run(onDescribe))
+                // Reader files have no preview (its buttons share and export), so they keep the plain info dialog.
+                val details = onPreview ?: onInfo
+                if (details != null) MenuItem(stringResource(R.string.file_info), XnotesIcons.info, onClick = run(details))
                 if (onShare != null) MenuItem(stringResource(R.string.share), XnotesIcons.share, onClick = run(onShare))
+                if (onSyncConflict != null || details != null || onShare != null) MenuDivider()
+                MenuItem(stringResource(R.string.rename), XnotesIcons.rename, onClick = run { onRename?.invoke() })
+                if (onDescribe != null) MenuItem(stringResource(R.string.folder_description), XnotesIcons.text, onClick = run(onDescribe))
+                if (onTogglePin != null) MenuItem(stringResource(if (pinned) R.string.unpin_from_sidebar else R.string.pin_to_sidebar), XnotesIcons.pin, onClick = run(onTogglePin))
+                if (onToggleNotePin != null) MenuItem(stringResource(if (notePinned) R.string.unpin_from_top else R.string.pin_to_top), XnotesIcons.pin, onClick = run(onToggleNotePin))
                 // A group with a single entry shows that entry itself rather than a submenu of one.
-                for ((title, entries) in groups) when (entries.size) {
+                for (g in groups) when (g.rows.size) {
                     0 -> Unit
-                    1 -> MenuItem(entries[0].first, onClick = entries[0].second)
-                    else -> MenuItem(stringResource(title), more = true, onClick = { page = title })
+                    1 -> g.rows[0].let { MenuItem(it.label, it.icon, onClick = it.action) }
+                    else -> MenuItem(stringResource(g.title), g.icon, more = true, onClick = { page = g.title })
                 }
+                MenuDivider()
                 MenuItem(deleteLabel, XnotesIcons.trash, danger = true, onClick = run { onDelete?.invoke() })
             }
         }
     }
 }
+
+private class EntryMenuRow(val label: String, val icon: ImageVector, val action: () -> Unit)
+
+private class EntryMenuGroup(val title: Int, val icon: ImageVector, val rows: List<EntryMenuRow>)
 
 /** Slanted parallel lines that shade a colour-coded card without hiding what's on it. */
 internal fun Modifier.colorHatch(color: Color): Modifier = drawBehind {

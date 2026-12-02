@@ -1248,7 +1248,6 @@
     <string name="save_as_template">另存为模板</string>
     <string name="menu_organize">整理</string>
     <string name="menu_export">导出</string>
-    <string name="menu_use_in">用于</string>
     <string name="use_template">使用模板</string>
     <string name="saved_as_template">已另存为模板</string>
     <string name="err_save_template">无法保存模板。</string>

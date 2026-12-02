@@ -1423,7 +1423,6 @@
     <string name="save_as_template">Зберегти як шаблон</string>
     <string name="menu_organize">Упорядкувати</string>
     <string name="menu_export">Експорт</string>
-    <string name="menu_use_in">Використати в</string>
     <string name="use_template">Використати шаблон</string>
     <string name="saved_as_template">Збережено як шаблон</string>
     <string name="err_save_template">Не вдалося зберегти шаблон.</string>
