@@ -3256,7 +3256,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         saveSession()
         saveCanvasSession()
         secondary?.persist() // the other pane's note has to be flushed on pause too
-        if (pane == Pane.PRIMARY) tabsOrNull?.persist()
+        if (pane == Pane.PRIMARY) {
+            tabsOrNull?.persist()
+            trayOrNull?.persist()
+        }
     }
 
     /**
@@ -10774,6 +10777,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     /** The open files as tabs; one set for the app, held by the primary editor. */
     val tabs: OpenTabs get() = app.let { p -> p.tabsOrNull ?: OpenTabs(p).also { p.tabsOrNull = it; it.enabled = p.settings.prefs.openInTabs } }
+
+    private var trayOrNull: Tray? = null
+
+    /** The top bar's tray; one for the app, held by the primary editor. */
+    val tray: Tray get() = app.let { p -> p.trayOrNull ?: Tray(com.xnotes.platform.JsonStore(java.io.File(p.filesDir, "tray.json"))).also { p.trayOrNull = it } }
 
     /** The name the provider gives the file at [uri]. */
     fun displayNameOf(uri: String): String? = queryDisplayName(android.net.Uri.parse(uri))
