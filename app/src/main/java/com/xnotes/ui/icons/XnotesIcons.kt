@@ -361,6 +361,16 @@ object XnotesIcons {
     val chevronUp = icon("M18 15l-6-6-6 6")
     val chevronRight = icon("M9 6l6 6-6 6")
     val clock = icon(circle(12.0, 12.0, 10.0), "M12 6v6l4 2")
+    // The tray's items: Lucide "hourglass", "timer" and "panel-top-close", a tomato, and "sliders-horizontal".
+    val hourglass = icon(
+        "M5 22h14", "M5 2h14",
+        "M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22",
+        "M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2",
+    )
+    val stopwatch = icon("M10 2h4", "M12 14l3-3", circle(12.0, 14.0, 8.0))
+    val pomodoro = icon(circle(12.0, 13.5, 8.0), "M12 5.5V2.5", "M12 5.5c-1.4-1.8-3.6-2.3-5.5-1.7", "M12 5.5c1.4-1.8 3.6-2.3 5.5-1.7")
+    val toolbarHide = icon(roundRect(3.0, 3.0, 18.0, 18.0, 2.0), "M3 9h18", "M9 16l3-3 3 3")
+    val tune = icon("M21 4h-7", "M10 4H3", "M21 12h-9", "M8 12H3", "M21 20h-5", "M12 20H3", "M14 2v4", "M8 10v4", "M16 18v4")
     val restore = icon("M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5")
     val moveToFolder = icon(
         "M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1",

@@ -1255,14 +1255,14 @@ private fun EditorScreen(
                 }
                 Box(Modifier.fillMaxSize()) {
                     Column(Modifier.fillMaxSize()) {
-                        if (com.xnotes.ui.stripShown(tabs)) com.xnotes.ui.TabBar(editor, tabBar, onClose = ::closeTabs)
+                        if (com.xnotes.ui.stripShown(tabs, editor.tray)) com.xnotes.ui.TabBar(editor, tabBar, onClose = ::closeTabs)
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             CompositionLocalProvider(
                                 com.xnotes.ui.LocalClosePaneLabel provides if (tabs.enabled) R.string.tab_out_of_split else R.string.close_pane,
                             ) { SplitHost(editor, actions) }
                         }
                     }
-                    if (com.xnotes.ui.stripShown(tabs)) com.xnotes.ui.TabDragLayer(editor, tabBar)
+                    if (com.xnotes.ui.stripShown(tabs, editor.tray)) com.xnotes.ui.TabDragLayer(editor, tabBar)
                 }
             }
         }

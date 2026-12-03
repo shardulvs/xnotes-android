@@ -125,11 +125,14 @@ internal class TabBarState {
 }
 
 /**
- * Whether the strip shows: tabs on and not hidden, two or more of them, and Home not up. With tabs off it stays
- * while tabs off screen are left, ones with unsaved edits that turning tabs off could not close.
+ * Whether the strip shows: not hidden, Home not up, and something to show: two or more tabs, or anything in
+ * the tray. With tabs off, two stay up only while tabs off screen are left that turning tabs off could not close.
  */
-internal fun stripShown(tabs: OpenTabs): Boolean =
-    !tabs.home && !tabs.hidden && tabs.strip.order.size >= 2 && (tabs.enabled || tabs.strip.order.size > tabs.strip.shown.size)
+internal fun stripShown(tabs: OpenTabs, tray: Tray): Boolean {
+    if (tabs.home || tabs.hidden || tabs.strip.order.isEmpty()) return false
+    val manyTabs = tabs.strip.order.size >= 2 && (tabs.enabled || tabs.strip.order.size > tabs.strip.shown.size)
+    return manyTabs || tray.items.isNotEmpty()
+}
 
 /** One laid-out frame of the strip, for the gestures to read. */
 private class StripFrame(
@@ -161,13 +164,14 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
     var scroll by remember { mutableStateOf(0f) }
     val panel = palette.panel.toComposeColor()
 
-    BoxWithConstraints(
+    Row(
         Modifier
             .fillMaxWidth()
             .height(STRIP_H)
             .background(panel)
             .drawBehind { drawRect(palette.border.toComposeColor(), Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) },
     ) {
+    BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
         val width = maxWidth.value
         val drag = bar.drag
         val cur = strip.current
@@ -372,6 +376,8 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                 }
             }
         }
+    }
+    TrayCells(editor)
     }
 
     renaming?.let { pane ->
