@@ -1094,6 +1094,13 @@ private fun EditorScreen(
         snackbarHost = { SnackbarHost(snackbar, Modifier.windowInsetsPadding(WindowInsets.ime.exclude(contentInsets))) },
         contentWindowInsets = contentInsets,
     ) { inner ->
+        // Preferences reach these from Home and from the tray's sheet over a note.
+        val importCodeTheme = { importCodeThemeLauncher.launch(arrayOf("*/*")) }
+        val importFont = { importFontLauncher.launch(arrayOf("*/*")) }
+        val backup = { export: Boolean ->
+            if (export) exportSettingsLauncher.launch("xnotes-settings-${java.time.LocalDate.now()}.zip")
+            else importSettingsLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
+        }
         Box(modifier = Modifier.fillMaxSize().padding(inner).consumeWindowInsets(contentInsets)) {
             // BASE LAYER: backstage is the root of the stack — always present underneath.
             com.xnotes.ui.Backstage(
@@ -1101,12 +1108,9 @@ private fun EditorScreen(
                 view = backstageView,
                 onSelectView = { backstageView = it },
                 onExitApp = { (context as? android.app.Activity)?.finish() },
-                onImportCodeTheme = { importCodeThemeLauncher.launch(arrayOf("*/*")) },
-                onImportFont = { importFontLauncher.launch(arrayOf("*/*")) },
-                onBackup = { export ->
-                    if (export) exportSettingsLauncher.launch("xnotes-settings-${java.time.LocalDate.now()}.zip")
-                    else importSettingsLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
-                },
+                onImportCodeTheme = importCodeTheme,
+                onImportFont = importFont,
+                onBackup = backup,
                 onImportPdf = { importPdfLauncher.launch(arrayOf("application/pdf")) },
                 onOpenFile = { uri -> openTreeFile(uri) },
                 onPickRoot = { pickRootLauncher.launch(null) },
@@ -1263,6 +1267,15 @@ private fun EditorScreen(
                         }
                     }
                     if (com.xnotes.ui.stripShown(tabs, editor.tray)) com.xnotes.ui.TabDragLayer(editor, tabBar)
+                    if (editor.tray.preferencesOpen) {
+                        com.xnotes.ui.PreferencesSheet(
+                            editor,
+                            top = if (com.xnotes.ui.stripShown(tabs, editor.tray)) com.xnotes.ui.STRIP_H else 0.dp,
+                            onImportCodeTheme = importCodeTheme,
+                            onImportFont = importFont,
+                            onBackup = backup,
+                        )
+                    }
                 }
             }
         }

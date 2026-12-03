@@ -128,6 +128,7 @@ fun PreferencesPane(
     onImportCodeTheme: () -> Unit = {},
     onImportFont: () -> Unit = {},
     onBackup: (export: Boolean) -> Unit = {},
+    onClose: (() -> Unit)? = null,
 ) {
     val palette = LocalPalette.current
     val focusManager = LocalFocusManager.current
@@ -201,7 +202,15 @@ fun PreferencesPane(
         // Leading button inline with the title, at a constant row height so toggling the sidebar never
         // shifts the settings below: a back arrow to Home on compact, else a hamburger when hidden.
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (compact) {
+            if (onClose != null) {
+                val closeLabel = stringResource(R.string.tray_close_preferences)
+                Tooltip(closeLabel) {
+                    IconButton(onClick = onClose) {
+                        Icon(XnotesIcons.close, closeLabel, tint = palette.text.toComposeColor(), modifier = Modifier.size(24.dp))
+                    }
+                }
+                Spacer(Modifier.width(4.dp))
+            } else if (compact) {
                 Tooltip(stringResource(R.string.back_to_home)) {
                     IconButton(onClick = onBackToHome) {
                         Icon(XnotesIcons.prev, stringResource(R.string.back_to_home), tint = palette.text.toComposeColor(), modifier = Modifier.size(24.dp))
