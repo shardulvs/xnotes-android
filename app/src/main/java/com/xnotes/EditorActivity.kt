@@ -1655,7 +1655,7 @@ private fun SplitHost(editor: Editor, actions: PaneActions) {
                         }
                     }
                 },
-                reading = reading,
+                reading = reading || com.xnotes.ui.toolbarAway(editor),
                 onPlace = editor::placeToolbar,
                 modifier = Modifier.padding(top = FOCUS_LINE),
             )
@@ -1726,6 +1726,7 @@ private fun EditorPane(
     val focusRequester = remember { FocusRequester() }
     val focused = app.active === editor
     val chrome = remember(editor) { com.xnotes.ui.ReadingChrome() }
+    val barAway = com.xnotes.ui.toolbarAway(app)
     SideEffect { editor.openInPane = { uri -> actions.onOpenFile(editor, uri) } }
     // This pane owns the keyboard while it is the focused one; (re)grab it as that changes.
     LaunchedEffect(focused, editor.noteOpen) {
@@ -1768,7 +1769,7 @@ private fun EditorPane(
                 val canvas = editor.infinite
                 // The canvas is drawn by OpenGL, which glass cannot see through, so its chrome stays solid.
                 CompositionLocalProvider(com.xnotes.ui.glass.LocalGlassLook provides com.xnotes.ui.glass.GlassLook()) {
-                ToolbarAround(bar, onCover = canvas::setToolbarCover, onPlace = app::placeToolbar, seat = seat) { floatingBar ->
+                ToolbarAround(bar, onCover = canvas::setToolbarCover, onPlace = app::placeToolbar, seat = seat, hidden = barAway) { floatingBar ->
                     Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
                         AndroidView(
                             factory = { detached(canvas.surfaces) },
@@ -1819,7 +1820,7 @@ private fun EditorPane(
                     com.xnotes.ui.glass.LocalGlassBackdrop provides backdrop.takeIf { glassShown },
                     com.xnotes.ui.glass.LocalGlassMenus provides glassMenus,
                 ) {
-                ToolbarAround(bar, onCover = editor::setToolbarCover, onPlace = app::placeToolbar, strip = strip, reading = editor.readOnly, islands = islands, seat = seat) { floatingBar ->
+                ToolbarAround(bar, onCover = editor::setToolbarCover, onPlace = app::placeToolbar, strip = strip, reading = editor.readOnly, islands = islands, seat = seat, hidden = barAway) { floatingBar ->
                     val panel: @Composable (Modifier) -> Unit = { m ->
                         com.xnotes.ui.SidePanel(
                             editor,

@@ -78,6 +78,12 @@ private val READOUT = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Normal
 
 private val POPOVER_W = 300.dp
 
+/** The toolbar is put away: asked for in the tray, and only while the bar is up to bring it back. */
+internal fun toolbarAway(editor: Editor): Boolean {
+    val tray = editor.tray
+    return tray.toolbarHidden && tray.has(TrayItem.HIDE_TOOLBAR) && stripShown(editor.tabs, tray)
+}
+
 /** The tray at the right of the top bar: the items ticked in its + menu, newest furthest from the +, then the +. */
 @Composable
 internal fun TrayCells(editor: Editor) {

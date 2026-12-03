@@ -112,7 +112,8 @@ internal val LocalToolbarCover = compositionLocalOf { PaddingValues(0.dp) }
  * own under a band on any other edge. A long press on the bar lifts it, and [onPlace] hears where it was put down. While
  * [reading], the bar fades off toward its edge, its room goes to the pages and [islands] lie over
  * the canvas in its place, covering nothing. With a [seat], the window draws the bar across the
- * split instead, and the pane only keeps clear of it where it runs.
+ * split instead, and the pane only keeps clear of it where it runs. While [hidden] the bar leaves as it does for
+ * reading, with no islands in its place.
  */
 @Composable
 internal fun ColumnScope.ToolbarAround(
@@ -123,6 +124,7 @@ internal fun ColumnScope.ToolbarAround(
     reading: Boolean = false,
     islands: @Composable BoxScope.() -> Unit = {},
     seat: SplitSeat? = null,
+    hidden: Boolean = false,
     content: @Composable (floatingBar: @Composable BoxScope.() -> Unit) -> Unit,
 ) {
     val look = LocalToolbarLook.current
@@ -135,13 +137,14 @@ internal fun ColumnScope.ToolbarAround(
     val thickness = barMetrics(look.size).thickness
     val depth = thickness + FLOAT_MARGIN
     val floats = look.floating && !reading
+    val gone = reading || hidden
     val position = look.position
     val under = seat?.under(position) ?: true
     if (seat != null) SideEffect { seat.reportStrip(move.strip) }
     // A docked bar lies over the page as a band, so the pages scroll under it as they do a floating one.
     val px = with(LocalDensity.current) {
         when {
-            reading || !under -> 0.0
+            gone || !under -> 0.0
             look.floating -> depth.toPx().toDouble()
             else -> thickness.toPx().toDouble()
         }
@@ -157,7 +160,7 @@ internal fun ColumnScope.ToolbarAround(
             else -> 0.0
         }
     }
-    val (barUp, leaving) = barLeaving(reading, position)
+    val (barUp, leaving) = barLeaving(gone, position)
     // Overlays keep clear of the islands along the top as they do of a floating bar.
     val readingCover = PaddingValues(top = ISLAND_MARGIN + barMetrics(look.size).thickness)
     // Overlays keep clear of the strip too where it lies over the canvas.
@@ -177,17 +180,17 @@ internal fun ColumnScope.ToolbarAround(
                 val docked: @Composable BoxScope.() -> Unit = {
                     if (own && barUp) Box(Modifier.align(edgeOf(position)).zIndex(1f).then(leaving)) {
                         bar()
-                        if (reading) TouchSink()
+                        if (gone) TouchSink()
                     }
                     if (stripOver) {
                         Box(
-                            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = if (reading) 0.dp else thickness)
+                            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = if (gone) 0.dp else thickness)
                                 .onSizeChanged { move.strip = it.height },
                         ) { strip() }
                     }
                     islands()
                 }
-                CompositionLocalProvider(LocalToolbarCover provides if (reading) readingCover else edgeCover(position, if (under) thickness else 0.dp, stripCover)) {
+                CompositionLocalProvider(LocalToolbarCover provides if (reading) readingCover else edgeCover(position, if (under && !hidden) thickness else 0.dp, stripCover)) {
                     Column(Modifier.fillMaxSize()) {
                         Box(Modifier.weight(1f).fillMaxWidth()) { body(docked) }
                         // Under a band on any other edge, the strip takes its own row along the bottom.
@@ -195,7 +198,7 @@ internal fun ColumnScope.ToolbarAround(
                     }
                 }
             } else {
-                val clear = if (under) depth else 0.dp
+                val clear = if (under && !hidden) depth else 0.dp
                 val cover = when (position) {
                     ToolbarPosition.TOP -> PaddingValues(top = clear)
                     ToolbarPosition.BOTTOM -> PaddingValues(bottom = clear)
@@ -207,7 +210,7 @@ internal fun ColumnScope.ToolbarAround(
                         body {
                             if (own && barUp) Box(Modifier.align(edgeOf(position)).padding(FLOAT_MARGIN).then(leaving)) {
                                 bar()
-                                if (reading) TouchSink()
+                                if (gone) TouchSink()
                             }
                             // The strip floats along the bottom of what the bar leaves clear.
                             if (!reading) Box(Modifier.align(Alignment.BottomCenter).padding(cover).padding(FLOAT_MARGIN).onSizeChanged { move.strip = it.height }) { strip() }
