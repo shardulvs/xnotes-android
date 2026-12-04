@@ -326,13 +326,9 @@ private fun BackstageContent(
         drawerOpen = false
     }
     // A sidebar pick the explorer has yet to act on, and the folder or colour filter it is showing.
-    var explorerNav by remember { mutableStateOf<ExplorerNav?>(null) }
-    LaunchedEffect(initialDocument) {
-        val root = editor.browseRoot
-        if (root != null && initialDocument != null) {
-            val parent = runCatching { splitFolderPath(editor.browseRootDocId(root), editor.browseDocId(initialDocument)).lastOrNull() }.getOrNull()
-            if (parent != null) explorerNav = ExplorerNav(android.provider.DocumentsContract.buildDocumentUriUsingTree(android.net.Uri.parse(root), parent).toString())
-        }
+    // A pane's home opens on the folder of the document it replaced, from its first frame.
+    var explorerNav by remember(initialDocument) {
+        mutableStateOf(editor.browseRoot?.let { root -> paneHomeFolder(root, initialDocument) }?.let { ExplorerNav(it) })
     }
     var explorerFolder by remember { mutableStateOf<String?>(null) }
     var explorerColor by remember { mutableStateOf<Rgba?>(null) }
@@ -489,6 +485,20 @@ private fun BackstageContent(
         }
     }
 }
+
+/** The folder a pane's home opens on: the one holding [document], the document it replaced. */
+internal fun paneHomeFolder(root: String, document: String?): String? {
+    if (document == null) return null
+    val parent = runCatching {
+        splitFolderPath(android.provider.DocumentsContract.getTreeDocumentId(android.net.Uri.parse(root)),
+            android.provider.DocumentsContract.getDocumentId(android.net.Uri.parse(document))).lastOrNull()
+    }.getOrNull() ?: return null
+    return android.provider.DocumentsContract.buildDocumentUriUsingTree(android.net.Uri.parse(root), parent).toString()
+}
+
+/** Whether the explorer starts on a folder it must look up first, and so shows nothing rather than the root meanwhile. */
+internal fun explorerOpensOnFolder(navFolder: String?, hasNav: Boolean, homeOpensTo: String, lastFolder: String?): Boolean =
+    if (hasNav) navFolder != null else homeOpensTo == "last" && lastFolder != null
 
 /** A sidebar pick for the explorer: a pinned folder, a colour to filter the whole tree by, or neither for the root. */
 private class ExplorerNav(val folderUri: String?, val color: Rgba? = null, val recent: Boolean = false)
@@ -1140,6 +1150,8 @@ private fun ExplorerSection(
     var namingColor by remember(root) { mutableStateOf<Rgba?>(null) }
     var metaTick by remember(root) { mutableIntStateOf(0) }
     fun clearUp() { selection.clear(); opError = null; columnsPick = null }
+    // Opened straight onto a folder: show nothing until its path is known, never the root first.
+    var opening by remember(root) { mutableStateOf(explorerOpensOnFolder(nav?.folderUri, nav != null, prefs.homeOpensTo, editor.lastFolder)) }
     // A sidebar pick either filters by a colour or replaces the path with a folder's chain from the root.
     LaunchedEffect(nav) {
         val target = nav ?: return@LaunchedEffect
@@ -1166,6 +1178,7 @@ private fun ExplorerSection(
         selection.clear()
         columnsPick = null
         query = ""
+        opening = false
         link.onNavHandled()
     }
     LaunchedEffect(currentDocId, colorFilter, showRecent) { link.onPlace(if (stack.isEmpty()) null else currentDocId, colorFilter, showRecent) }
@@ -1177,6 +1190,7 @@ private fun ExplorerSection(
         if (prefs.homeOpensTo == "last" && nav == null && last != null && stack.isEmpty()) {
             withContext(Dispatchers.IO) { editor.folderChain(root, last) }?.let { chain -> if (stack.isEmpty()) stack.addAll(chain) }
         }
+        if (nav == null) opening = false
         settled = true
     }
     LaunchedEffect(currentDocId, settled) {
@@ -1198,6 +1212,8 @@ private fun ExplorerSection(
         showRecent = false
         selection.clear()
     }
+
+    if (opening) { Box(Modifier.fillMaxSize()); return }
 
     val folderKey = editor.folderKey(root, currentDocId)
     val view = editor.viewFor(folderKey)
