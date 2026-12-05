@@ -110,6 +110,9 @@ object SyncEngine {
     private lateinit var store: SyncStore
     private var auth: GoogleAuth? = null
     @Volatile private var api = DriveApi(::token)
+
+    /** A test's stand-in for Google is in use, reached over the cable rather than a network. */
+    @Volatile private var standing = false
     @Volatile private var ready = false
 
     /** The app around sync; set by the editor once it is up. */
@@ -172,6 +175,7 @@ object SyncEngine {
             store = SyncStore(File(app.noBackupFilesDir, "sync"))
             store.load()
             val stand = standIn()
+            standing = stand != null
             if (stand != null) {
                 auth = GoogleAuth(stand.optString("clientId", "test"), "", stand.getString("auth"), stand.getString("token"), stand.optString("revoke", stand.getString("token")))
                 api = DriveApi(::token, stand.getString("api"), stand.getString("upload"))
@@ -257,6 +261,8 @@ object SyncEngine {
             store.account?.refresh?.let { r -> auth?.revoke(r) }
             access = null
             store.clearAll()
+            File(app.noBackupFilesDir, "sync/covers").deleteRecursively()
+            File(app.cacheDir, "sync-compare").deleteRecursively()
             remote = null
             scanned = emptyMap()
             lastSent.clear()
@@ -398,6 +404,7 @@ object SyncEngine {
     }
 
     private fun online(): Boolean {
+        if (standing) return true
         val cm = app.getSystemService(ConnectivityManager::class.java) ?: return true
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)

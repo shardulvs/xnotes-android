@@ -151,6 +151,7 @@ internal fun SyncPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () ->
                         SyncEngine.Status.SIGNING_IN -> stringResource(R.string.sync_signing_in)
                         SyncEngine.Status.OFFLINE -> stringResource(R.string.sync_offline)
                         else -> if (s.lastChecked <= 0L) stringResource(R.string.sync_not_checked)
+                        else if (now - s.lastChecked < 60_000L) stringResource(R.string.sync_checked_now)
                         else stringResource(
                             R.string.sync_last_checked,
                             android.text.format.DateUtils.getRelativeTimeSpanString(s.lastChecked, maxOf(now, s.lastChecked), android.text.format.DateUtils.MINUTE_IN_MILLIS).toString(),

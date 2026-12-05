@@ -1311,6 +1311,7 @@
     <string name="sync_offline">Offline. Sync resumes when you are back online.</string>
     <string name="sync_last_checked">Last checked %1$s</string>
     <string name="sync_not_checked">Not checked yet</string>
+    <string name="sync_checked_now">Last checked just now</string>
     <string name="sync_refresh">Refresh</string>
     <string name="sync_download_label">Download new notes</string>
     <string name="sync_download_open">When opened</string>

@@ -294,7 +294,8 @@ object Reconciler {
                 }
                 if (paused(l.path, null)) continue
                 when {
-                    l.folder -> steps += Step.MakeFolderThere(l.path)
+                    // A sidecar goes to Drive only for the helpers in it: one holding Trash alone stays here.
+                    l.folder -> if (!sidecar(l.path) || holdsSynced(l.path)) steps += Step.MakeFolderThere(l.path)
                     // A new note on screen is sent once it is left, like any other.
                     i.held(l.path) && !i.uploadDue(l.path) -> Unit
                     else -> steps += Step.Upload(l.path, null)
@@ -404,6 +405,12 @@ object Reconciler {
         /** Whether [path] or a folder above it is paused on Drive. */
         private fun paused(path: String, d: RemoteItem?): Boolean =
             d?.paused == true || SyncPaths.ancestors(path).any { remoteByPath[SyncPaths.key(it)]?.paused == true }
+
+        private fun sidecar(path: String): Boolean =
+            SyncPaths.name(path) == SyncPaths.SIDECAR || SyncPaths.key(path) == SyncPaths.key("${SyncPaths.SIDECAR}/${SyncPaths.TEMPLATES}")
+
+        private fun holdsSynced(folder: String): Boolean =
+            i.local.any { !it.folder && strictlyWithin(it.path, folder) && SyncPaths.synced(SyncPaths.kind(it.path, false)) }
 
         private fun strictlyWithin(path: String, folder: String): Boolean =
             SyncPaths.key(path) != SyncPaths.key(folder) && SyncPaths.within(path, folder)

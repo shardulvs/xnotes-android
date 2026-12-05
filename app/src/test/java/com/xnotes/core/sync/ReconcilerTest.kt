@@ -69,6 +69,13 @@ class ReconcilerTest {
         plan(remote = listOf(dirThere("B"))).only<Step.MakeFolderHere>()
     }
 
+    @Test fun aSidecarHoldingOnlyTrashStaysHere() {
+        assertTrue(plan(local = listOf(dirHere(".xnote"))).steps.isEmpty())
+        val p = plan(local = listOf(dirHere(".xnote"), here(".xnote/pins.json")))
+        assertTrue(p.steps[0] is Step.MakeFolderThere)
+        assertTrue(p.steps[1] is Step.Upload)
+    }
+
     @Test fun helperFilesComeDownEvenWhenNotesWait() {
         plan(remote = listOf(there(".xnote/pins.json"))).only<Step.Download>()
     }
