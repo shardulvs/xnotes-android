@@ -62,6 +62,9 @@ object SyncEngine {
     private const val SEND_OPEN_AFTER_MS = 15L * 60 * 1000
     private const val SETTLE_MS = 1_500L
     private const val SAVE_EVERY_MS = 2_000L
+
+    /** How long a sign-in's answer waits for xnotes to be back on screen before it is traded anyway. */
+    private const val SIGN_IN_RETURN_MS = 5L * 60 * 1000
     private const val CHANNEL = "sync"
     private const val NOTIFICATION_ID = 43
     private const val APP_FOLDER = "xnotes"
@@ -230,7 +233,11 @@ object SyncEngine {
             edit { it.copy(status = Status.SIGNING_IN, trouble = null) }
             main.post { open(p.url) }
             try {
-                val tokens = auth.await(p, ::signInPage) { bringBack() }
+                val code = auth.awaitCode(p, ::signInPage) { bringBack() }
+                // Google's answer comes while the browser is in front, and Android cuts an app in the background
+                // off the network: the code is traded once xnotes is back on screen, and again if that fell short.
+                waitForeground(SIGN_IN_RETURN_MS)
+                val tokens = retrying { auth.exchange(p, code) }
                 val refresh = tokens.refresh ?: throw IOException("no refresh token")
                 access = tokens
                 val about = runCatching { api.about() }.getOrNull()
@@ -240,10 +247,30 @@ object SyncEngine {
             } catch (e: GoogleAuth.Refused) {
                 edit { it.copy(status = if (connected) Status.IDLE else Status.OFF, trouble = if (e.notGranted) Trouble.NOT_GRANTED else it.trouble) }
             } catch (e: Exception) {
-                Log.w(TAG, "sign-in failed", e)
+                Log.w(TAG, "sign-in failed: $e", e)
                 edit { it.copy(status = if (connected) Status.IDLE else Status.OFF, trouble = Trouble.FAILED) }
             } finally {
                 pending = null
+            }
+        }
+    }
+
+    /** Waits until xnotes is on screen, for at most [ms]. */
+    private fun waitForeground(ms: Long) {
+        val until = SystemClock.elapsedRealtime() + ms
+        while (!foreground && SystemClock.elapsedRealtime() < until) nap(200L)
+    }
+
+    /** [call], tried again a few times while the network is not there yet; an answer from Google is not retried. */
+    private fun <T> retrying(call: () -> T): T {
+        var tries = 0
+        while (true) {
+            try {
+                return call()
+            } catch (e: IOException) {
+                if (e is GoogleException || e is GoogleAuth.Refused || ++tries >= 5) throw e
+                Log.w(TAG, "not through yet ($e), trying again")
+                nap(1_000L * tries)
             }
         }
     }
@@ -462,7 +489,7 @@ object SyncEngine {
                 withRecords(it.copy(status = Status.IDLE, trouble = null, lastChecked = store.lastChecked, block = plan.block, blocked = plan.blocked, syncthing = syncthing, tick = it.tick + 1))
             }
         } catch (e: GoogleException) {
-            Log.w(TAG, "pass stopped", e)
+            Log.w(TAG, "pass stopped: $e", e)
             store.save()
             edit {
                 withRecords(
@@ -475,11 +502,11 @@ object SyncEngine {
                 ).copy(tick = it.tick + 1)
             }
         } catch (e: IOException) {
-            Log.w(TAG, "pass cut short", e)
+            Log.w(TAG, "pass cut short: $e", e)
             store.save()
             edit { withRecords(it.copy(status = Status.OFFLINE, tick = it.tick + 1)) }
         } catch (e: Exception) {
-            Log.e(TAG, "pass failed", e)
+            Log.e(TAG, "pass failed: $e", e)
             store.save()
             edit { withRecords(it.copy(status = Status.IDLE, trouble = Trouble.FAILED, tick = it.tick + 1)) }
         }

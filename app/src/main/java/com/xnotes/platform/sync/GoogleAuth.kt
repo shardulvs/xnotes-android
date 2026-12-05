@@ -66,12 +66,16 @@ class GoogleAuth(
         return Pending(url, server, redirect, verifier, state)
     }
 
+    /** [awaitCode] and [exchange] in one, for a caller that is sure to be on screen when the answer comes. Blocks; IO. */
+    fun await(p: Pending, page: (Boolean) -> String, onAnswered: () -> Unit): Tokens =
+        exchange(p, awaitCode(p, page, onAnswered))
+
     /**
-     * Waits for the browser to come back to [p]'s listener and trades its code for tokens. [page]
-     * gives the page the browser shows then, for a sign-in that went through or not; [onAnswered]
-     * runs as soon as the answer is in. Blocks; IO.
+     * Waits for the browser to come back to [p]'s listener with its answer, and gives the code in it.
+     * [page] gives the page the browser shows then, for a sign-in that went through or not;
+     * [onAnswered] runs as soon as the answer is in. Blocks; IO.
      */
-    fun await(p: Pending, page: (Boolean) -> String, onAnswered: () -> Unit): Tokens {
+    fun awaitCode(p: Pending, page: (Boolean) -> String, onAnswered: () -> Unit): String {
         val deadline = System.currentTimeMillis() + WAIT_MS
         try {
             while (true) {
@@ -88,25 +92,29 @@ class GoogleAuth(
                 }
                 val answer = socket.use { answer(it, p, page) } ?: continue
                 onAnswered()
-                val code = answer["code"] ?: throw Refused(notGranted = answer["error"] == "access_denied")
-                val tokens = Http.form(
-                    tokenUrl,
-                    mapOf(
-                        "code" to code,
-                        "client_id" to clientId,
-                        "client_secret" to clientSecret.ifBlank { null },
-                        "redirect_uri" to p.redirect,
-                        "grant_type" to "authorization_code",
-                        "code_verifier" to p.verifier,
-                    ),
-                )
-                // Google lets the user untick what was asked for: without Drive there is nothing to sync with.
-                if (!tokens.optString("scope").split(' ').contains(SCOPE)) throw Refused(notGranted = true)
-                return tokensOf(tokens)
+                return answer["code"] ?: throw Refused(notGranted = answer["error"] == "access_denied")
             }
         } finally {
             runCatching { p.server.close() }
         }
+    }
+
+    /** Trades [code], the answer to [p], for tokens. IO. */
+    fun exchange(p: Pending, code: String): Tokens {
+        val tokens = Http.form(
+            tokenUrl,
+            mapOf(
+                "code" to code,
+                "client_id" to clientId,
+                "client_secret" to clientSecret.ifBlank { null },
+                "redirect_uri" to p.redirect,
+                "grant_type" to "authorization_code",
+                "code_verifier" to p.verifier,
+            ),
+        )
+        // Google lets the user untick what was asked for: without Drive there is nothing to sync with.
+        if (!tokens.optString("scope").split(' ').contains(SCOPE)) throw Refused(notGranted = true)
+        return tokensOf(tokens)
     }
 
     /** A fresh access token for [refresh]. IO. */
