@@ -988,4 +988,21 @@
     <string name="pref_experimental">实验性功能。</string>
     <string name="pref_glass_info">笔记上方的工具栏和菜单会变成玻璃，模糊并折射从其下方经过的页面。首页和画布保持实色外观。</string>
     <string name="pref_intensity">强度</string>
+    <string name="pref_toolbar_style_desc">停靠时横跨整条边，浮动时紧贴工具。</string>
+    <string name="pref_toolbar_position_info">也可以长按工具栏，把它拖到任意一边。在离边缘较远处松开，它就会浮动。</string>
+    <string name="pref_toolbar_colours">工具栏上的颜色</string>
+    <string name="pref_tools">工具</string>
+    <string name="pref_note_toolbar">笔记工具栏</string>
+    <string name="pref_canvas_toolbar">画布工具栏</string>
+    <plurals name="pref_tools">
+        <item quantity="other">%d 个工具</item>
+    </plurals>
+    <plurals name="pref_sections">
+        <item quantity="other">%d 个分区</item>
+    </plurals>
+    <string name="pref_tools_in">%2$s，%1$s</string>
+    <string name="pref_arrange_info">轻点工具可显示或隐藏它。长按工具可在分区内或分区之间拖动。按住分区的把手拖动可整体移动分区。</string>
+    <string name="pref_arrange_hint">变暗的工具已从工具栏隐藏。轻点工具可显示或隐藏它。</string>
+    <string name="pref_reset_toolbar">重置此工具栏</string>
+    <string name="pref_move_section">移动第 %1$d 个分区</string>
 </resources>

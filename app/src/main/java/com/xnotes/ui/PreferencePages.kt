@@ -7,7 +7,11 @@ import com.xnotes.R
 import com.xnotes.settings.CornerStyle
 import com.xnotes.settings.MaterialColourMode
 import com.xnotes.settings.MaterialStyle
+import com.xnotes.core.tools.InkPalette
 import com.xnotes.settings.Preferences
+import com.xnotes.settings.Settings
+import com.xnotes.settings.ToolbarPosition
+import com.xnotes.settings.ToolbarSize
 
 /*
  * What each Preferences page holds. A page is a list of groups, each a card of rows, so the pane
@@ -18,6 +22,7 @@ import com.xnotes.settings.Preferences
 @Composable
 internal fun prefGroups(s: PrefsState, c: PrefCategory): List<PrefGroup>? = when (c) {
     PrefCategory.APPEARANCE -> appearanceGroups(s)
+    PrefCategory.TOOLBAR -> toolbarGroups(s)
     else -> null
 }
 
@@ -34,6 +39,11 @@ internal fun PageEnd(s: PrefsState, c: PrefCategory) {
 /** A page a row opens. */
 @Composable
 internal fun SubPage(s: PrefsState, sub: PrefSub, onBack: () -> Unit) {
+    when (sub) {
+        PrefSub.NOTE_TOOLBAR -> ToolbarArrangePage(s.editor, canvas = false, onBack)
+        PrefSub.CANVAS_TOOLBAR -> ToolbarArrangePage(s.editor, canvas = true, onBack)
+        PrefSub.COLOUR_NAMES -> {}
+    }
 }
 
 /** [c]'s settings back to their defaults; the rest stay as they are. */
@@ -54,6 +64,10 @@ private fun resetPage(s: PrefsState, c: PrefCategory) {
                 glassIntensity = d.glassIntensity,
             ),
         )
+        PrefCategory.TOOLBAR -> {
+            s.updateHome(p.copy(toolbarLook = d.toolbarLook))
+            s.editor.applyToolbarColorCount(Settings().toolbarColorCount)
+        }
         else -> {}
     }
 }
@@ -164,6 +178,55 @@ private fun appearanceGroups(s: PrefsState): List<PrefGroup> {
                 }
             },
             caption = stringResource(R.string.pref_shape),
+        ),
+    )
+}
+
+// Toolbar
+
+@Composable
+private fun toolbarGroups(s: PrefsState): List<PrefGroup> {
+    val p = s.prefs
+    val e = s.editor
+    // The look, like the colour count, is one setting for both bars.
+    val look = p.toolbarLook
+    val styles = listOf(false to stringResource(R.string.toolbar_docked), true to stringResource(R.string.toolbar_floating))
+    val positions = listOf(
+        ToolbarPosition.TOP to stringResource(R.string.edge_top),
+        ToolbarPosition.BOTTOM to stringResource(R.string.edge_bottom),
+        ToolbarPosition.LEFT to stringResource(R.string.edge_left),
+        ToolbarPosition.RIGHT to stringResource(R.string.edge_right),
+    )
+    val sizes = listOf(
+        ToolbarSize.COMPACT to stringResource(R.string.toolbar_size_compact),
+        ToolbarSize.REGULAR to stringResource(R.string.toolbar_size_regular),
+        ToolbarSize.COMFORTABLE to stringResource(R.string.toolbar_size_comfortable),
+    )
+    return listOf(
+        PrefGroup(
+            listOf(
+                choiceItem(stringResource(R.string.pref_toolbar_style), styles, look.floating, stringResource(R.string.pref_toolbar_style_desc)) {
+                    s.updateHome(p.copy(toolbarLook = look.copy(floating = it)))
+                },
+                choiceItem(stringResource(R.string.pref_toolbar_position), positions, look.position, info = stringResource(R.string.pref_toolbar_position_info)) {
+                    s.updateHome(p.copy(toolbarLook = look.copy(position = it)))
+                },
+                choiceItem(stringResource(R.string.pref_toolbar_size), sizes, look.size) { s.updateHome(p.copy(toolbarLook = look.copy(size = it))) },
+                sliderItem(
+                    stringResource(R.string.pref_toolbar_colours),
+                    "${e.toolbarColorCount}",
+                    e.toolbarColorCount.toFloat(),
+                    1f..InkPalette.MAX_SWATCHES.toFloat(),
+                    steps = InkPalette.MAX_SWATCHES - 2,
+                ) { e.applyToolbarColorCount(Math.round(it)) },
+            ),
+        ),
+        PrefGroup(
+            listOf(
+                navItem(stringResource(R.string.pref_note_toolbar), toolbarSummary(e.toolbarLayout)) { s.open(PrefCategory.TOOLBAR, PrefSub.NOTE_TOOLBAR) },
+                navItem(stringResource(R.string.pref_canvas_toolbar), toolbarSummary(e.canvasToolbarLayout)) { s.open(PrefCategory.TOOLBAR, PrefSub.CANVAS_TOOLBAR) },
+            ),
+            caption = stringResource(R.string.pref_tools),
         ),
     )
 }

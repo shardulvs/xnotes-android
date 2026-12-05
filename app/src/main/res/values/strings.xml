@@ -421,7 +421,7 @@
     <string name="canvas_out_of_memory">Out of memory, some ink hidden</string>
 
     <!-- Toolbar customizer -->
-    <string name="drop_here">drop here</string>
+    <string name="drop_here">Drop here</string>
     <string name="delete_section">Delete section</string>
     <string name="add_section">Add section</string>
 
@@ -1530,4 +1530,23 @@
     <string name="pref_experimental">Experimental.</string>
     <string name="pref_glass_info">The toolbar and menus over a note turn to glass that blurs and bends the page passing under them. Home and canvases keep their solid look.</string>
     <string name="pref_intensity">Intensity</string>
+    <string name="pref_toolbar_style_desc">Docked spans the edge. Floating hugs the tools.</string>
+    <string name="pref_toolbar_position_info">You can also long-press the toolbar and carry it to any edge. Put it down away from the edge and it floats.</string>
+    <string name="pref_toolbar_colours">Colours on the toolbar</string>
+    <string name="pref_tools">Tools</string>
+    <string name="pref_note_toolbar">Note toolbar</string>
+    <string name="pref_canvas_toolbar">Canvas toolbar</string>
+    <plurals name="pref_tools">
+        <item quantity="one">%d tool</item>
+        <item quantity="other">%d tools</item>
+    </plurals>
+    <plurals name="pref_sections">
+        <item quantity="one">%d section</item>
+        <item quantity="other">%d sections</item>
+    </plurals>
+    <string name="pref_tools_in">%1$s in %2$s</string>
+    <string name="pref_arrange_info">Tap a tool to show or hide it. Long-press a tool to drag it within its section or into another. Drag a section by its grip to move it whole.</string>
+    <string name="pref_arrange_hint">Dimmed tools are hidden from the bar. Tap a tool to show or hide it.</string>
+    <string name="pref_reset_toolbar">Reset this toolbar</string>
+    <string name="pref_move_section">Move section %1$d</string>
 </resources>
