@@ -61,7 +61,8 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * Notes on screen or set aside in a tab are held, as their PDF exports are: what changed in them is
  * sent once they are let go (Home, closing the tab, leaving the app after a moment), or after
- * [SEND_OPEN_AFTER_MS] of editing; Drive's newer copy of one waits for the same moment.
+ * [SEND_OPEN_AFTER_MS] of editing; Drive's newer copy of one waits for the same moment. With checks
+ * set to manual nothing is sent or fetched until the user asks.
  */
 @SuppressLint("StaticFieldLeak")
 object SyncEngine {
@@ -434,7 +435,8 @@ object SyncEngine {
 
     /**
      * xnotes left the screen: checks stop, and what was let go with it is sent once its moment has
-     * passed. Called from the activity's onStop, the last point Android lets the service start.
+     * passed; with checks set to manual nothing is, and only a pass the user asked for is seen
+     * through. Called from the activity's onStop, the last point Android lets the service start.
      */
     fun appLeft() {
         foreground = false
@@ -443,6 +445,11 @@ object SyncEngine {
         if (!connected) return
         edit { it.copy(nextCheck = 0L) }
         if (pausedAll) return
+        if (interval <= 0) {
+            later?.cancel(false)
+            if (jobs.get() > 0) startService()
+            return
+        }
         val now = SystemClock.elapsedRealtime()
         // A look already due just after a note was let go becomes part of the send below.
         val due = later?.let { !it.isDone } == true
@@ -526,7 +533,7 @@ object SyncEngine {
 
     /**
      * Looks for changes on both sides now; [full] reads all of Drive again. With checks set to manual,
-     * only what the user asks for ([asked]) brings Drive's changes down: other checks just send.
+     * nothing moves until the user asks ([asked] or [full]): other checks only look at the folder.
      */
     fun check(full: Boolean = false, asked: Boolean = false) {
         if (!connected) return
@@ -534,7 +541,7 @@ object SyncEngine {
         if (plain && !queued.compareAndSet(false, true)) return
         submit(worker) {
             if (plain) queued.set(false)
-            pass(full, sendOnly = plain && interval <= 0)
+            if (plain && interval <= 0) pass(full = false, lookOnly = true) else pass(full)
         }
     }
 

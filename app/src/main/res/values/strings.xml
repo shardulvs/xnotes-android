@@ -1298,7 +1298,7 @@
     <string name="sync_signin_failed_body">Go back to xnotes and try again.</string>
     <string name="sync_signin_back">Back to xnotes</string>
     <string name="sync_intro">Keep the notes in this folder on Google Drive, and on every device that syncs with it.</string>
-    <string name="sync_point_upload">A note uploads when you leave it, and every 15 minutes while you write in it.</string>
+    <string name="sync_point_upload">A note uploads when you leave it, and every 15 minutes while you write in it. Set to Manual only, nothing moves until you tap Sync now.</string>
     <string name="sync_point_cloud">Notes that are only on Drive show dimmed. Tap one to download it.</string>
     <string name="sync_point_conflict">A note changed on two devices is never overwritten: you choose which version to keep.</string>
     <string name="sync_point_scope">xnotes sees only the files it puts on Drive, in a folder named xnotes.</string>
@@ -1440,6 +1440,7 @@
     <string name="sync_wait_exporting">PDF pages drawing</string>
     <string name="sync_wait_paused">paused</string>
     <string name="sync_wait_next">next check</string>
+    <string name="sync_wait_sync_now">waits for Sync now</string>
     <string name="sync_wait_offline">offline</string>
     <string name="sync_wait_wifi">waits for Wi-Fi</string>
     <string name="sync_wait_paused_all">sync paused</string>

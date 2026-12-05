@@ -641,7 +641,7 @@ private fun WaitingRow(w: Waiting, status: SyncEngine.Status, prefs: Preferences
                 WaitReason.SAVING -> R.string.sync_wait_saving
                 WaitReason.EXPORTING -> R.string.sync_wait_exporting
                 WaitReason.PAUSED -> R.string.sync_wait_paused
-                WaitReason.NEXT_CHECK -> R.string.sync_wait_next
+                WaitReason.NEXT_CHECK -> if (prefs.syncInterval <= 0) R.string.sync_wait_sync_now else R.string.sync_wait_next
             },
         )
     }
