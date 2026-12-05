@@ -16,6 +16,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Google Drive sync, off until the user connects from the Sync page: the network, and whether there is one. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- The apps that act on selected text ("Translate", "Search"), listed in a PDF text
          selection's menu; Android 11 and later hide them from apps that do not ask. -->
     <queries>
@@ -67,6 +71,13 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/markdown" />
                 <data android:mimeType="text/x-markdown" />
+            </intent-filter>
+            <!-- The "Back to xnotes" link on the page the browser shows after Google sign-in. It carries nothing. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="xnotes-sync" android:host="signed-in" />
             </intent-filter>
         </activity>
 
@@ -197,6 +208,11 @@
 
         <service
             android:name=".platform.PdfExportService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
+            android:name=".platform.sync.SyncService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
