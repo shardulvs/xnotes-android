@@ -594,17 +594,19 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
         val p = JsonPull(InputStreamReader(json, Charsets.UTF_8))
         var isCanvas = false
         var created: Long? = null
+        var writer = 0
         p.beginObject()
         while (p.hasNext()) {
             when (p.nextName()) {
                 "format" -> isCanvas = stringOr(p, "") == FORMAT
+                "writer" -> writer = intOr(p, 0)
                 "created" -> created = stringOrNull(p)?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
                 // The writer puts every field the peek wants ahead of the items, so the rest can go unread.
                 "items" -> break
                 else -> p.skipValue()
             }
         }
-        return if (isCanvas) CanvasPeek(created) else null
+        return if (isCanvas) CanvasPeek(created, writer) else null
     }
 
     private class ParsedManifest {
@@ -1388,7 +1390,7 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
 }
 
 /** What the explorer reads from a canvas without loading it. */
-class CanvasPeek(val created: Long?)
+class CanvasPeek(val created: Long?, val writer: Int = 0)
 
 private fun ZipOutputStream.putStored(name: String, file: File, isCancelled: () -> Boolean) {
     val buf = ByteArray(64 * 1024)

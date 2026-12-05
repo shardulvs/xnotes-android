@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.xnotes.R
 import com.xnotes.canvas.CanvasState
@@ -183,7 +184,16 @@ data class BrowseEntry(
     val created: Long = 0,
     val parentDocId: String = "",
     val color: Rgba? = null,
-)
+    /** A note only on Google Drive, shown dimmed until it is downloaded; [documentUri] is then [CLOUD_URI] and its sync path. */
+    val cloud: Boolean = false,
+) {
+    /** For a [cloud] note: its path under the synced folder. */
+    val cloudPath: String get() = documentUri.removePrefix(CLOUD_URI)
+
+    companion object {
+        const val CLOUD_URI = "xnotes-cloud:"
+    }
+}
 
 /** Every note and canvas under a folder, and the names of the folders they sit in, by document id. */
 class TreeFiles(val files: List<BrowseEntry>, val folderNames: Map<String, String>)
@@ -230,6 +240,9 @@ private const val TEMPLATES_DIR = "templates"
 
 /** How long after a tap its settings change is written, clear of the 150 ms animations it starts. */
 private const val SETTINGS_SAVE_DELAY_MS = 400L
+
+/** The width of the cover a note's upload carries, for Drive to show where it cannot draw the note itself. */
+private const val SYNC_COVER_PX = 320
 
 /** How many opened documents Recent remembers. */
 private const val RECENT_MAX = 40
@@ -927,8 +940,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      * main thread; the model swap itself hops back to the main thread.
      */
     suspend fun openCanvasAsync(uri: String, name: String?): Boolean {
+        var newer = false
         val doc = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
+                newer = (peekFile(uri, { canvasCodec.peek(it) }, { canvasCodec.peek(it) })?.writer ?: 0) > com.xnotes.format.CanvasCodec.WRITER
                 appContext.contentResolver.openInputStream(android.net.Uri.parse(uri))?.use {
                     canvasCodec.read(it, imageDir)
                 }?.also { it.created = settleCreated(uri, it.created) }
@@ -936,6 +951,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         } ?: return false
         openCanvasDocument(doc, uri, name)
         rememberOpened(uri, name)
+        // Saved by a newer xnotes: what this one cannot read would be lost writing it back, so it is never written.
+        if (newer) {
+            canvasAutosaveUri = null
+            say(appContext.getString(R.string.newer_format_read_only))
+        }
         return true
     }
 
@@ -3166,6 +3186,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** Apply preferences only the home screen reads, without the canvas refresh [applyPreferences] does. */
     fun applyHomePreferences(p: Preferences) {
         settings = settings.copy(prefs = p)
+        com.xnotes.platform.sync.SyncEngine.fetchAll = p.syncDownloads == "auto"
         cornerStyle = p.cornerStyle
         toolbarLook = p.toolbarLook
         glassLook = com.xnotes.ui.glass.GlassLook.of(p)
@@ -4080,6 +4101,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             nowShowing()
             opened = true
             rememberOpened(uri, name)
+            // Saved by a newer xnotes: it opens read-only, since writing it back could drop what this one cannot read.
+            if (newerFormat(uri, pdf)) {
+                if (!readOnly) toggleReadOnly()
+                say(appContext.getString(R.string.newer_format_read_only))
+            }
             if (unsaved) {
                 state.document.dirty = true
                 refreshContent() // which starts the save, for a note that autosaves
@@ -4107,6 +4133,13 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     /** Aborts an in-flight open (the dialog's Cancel) so the loaded note is discarded, not shown. */
     fun cancelOpenInProgress() { openCancelled.set(true) }
+
+    /** Whether the note at [uri] was saved by a newer xnotes than this one. */
+    private suspend fun newerFormat(uri: String, pdf: Boolean): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        val peek = if (pdf) runCatching { withNoteInside(android.net.Uri.parse(uri)) { codec.peek(it) } }.getOrNull()
+        else peekFile(uri, { codec.peek(it) }, { codec.peek(it) })
+        (peek?.writer ?: 0) > DocumentCodec.WRITER
+    }
 
     /** Whether the last open was cancelled rather than failing. */
     val openWasCancelled: Boolean get() = openCancelled.get()
@@ -4413,6 +4446,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     fun leftApp() {
         tabsOrNull?.foreground = false
         secondary?.leftApp()
+        // After the tabs, which let go of what they held for the moment the app takes to leave.
+        if (pane == Pane.PRIMARY) com.xnotes.platform.sync.SyncEngine.appLeft()
         setAutoScroll(false)
         val uri = state.document.path ?: return
         if (!noteOpen || canvasOpen || !openIsPdf) return
@@ -4426,6 +4461,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     fun returnedToApp() {
         tabsOrNull?.foreground = true
         secondary?.returnedToApp()
+        if (pane == Pane.PRIMARY) com.xnotes.platform.sync.SyncEngine.appReturned()
         val uri = state.document.path ?: return
         if (noteOpen && !canvasOpen && openIsPdf) com.xnotes.platform.PdfExports.hold(uri)
     }
@@ -4881,6 +4917,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         browseCache.clear()
         rootNameCache.clear()
         reloadTemplateLibrary()
+        com.xnotes.platform.sync.SyncEngine.rootChanged()
     }
 
     /** Browse the app's own private storage instead of a granted folder; no SAF grant needed. */
@@ -5061,6 +5098,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         docMeta.clear()
         synchronized(noteThumbs) { noteThumbs.evictAll() }
         thumbCache.prune(emptySet()) // every cached tile belonged to the released folder
+        com.xnotes.platform.sync.SyncEngine.rootChanged()
     }
 
     /** The granted root folder's display name (e.g. "Documents"), or null. */
@@ -5627,6 +5665,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     /** Carry everything keyed by a document's identity across a rename or move; [newName] is set for a rename. */
     private fun onDocumentMoved(oldUri: String, newUri: String, newName: String? = null) {
+        com.xnotes.platform.sync.SyncEngine.localMoved(oldUri, newUri)
         val from = documentKey(oldUri)
         val to = documentKey(newUri)
         tabsOrNull?.moved(oldUri, newUri, newName)
@@ -5711,6 +5750,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      * it to recents, autosave rewriting its file, or the unsaved-changes guard offering to save it.
      */
     private fun purgeDeleted(docUri: String) {
+        com.xnotes.platform.sync.SyncEngine.localDeleted(docUri)
         com.xnotes.platform.PdfExports.gone(docUri)
         val target = android.net.Uri.parse(docUri)
         val delId = runCatching { android.provider.DocumentsContract.getDocumentId(target) }.getOrNull() ?: return
@@ -6195,6 +6235,16 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** Autosave [owner]'s [doc] to [uri], or to the fork [owner] already moved to, forking when that file moved under us. IO. */
     private fun saveNoteGuarded(uri: String, doc: Document, title: String, owner: Document): SaveResult? = synchronized(saveLock) {
         val target = forks.target(uri, owner)
+        com.xnotes.platform.sync.SavingFiles.begin(target)
+        try {
+            return@synchronized saveNoteGuardedTo(target, doc, title, owner)
+        } finally {
+            com.xnotes.platform.sync.SavingFiles.end(target)
+        }
+    }
+
+    /** [saveNoteGuarded]'s work, aimed at [target]. */
+    private fun saveNoteGuardedTo(target: String, doc: Document, title: String, owner: Document): SaveResult? {
         fun save(): SaveResult? {
             // A PDF whose end does not read is not one to write into either: the save goes beside it.
             if (changedUnderneath(target) || unreadablePdf(target)) {
@@ -6208,7 +6258,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
         // A PDF's export commits under the file's lock, so the check for a change and the write share it:
         // a commit landing between the two would look like someone else's change, and fork.
-        if (isPdfFile(target)) com.xnotes.platform.PdfExports.locked(target) { save() } else save()
+        return if (isPdfFile(target)) com.xnotes.platform.PdfExports.locked(target) { save() } else save()
     }
 
     /** The canvas sibling of [saveNoteGuarded]. IO. */
@@ -6219,6 +6269,21 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         owner: com.xnotes.core.infinite.InfiniteDocument,
     ): SaveResult? = synchronized(saveLock) {
         val target = forks.target(uri, owner)
+        com.xnotes.platform.sync.SavingFiles.begin(target)
+        try {
+            return@synchronized saveCanvasGuardedTo(target, doc, title, owner)
+        } finally {
+            com.xnotes.platform.sync.SavingFiles.end(target)
+        }
+    }
+
+    /** [saveCanvasGuarded]'s work, aimed at [target]. */
+    private fun saveCanvasGuardedTo(
+        target: String,
+        doc: com.xnotes.core.infinite.InfiniteDocument,
+        title: String,
+        owner: com.xnotes.core.infinite.InfiniteDocument,
+    ): SaveResult? {
         if (changedUnderneath(target)) {
             val base = forks.base(target, DocumentKind.stripSuffix(title))
             val fork = forkCanvas(target, doc, base) ?: return null
@@ -6226,7 +6291,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             return SaveResult(fork.uri, fork)
         }
         if (!writeCanvasSafely(target, doc)) return null
-        SaveResult(target, null)
+        return SaveResult(target, null)
     }
 
     /** Point the open note at the copy it just forked into, and say so. Main thread. */
@@ -6261,6 +6326,16 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      * throw mid-encode left the note as 0 bytes. Returns true only when [uri] now holds the note.
      */
     private fun writeNoteSafely(uri: String, doc: Document): Boolean = synchronized(saveLock) {
+        com.xnotes.platform.sync.SavingFiles.begin(uri)
+        try {
+            return@synchronized writeNoteSafelyNow(uri, doc)
+        } finally {
+            com.xnotes.platform.sync.SavingFiles.end(uri)
+        }
+    }
+
+    /** [writeNoteSafely]'s work. */
+    private fun writeNoteSafelyNow(uri: String, doc: Document): Boolean {
         // A bundle's bytes must never land in a PDF.
         if (isPdfFile(uri)) return com.xnotes.platform.PdfExports.locked(uri) { writePdf(uri, doc) }
         // Replace only the manifest when everything ahead of it is already right. A splice that
@@ -6292,7 +6367,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             } finally {
                 tmp.delete()
             }
-        }.getOrDefault(false)
+        }.getOrDefault(false).let { return it }
     }
 
     /** Elapsed milliseconds since a [System.nanoTime] mark, for the debug overlay's save timings. */
@@ -10784,7 +10859,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     val tray: Tray get() = app.let { p -> p.trayOrNull ?: Tray(com.xnotes.platform.JsonStore(java.io.File(p.filesDir, "tray.json"))).also { p.trayOrNull = it } }
 
     /** The name the provider gives the file at [uri]. */
-    fun displayNameOf(uri: String): String? = queryDisplayName(android.net.Uri.parse(uri))
+    fun displayNameOf(uri: String): String? =
+        android.net.Uri.parse(uri).let { u -> if (u.scheme == "file") u.lastPathSegment else queryDisplayName(u) }
 
     /** Told of the document this pane lets go when another takes its place: with tabs it is set aside, not closed. */
     var onSetAside: ((Editor, Parked) -> Unit)? = null
@@ -11133,6 +11209,134 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             // Off the screen, with its last save in the file: a PDF's pages are drawn again now.
             releaseOpenPdf()
             com.xnotes.platform.PdfExports.kick()
+        }
+    }
+
+    // --- Google Drive sync ---
+    // Sync asks the primary editor for the explorer's folder, Trash, covers and the tabs; see SyncHost.
+
+    /** The item at [uri] as the explorer lists it, colour code and all, for Trash to take. IO. */
+    private fun entryAt(uri: String): BrowseEntry? {
+        val root = browseRoot ?: return null
+        val u = android.net.Uri.parse(uri)
+        val name = queryDisplayName(u) ?: return null
+        val isDir = runCatching { appContext.contentResolver.getType(u) }.getOrNull() == android.provider.DocumentsContract.Document.MIME_TYPE_DIR
+        val parent = parentDocIdOf(uri) ?: return null
+        val tree = android.net.Uri.parse(root)
+        val color = findChildDocId(tree, parent, SIDECAR_DIR, dir = true)?.let { readSidecarColors(tree, it)[name] }
+        return BrowseEntry(name, uri, isDir, parentDocId = parent, color = color)
+    }
+
+    /** Puts [file], a version of [name] that sync did not keep, in Trash as though it had been in [folder]. IO. */
+    private fun keepVersionInTrash(file: java.io.File, name: String, folder: List<String>): Boolean = runCatching {
+        val root = browseRoot ?: return@runCatching false
+        val tree = android.net.Uri.parse(root)
+        val resolver = appContext.contentResolver
+        val trash = trashDir(root, create = true) ?: return@runCatching false
+        val now = System.currentTimeMillis()
+        val wrapper = android.provider.DocumentsContract.createDocument(
+            resolver, android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, trash),
+            android.provider.DocumentsContract.Document.MIME_TYPE_DIR, "$now-${java.util.UUID.randomUUID().toString().take(6)}",
+        ) ?: return@runCatching false
+        val info = org.json.JSONObject()
+            .put("version", 1)
+            .put("name", name)
+            .put("path", org.json.JSONArray(folder))
+            .put("deleted", java.time.Instant.ofEpochMilli(now).toString())
+        val mime = if (DocumentKind.ofName(name) == DocumentKind.PDF) PDF_MIME else "application/octet-stream"
+        val made = if (writeSidecarJson(tree, android.provider.DocumentsContract.getDocumentId(wrapper), TRASH_INFO, info)) {
+            android.provider.DocumentsContract.createDocument(resolver, wrapper, mime, name)
+        } else null
+        val copied = made != null && com.xnotes.core.util.copyOver(file, copyBuffer) { resolver.openOutputStream(made, "wt") }
+        if (!copied) {
+            runCatching { android.provider.DocumentsContract.deleteDocument(resolver, wrapper) }
+            return@runCatching false
+        }
+        refreshTrashCount(root)
+        true
+    }.getOrDefault(false)
+
+    /** A small cover of the document at [uri] for Drive to show, from its explorer tile, as PNG. IO. */
+    private fun syncCover(uri: String, name: String, modified: Long): ByteArray? {
+        val tile = kotlinx.coroutines.runBlocking { tileThumbnail(uri, name, modified) } ?: return null
+        val bmp = tile.asAndroidBitmap()
+        val small = android.graphics.Bitmap.createScaledBitmap(bmp, SYNC_COVER_PX, SYNC_COVER_PX * bmp.height / bmp.width.coerceAtLeast(1), true)
+        return java.io.ByteArrayOutputStream().use { out ->
+            small.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+            if (small !== bmp) small.recycle()
+            out.toByteArray()
+        }
+    }
+
+    private val syncHost = object : com.xnotes.platform.sync.SyncHost {
+        override val root: String? get() = browseRoot
+
+        // A tab set aside holding edits its file does not have yet: sync waits for its save.
+        override fun busy(uri: String): Boolean = tabsOrNull?.tabFor(uri)?.parked?.dirty == true
+
+        override fun trash(uri: String): Boolean {
+            val root = browseRoot ?: return false
+            val entry = entryAt(uri) ?: return false
+            val (done, _) = trashEntries(root, listOf(entry))
+            return done.isNotEmpty()
+        }
+
+        override fun keepInTrash(file: java.io.File, name: String, folder: List<String>): Boolean = keepVersionInTrash(file, name, folder)
+
+        override fun replaced(uri: String) {
+            invalidateThumb(uri)
+            autosaveScope.launch {
+                tabsOrNull?.reload(uri)
+                treeVersion++
+            }
+        }
+
+        override fun moved(old: String, new: String, name: String?) {
+            autosaveScope.launch {
+                if (state.document.path == old) {
+                    state.document.path = new
+                    if (autosaveUri == old) autosaveUri = new
+                    name?.let { state.document.displayName = it; title = state.document.title }
+                }
+                onDocumentMoved(old, new, name)
+                treeVersion++
+            }
+        }
+
+        override fun changed() {
+            autosaveScope.launch { treeVersion++ }
+        }
+
+        override fun cover(uri: String, name: String, modified: Long): ByteArray? = runCatching { syncCover(uri, name, modified) }.getOrNull()
+    }
+
+    init {
+        if (pane == Pane.PRIMARY) {
+            com.xnotes.platform.sync.SyncEngine.init(appContext)
+            com.xnotes.platform.sync.SyncEngine.host = syncHost
+            com.xnotes.platform.sync.SyncEngine.fetchAll = settings.prefs.syncDownloads == "auto"
+        }
+    }
+
+    /**
+     * Compare for a note changed on two devices: the other device's version, fetched into a private
+     * file, opens beside this device's in split view, for pages to be copied across before choosing.
+     */
+    fun compareSync(path: String) {
+        com.xnotes.platform.sync.SyncEngine.compare(path) { file ->
+            if (file == null) {
+                say(appContext.getString(R.string.sync_compare_failed))
+                return@compare
+            }
+            autosaveScope.launch {
+                val local = withContext(Dispatchers.IO) { com.xnotes.platform.sync.SyncEngine.uriOf(path) }
+                if (local == null) {
+                    say(appContext.getString(R.string.sync_compare_failed))
+                    return@launch
+                }
+                splitRatio = 0.5f
+                tabs.openPair(local, android.net.Uri.fromFile(file).toString(), secondName = file.name)
+            }
         }
     }
 }

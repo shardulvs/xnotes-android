@@ -953,10 +953,13 @@ object SyncEngine {
 
     /** Pauses or resumes the note or folder at [path] on every device. */
     fun setPaused(path: String, paused: Boolean, done: (Boolean) -> Unit = {}) {
-        val r = store[path]
-        if (!connected || r == null || r.id.isEmpty()) return done(false)
+        val byPath = remote?.byPath.orEmpty()
+        // Resuming lifts the pause where it was put: on the note, or on the folder above it.
+        val target = if (paused) path else (listOf(path) + SyncPaths.ancestors(path).asReversed()).firstOrNull { byPath[SyncPaths.key(it)]?.paused == true } ?: path
+        val id = byPath[SyncPaths.key(target)]?.id ?: store[target]?.id?.takeIf { it.isNotEmpty() }
+        if (!connected || id == null) return done(false)
         submit(demand) {
-            val ok = runCatching { api.update(r.id, properties = mapOf(DriveApi.PROP_PAUSED to if (paused) "1" else null)) }.isSuccess
+            val ok = runCatching { api.update(id, properties = mapOf(DriveApi.PROP_PAUSED to if (paused) "1" else null)) }.isSuccess
             if (ok) runCatching { listRemote() }
             edit { withRecords(it.copy(tick = it.tick + 1)) }
             main.post { done(ok) }
@@ -1074,11 +1077,17 @@ object SyncEngine {
         return Mark.NONE
     }
 
+    /** Whether [path] is synced with a copy on Drive, so it can be paused or kept here only. */
+    fun recorded(path: String): Boolean = ready && store[path]?.let { !it.localOnly && !it.deleted && it.id.isNotEmpty() } == true
+
     /** How far the transfer of the note at [path] has got, from 0 to 1, or null with none running. */
     fun progressAt(path: String): Float? = state.value.transfers[SyncPaths.key(path)]?.fraction
 
     /** Where the document at [uri] lies in the synced folder; null outside it. */
     fun pathOf(uri: String): String? = tree()?.pathOf(uri)
+
+    /** The document at [path] in the synced folder. IO. */
+    fun uriOf(path: String): String? = tree()?.uriOf(path)
 
     /** Notes on Drive in [folder] that are not here: the explorer shows them dimmed. [here] holds the folder's names, lowercased. */
     fun cloudOnly(folder: String, here: Set<String>): List<RemoteItem> {

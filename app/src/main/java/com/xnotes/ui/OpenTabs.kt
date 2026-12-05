@@ -246,9 +246,9 @@ class OpenTabs internal constructor(private val app: Editor) {
     private fun closesUnasked(id: Long): Boolean = paneOf(id) != null || !needsSaving(id)
 
     /** Opens [first] and [second] side by side, as a split pair; [only], with tabs off, closes every other tab. */
-    fun openPair(first: String, second: String, only: Boolean = false) {
+    fun openPair(first: String, second: String, only: Boolean = false, secondName: String? = null) {
         val a = tabFor(first) ?: newTab(first, app.displayNameOf(first) ?: "Document")
-        val b = tabFor(second) ?: newTab(second, app.displayNameOf(second) ?: "Document")
+        val b = tabFor(second) ?: newTab(second, secondName ?: app.displayNameOf(second) ?: "Document")
         var s = strip
         if (a.id !in s) s = s.open(a.id)
         if (b.id !in s) s = s.copy(order = s.order + b.id)
@@ -346,6 +346,8 @@ class OpenTabs internal constructor(private val app: Editor) {
             app.leavePane()
             letGo(heldPdfs.values.toList())
             heldPdfs.clear()
+            releaseDocs(heldDocs.values.toList())
+            heldDocs.clear()
             rest()
             fitBudget()
             return
@@ -513,6 +515,7 @@ class OpenTabs internal constructor(private val app: Editor) {
             val tab = tabs.remove(id) ?: continue
             tab.parked?.let { app.dropParked(it) }
             heldPdfs.remove(id)?.let { pdfs += it }
+            heldDocs.remove(id)?.let { releaseDocs(listOf(it)) }
             if (tab.session) app.dropTabSession(id)
         }
         letGo(pdfs)
@@ -523,12 +526,14 @@ class OpenTabs internal constructor(private val app: Editor) {
         parked.path?.let { tab.uri = it }
         parked.name?.let { tab.name = it }
         pdfOf(parked)?.let { heldPdfs[tab.id] = it }
+        parked.path?.let { holdDoc(tab.id, it) }
     }
 
     /** A document set aside for no tab: it goes, and its PDF may export. */
     private fun drop(parked: Parked) {
         app.dropParked(parked)
         pdfOf(parked)?.let { letGo(listOf(it)) }
+        parked.path?.let { releaseDocs(listOf(it)) }
     }
 
     // --- PDF exports ---
@@ -550,6 +555,7 @@ class OpenTabs internal constructor(private val app: Editor) {
 
     /** The app left the screen: the PDF tabs set aside may export once a picker's moment has passed. */
     private fun leftWithPdfs() {
+        for (uri in heldDocs.values) com.xnotes.platform.sync.SyncEngine.release(uri, com.xnotes.platform.PdfExports.LEAVE_HOLD_MS)
         val uris = heldPdfs.values
         if (uris.isEmpty()) return
         uris.forEach { com.xnotes.platform.PdfExports.release(it, com.xnotes.platform.PdfExports.LEAVE_HOLD_MS) }
@@ -561,6 +567,47 @@ class OpenTabs internal constructor(private val app: Editor) {
     /** Back on screen: a PDF tab whose export has not had the chance to start is held again; the rest stay let go. */
     private fun backWithPdfs() {
         heldPdfs.entries.removeAll { (_, uri) -> !com.xnotes.platform.PdfExports.holdAgain(uri) }
+        // The same for sync, except that what is on screen is held again whatever the moment.
+        heldDocs.entries.removeAll { (id, uri) ->
+            if (paneOf(id) != null) {
+                com.xnotes.platform.sync.SyncEngine.hold(uri)
+                false
+            } else {
+                !com.xnotes.platform.sync.SyncEngine.holdAgain(uri)
+            }
+        }
+    }
+
+    // --- Google Drive sync ---
+    // Every tab's document is held from sync as a PDF tab's is from its export: switching tabs keeps
+    // it held, while Home, closing the tab and leaving the app let it go, for its edits to be sent.
+
+    /** The files of the tabs held from sync, by tab. */
+    private val heldDocs = HashMap<Long, String>()
+
+    private fun holdDoc(id: Long, uri: String) {
+        val was = heldDocs.put(id, uri)
+        if (was != null && was != uri) com.xnotes.platform.sync.SyncEngine.release(was)
+        com.xnotes.platform.sync.SyncEngine.hold(uri)
+    }
+
+    private fun releaseDocs(uris: Collection<String>) {
+        for (uri in uris) com.xnotes.platform.sync.SyncEngine.release(uri)
+    }
+
+    /**
+     * Drive's newer copy replaced the file at [uri]: a tab set aside off screen with nothing unsaved
+     * lets go of its old document, so it opens from the new file.
+     */
+    internal fun reload(uri: String) {
+        for (tab in tabs.values) {
+            val u = tab.uri ?: continue
+            if (!app.isSameDocument(u, uri) || paneOf(tab.id) != null) continue
+            val parked = tab.parked ?: continue
+            if (parked.dirty || parked.recording) continue
+            tab.parked = null
+            app.dropParked(parked)
+        }
     }
 
     // --- what the panes report ---
@@ -592,6 +639,7 @@ class OpenTabs internal constructor(private val app: Editor) {
         tab.name = name
         tab.seen = true
         inPane[pane.pane] = tab.id
+        uri?.let { holdDoc(tab.id, it) }
         if (expected != null) return
         // Opened from somewhere other than the strip, a new note say: the strip takes it where it landed, over Home.
         resting = false
@@ -634,6 +682,7 @@ class OpenTabs internal constructor(private val app: Editor) {
             tab.uri = new
             name?.let { tab.name = it }
             if (tab.id in heldPdfs) heldPdfs[tab.id] = new
+            if (tab.id in heldDocs) holdDoc(tab.id, new)
             when (val p = tab.parked) {
                 is ParkedNote -> { p.document.path = new; name?.let { p.document.displayName = it } }
                 is ParkedCanvas -> { p.document.path = new; name?.let { p.document.displayName = it } }

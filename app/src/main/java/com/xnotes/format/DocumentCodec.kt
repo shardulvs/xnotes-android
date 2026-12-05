@@ -1017,10 +1017,12 @@ class DocumentCodec(
         var hasPdf = false
         var created: Long? = null
         var pages = 0
+        var writer = 0
         p.beginObject()
         while (p.hasNext()) {
             when (p.nextName()) {
                 "format" -> isNote = stringOr(p, "") == FORMAT
+                "writer" -> writer = intOr(p, 0)
                 "created" -> created = stringOrNull(p)?.let { runCatching { java.time.Instant.parse(it).toEpochMilli() }.getOrNull() }
                 "has_pdf" -> hasPdf = boolOr(p, false)
                 "pages" -> {
@@ -1034,7 +1036,7 @@ class DocumentCodec(
                 else -> p.skipValue()
             }
         }
-        return if (isNote) NotePeek(pages, hasPdf, created) else null
+        return if (isNote) NotePeek(pages, hasPdf, created, writer) else null
     }
 
     private fun parseManifest(p: JsonPull): ParsedManifest {
@@ -2035,7 +2037,7 @@ class DocumentCodec(
 }
 
 /** What the explorer shows about a note without loading it. */
-class NotePeek(val pages: Int, val hasPdf: Boolean, val created: Long?)
+class NotePeek(val pages: Int, val hasPdf: Boolean, val created: Long?, val writer: Int = 0)
 
 /** Up to [limit] bytes of [input], or null when it holds more (the rest is left unread). */
 private fun readAtMost(input: InputStream, limit: Int): ByteArray? {

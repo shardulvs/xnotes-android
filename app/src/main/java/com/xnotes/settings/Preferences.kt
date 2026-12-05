@@ -112,6 +112,9 @@ data class Preferences(
     val sidebarPinned: Boolean = true,
     val sidebarColours: Boolean = true,
     val sidebarTrash: Boolean = true,
+    val sidebarSync: Boolean = true,
+    /** When notes another device put on Drive come down: "open" (when tapped) or "auto" (as soon as they are seen). */
+    val syncDownloads: String = "open",
     /** Where Home opens: "top" (the notes folder), "last" (the folder last shown) or "shelves" (the notes folder under Recent and Pinned). */
     val homeOpensTo: String = "top",
     /** How the explorer writes dates: "relative" (2 days ago), "day" (Wed 17:30) or "date" (16 Sep 2026). */
@@ -212,6 +215,8 @@ data class Preferences(
         .put("sidebar_pinned", sidebarPinned)
         .put("sidebar_colours", sidebarColours)
         .put("sidebar_trash", sidebarTrash)
+        .put("sidebar_sync", sidebarSync)
+        .put("sync_downloads", syncDownloads)
         .put("home_opens_to", homeOpensTo)
         .put("date_style", dateStyle)
         .put("tap_previews", tapPreviews)
@@ -353,6 +358,8 @@ data class Preferences(
                 sidebarPinned = o.optBoolean("sidebar_pinned", true),
                 sidebarColours = o.optBoolean("sidebar_colours", true),
                 sidebarTrash = o.optBoolean("sidebar_trash", true),
+                sidebarSync = o.optBoolean("sidebar_sync", true),
+                syncDownloads = o.optString("sync_downloads", "open").takeIf { it == "open" || it == "auto" } ?: "open",
                 homeOpensTo = o.optString("home_opens_to", "top").let { if (it == "last" || it == "shelves") it else "top" },
                 dateStyle = o.optString("date_style", "day").let { if (it == "relative" || it == "date") it else "day" },
                 tapPreviews = o.optBoolean("tap_previews", false),

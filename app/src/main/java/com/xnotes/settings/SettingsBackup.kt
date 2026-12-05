@@ -21,6 +21,7 @@ object SettingsBackup {
     /** The same among the preferences: performance switches, and paths to this device's own files. */
     private val DEVICE_PREFS = setOf(
         "cache_memory_mb", "disable_front_buffering", "start_fullscreen", "code_theme_path", "code_theme_name", "page_template_pdf",
+        "sync_downloads",
     )
 
     /** [settings] as [Settings.toJson] wrote them, with what belongs to this device taken out. */
