@@ -1016,4 +1016,10 @@
     <string name="pref_double_tap_desc">适用于能报告双击的笔。</string>
     <string name="pref_snap_shapes">长按笔画转换为形状</string>
     <string name="pref_snap_shapes_desc">在笔画末尾保持笔尖不动。</string>
+    <string name="pref_draw_finger">用手指书写</string>
+    <string name="pref_draw_finger_desc">关闭时，手指用于平移和缩放。</string>
+    <string name="pref_pan_one">单指</string>
+    <string name="pref_pan_two">双指</string>
+    <string name="pref_taps">点按</string>
+    <string name="pref_keys">按键</string>
 </resources>

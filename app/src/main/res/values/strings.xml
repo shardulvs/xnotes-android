@@ -1560,4 +1560,10 @@
     <string name="pref_double_tap_desc">On pens that report a double-tap.</string>
     <string name="pref_snap_shapes">Snap held strokes to shapes</string>
     <string name="pref_snap_shapes_desc">Hold the pen still at the end of a stroke.</string>
+    <string name="pref_draw_finger">Draw with finger</string>
+    <string name="pref_draw_finger_desc">Off, a finger pans and zooms.</string>
+    <string name="pref_pan_one">One finger</string>
+    <string name="pref_pan_two">Two fingers</string>
+    <string name="pref_taps">Taps</string>
+    <string name="pref_keys">Keys</string>
 </resources>

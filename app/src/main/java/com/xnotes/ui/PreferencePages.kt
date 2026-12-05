@@ -24,6 +24,7 @@ internal fun prefGroups(s: PrefsState, c: PrefCategory): List<PrefGroup>? = when
     PrefCategory.APPEARANCE -> appearanceGroups(s)
     PrefCategory.TOOLBAR -> toolbarGroups(s)
     PrefCategory.PEN -> penGroups(s)
+    PrefCategory.TOUCH -> touchGroups(s)
     else -> null
 }
 
@@ -78,6 +79,17 @@ private fun resetPage(s: PrefsState, c: PrefCategory) {
                 penButtonHover = d.penButtonHover,
                 stylusDoubleTap = d.stylusDoubleTap,
                 detectShapes = d.detectShapes,
+            ),
+        )
+        PrefCategory.TOUCH -> s.update(
+            p.copy(
+                fingerDraws = d.fingerDraws,
+                scrollMomentum = d.scrollMomentum,
+                zoomLockPan = d.zoomLockPan,
+                twoFingerTap = d.twoFingerTap,
+                threeFingerTap = d.threeFingerTap,
+                fourFingerTap = d.fourFingerTap,
+                volumeKeysTurnPages = d.volumeKeysTurnPages,
             ),
         )
         else -> {}
@@ -285,6 +297,40 @@ private fun penGroups(s: PrefsState): List<PrefGroup> {
                 switchItem(stringResource(R.string.pref_snap_shapes), p.detectShapes, stringResource(R.string.pref_snap_shapes_desc)) { s.update(p.copy(detectShapes = it)) },
             ),
             caption = stringResource(R.string.pref_pen),
+        ),
+    )
+}
+
+// Touch and keys
+
+@Composable
+private fun touchGroups(s: PrefsState): List<PrefGroup> {
+    val p = s.prefs
+    val taps = tapGestureOptions.map { (id, res) -> id to stringResource(res) }
+    val pans = listOf(
+        "single" to stringResource(R.string.pref_pan_one),
+        "double" to stringResource(R.string.pref_pan_two),
+        "none" to stringResource(R.string.off),
+    )
+    return listOf(
+        PrefGroup(
+            listOf(
+                switchItem(stringResource(R.string.pref_draw_finger), p.fingerDraws, stringResource(R.string.pref_draw_finger_desc)) { s.update(p.copy(fingerDraws = it)) },
+                switchItem(stringResource(R.string.pref_scroll_momentum), p.scrollMomentum) { s.update(p.copy(scrollMomentum = it)) },
+                choiceItem(stringResource(R.string.pref_zoom_lock_pan), pans, p.zoomLockPan) { s.update(p.copy(zoomLockPan = it)) },
+            ),
+        ),
+        PrefGroup(
+            listOf(
+                choiceItem(stringResource(R.string.pref_two_finger_tap), taps, p.twoFingerTap) { s.update(p.copy(twoFingerTap = it)) },
+                choiceItem(stringResource(R.string.pref_three_finger_tap), taps, p.threeFingerTap) { s.update(p.copy(threeFingerTap = it)) },
+                choiceItem(stringResource(R.string.pref_four_finger_tap), taps, p.fourFingerTap) { s.update(p.copy(fourFingerTap = it)) },
+            ),
+            caption = stringResource(R.string.pref_taps),
+        ),
+        PrefGroup(
+            listOf(switchItem(stringResource(R.string.pref_volume_keys_turn_pages), p.volumeKeysTurnPages) { s.update(p.copy(volumeKeysTurnPages = it)) }),
+            caption = stringResource(R.string.pref_keys),
         ),
     )
 }
