@@ -1022,4 +1022,17 @@
     <string name="pref_pan_two">双指</string>
     <string name="pref_taps">点按</string>
     <string name="pref_keys">按键</string>
+    <string name="pref_keep_screen_on_title">保持屏幕常亮</string>
+    <string name="pref_keep_screen_on_desc">打开笔记或画布时。</string>
+    <string name="pref_pages">页面</string>
+    <string name="pref_page_margin">页面边距</string>
+    <string name="pref_page_margin_info">页面列两侧的空白。设为 0 时，适应宽度的页面会占满整个屏幕。</string>
+    <string name="pref_px">%1$d px</string>
+    <string name="pref_percent">%1$d%%</string>
+    <string name="pref_smallest">最小</string>
+    <string name="pref_largest">最大</string>
+    <string name="pref_zoom_notes">笔记</string>
+    <string name="pref_zoom_canvases">画布</string>
+    <string name="pref_no_limit">不限</string>
+    <string name="pref_zoom_limits_info">双指缩放、缩放按钮、按键和所有适应操作都会停在这些限制处。笔记可以不设限制；画布始终有限制。笔记中的齿轮菜单也能设置笔记的限制。</string>
 </resources>

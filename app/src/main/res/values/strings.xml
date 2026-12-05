@@ -1566,4 +1566,17 @@
     <string name="pref_pan_two">Two fingers</string>
     <string name="pref_taps">Taps</string>
     <string name="pref_keys">Keys</string>
+    <string name="pref_keep_screen_on_title">Keep the screen on</string>
+    <string name="pref_keep_screen_on_desc">While a note or canvas is open.</string>
+    <string name="pref_pages">Pages</string>
+    <string name="pref_page_margin">Page margin</string>
+    <string name="pref_page_margin_info">The space each side of the page column. At 0, a page fit to the width fills the screen from edge to edge.</string>
+    <string name="pref_px">%1$d px</string>
+    <string name="pref_percent">%1$d%%</string>
+    <string name="pref_smallest">Smallest</string>
+    <string name="pref_largest">Largest</string>
+    <string name="pref_zoom_notes">Notes</string>
+    <string name="pref_zoom_canvases">Canvases</string>
+    <string name="pref_no_limit">No limit</string>
+    <string name="pref_zoom_limits_info">Pinch, the zoom buttons, keys and every fit stop at these. A note may have no limit; a canvas always has one. The gear in a note sets the note limits too.</string>
 </resources>

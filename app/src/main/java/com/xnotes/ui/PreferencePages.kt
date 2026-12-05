@@ -25,6 +25,7 @@ internal fun prefGroups(s: PrefsState, c: PrefCategory): List<PrefGroup>? = when
     PrefCategory.TOOLBAR -> toolbarGroups(s)
     PrefCategory.PEN -> penGroups(s)
     PrefCategory.TOUCH -> touchGroups(s)
+    PrefCategory.NOTES -> notesGroups(s)
     else -> null
 }
 
@@ -90,6 +91,21 @@ private fun resetPage(s: PrefsState, c: PrefCategory) {
                 threeFingerTap = d.threeFingerTap,
                 fourFingerTap = d.fourFingerTap,
                 volumeKeysTurnPages = d.volumeKeysTurnPages,
+            ),
+        )
+        PrefCategory.NOTES -> s.update(
+            p.copy(
+                startFullscreen = d.startFullscreen,
+                openInTabs = d.openInTabs,
+                keepScreenOn = d.keepScreenOn,
+                sideMargin = d.sideMargin,
+                hidePageBorders = d.hidePageBorders,
+                minZoomEnabled = d.minZoomEnabled,
+                minZoomPercent = d.minZoomPercent,
+                maxZoomEnabled = d.maxZoomEnabled,
+                maxZoomPercent = d.maxZoomPercent,
+                canvasMinZoomPercent = d.canvasMinZoomPercent,
+                canvasMaxZoomPercent = d.canvasMaxZoomPercent,
             ),
         )
         else -> {}
@@ -331,6 +347,80 @@ private fun touchGroups(s: PrefsState): List<PrefGroup> {
         PrefGroup(
             listOf(switchItem(stringResource(R.string.pref_volume_keys_turn_pages), p.volumeKeysTurnPages) { s.update(p.copy(volumeKeysTurnPages = it)) }),
             caption = stringResource(R.string.pref_keys),
+        ),
+    )
+}
+
+// Notes
+
+/** A zoom limit's choices: [none] first when the limit can be off, then [stops] in [range], with [current] kept among them. */
+@Composable
+private fun zoomStops(none: Boolean, stops: List<Int>, range: IntRange, current: Int): List<Pair<Int, String>> {
+    val off = if (none) listOf(0 to stringResource(R.string.pref_no_limit)) else emptyList()
+    val shown = (stops.filter { it in range } + current.takeIf { it in range }).filterNotNull().distinct().sorted()
+    return off + shown.map { it to stringResource(R.string.pref_percent, it) }
+}
+
+@Composable
+private fun notesGroups(s: PrefsState): List<PrefGroup> {
+    val p = s.prefs
+    val e = s.editor
+    val low = Preferences.ZOOM_LIMIT_MIN_PCT
+    val high = Preferences.ZOOM_LIMIT_MAX_PCT
+    // A limit that is off reads 0 here; each end offers only what keeps it on its side of the other.
+    val noteMax = if (p.maxZoomEnabled) p.maxZoomPercent else high
+    val noteMin = if (p.minZoomEnabled) p.minZoomPercent else low
+    val noteSmallest = zoomStops(true, listOf(25, 50, 75, 100), low..noteMax, if (p.minZoomEnabled) p.minZoomPercent else -1)
+    val noteLargest = zoomStops(true, listOf(200, 400, 800, 1600), noteMin..high, if (p.maxZoomEnabled) p.maxZoomPercent else -1)
+    val canvasSmallest = zoomStops(false, listOf(1, 2, 5, 10, 25, 50, 100), 1..100, p.canvasMinZoomPercent)
+    val canvasLargest = zoomStops(false, listOf(400, 800, 1600, 3200, 6400, 12800, 25600), 200..100000, p.canvasMaxZoomPercent)
+    return listOf(
+        PrefGroup(
+            listOf(
+                switchItem(stringResource(R.string.pref_start_fullscreen), e.fullscreen) { e.setFullscreenPref(it) },
+                switchItem(stringResource(R.string.pref_open_in_tabs), p.openInTabs) { s.update(p.copy(openInTabs = it)) },
+                switchItem(stringResource(R.string.pref_keep_screen_on_title), p.keepScreenOn, stringResource(R.string.pref_keep_screen_on_desc)) {
+                    s.update(p.copy(keepScreenOn = it))
+                },
+            ),
+        ),
+        PrefGroup(
+            listOf(
+                sliderItem(
+                    stringResource(R.string.pref_page_margin),
+                    stringResource(R.string.pref_px, p.sideMargin.toInt()),
+                    p.sideMargin.toFloat(),
+                    0f..64f,
+                    info = stringResource(R.string.pref_page_margin_info),
+                ) { s.update(p.copy(sideMargin = Math.round(it).toDouble())) },
+                switchItem(stringResource(R.string.pref_hide_page_borders), p.hidePageBorders) { s.update(p.copy(hidePageBorders = it)) },
+            ),
+            caption = stringResource(R.string.pref_pages),
+        ),
+        PrefGroup(
+            listOf(
+                pairItem(
+                    stringResource(R.string.pref_zoom_notes),
+                    first = {
+                        ChoiceField(noteSmallest, if (p.minZoomEnabled) p.minZoomPercent else 0) {
+                            s.update(if (it == 0) p.copy(minZoomEnabled = false) else p.copy(minZoomEnabled = true, minZoomPercent = it))
+                        }
+                    },
+                    second = {
+                        ChoiceField(noteLargest, if (p.maxZoomEnabled) p.maxZoomPercent else 0) {
+                            s.update(if (it == 0) p.copy(maxZoomEnabled = false) else p.copy(maxZoomEnabled = true, maxZoomPercent = it))
+                        }
+                    },
+                ),
+                pairItem(
+                    stringResource(R.string.pref_zoom_canvases),
+                    first = { ChoiceField(canvasSmallest, p.canvasMinZoomPercent) { s.update(p.copy(canvasMinZoomPercent = it)) } },
+                    second = { ChoiceField(canvasLargest, p.canvasMaxZoomPercent) { s.update(p.copy(canvasMaxZoomPercent = it)) } },
+                ),
+            ),
+            caption = stringResource(R.string.title_zoom_limits),
+            info = stringResource(R.string.pref_zoom_limits_info),
+            head = { TableHead(stringResource(R.string.pref_smallest), stringResource(R.string.pref_largest)) },
         ),
     )
 }
