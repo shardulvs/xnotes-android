@@ -1489,4 +1489,45 @@
         <item quantity="one">Syncing, %d note left</item>
         <item quantity="other">Syncing, %d notes left</item>
     </plurals>
+    <!-- Preferences, by category -->
+    <string name="prefcat_appearance">Appearance</string>
+    <string name="prefcat_appearance_sub">Theme, colours, corners, glass</string>
+    <string name="prefcat_toolbar">Toolbar</string>
+    <string name="prefcat_toolbar_sub">Look, and the tools on each bar</string>
+    <string name="prefcat_pen">Pen and stylus</string>
+    <string name="prefcat_pen_sub">Side buttons, double-tap, shapes</string>
+    <string name="prefcat_touch">Touch and keys</string>
+    <string name="prefcat_touch_sub">Finger, taps, panning, volume keys</string>
+    <string name="prefcat_notes">Notes</string>
+    <string name="prefcat_notes_sub">Fullscreen, tabs, page gaps, zoom</string>
+    <string name="prefcat_new_notes">New notes</string>
+    <string name="prefcat_new_notes_sub">Name, page size, page colour</string>
+    <string name="prefcat_text">Text and code</string>
+    <string name="prefcat_text_sub">Markdown, slash menu, fonts, code</string>
+    <string name="prefcat_home">Home and files</string>
+    <string name="prefcat_home_sub">Explorer, trash, PDFs, colour names</string>
+    <string name="prefcat_device">Device</string>
+    <string name="prefcat_device_sub">Memory, front buffering, backup</string>
+    <string name="pref_search">Search preferences</string>
+    <string name="pref_clear_search">Clear search</string>
+    <plurals name="pref_matches">
+        <item quantity="one">%d setting matches</item>
+        <item quantity="other">%d settings match</item>
+    </plurals>
+    <string name="pref_no_matches">No settings match</string>
+    <string name="pref_search_hint">Tap a category name to open its page.</string>
+    <string name="pref_reset_page">Reset this page</string>
+    <string name="pref_about">About %1$s</string>
+    <string name="pref_all_n">All %1$d</string>
+    <string name="pref_theme">Theme</string>
+    <string name="pref_system_colours_desc">Take the accent from your wallpaper.</string>
+    <string name="pref_colour">Colour</string>
+    <string name="pref_surface_desc">Tints the backgrounds and bars.</string>
+    <string name="pref_pick_colour">Pick a colour</string>
+    <string name="pref_contrast">Contrast</string>
+    <string name="pref_shape">Shape</string>
+    <string name="pref_glass">Liquid glass</string>
+    <string name="pref_experimental">Experimental.</string>
+    <string name="pref_glass_info">The toolbar and menus over a note turn to glass that blurs and bends the page passing under them. Home and canvases keep their solid look.</string>
+    <string name="pref_intensity">Intensity</string>
 </resources>

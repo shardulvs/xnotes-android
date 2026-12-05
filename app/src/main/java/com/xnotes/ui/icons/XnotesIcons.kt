@@ -433,4 +433,23 @@ object XnotesIcons {
     )
     val github = icon("M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 0 0-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0 0 20 4.77 5.07 5.07 0 0 0 19.91 1S18.73.65 16 2.48a13.38 13.38 0 0 0-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 0 0 5 4.77a5.44 5.44 0 0 0-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 0 0 9 18.13V22")
     val heart = icon("M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78Z")
+
+    // The Preferences categories.
+    /** Light and dark: a circle, its right half filled. */
+    val theme: ImageVector = ImageVector.Builder(name = "xn", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+        .addPath(
+            pathData = PathParser().parsePathString(circle(12.0, 12.0, 9.0)).toNodes(),
+            stroke = SolidColor(Color.White),
+            strokeLineWidth = 2f,
+        )
+        .addPath(pathData = PathParser().parsePathString("M12 3a9 9 0 0 1 0 18Z").toNodes(), fill = SolidColor(Color.White))
+        .build()
+    /** A floating bar of tools over the lines of a page. */
+    val toolbarPrefs = icon("M5 4h14a3 3 0 0 1 0 6H5a3 3 0 0 1 0-6Z", "M8 7h.01", "M12 7h.01", "M16 7h.01", "M5 15h14", "M5 19h9")
+    val stylus = icon("M15 4l5 5L9 20H4v-5Z", "M13 6l5 5")
+    val touch = icon("M10 15V5.5a1.5 1.5 0 0 1 3 0V11l4.6 1.1a2 2 0 0 1 1.5 2.3L18 20h-7.5l-4.2-4.6a1.6 1.6 0 0 1 2.4-2.1Z")
+    val filePlus = icon("M6 3h9l4 4v14H6Z", "M12.5 11v6", "M9.5 14h6")
+    /** A letter A beside the angle brackets of code. */
+    val textCode = icon("M3 19 8 5l5 14", "M5 14h6", "M17 9l-2.5 3 2.5 3", "M20 9l2.5 3-2.5 3")
+    val tablet = icon(roundRect(4.0, 3.0, 16.0, 18.0, 2.0), "M11 18h2")
 }

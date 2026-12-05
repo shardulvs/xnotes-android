@@ -1,5 +1,25 @@
 package com.xnotes.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -112,12 +132,76 @@ private val tapGestureOptions = listOf(
     "debug" to R.string.show_debug_menu,
 )
 
+/** The categories down the Preferences list, in its order. */
+internal enum class PrefCategory(@StringRes val title: Int, @StringRes val subtitle: Int) {
+    APPEARANCE(R.string.prefcat_appearance, R.string.prefcat_appearance_sub),
+    TOOLBAR(R.string.prefcat_toolbar, R.string.prefcat_toolbar_sub),
+    PEN(R.string.prefcat_pen, R.string.prefcat_pen_sub),
+    TOUCH(R.string.prefcat_touch, R.string.prefcat_touch_sub),
+    NOTES(R.string.prefcat_notes, R.string.prefcat_notes_sub),
+    NEW_NOTES(R.string.prefcat_new_notes, R.string.prefcat_new_notes_sub),
+    TEXT(R.string.prefcat_text, R.string.prefcat_text_sub),
+    HOME(R.string.prefcat_home, R.string.prefcat_home_sub),
+    DEVICE(R.string.prefcat_device, R.string.prefcat_device_sub),
+}
+
+internal val PrefCategory.icon: ImageVector
+    get() = when (this) {
+        PrefCategory.APPEARANCE -> XnotesIcons.theme
+        PrefCategory.TOOLBAR -> XnotesIcons.toolbarPrefs
+        PrefCategory.PEN -> XnotesIcons.stylus
+        PrefCategory.TOUCH -> XnotesIcons.touch
+        PrefCategory.NOTES -> XnotesIcons.bookOpen
+        PrefCategory.NEW_NOTES -> XnotesIcons.filePlus
+        PrefCategory.TEXT -> XnotesIcons.textCode
+        PrefCategory.HOME -> XnotesIcons.folder
+        PrefCategory.DEVICE -> XnotesIcons.tablet
+    }
+
+/** A page a category's row opens, one level under the category's own. */
+internal enum class PrefSub { NOTE_TOOLBAR, CANVAS_TOOLBAR, COLOUR_NAMES }
+
+/** The preferences being edited, and how a page reaches the editor and the rest of the pane. */
+@Stable
+internal class PrefsState(
+    val editor: Editor,
+    val onImportCodeTheme: () -> Unit,
+    val onImportFont: () -> Unit,
+    val onBackup: (export: Boolean) -> Unit,
+    val open: (PrefCategory, PrefSub?) -> Unit,
+) {
+    var prefs by mutableStateOf(editor.preferences)
+
+    /** Apply [p] live, the open note refreshed with it. */
+    fun update(p: Preferences) {
+        prefs = p
+        editor.applyPreferences(p)
+    }
+
+    /** Apply [p] where only the chrome and Home read it, leaving the open note alone. */
+    fun updateHome(p: Preferences) {
+        prefs = p
+        editor.applyHomePreferences(p)
+    }
+
+    /** Apply [p] both ways, for a reset that spans the two. */
+    fun updateAll(p: Preferences) {
+        update(p)
+        editor.applyHomePreferences(p)
+    }
+}
+
+/** Two panes side by side from this width; below it the list and a page take turns. */
+private val TWO_PANES = 720.dp
+
+/** How wide a page's cards grow, so a row never stretches across a wide screen. */
+private val PAGE_MAX = 680.dp
+
 /**
- * Preferences as a backstage pane (spec 10 §8). Edits apply live — each change is
- * pushed straight to the [Editor] (and persisted), so theme/page tweaks are seen
- * immediately, including in the surrounding backstage.
+ * Preferences: the categories, with search over them, beside the chosen category's page. Narrow
+ * (the tray's sheet, a phone) shows the list first, and a category's page slides in over it.
+ * Edits apply live, each pushed straight to the [Editor] and saved.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PreferencesPane(
     editor: Editor,
@@ -130,22 +214,266 @@ fun PreferencesPane(
     onBackup: (export: Boolean) -> Unit = {},
     onClose: (() -> Unit)? = null,
 ) {
+    val focusManager = LocalFocusManager.current
+    var category by rememberSaveable { mutableStateOf<PrefCategory?>(null) }
+    var sub by rememberSaveable { mutableStateOf<PrefSub?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val s = remember(editor) {
+        PrefsState(editor, onImportCodeTheme, onImportFont, onBackup) { c, p ->
+            category = c
+            sub = p
+            query = ""
+            focusManager.clearFocus()
+        }
+    }
+    // Follow changes made outside the pane too, such as the code theme a picker brings back.
+    LaunchedEffect(editor.prefsVersion) { s.prefs = editor.preferences }
+
+    // The leading button of the list's title: close the sheet, back to Home, or bring the sidebar back.
+    val leading: (@Composable () -> Unit)? = when {
+        onClose != null -> { { LeadingButton(XnotesIcons.close, stringResource(R.string.tray_close_preferences), onClose) } }
+        compact -> { { LeadingButton(XnotesIcons.prev, stringResource(R.string.back_to_home), onBackToHome) } }
+        !sidebarOpen -> { { LeadingButton(XnotesIcons.menu, stringResource(R.string.show_sidebar), onShowSidebar) } }
+        else -> null
+    }
+
+    BoxWithConstraints(
+        Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } },
+    ) {
+        val wide = maxWidth >= TWO_PANES
+        BackHandler(enabled = query.isNotEmpty()) { query = "" }
+        BackHandler(enabled = query.isEmpty() && (sub != null || (!wide && category != null))) {
+            if (sub != null) sub = null else category = null
+        }
+        if (wide) {
+            val shown = category ?: PrefCategory.APPEARANCE
+            Row(Modifier.fillMaxSize()) {
+                Column(Modifier.width(312.dp).fillMaxHeight()) {
+                    ListTitle(leading)
+                    SearchField(query) { query = it }
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        PrefCategory.entries.forEach { c ->
+                            CategoryRow(c, selected = query.isEmpty() && c == shown, chevron = false) { s.open(c, null) }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                    }
+                }
+                Spacer(Modifier.width(32.dp))
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    if (query.isNotBlank()) {
+                        PrefScroll("search") { SearchResults(s, query.trim()) }
+                    } else {
+                        PageContent(s, shown, sub, onBack = { sub = null }.takeIf { sub != null })
+                    }
+                }
+            }
+        } else {
+            // Each screen keeps the page it shows while it slides away, so the list never flashes into a leaving page.
+            val screen = if (query.isNotBlank() || category == null) null to null else category to sub
+            fun depth(at: Pair<PrefCategory?, PrefSub?>) = when { at.first == null -> 0; at.second == null -> 1; else -> 2 }
+            AnimatedContent(
+                targetState = screen,
+                transitionSpec = {
+                    val dir = if (depth(targetState) >= depth(initialState)) 1 else -1
+                    (slideInHorizontally(tween(220)) { w -> dir * w / 6 } + fadeIn(tween(220))) togetherWith
+                        (slideOutHorizontally(tween(220)) { w -> -dir * w / 6 } + fadeOut(tween(110)))
+                },
+                label = "prefsPage",
+            ) { (c, p) ->
+                if (c == null) {
+                    Column(Modifier.fillMaxSize()) {
+                        ListTitle(leading)
+                        SearchField(query) { query = it }
+                        if (query.isNotBlank()) {
+                            PrefScroll("search") { SearchResults(s, query.trim()) }
+                        } else {
+                            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                PrefCategory.entries.forEach { cat -> CategoryRow(cat, selected = false, chevron = true) { s.open(cat, null) } }
+                                Spacer(Modifier.height(12.dp))
+                            }
+                        }
+                    }
+                } else {
+                    PageContent(s, c, p, onBack = { if (sub != null) sub = null else category = null })
+                }
+            }
+        }
+    }
+}
+
+/** The list's title row, at a constant height so the leading button coming and going never shifts it. */
+@Composable
+private fun ListTitle(leading: (@Composable () -> Unit)?) {
+    Row(Modifier.fillMaxWidth().height(76.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (leading != null) {
+            leading()
+            Spacer(Modifier.width(4.dp))
+        }
+        Text(stringResource(R.string.preferences), color = LocalPalette.current.text.toComposeColor(), fontSize = 24.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun LeadingButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    Tooltip(label) {
+        IconButton(onClick = onClick, modifier = Modifier.offset(x = (-6).dp)) {
+            Icon(icon, label, tint = LocalPalette.current.text.toComposeColor(), modifier = Modifier.size(24.dp))
+        }
+    }
+}
+
+/** Search over every setting; ringed in the accent while it holds a search. */
+@Composable
+private fun SearchField(query: String, onChange: (String) -> Unit) {
+    val palette = LocalPalette.current
+    val shape = MaterialTheme.shapes.small
+    Row(
+        Modifier
+            .padding(bottom = 12.dp)
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(shape)
+            .background(panelColors().card)
+            .border(1.5.dp, if (query.isNotEmpty()) palette.accent.toComposeColor() else Color.Transparent, shape)
+            .padding(start = 14.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(XnotesIcons.search, null, tint = palette.textDim.toComposeColor(), modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (query.isEmpty()) Text(stringResource(R.string.pref_search), color = palette.textDim.toComposeColor(), fontSize = 15.sp, maxLines = 1)
+            BasicTextField(
+                value = query,
+                onValueChange = onChange,
+                singleLine = true,
+                textStyle = TextStyle(color = palette.text.toComposeColor(), fontSize = 15.sp),
+                cursorBrush = SolidColor(palette.accent.toComposeColor()),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (query.isNotEmpty()) {
+            val clear = stringResource(R.string.pref_clear_search)
+            IconButton(onClick = { onChange("") }, modifier = Modifier.size(40.dp)) {
+                Icon(XnotesIcons.close, clear, tint = palette.textDim.toComposeColor(), modifier = Modifier.size(18.dp))
+            }
+        } else {
+            Spacer(Modifier.width(10.dp))
+        }
+    }
+}
+
+/** A category in the list: its icon, name and what it holds; a chevron when it opens over the list. */
+@Composable
+private fun CategoryRow(c: PrefCategory, selected: Boolean, chevron: Boolean, onClick: () -> Unit) {
+    val palette = LocalPalette.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(if (chevron) 60.dp else 58.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(if (selected) panelColors().raised else Color.Transparent)
+            .selectable(selected, role = Role.Tab, onClick = onClick)
+            .padding(start = 14.dp, end = if (chevron) 18.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(c.icon, null, tint = palette.accent.toComposeColor(), modifier = Modifier.size(22.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(c.title), color = palette.text.toComposeColor(), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(stringResource(c.subtitle), color = palette.textDim.toComposeColor(), fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (chevron) Icon(XnotesIcons.next, null, tint = palette.textDim.toComposeColor(), modifier = Modifier.size(18.dp))
+    }
+}
+
+/** A page's scrolling column, its cards held to [PAGE_MAX]; [id] gives each page its own scroll. */
+@Composable
+private fun PrefScroll(id: Any, content: @Composable ColumnScope.() -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val narrow = maxWidth < 520.dp
+        val scroll = key(id) { rememberScrollState() }
+        CompositionLocalProvider(LocalPrefNarrow provides narrow) {
+            Column(
+                // Ending at the keyboard's edge scrolls a focused field up out from under it.
+                Modifier.fillMaxSize().imePadding().verticalScroll(scroll),
+            ) {
+                Column(Modifier.widthIn(max = PAGE_MAX).fillMaxWidth().padding(bottom = 48.dp), content = content)
+            }
+        }
+    }
+}
+
+/** The page of [c], or of the [sub] page its row opened. */
+@Composable
+private fun PageContent(s: PrefsState, c: PrefCategory, sub: PrefSub?, onBack: (() -> Unit)?) {
+    if (sub != null) {
+        SubPage(s, sub, onBack ?: {})
+        return
+    }
+    val groups = prefGroups(s, c)
+    if (groups == null) {
+        Column(Modifier.fillMaxSize()) {
+            PrefPageTitle(stringResource(c.title), onBack)
+            Box(Modifier.weight(1f)) { LegacyPreferences(s) }
+        }
+        return
+    }
+    PrefScroll(c) {
+        PrefPageTitle(stringResource(c.title), onBack, pageInfo(c))
+        PrefGroups(groups)
+        PageEnd(s, c)
+    }
+}
+
+/** Every setting whose name or line matches [query], under the category it lives in. */
+@Composable
+private fun SearchResults(s: PrefsState, query: String) {
+    val palette = LocalPalette.current
+    val hits = PrefCategory.entries.mapNotNull { c ->
+        val groups = prefGroups(s, c)?.mapNotNull { g ->
+            val items = g.items.filter { it.matches(query) }
+            if (items.isEmpty()) null else PrefGroup(items, head = g.head)
+        }
+        if (groups.isNullOrEmpty()) null else c to groups
+    }
+    val count = hits.sumOf { (_, groups) -> groups.sumOf { it.items.size } }
+    PrefPageTitle(if (count == 0) stringResource(R.string.pref_no_matches) else pluralStringResource(R.plurals.pref_matches, count, count))
+    CompositionLocalProvider(LocalPrefQuery provides query) {
+        for ((c, groups) in hits) {
+            PrefCaption(stringResource(c.title), onClick = { s.open(c, null) })
+            groups.forEachIndexed { i, g ->
+                if (i > 0) Spacer(Modifier.height(8.dp))
+                PrefCard(g.items, g.head)
+            }
+        }
+    }
+    if (count > 0) {
+        Text(
+            stringResource(R.string.pref_search_hint),
+            color = palette.textDim.toComposeColor(),
+            fontSize = 12.5.sp,
+            modifier = Modifier.padding(start = 16.dp, top = 16.dp),
+        )
+    }
+}
+
+/** The settings not yet moved onto a category's page, as the one long column they used to be. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LegacyPreferences(s: PrefsState) {
+    val editor = s.editor
     val palette = LocalPalette.current
     val focusManager = LocalFocusManager.current
-    var prefs by remember { mutableStateOf(editor.preferences) }
-    fun update(p: Preferences) {
-        prefs = p
-        editor.applyPreferences(p)
-    }
-    // Home, explorer and export settings leave the open note alone, so they skip its canvas refresh.
-    fun updateHome(p: Preferences) {
-        prefs = p
-        editor.applyHomePreferences(p)
-    }
+    val prefs = s.prefs
+    fun update(p: Preferences) = s.update(p)
+    fun updateHome(p: Preferences) = s.updateHome(p)
+    val onImportCodeTheme = s.onImportCodeTheme
+    val onImportFont = s.onImportFont
+    val onBackup = s.onBackup
     var namingColor by remember { mutableStateOf<Rgba?>(null) }
     namingColor?.let { c -> ColorNameDialog(editor, c) { namingColor = null } }
-    // Follow out-of-pane preference changes too (the .scm import round-trips a picker).
-    LaunchedEffect(editor.prefsVersion) { prefs = editor.preferences }
+
 
     val scrollState = rememberScrollState()
     // Which bar the toolbar section is arranging. The two are separate layouts, so the drag state
@@ -199,37 +527,6 @@ fun PreferencesPane(
             .onGloballyPositioned { paneTopLeft = it.boundsInRoot().topLeft },
     ) {
     Column(Modifier.fillMaxSize()) {
-        // Leading button inline with the title, at a constant row height so toggling the sidebar never
-        // shifts the settings below: a back arrow to Home on compact, else a hamburger when hidden.
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onClose != null) {
-                val closeLabel = stringResource(R.string.tray_close_preferences)
-                Tooltip(closeLabel) {
-                    IconButton(onClick = onClose) {
-                        Icon(XnotesIcons.close, closeLabel, tint = palette.text.toComposeColor(), modifier = Modifier.size(24.dp))
-                    }
-                }
-                Spacer(Modifier.width(4.dp))
-            } else if (compact) {
-                Tooltip(stringResource(R.string.back_to_home)) {
-                    IconButton(onClick = onBackToHome) {
-                        Icon(XnotesIcons.prev, stringResource(R.string.back_to_home), tint = palette.text.toComposeColor(), modifier = Modifier.size(24.dp))
-                    }
-                }
-                Spacer(Modifier.width(4.dp))
-            } else if (!sidebarOpen) {
-                Tooltip(stringResource(R.string.show_sidebar)) {
-                    IconButton(onClick = onShowSidebar) {
-                        Icon(XnotesIcons.menu, stringResource(R.string.show_sidebar), tint = palette.text.toComposeColor(), modifier = Modifier.size(24.dp))
-                    }
-                }
-                Spacer(Modifier.width(4.dp))
-            }
-            Text(stringResource(R.string.preferences), color = palette.text.toComposeColor(), fontWeight = FontWeight.Bold, fontSize = 20.sp)
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { update(Preferences()) }) { Text(stringResource(R.string.reset_to_defaults), fontSize = 13.sp) }
-        }
-        Spacer(Modifier.height(12.dp))
         Column(
             // Ending at the keyboard's edge scrolls a focused field up out from under it.
             Modifier.fillMaxSize().imePadding().verticalScroll(scrollState)
@@ -237,40 +534,6 @@ fun PreferencesPane(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             SectionTitle(stringResource(R.string.pref_general))
-            FieldLabel(stringResource(R.string.pref_ui_theme))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip(stringResource(R.string.theme_system), prefs.uiAppearance == "system") { update(prefs.copy(uiAppearance = "system")) }
-                Chip(stringResource(R.string.theme_dark), prefs.uiAppearance == "dark") { update(prefs.copy(uiAppearance = "dark")) }
-                Chip(stringResource(R.string.theme_light), prefs.uiAppearance == "light") { update(prefs.copy(uiAppearance = "light")) }
-                Chip(stringResource(R.string.theme_oled), prefs.uiAppearance == "oled") { update(prefs.copy(uiAppearance = "oled")) }
-            }
-            val systemColours = prefs.materialMode == MaterialColourMode.SYSTEM
-            FieldLabel(stringResource(R.string.material_tone))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip(stringResource(R.string.material_system_colours), systemColours) {
-                    update(prefs.copy(materialMode = MaterialColourMode.SYSTEM))
-                }
-                Chip(stringResource(R.string.material_custom), !systemColours) {
-                    update(prefs.copy(materialMode = MaterialColourMode.CUSTOM))
-                }
-            }
-            if (!systemColours) {
-                MaterialColourPicker(prefs, ::update)
-                CustomMaterialControls(prefs, ::update)
-            } else if (Build.VERSION.SDK_INT < 31) {
-                Text(stringResource(R.string.material_system_fallback), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
-            }
-            FieldLabel(stringResource(R.string.pref_corners))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((style, label) in listOf(CornerStyle.SHARP to R.string.corners_sharp, CornerStyle.ROUNDED to R.string.corners_rounded, CornerStyle.SOFT to R.string.corners_soft)) {
-                    Chip(stringResource(label), prefs.cornerStyle == style) { updateHome(prefs.copy(cornerStyle = style)) }
-                }
-            }
-            // Below Android 12 nothing can blur behind the chrome, so glass is not offered there.
-            if (Build.VERSION.SDK_INT >= 31) {
-                CheckRow(stringResource(R.string.pref_liquid_glass), prefs.liquidGlass) { updateHome(prefs.copy(liquidGlass = it)) }
-                if (prefs.liquidGlass) GlassIntensity(prefs.glassIntensity) { updateHome(prefs.copy(glassIntensity = it)) }
-            }
             CheckRow(stringResource(R.string.pref_start_fullscreen), editor.fullscreen) { editor.setFullscreenPref(it) }
             CheckRow(stringResource(R.string.pref_open_in_tabs), prefs.openInTabs) { update(prefs.copy(openInTabs = it)) }
             CheckRow(stringResource(R.string.pref_keep_screen_on), prefs.keepScreenOn) { update(prefs.copy(keepScreenOn = it)) }
@@ -802,88 +1065,12 @@ private fun PenButtonRows(
     }
 }
 
-/** The glass slider, as iOS has it: one sweep from more clear to more tinted, held at Default near the middle. */
-@Composable
-private fun GlassIntensity(value: Int, onChange: (Int) -> Unit) {
-    val palette = LocalPalette.current
-    val name = when {
-        value == Preferences.GLASS_DEFAULT -> stringResource(R.string.glass_default)
-        value < Preferences.GLASS_DEFAULT -> stringResource(R.string.glass_more_clear)
-        else -> stringResource(R.string.glass_more_tinted)
-    }
-    FieldLabel(stringResource(R.string.pref_glass_intensity, name))
-    Column(Modifier.width(280.dp)) {
-        Slider(
-            value = value.toFloat(),
-            onValueChange = { v ->
-                val at = Math.round(v)
-                onChange(if (kotlin.math.abs(at - Preferences.GLASS_DEFAULT) <= GLASS_DETENT) Preferences.GLASS_DEFAULT else at)
-            },
-            valueRange = 0f..100f,
-        )
-        Row(Modifier.fillMaxWidth()) {
-            Text(stringResource(R.string.glass_more_clear), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
-            Spacer(Modifier.weight(1f))
-            Text(stringResource(R.string.glass_more_tinted), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
-        }
-    }
-    if (Build.VERSION.SDK_INT < 33) Text(stringResource(R.string.glass_blur_only), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
-}
-
-/** How near the middle the glass slider holds at Default. */
-private const val GLASS_DETENT = 3
 
 @Composable
 private fun FieldLabel(text: String) {
     Text(text, color = LocalPalette.current.accent.toComposeColor(), fontSize = 13.sp)
 }
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CustomMaterialControls(prefs: Preferences, update: (Preferences) -> Unit) {
-    val palette = LocalPalette.current
-    val styles = listOf(
-        MaterialStyle.TONAL_SPOT to R.string.material_style_soft,
-        MaterialStyle.VIBRANT to R.string.material_style_vivid,
-        MaterialStyle.FIDELITY to R.string.material_style_original,
-        MaterialStyle.EXPRESSIVE to R.string.material_style_playful,
-        MaterialStyle.FRUIT_SALAD to R.string.material_style_fresh,
-        MaterialStyle.RAINBOW to R.string.material_style_clean,
-        MaterialStyle.NEUTRAL to R.string.material_style_muted,
-        MaterialStyle.MONOCHROME to R.string.material_style_grayscale,
-    )
-    // The light theme takes the accent as picked, so only a theme that can turn dark offers a style.
-    if (prefs.uiAppearance != "light") {
-        FieldLabel(stringResource(R.string.material_style))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            styles.forEach { (style, label) ->
-                Chip(stringResource(label), prefs.materialStyle == style) {
-                    update(prefs.copy(materialStyle = style))
-                }
-            }
-        }
-        val description = when (prefs.materialStyle) {
-            MaterialStyle.TONAL_SPOT -> R.string.material_style_soft_description
-            MaterialStyle.VIBRANT -> R.string.material_style_vivid_description
-            MaterialStyle.FIDELITY -> R.string.material_style_original_description
-            MaterialStyle.EXPRESSIVE -> R.string.material_style_playful_description
-            MaterialStyle.FRUIT_SALAD -> R.string.material_style_fresh_description
-            MaterialStyle.RAINBOW -> R.string.material_style_clean_description
-            MaterialStyle.NEUTRAL -> R.string.material_style_muted_description
-            MaterialStyle.MONOCHROME -> R.string.material_style_grayscale_description
-        }
-        Text(stringResource(description), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
-    }
-    val percent = Math.round(prefs.materialContrast * 100).toInt()
-    FieldLabel(stringResource(R.string.material_contrast, if (percent > 0) "+$percent%" else "$percent%"))
-    Slider(
-        value = prefs.materialContrast.toFloat(),
-        onValueChange = { update(prefs.copy(materialContrast = Math.round(it * 10) / 10.0)) },
-        valueRange = -1f..1f,
-        steps = 19,
-        modifier = Modifier.width(280.dp),
-    )
-}
 
 @Composable
 private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
