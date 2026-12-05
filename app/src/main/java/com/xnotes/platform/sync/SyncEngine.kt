@@ -63,6 +63,10 @@ object SyncEngine {
     private const val SETTLE_MS = 1_500L
     private const val SAVE_EVERY_MS = 2_000L
 
+    /** How long the send after leaving waits for xnotes PDFs to finish exporting, and for one to start. */
+    private const val EXPORT_WAIT_MS = 5L * 60 * 1000
+    private const val EXPORT_IDLE_MS = 15_000L
+
     /** How long a sign-in's answer waits for xnotes to be back on screen before it is traded anyway. */
     private const val SIGN_IN_RETURN_MS = 5L * 60 * 1000
     private const val CHANNEL = "sync"
@@ -187,6 +191,8 @@ object SyncEngine {
             }
             ready = true
         }
+        // An xnotes PDF is skipped while its pages are being drawn: it goes once the export is in.
+        PdfExports.listen { uri, _, _, _ -> exported(uri) }
         val a = store.account
         flow.value = State(
             connected = a != null, email = a?.email.orEmpty(), status = if (a != null) Status.IDLE else Status.OFF,
@@ -359,12 +365,32 @@ object SyncEngine {
         val due = later?.let { !it.isDone } == true
         later?.cancel(false)
         val waits = notBefore.values.any { it > now }
-        if (!waits && !due && jobs.get() == 0) return
+        val exporting = PdfExports.anyWaiting()
+        if (!waits && !due && !exporting && jobs.get() == 0) return
         startService()
         submit(worker) {
             while (notBefore.values.any { it > SystemClock.elapsedRealtime() }) nap(250L)
+            awaitExports()
             pass(full = false, sendOnly = true)
         }
+    }
+
+    /** Waits while xnotes PDFs are exporting, so their new pages go up with this send; gives up if none starts. */
+    private fun awaitExports() {
+        val until = SystemClock.elapsedRealtime() + EXPORT_WAIT_MS
+        var idleSince = SystemClock.elapsedRealtime()
+        while (PdfExports.anyWaiting() && SystemClock.elapsedRealtime() < until) {
+            if (PdfExports.progress.value.isNotEmpty()) idleSince = SystemClock.elapsedRealtime()
+            else if (SystemClock.elapsedRealtime() - idleSince > EXPORT_IDLE_MS) return
+            nap(500L)
+        }
+    }
+
+    /** An export put new pages in the PDF at [uri]: one in the synced folder is looked at again. */
+    private fun exported(uri: String) {
+        if (!connected || !foreground) return
+        if (tree()?.pathOf(uri) == null) return
+        checkSoon(SETTLE_MS)
     }
 
     // --- holding what is on screen ---

@@ -153,6 +153,9 @@ object PdfExports {
 
     fun isWaiting(uri: String): Boolean = ready && store.get(keyOf(uri))?.waits == true
 
+    /** Whether any PDF's pages are behind its note, so an export is due or running. */
+    fun anyWaiting(): Boolean = ready && store.all().any { it.waits }
+
     /** The file at [uri] is gone. */
     fun gone(uri: String) {
         if (!ready) return
