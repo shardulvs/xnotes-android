@@ -1041,4 +1041,13 @@
     <string name="pref_custom_size">宽度和高度</string>
     <string name="pref_mm">mm</string>
     <string name="pref_page_colour_desc">跟随主题，或为每个新页面使用同一种颜色。</string>
+    <string name="pref_markdown_desc">输入 #、- 或 **粗体** 会转换为样式。</string>
+    <string name="pref_slash_desc">输入 / 打开块菜单。</string>
+    <string name="pref_code">代码</string>
+    <string name="pref_code_plain">纯文本</string>
+    <string name="pref_code_theme_default">默认</string>
+    <string name="pref_import_theme">导入主题</string>
+    <string name="pref_import_font">导入字体</string>
+    <string name="pref_mono">等宽</string>
+    <string name="pref_remove_font">移除 %1$s</string>
 </resources>

@@ -8,7 +8,21 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import com.xnotes.ui.icons.XnotesIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,6 +67,7 @@ internal fun prefGroups(s: PrefsState, c: PrefCategory): List<PrefGroup>? = when
     PrefCategory.TOUCH -> touchGroups(s)
     PrefCategory.NOTES -> notesGroups(s)
     PrefCategory.NEW_NOTES -> newNotesGroups(s)
+    PrefCategory.TEXT -> textGroups(s)
     else -> null
 }
 
@@ -145,6 +160,12 @@ private fun resetPage(s: PrefsState, c: PrefCategory) {
                 pageColor = d.pageColor,
             ),
         )
+        PrefCategory.TEXT -> {
+            // These two keep their own state for the text tool's menu, so they go through their setters.
+            s.editor.setMarkdownInputPref(d.markdownInput)
+            s.editor.setSlashCommandsPref(d.slashCommands)
+            s.update(s.editor.preferences.copy(defaultCodeLanguage = d.defaultCodeLanguage))
+        }
         else -> {}
     }
 }
@@ -556,3 +577,103 @@ private fun MmField(value: Double, label: String, onChange: (Double) -> Unit) {
 
 private fun Modifier.semanticsLabel(label: String): Modifier =
     this.then(Modifier.semantics { contentDescription = label })
+
+// Text and code
+
+@Composable
+private fun textGroups(s: PrefsState): List<PrefGroup> {
+    val p = s.prefs
+    val e = s.editor
+    return buildList {
+        add(
+            PrefGroup(
+                listOf(
+                    switchItem(stringResource(R.string.markdown_shortcuts), e.markdownInput, stringResource(R.string.pref_markdown_desc)) {
+                        e.setMarkdownInputPref(it)
+                        s.prefs = e.preferences
+                    },
+                    switchItem(stringResource(R.string.slash_commands), e.slashCommands, stringResource(R.string.pref_slash_desc)) {
+                        e.setSlashCommandsPref(it)
+                        s.prefs = e.preferences
+                    },
+                ),
+            ),
+        )
+        if (e.treeSitterAvailable) {
+            val languages = listOf("plain" to stringResource(R.string.pref_code_plain)) + e.scmLanguages().map { it to it }
+            val themeName = if (e.hasCustomCodeTheme) p.codeThemeName ?: stringResource(R.string.custom_theme) else stringResource(R.string.pref_code_theme_default)
+            add(
+                PrefGroup(
+                    listOf(
+                        choiceItem(stringResource(R.string.pref_default_code_language), languages, p.defaultCodeLanguage, info = stringResource(R.string.pref_code_language_help)) {
+                            s.update(p.copy(defaultCodeLanguage = it))
+                        },
+                        controlItem(stringResource(R.string.pref_code_theme), info = stringResource(R.string.pref_code_theme_help)) {
+                            PrefField(themeName) { close ->
+                                ChoiceMenuItem(!e.hasCustomCodeTheme, onClick = { close(); if (e.hasCustomCodeTheme) e.resetCodeTheme() }) { fg ->
+                                    Text(stringResource(R.string.pref_code_theme_default), color = fg)
+                                }
+                                if (e.hasCustomCodeTheme) ChoiceMenuItem(true, onClick = close) { fg -> Text(themeName, color = fg) }
+                                MenuDivider()
+                                DropdownMenuItem(text = { Text(stringResource(R.string.pref_import_theme)) }, onClick = { close(); s.onImportCodeTheme() })
+                            }
+                        },
+                    ),
+                    caption = stringResource(R.string.pref_code),
+                ),
+            )
+        }
+        add(
+            PrefGroup(
+                e.customFonts.map { font ->
+                    PrefItem(font.label, searchable = false) { FontRow(font) { e.removeCustomFont(font.face) } }
+                } + PrefItem(stringResource(R.string.pref_import_font)) { AddRow(stringResource(R.string.pref_import_font), s.onImportFont) },
+                caption = stringResource(R.string.pref_fonts),
+                info = stringResource(R.string.pref_fonts_help),
+            ),
+        )
+    }
+}
+
+/** An imported font: its name set in itself, a Mono tag on a monospaced one, and a way to remove it. */
+@Composable
+private fun FontRow(font: com.xnotes.platform.FontCatalog.Choice, onRemove: () -> Unit) {
+    val palette = LocalPalette.current
+    PrefRow {
+        Text(
+            font.label,
+            color = palette.text.toComposeColor(),
+            fontSize = 16.sp,
+            style = TextStyle(fontFamily = font.face.toComposeFamily()),
+            maxLines = 1,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (font.mono) {
+            Box(
+                Modifier.padding(start = 10.dp).clip(MaterialTheme.shapes.extraSmall).background(panelColors().raised).padding(horizontal = 6.dp, vertical = 2.dp),
+            ) { Text(stringResource(R.string.pref_mono), color = palette.textDim.toComposeColor(), fontSize = 11.sp, fontWeight = FontWeight.Medium) }
+        }
+        Spacer(Modifier.weight(1f))
+        val remove = stringResource(R.string.pref_remove_font, font.label)
+        Tooltip(remove) {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onRemove),
+                contentAlignment = Alignment.Center,
+            ) { Icon(XnotesIcons.trash, remove, tint = palette.textDim.toComposeColor(), modifier = Modifier.size(18.dp)) }
+        }
+    }
+}
+
+/** A card's last row that adds one more of what the card lists. */
+@Composable
+internal fun AddRow(label: String, onClick: () -> Unit) {
+    val accent = LocalPalette.current.accent.toComposeColor()
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.Button, onClick = onClick).padding(start = 16.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(XnotesIcons.plus, null, tint = accent, modifier = Modifier.size(20.dp))
+        Text(label, color = accent, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    }
+}

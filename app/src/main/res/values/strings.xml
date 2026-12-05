@@ -1585,4 +1585,13 @@
     <string name="pref_custom_size">Width and height</string>
     <string name="pref_mm">mm</string>
     <string name="pref_page_colour_desc">Follows the theme, or one colour for every new page.</string>
+    <string name="pref_markdown_desc">Typing #, - or **bold** turns into styles.</string>
+    <string name="pref_slash_desc">Type / for a menu of blocks.</string>
+    <string name="pref_code">Code</string>
+    <string name="pref_code_plain">Plain text</string>
+    <string name="pref_code_theme_default">Default</string>
+    <string name="pref_import_theme">Import a theme</string>
+    <string name="pref_import_font">Import a font</string>
+    <string name="pref_mono">Mono</string>
+    <string name="pref_remove_font">Remove %1$s</string>
 </resources>
