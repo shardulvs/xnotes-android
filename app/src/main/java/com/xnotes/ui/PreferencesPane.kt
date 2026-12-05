@@ -20,24 +20,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -47,35 +42,25 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.platform.LocalDensity
@@ -86,51 +71,17 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xnotes.R
-import com.xnotes.core.model.Orientation
-import com.xnotes.core.model.PageSize
 import com.xnotes.core.model.Rgba
-import com.xnotes.settings.ExplorerLayout
-import com.xnotes.core.tools.InkPalette
-import com.xnotes.core.tools.ToolbarItem
-import com.xnotes.core.tools.ToolbarLayout
-import com.xnotes.core.util.NameTemplate
 import com.xnotes.settings.Preferences
-import com.xnotes.settings.MaterialStyle
-import com.xnotes.settings.CornerStyle
-import com.xnotes.settings.ToolbarPosition
-import com.xnotes.settings.ToolbarSize
-import com.xnotes.settings.MaterialColourMode
 import com.xnotes.settings.SwatchRole
 import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.nested
 import com.xnotes.ui.theme.toComposeColor
-import kotlinx.coroutines.delay
-
-/** One-tap filename templates offered beside the free-text field. */
-private val NAME_TEMPLATE_PRESETS = listOf(
-    NameTemplate.DEFAULT,
-    "note_YYYY-MM-DD",
-    "note_YYYY-MM-DD_HH-mm",
-)
-internal val penButtonOptions = listOf("eraser" to R.string.tool_eraser, "pan" to R.string.tool_pan, "select" to R.string.tool_select, "none" to R.string.none)
-internal val tapGestureOptions = listOf(
-    "none" to R.string.none,
-    "undo" to R.string.undo,
-    "redo" to R.string.redo,
-    "toggle_pan" to R.string.toggle_pan,
-    "toggle_eraser" to R.string.toggle_eraser,
-    "toggle_lasso" to R.string.toggle_lasso,
-    "toggle_previous" to R.string.toggle_previous,
-    "hide_tabs" to R.string.hide_tabs,
-    "debug" to R.string.show_debug_menu,
-)
 
 /** The categories down the Preferences list, in its order. */
 internal enum class PrefCategory(@StringRes val title: Int, @StringRes val subtitle: Int) {
@@ -412,13 +363,6 @@ private fun PageContent(s: PrefsState, c: PrefCategory, sub: PrefSub?, onBack: (
         return
     }
     val groups = prefGroups(s, c)
-    if (groups == null) {
-        Column(Modifier.fillMaxSize()) {
-            PrefPageTitle(stringResource(c.title), onBack)
-            Box(Modifier.weight(1f)) { LegacyPreferences(s) }
-        }
-        return
-    }
     PrefScroll(c) {
         PrefPageTitle(stringResource(c.title), onBack, pageInfo(c))
         PrefGroups(groups)
@@ -431,11 +375,11 @@ private fun PageContent(s: PrefsState, c: PrefCategory, sub: PrefSub?, onBack: (
 private fun SearchResults(s: PrefsState, query: String) {
     val palette = LocalPalette.current
     val hits = PrefCategory.entries.mapNotNull { c ->
-        val groups = prefGroups(s, c)?.mapNotNull { g ->
+        val groups = prefGroups(s, c).mapNotNull { g ->
             val items = g.items.filter { it.matches(query) }
             if (items.isEmpty()) null else PrefGroup(items, head = g.head)
         }
-        if (groups.isNullOrEmpty()) null else c to groups
+        if (groups.isEmpty()) null else c to groups
     }
     val count = hits.sumOf { (_, groups) -> groups.sumOf { it.items.size } }
     PrefPageTitle(if (count == 0) stringResource(R.string.pref_no_matches) else pluralStringResource(R.plurals.pref_matches, count, count))
@@ -454,166 +398,6 @@ private fun SearchResults(s: PrefsState, query: String) {
             color = palette.textDim.toComposeColor(),
             fontSize = 12.5.sp,
             modifier = Modifier.padding(start = 16.dp, top = 16.dp),
-        )
-    }
-}
-
-/** The settings not yet moved onto a category's page, as the one long column they used to be. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun LegacyPreferences(s: PrefsState) {
-    val editor = s.editor
-    val palette = LocalPalette.current
-    val focusManager = LocalFocusManager.current
-    val prefs = s.prefs
-    fun update(p: Preferences) = s.update(p)
-    fun updateHome(p: Preferences) = s.updateHome(p)
-    val onImportCodeTheme = s.onImportCodeTheme
-    val onImportFont = s.onImportFont
-    val onBackup = s.onBackup
-    var namingColor by remember { mutableStateOf<Rgba?>(null) }
-    namingColor?.let { c -> ColorNameDialog(editor, c) { namingColor = null } }
-
-
-    val scrollState = rememberScrollState()
-    // A tap on empty space dismisses the template field's focus; children consume their own taps.
-    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { focusManager.clearFocus() } }) {
-    Column(Modifier.fillMaxSize()) {
-        Column(
-            // Ending at the keyboard's edge scrolls a focused field up out from under it.
-            Modifier.fillMaxSize().imePadding().verticalScroll(scrollState),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            SectionTitle(stringResource(R.string.pref_performance))
-            // The first stop is Automatic; the rest run from the least a user may set to the most this device allows.
-            val cacheMin = com.xnotes.canvas.CacheBudget.MIN_MB
-            val cacheStep = com.xnotes.canvas.CacheBudget.STEP_MB
-            val cacheStops = (editor.maxCacheMemoryMb() - cacheMin) / cacheStep + 1
-            val cacheStop = if (prefs.cacheMemoryMb <= 0) 0 else ((prefs.cacheMemoryMb - cacheMin) / cacheStep + 1).coerceIn(1, cacheStops)
-            FieldLabel(
-                if (cacheStop == 0) stringResource(R.string.pref_cache_memory_auto, (editor.automaticCacheBudget() shr 20).toInt())
-                else stringResource(R.string.pref_cache_memory_mb, cacheMin + (cacheStop - 1) * cacheStep),
-            )
-            Slider(
-                value = cacheStop.toFloat(),
-                onValueChange = {
-                    val stop = Math.round(it)
-                    update(prefs.copy(cacheMemoryMb = if (stop == 0) 0 else cacheMin + (stop - 1) * cacheStep))
-                },
-                valueRange = 0f..cacheStops.toFloat(),
-                steps = (cacheStops - 1).coerceAtLeast(0),
-                colors = NoTicks,
-                modifier = Modifier.width(280.dp),
-            )
-            Text(
-                stringResource(R.string.pref_cache_help),
-                color = palette.textDim.toComposeColor(),
-                fontSize = 12.sp,
-            )
-            // Tab memory, the same way: Automatic first, then from the least a user may set to half the heap.
-            val tabMin = com.xnotes.core.tabs.TabBudget.MIN_MB
-            val tabStep = com.xnotes.core.tabs.TabBudget.STEP_MB
-            val tabStops = (editor.maxTabMemoryMb() - tabMin) / tabStep + 1
-            val tabStop = if (prefs.tabMemoryMb <= 0) 0 else ((prefs.tabMemoryMb - tabMin) / tabStep + 1).coerceIn(1, tabStops)
-            FieldLabel(
-                if (tabStop == 0) stringResource(R.string.pref_tab_memory_auto, (editor.automaticTabBudget() shr 20).toInt())
-                else stringResource(R.string.pref_tab_memory_mb, tabMin + (tabStop - 1) * tabStep),
-            )
-            Slider(
-                value = tabStop.toFloat(),
-                onValueChange = {
-                    val stop = Math.round(it)
-                    update(prefs.copy(tabMemoryMb = if (stop == 0) 0 else tabMin + (stop - 1) * tabStep))
-                },
-                valueRange = 0f..tabStops.toFloat(),
-                steps = (tabStops - 1).coerceAtLeast(0),
-                colors = NoTicks,
-                modifier = Modifier.width(280.dp),
-            )
-            Text(
-                stringResource(R.string.pref_tab_memory_help),
-                color = palette.textDim.toComposeColor(),
-                fontSize = 12.sp,
-            )
-            CheckRow(stringResource(R.string.pref_disable_front_buffering), prefs.disableFrontBuffering) {
-                update(prefs.copy(disableFrontBuffering = it))
-            }
-            Text(
-                stringResource(R.string.pref_front_buffering_help),
-                color = palette.textDim.toComposeColor(),
-                fontSize = 12.sp,
-            )
-
-            HorizontalDivider(color = palette.border.toComposeColor())
-            SectionTitle(stringResource(R.string.pref_backup))
-            Text(stringResource(R.string.pref_backup_help), color = palette.textDim.toComposeColor(), fontSize = 12.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { onBackup(true) }) { Text(stringResource(R.string.export_settings), fontSize = 13.sp) }
-                TextButton(onClick = { onBackup(false) }) { Text(stringResource(R.string.import_settings), fontSize = 13.sp) }
-            }
-            Spacer(Modifier.size(8.dp))
-        }
-    }
-    }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(text, color = LocalPalette.current.text.toComposeColor(), fontWeight = FontWeight.Bold, fontSize = 15.sp)
-}
-
-/** One stylus side button: the tool it arms while held, and the action a click of it runs. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun PenButtonRows(
-    title: String,
-    hold: String,
-    onHold: (String) -> Unit,
-    tapOptions: List<Pair<String, String>>,
-    tap: String,
-    onTap: (String) -> Unit,
-) {
-    val dim = LocalPalette.current.textDim.toComposeColor()
-    FieldLabel(title)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.pen_button_hold), color = dim, fontSize = 12.sp, modifier = Modifier.widthIn(min = 44.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                penButtonOptions.forEach { (id, label) -> Chip(stringResource(label), hold == id) { onHold(id) } }
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.pen_button_tap), color = dim, fontSize = 12.sp, modifier = Modifier.widthIn(min = 44.dp))
-            OptionDropdown(tapOptions, tap, onTap)
-        }
-    }
-}
-
-
-@Composable
-private fun FieldLabel(text: String) {
-    Text(text, color = LocalPalette.current.accent.toComposeColor(), fontSize = 13.sp)
-}
-
-
-@Composable
-private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val palette = LocalPalette.current
-    Box(
-        Modifier
-            .clip(MaterialTheme.shapes.small)
-            .background(if (selected) palette.selectionBackground.toComposeColor() else palette.surface.toComposeColor())
-            .border(1.dp, if (selected) palette.accent.toComposeColor() else palette.border.toComposeColor(), MaterialTheme.shapes.small)
-            .semantics { this.selected = selected }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    ) {
-        Text(
-            label,
-            color = if (selected) palette.selectionForeground.toComposeColor() else palette.text.toComposeColor(),
-            fontSize = 14.sp,
-            maxLines = 1,
-            softWrap = false,
         )
     }
 }
@@ -814,58 +598,4 @@ internal fun ColorCodeMenuContent(onBack: (() -> Unit)? = null, onPick: (Rgba?) 
 @Composable
 internal fun PageColorGridPopup(initial: Rgba?, onDismiss: () -> Unit, onPick: (Rgba) -> Unit) {
     ColorPickerPopup(initial = initial, recents = emptyList(), onDismiss = onDismiss, onPick = onPick)
-}
-
-@Composable
-private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { onChange(!checked) }) {
-        Checkbox(checked = checked, onCheckedChange = onChange)
-        Spacer(Modifier.width(2.dp))
-        Text(label, color = LocalPalette.current.text.toComposeColor(), fontSize = 14.sp)
-    }
-}
-
-/**
- * One side of a custom page, in millimetres. The field keeps whatever is typed so a number can be
- * cleared and retyped; only a value that parses inside the settable range reaches the preference.
- */
-@Composable
-private fun MillimetreField(label: String, value: Double, onChange: (Double) -> Unit) {
-    var text by remember { mutableStateOf(formatMm(value)) }
-    // Adopt an outside change (Reset to defaults) without ever rewriting what is being typed.
-    LaunchedEffect(value) { if (text.trim().toDoubleOrNull() != value) text = formatMm(value) }
-    OutlinedTextField(
-        value = text,
-        onValueChange = { raw ->
-            text = raw
-            parseMm(raw)?.let(onChange)
-        },
-        singleLine = true,
-        label = { Text(label, fontSize = 12.sp) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-        modifier = Modifier.width(136.dp),
-    )
-}
-
-@Composable
-private fun OptionDropdown(options: List<Pair<String, String>>, selectedId: String, onSelect: (String) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    val palette = LocalPalette.current
-    val label = options.firstOrNull { it.first == selectedId }?.second ?: options.first().second
-    Box {
-        Box(
-            Modifier
-                .clip(MaterialTheme.shapes.small)
-                .border(1.dp, palette.border.toComposeColor(), MaterialTheme.shapes.small)
-                .clickable { expanded = true }
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-        ) {
-            Text(label, color = palette.text.toComposeColor(), fontSize = 14.sp)
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            options.forEach { (id, lbl) ->
-                ChoiceMenuItem(id == selectedId, onClick = { onSelect(id); expanded = false }) { fg -> Text(lbl, color = fg) }
-            }
-        }
-    }
 }

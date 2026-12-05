@@ -1057,4 +1057,21 @@
     <string name="pref_trash_pdfs">回收站和 PDF</string>
     <string name="pref_bookmarks_desc">导出的 PDF 会为每个标题添加书签。</string>
     <string name="pref_colour_names_hint">这些名称显示在侧边栏，以及按颜色分组文件的地方。它们保存在笔记文件夹中，会随文件夹一起移动。</string>
+    <string name="pref_cache_memory">缓存内存</string>
+    <string name="pref_tab_memory">标签页内存</string>
+    <string name="pref_automatic">自动</string>
+    <string name="pref_mb">%1$d MB</string>
+    <string name="pref_automatic_is">在此设备上，自动为 %1$d MB。</string>
+    <string name="pref_drawing">书写</string>
+    <string name="pref_front_buffering">前缓冲绘制</string>
+    <string name="pref_front_buffering_desc">落笔的瞬间，墨迹就出现在屏幕上。</string>
+    <string name="pref_export_settings">导出设置</string>
+    <string name="pref_export_settings_desc">笔、工具栏、颜色、主题和手势存为一个文件。</string>
+    <string name="pref_import_settings">导入设置</string>
+    <string name="pref_import_settings_desc">来自在另一台设备上导出的文件。</string>
+    <string name="pref_reset_this_page">此页</string>
+    <string name="pref_reset_this_page_desc">内存和前缓冲绘制。</string>
+    <string name="pref_reset_everything_row">全部</string>
+    <string name="pref_reset_everything_desc">所有偏好设置恢复默认。笔记保持不变。</string>
+    <string name="pref_reset_everything">全部重置</string>
 </resources>

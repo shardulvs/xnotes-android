@@ -1601,4 +1601,21 @@
     <string name="pref_trash_pdfs">Trash and PDFs</string>
     <string name="pref_bookmarks_desc">Exported PDFs get a bookmark for each heading.</string>
     <string name="pref_colour_names_hint">The names show in the sidebar and wherever files are grouped by colour. They are kept in the notes folder, so they travel with it.</string>
+    <string name="pref_cache_memory">Cache memory</string>
+    <string name="pref_tab_memory">Tab memory</string>
+    <string name="pref_automatic">Automatic</string>
+    <string name="pref_mb">%1$d MB</string>
+    <string name="pref_automatic_is">Automatic is %1$d MB on this device.</string>
+    <string name="pref_drawing">Drawing</string>
+    <string name="pref_front_buffering">Front buffering</string>
+    <string name="pref_front_buffering_desc">Ink reaches the glass the moment you draw.</string>
+    <string name="pref_export_settings">Export settings</string>
+    <string name="pref_export_settings_desc">Pens, toolbars, colours, theme and gestures in one file.</string>
+    <string name="pref_import_settings">Import settings</string>
+    <string name="pref_import_settings_desc">From a file exported on another device.</string>
+    <string name="pref_reset_this_page">This page</string>
+    <string name="pref_reset_this_page_desc">Memory and front buffering.</string>
+    <string name="pref_reset_everything_row">Everything</string>
+    <string name="pref_reset_everything_desc">Every preference goes back to its default. Notes stay as they are.</string>
+    <string name="pref_reset_everything">Reset everything</string>
 </resources>

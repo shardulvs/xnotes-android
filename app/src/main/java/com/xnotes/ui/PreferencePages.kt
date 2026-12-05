@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -28,12 +27,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
@@ -65,9 +64,9 @@ import com.xnotes.settings.ToolbarSize
  * can draw it whole or pull single rows out for search.
  */
 
-/** [c]'s cards, or null for a category whose settings still sit in the old column. */
+/** [c]'s cards. */
 @Composable
-internal fun prefGroups(s: PrefsState, c: PrefCategory): List<PrefGroup>? = when (c) {
+internal fun prefGroups(s: PrefsState, c: PrefCategory): List<PrefGroup> = when (c) {
     PrefCategory.APPEARANCE -> appearanceGroups(s)
     PrefCategory.TOOLBAR -> toolbarGroups(s)
     PrefCategory.PEN -> penGroups(s)
@@ -76,7 +75,7 @@ internal fun prefGroups(s: PrefsState, c: PrefCategory): List<PrefGroup>? = when
     PrefCategory.NEW_NOTES -> newNotesGroups(s)
     PrefCategory.TEXT -> textGroups(s)
     PrefCategory.HOME -> homeGroups(s)
-    else -> null
+    PrefCategory.DEVICE -> deviceGroups(s)
 }
 
 /** What the (i) beside a page's title says, for a page that has one. */
@@ -86,7 +85,8 @@ internal fun pageInfo(c: PrefCategory): String? = null
 /** What closes a page: "Reset this page", putting back the defaults of what it holds. */
 @Composable
 internal fun PageEnd(s: PrefsState, c: PrefCategory) {
-    PrefResetPage { resetPage(s, c) }
+    // Device ends on a card holding this reset and the one for everything.
+    if (c != PrefCategory.DEVICE) PrefResetPage { resetPage(s, c) }
 }
 
 /** A page a row opens. */
@@ -192,8 +192,23 @@ private fun resetPage(s: PrefsState, c: PrefCategory) {
                 pdfHeadingBookmarks = d.pdfHeadingBookmarks,
             ),
         )
-        else -> {}
+        PrefCategory.DEVICE -> s.update(
+            p.copy(
+                cacheMemoryMb = d.cacheMemoryMb,
+                tabMemoryMb = d.tabMemoryMb,
+                disableFrontBuffering = d.disableFrontBuffering,
+            ),
+        )
     }
+}
+
+/** Every preference back to its default; an imported code theme stays, since its file does. */
+private fun resetEverything(s: PrefsState) {
+    val e = s.editor
+    val d = Preferences()
+    e.setMarkdownInputPref(d.markdownInput)
+    e.setSlashCommandsPref(d.slashCommands)
+    s.updateAll(d.copy(codeThemePath = e.preferences.codeThemePath, codeThemeName = e.preferences.codeThemeName))
 }
 
 // Appearance
@@ -356,6 +371,21 @@ private fun toolbarGroups(s: PrefsState): List<PrefGroup> {
 }
 
 // Pen and stylus
+
+/** What a side button can arm while held. */
+private val penButtonOptions = listOf("eraser" to R.string.tool_eraser, "pan" to R.string.tool_pan, "select" to R.string.tool_select, "none" to R.string.none)
+/** What a click, a tap of fingers or a double-tap can run. */
+private val tapGestureOptions = listOf(
+    "none" to R.string.none,
+    "undo" to R.string.undo,
+    "redo" to R.string.redo,
+    "toggle_pan" to R.string.toggle_pan,
+    "toggle_eraser" to R.string.toggle_eraser,
+    "toggle_lasso" to R.string.toggle_lasso,
+    "toggle_previous" to R.string.toggle_previous,
+    "hide_tabs" to R.string.hide_tabs,
+    "debug" to R.string.show_debug_menu,
+)
 
 @Composable
 private fun penGroups(s: PrefsState): List<PrefGroup> {
@@ -846,4 +876,89 @@ private fun ColourNamesPage(e: Editor, onBack: () -> Unit) {
             )
         }
     }
+}
+
+// Device
+
+/**
+ * A memory slider: Automatic first, then from [min] by [step] to [max] MB. [mb] is the setting, 0
+ * for Automatic, and [auto] what Automatic comes to on this device.
+ */
+@Composable
+private fun memoryItem(title: String, info: String, mb: Int, min: Int, step: Int, max: Int, auto: Long, onSet: (Int) -> Unit): PrefItem {
+    val stops = (max - min) / step + 1
+    val stop = if (mb <= 0) 0 else ((mb - min) / step + 1).coerceIn(1, stops)
+    return sliderItem(
+        title,
+        if (stop == 0) stringResource(R.string.pref_automatic) else stringResource(R.string.pref_mb, min + (stop - 1) * step),
+        stop.toFloat(),
+        0f..stops.toFloat(),
+        steps = (stops - 1).coerceAtLeast(0),
+        desc = stringResource(R.string.pref_automatic_is, (auto shr 20).toInt()),
+        info = info,
+    ) {
+        val at = Math.round(it)
+        onSet(if (at == 0) 0 else min + (at - 1) * step)
+    }
+}
+
+@Composable
+private fun deviceGroups(s: PrefsState): List<PrefGroup> {
+    val p = s.prefs
+    val e = s.editor
+    val danger = LocalPalette.current.danger.toComposeColor()
+    return listOf(
+        PrefGroup(
+            listOf(
+                memoryItem(
+                    stringResource(R.string.pref_cache_memory),
+                    stringResource(R.string.pref_cache_help),
+                    p.cacheMemoryMb,
+                    com.xnotes.canvas.CacheBudget.MIN_MB,
+                    com.xnotes.canvas.CacheBudget.STEP_MB,
+                    e.maxCacheMemoryMb(),
+                    e.automaticCacheBudget(),
+                ) { s.update(p.copy(cacheMemoryMb = it)) },
+                memoryItem(
+                    stringResource(R.string.pref_tab_memory),
+                    stringResource(R.string.pref_tab_memory_help),
+                    p.tabMemoryMb,
+                    com.xnotes.core.tabs.TabBudget.MIN_MB,
+                    com.xnotes.core.tabs.TabBudget.STEP_MB,
+                    e.maxTabMemoryMb(),
+                    e.automaticTabBudget(),
+                ) { s.update(p.copy(tabMemoryMb = it)) },
+            ),
+        ),
+        PrefGroup(
+            listOf(
+                switchItem(
+                    stringResource(R.string.pref_front_buffering),
+                    !p.disableFrontBuffering,
+                    stringResource(R.string.pref_front_buffering_desc),
+                    stringResource(R.string.pref_front_buffering_help),
+                ) { s.update(p.copy(disableFrontBuffering = !it)) },
+            ),
+            caption = stringResource(R.string.pref_drawing),
+        ),
+        PrefGroup(
+            listOf(
+                navItem(stringResource(R.string.pref_export_settings), stringResource(R.string.pref_export_settings_desc), XnotesIcons.exportDoc) { s.onBackup(true) },
+                navItem(stringResource(R.string.pref_import_settings), stringResource(R.string.pref_import_settings_desc), XnotesIcons.importDoc) { s.onBackup(false) },
+            ),
+            caption = stringResource(R.string.pref_backup),
+            info = stringResource(R.string.pref_backup_help),
+        ),
+        PrefGroup(
+            listOf(
+                controlItem(stringResource(R.string.pref_reset_this_page), stringResource(R.string.pref_reset_this_page_desc)) {
+                    PrefTextButton(stringResource(R.string.reset)) { resetPage(s, PrefCategory.DEVICE) }
+                },
+                controlItem(stringResource(R.string.pref_reset_everything_row), stringResource(R.string.pref_reset_everything_desc)) {
+                    PrefTextButton(stringResource(R.string.pref_reset_everything), color = danger) { resetEverything(s) }
+                },
+            ),
+            caption = stringResource(R.string.reset),
+        ),
+    )
 }
