@@ -1,5 +1,8 @@
 package com.xnotes.platform.sync
 
+import com.xnotes.core.sync.LogEntry
+import com.xnotes.core.sync.LogKind
+import com.xnotes.core.sync.PassSummary
 import com.xnotes.core.sync.Question
 import com.xnotes.core.sync.SyncPaths
 import com.xnotes.core.sync.SyncRecord
@@ -33,6 +36,13 @@ class SyncStore(private val dir: File) {
 
     @Volatile var lastChecked = 0L
 
+    /** What the last check did. */
+    @Volatile var lastPass: PassSummary? = null
+
+    /** Drive's storage, in bytes, as last read; -1 unknown. */
+    @Volatile var driveUsed = -1L
+    @Volatile var driveLimit = -1L
+
     private val records = LinkedHashMap<String, SyncRecord>()
 
     fun load() = synchronized(this) {
@@ -47,6 +57,11 @@ class SyncStore(private val dir: File) {
         pageToken = o.optString("pageToken").ifEmpty { null }
         settled = o.optBoolean("settled", false)
         lastChecked = o.optLong("lastChecked", 0L)
+        lastPass = o.optJSONObject("lastPass")?.let { p ->
+            PassSummary(p.optLong("at"), p.optLong("took"), p.optInt("up"), p.optInt("down"), p.optInt("moved"), p.optInt("removed"), p.optInt("asked"))
+        }
+        driveUsed = o.optLong("driveUsed", -1L)
+        driveLimit = o.optLong("driveLimit", -1L)
         val a = o.optJSONArray("records") ?: JSONArray()
         for (i in 0 until a.length()) {
             val r = a.optJSONObject(i)?.let(::recordOf) ?: continue
@@ -112,8 +127,12 @@ class SyncStore(private val dir: File) {
         pageToken = null
         settled = false
         lastChecked = 0L
+        lastPass = null
+        driveUsed = -1L
+        driveLimit = -1L
         setAccount(null)
         File(dir, STATE).delete()
+        File(dir, LOG).delete()
     }
 
     fun save() = synchronized(this) {
@@ -128,8 +147,52 @@ class SyncStore(private val dir: File) {
                 .put("pageToken", pageToken ?: "")
                 .put("settled", settled)
                 .put("lastChecked", lastChecked)
+                .put("driveUsed", driveUsed)
+                .put("driveLimit", driveLimit)
+                .apply {
+                    lastPass?.let { p ->
+                        put(
+                            "lastPass",
+                            JSONObject().put("at", p.at).put("took", p.tookMs).put("up", p.up).put("down", p.down)
+                                .put("moved", p.moved).put("removed", p.removed).put("asked", p.asked),
+                        )
+                    }
+                }
                 .put("records", a),
         )
+    }
+
+    /** The log as last saved, newest first. */
+    fun loadLog(): List<LogEntry> {
+        val a = runCatching { JSONArray(File(dir, LOG).readText()) }.getOrNull() ?: return emptyList()
+        val out = ArrayList<LogEntry>(a.length())
+        for (i in 0 until a.length()) {
+            val o = a.optJSONObject(i) ?: continue
+            val kind = runCatching { LogKind.valueOf(o.optString("kind")) }.getOrNull() ?: continue
+            out += LogEntry(o.optLong("at"), kind, o.optString("path"), o.optString("detail"), o.optString("device"))
+        }
+        return out
+    }
+
+    fun saveLog(lines: List<LogEntry>) {
+        val a = JSONArray()
+        for (e in lines) {
+            a.put(
+                JSONObject().put("at", e.at).put("kind", e.kind.name).put("path", e.path).apply {
+                    if (e.detail.isNotEmpty()) put("detail", e.detail)
+                    if (e.device.isNotEmpty()) put("device", e.device)
+                },
+            )
+        }
+        runCatching {
+            dir.mkdirs()
+            val tmp = File(dir, "$LOG.tmp")
+            tmp.writeText(a.toString(), Charsets.UTF_8)
+            if (!tmp.renameTo(File(dir, LOG))) {
+                File(dir, LOG).delete()
+                tmp.renameTo(File(dir, LOG))
+            }
+        }
     }
 
     private fun write(f: File, o: JSONObject) {
@@ -185,5 +248,6 @@ class SyncStore(private val dir: File) {
     private companion object {
         const val ACCOUNT = "account.json"
         const val STATE = "state.json"
+        const val LOG = "log.json"
     }
 }

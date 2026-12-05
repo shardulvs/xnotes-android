@@ -3186,7 +3186,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** Apply preferences only the home screen reads, without the canvas refresh [applyPreferences] does. */
     fun applyHomePreferences(p: Preferences) {
         settings = settings.copy(prefs = p)
-        com.xnotes.platform.sync.SyncEngine.fetchAll = p.syncDownloads == "auto"
+        com.xnotes.platform.sync.SyncEngine.configure(p.syncDownloads == "auto", p.syncInterval, p.syncPaused, p.syncWifiOnly)
         cornerStyle = p.cornerStyle
         toolbarLook = p.toolbarLook
         glassLook = com.xnotes.ui.glass.GlassLook.of(p)
@@ -11327,7 +11327,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         if (pane == Pane.PRIMARY) {
             com.xnotes.platform.sync.SyncEngine.init(appContext)
             com.xnotes.platform.sync.SyncEngine.host = syncHost
-            com.xnotes.platform.sync.SyncEngine.fetchAll = settings.prefs.syncDownloads == "auto"
+            settings.prefs.let { p -> com.xnotes.platform.sync.SyncEngine.configure(p.syncDownloads == "auto", p.syncInterval, p.syncPaused, p.syncWifiOnly) }
         }
     }
 

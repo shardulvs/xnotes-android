@@ -395,15 +395,15 @@ internal fun EntryMenuFor(b: ExplorerBody, e: BrowseEntry, expanded: Boolean, on
         }
         return
     }
-    val mark = if (b.syncing && expanded) com.xnotes.platform.sync.SyncEngine.markOf(e.documentUri) else com.xnotes.platform.sync.SyncEngine.Mark.NONE
+    val mark = if (b.syncing && expanded) com.xnotes.platform.sync.SyncEngine.markOf(e.documentUri) else com.xnotes.core.sync.Mark.NONE
     val synced = b.syncing && expanded && com.xnotes.platform.sync.SyncEngine.pathOf(e.documentUri)?.let { com.xnotes.platform.sync.SyncEngine.recorded(it) } == true
     val syncRows: (@Composable (() -> Unit) -> Unit)? = if (!b.syncing) null else ({ dismiss ->
         when (mark) {
-            com.xnotes.platform.sync.SyncEngine.Mark.PROBLEM ->
+            com.xnotes.core.sync.Mark.PROBLEM ->
                 MenuItem(stringResource(R.string.sync_choose_version), XnotesIcons.alert, onClick = { dismiss(); m.resolve(e) })
-            com.xnotes.platform.sync.SyncEngine.Mark.LOCAL_ONLY ->
+            com.xnotes.core.sync.Mark.LOCAL_ONLY ->
                 MenuItem(stringResource(R.string.sync_again), XnotesIcons.cloudUp, onClick = { dismiss(); m.syncAgain(e) })
-            com.xnotes.platform.sync.SyncEngine.Mark.PAUSED ->
+            com.xnotes.core.sync.Mark.PAUSED ->
                 MenuItem(stringResource(R.string.sync_resume), XnotesIcons.play, onClick = { dismiss(); m.pauseSync(e, false) })
             else -> if (synced) {
                 MenuItem(stringResource(R.string.sync_pause), XnotesIcons.pause, onClick = { dismiss(); m.pauseSync(e, true) })
@@ -447,7 +447,7 @@ internal fun SyncMark(b: ExplorerBody, e: BrowseEntry, gap: Dp = 6.dp) {
     val sync by remember {
         com.xnotes.platform.sync.SyncEngine.state.map { Triple(it.tick, it.transfers.keys, it.status) }.distinctUntilChanged()
     }.collectAsState(null)
-    val mark = if (e.cloud) com.xnotes.platform.sync.SyncEngine.Mark.CLOUD
+    val mark = if (e.cloud) com.xnotes.core.sync.Mark.CLOUD
     else remember(sync, e.documentUri) { com.xnotes.platform.sync.SyncEngine.markOf(e.documentUri) }
     val (icon, said) = syncMarkIcon(mark) ?: return
     Icon(icon, said, tint = syncMarkTint(mark), modifier = Modifier.padding(end = gap).size(14.dp))

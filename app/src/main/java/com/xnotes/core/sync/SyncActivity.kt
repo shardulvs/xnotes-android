@@ -1,0 +1,128 @@
+package com.xnotes.core.sync
+
+/** What a tile shows about its note or folder. */
+enum class Mark {
+    /** Nothing: not synced, or outside the synced folder. */
+    NONE,
+    SYNCED,
+
+    /** On Drive only, not downloaded here. */
+    CLOUD,
+    LOCAL_ONLY,
+    PAUSED,
+
+    /** Changed here and not sent yet. */
+    WAITING,
+
+    /** Newer on Drive, about to come down. */
+    BEHIND,
+    SENDING,
+    FETCHING,
+    PROBLEM,
+    ;
+
+    val moving: Boolean get() = this == SENDING || this == FETCHING
+}
+
+/** Why a note changed here has not gone up yet. */
+enum class WaitReason { QUEUED, OPEN, SAVING, EXPORTING, PAUSED, NEXT_CHECK }
+
+/** A note changed here that waits, and why. */
+data class Waiting(val path: String, val size: Long, val reason: WaitReason)
+
+/** A transfer a pass has planned, in the order it will run. */
+data class Queued(val path: String, val up: Boolean, val size: Long)
+
+/** What sync did, for the Sync page's log. */
+enum class LogKind {
+    UPLOADED, DOWNLOADED, MOVED_HERE, MOVED_THERE, TRASHED_HERE, TRASHED_THERE, DELETED_HERE, ASKED, MERGED,
+    ANSWERED, PAUSED, RESUMED, KEPT_HERE, DELETED_THERE, SYNCED_AGAIN,
+}
+
+/**
+ * One line of the log: [detail] is the path it came from for a move, the size for an upload, the
+ * question for one asked and the answer for one answered; [device] is where a change came from.
+ */
+data class LogEntry(val at: Long, val kind: LogKind, val path: String, val detail: String = "", val device: String = "")
+
+/** What one check did and how long it took. */
+data class PassSummary(
+    val at: Long,
+    val tookMs: Long,
+    val up: Int = 0,
+    val down: Int = 0,
+    val moved: Int = 0,
+    val removed: Int = 0,
+    val asked: Int = 0,
+) {
+    val quiet: Boolean get() = up == 0 && down == 0 && moved == 0 && removed == 0 && asked == 0
+
+    /** This summary counting [kind] once more; what the user asked for is not a check's doing. */
+    fun counting(kind: LogKind): PassSummary = when (kind) {
+        LogKind.UPLOADED -> copy(up = up + 1)
+        LogKind.DOWNLOADED -> copy(down = down + 1)
+        LogKind.MOVED_HERE, LogKind.MOVED_THERE -> copy(moved = moved + 1)
+        LogKind.TRASHED_HERE, LogKind.TRASHED_THERE, LogKind.DELETED_HERE -> copy(removed = removed + 1)
+        LogKind.ASKED -> copy(asked = asked + 1)
+        else -> this
+    }
+}
+
+/** The newest [max] log lines, newest first. */
+class ActivityLog(private val max: Int = MAX) {
+    private val lines = ArrayDeque<LogEntry>()
+
+    @Synchronized fun add(e: LogEntry) {
+        lines.addFirst(e)
+        while (lines.size > max) lines.removeLast()
+    }
+
+    @Synchronized fun all(): List<LogEntry> = lines.toList()
+
+    @Synchronized fun clear() = lines.clear()
+
+    /** Takes [saved], newest first, as the log. */
+    @Synchronized fun restore(saved: List<LogEntry>) {
+        lines.clear()
+        for (e in saved.take(max)) lines.addLast(e)
+    }
+
+    companion object {
+        const val MAX = 500
+    }
+}
+
+object SyncMarks {
+
+    /** How pressing a state inside a folder is; what does not need the user's eye counts for nothing. */
+    private fun weight(m: Mark): Int = when (m) {
+        Mark.PROBLEM -> 4
+        Mark.SENDING, Mark.FETCHING -> 3
+        Mark.WAITING, Mark.BEHIND -> 2
+        else -> 0
+    }
+
+    /**
+     * For every folder above the items in [marks] (paths to their marks), the most pressing state
+     * inside it: a question, then a transfer, then a change waiting. Folders with none are left out.
+     */
+    fun rollUp(marks: Map<String, Mark>): Map<String, Mark> {
+        val out = HashMap<String, Mark>()
+        for ((path, m) in marks) {
+            if (weight(m) == 0) continue
+            val shown = if (m == Mark.BEHIND) Mark.WAITING else m
+            for (folder in SyncPaths.ancestors(path)) {
+                val k = SyncPaths.key(folder)
+                val had = out[k]
+                if (had == null || weight(shown) > weight(had)) out[k] = shown
+            }
+        }
+        return out
+    }
+
+    /** A folder's own mark under the most pressing state inside it, from [rollUp]. */
+    fun folder(own: Mark, inside: Mark?): Mark = if (inside != null && weight(inside) > weight(own)) inside else own
+
+    /** The more pressing of [a] and [b]. */
+    fun worse(a: Mark?, b: Mark): Mark = if (a == null || weight(b) > weight(a)) b else a
+}

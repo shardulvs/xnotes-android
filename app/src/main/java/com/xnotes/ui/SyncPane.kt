@@ -558,24 +558,25 @@ internal fun SyncAlertDot(modifier: Modifier = Modifier) {
 
 /** The colour a sync mark is drawn in. */
 @Composable
-internal fun syncMarkTint(mark: SyncEngine.Mark): Color {
+internal fun syncMarkTint(mark: com.xnotes.core.sync.Mark): Color {
     val palette = LocalPalette.current
     return when (mark) {
-        SyncEngine.Mark.PROBLEM -> palette.danger.toComposeColor()
-        SyncEngine.Mark.SENDING, SyncEngine.Mark.FETCHING -> palette.accent.toComposeColor()
+        com.xnotes.core.sync.Mark.PROBLEM -> palette.danger.toComposeColor()
+        com.xnotes.core.sync.Mark.SENDING, com.xnotes.core.sync.Mark.FETCHING -> palette.accent.toComposeColor()
         else -> palette.textDim.toComposeColor()
     }
 }
 
 /** The icon and the words for a sync mark; null for none. */
 @Composable
-internal fun syncMarkIcon(mark: SyncEngine.Mark): Pair<ImageVector, String>? = when (mark) {
-    SyncEngine.Mark.NONE -> null
-    SyncEngine.Mark.CLOUD -> XnotesIcons.cloud to stringResource(R.string.sync_mark_cloud)
-    SyncEngine.Mark.WAITING -> XnotesIcons.cloudUp to stringResource(R.string.sync_mark_waiting)
-    SyncEngine.Mark.SENDING -> XnotesIcons.cloudUp to stringResource(R.string.sync_mark_sending)
-    SyncEngine.Mark.FETCHING -> XnotesIcons.cloudDown to stringResource(R.string.sync_mark_fetching)
-    SyncEngine.Mark.PAUSED -> XnotesIcons.pause to stringResource(R.string.sync_mark_paused)
-    SyncEngine.Mark.LOCAL_ONLY -> XnotesIcons.cloudOff to stringResource(R.string.sync_mark_local)
-    SyncEngine.Mark.PROBLEM -> XnotesIcons.alert to stringResource(R.string.sync_mark_problem)
+internal fun syncMarkIcon(mark: com.xnotes.core.sync.Mark): Pair<ImageVector, String>? = when (mark) {
+    com.xnotes.core.sync.Mark.NONE, com.xnotes.core.sync.Mark.SYNCED -> null
+    com.xnotes.core.sync.Mark.BEHIND -> XnotesIcons.cloudDown to stringResource(R.string.sync_mark_fetching)
+    com.xnotes.core.sync.Mark.CLOUD -> XnotesIcons.cloud to stringResource(R.string.sync_mark_cloud)
+    com.xnotes.core.sync.Mark.WAITING -> XnotesIcons.cloudUp to stringResource(R.string.sync_mark_waiting)
+    com.xnotes.core.sync.Mark.SENDING -> XnotesIcons.cloudUp to stringResource(R.string.sync_mark_sending)
+    com.xnotes.core.sync.Mark.FETCHING -> XnotesIcons.cloudDown to stringResource(R.string.sync_mark_fetching)
+    com.xnotes.core.sync.Mark.PAUSED -> XnotesIcons.pause to stringResource(R.string.sync_mark_paused)
+    com.xnotes.core.sync.Mark.LOCAL_ONLY -> XnotesIcons.cloudOff to stringResource(R.string.sync_mark_local)
+    com.xnotes.core.sync.Mark.PROBLEM -> XnotesIcons.alert to stringResource(R.string.sync_mark_problem)
 }
