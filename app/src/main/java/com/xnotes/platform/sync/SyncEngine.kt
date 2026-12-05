@@ -1455,14 +1455,14 @@ object SyncEngine {
         check(full = true)
     }
 
-    /** Sync starts over in the folder the explorer browses now, matching what is there with Drive by content. */
+    /** Sync starts over in the folder the explorer browses now, matching what is there with Drive by content: at once, or with checks set to manual at the next Sync now. */
     fun followRoot() {
         val root = host?.root ?: return
         store.root = root
         store.clearRecords()
         submit(demand) { store.save() }
         edit { it.copy(trouble = null) }
-        check(full = true)
+        if (interval > 0) check(full = true) else check()
     }
 
     /** The question on [path] was put off: its mark stays. */
