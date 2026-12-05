@@ -63,6 +63,21 @@ class SyncActivityTest {
         assertEquals(0, index.count(""))
     }
 
+    @Test fun whatIsLeftToUploadCountsEachNoteOnceAndLeavesPausedOnesOut() {
+        val left = SyncTotals.uploadLeft(
+            running = mapOf("a/one.xnote" to 400L),
+            queue = listOf(Queued("A/One.xnote", true, 1_000), Queued("A/Two.xnote", true, 2_000), Queued("B/Down.xnote", false, 5_000)),
+            waiting = listOf(
+                Waiting("A/Two.xnote", 2_100, WaitReason.QUEUED),
+                Waiting("C/Open.xnote", 300, WaitReason.OPEN),
+                Waiting("C/Frozen.xnote", 9_000, WaitReason.PAUSED),
+                Waiting("C/Unknown.xnote", -1, WaitReason.NEXT_CHECK),
+            ),
+        )
+        assertEquals("the running rest, the queued upload, the open note", 400L + 2_000L + 300L, left)
+        assertEquals(0L, SyncTotals.uploadLeft(emptyMap(), listOf(Queued("B/Down.xnote", false, 5_000)), emptyList()))
+    }
+
     @Test fun aFolderKeepsItsOwnMarkUnlessSomethingInsideNeedsTheEye() {
         assertEquals(Mark.SYNCED, SyncMarks.folder(Mark.SYNCED, null))
         assertEquals(Mark.WAITING, SyncMarks.folder(Mark.SYNCED, Mark.WAITING))

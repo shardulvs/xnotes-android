@@ -61,6 +61,22 @@ class QueueIndex(val queue: List<Queued>) {
     fun count(key: String): Int = counts[key] ?: 0
 }
 
+object SyncTotals {
+
+    /**
+     * Bytes still to go up: the rest of each upload running ([running], bytes left by key), then each
+     * upload [queue]d and each note [waiting] here, every note counted once. A note paused on Drive
+     * waits on the user rather than on sync, and is left out.
+     */
+    fun uploadLeft(running: Map<String, Long>, queue: List<Queued>, waiting: List<Waiting>): Long {
+        val seen = HashSet(running.keys)
+        var left = running.values.sumOf { it.coerceAtLeast(0L) }
+        for (q in queue) if (q.up && seen.add(SyncPaths.key(q.path))) left += q.size.coerceAtLeast(0L)
+        for (w in waiting) if (w.reason != WaitReason.PAUSED && seen.add(SyncPaths.key(w.path))) left += w.size.coerceAtLeast(0L)
+        return left
+    }
+}
+
 /** What sync did, for the Sync page's log. */
 enum class LogKind {
     UPLOADED, DOWNLOADED, MOVED_HERE, MOVED_THERE, TRASHED_HERE, TRASHED_THERE, DELETED_HERE, ASKED, MERGED,

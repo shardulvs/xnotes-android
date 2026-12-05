@@ -35,6 +35,7 @@ import com.xnotes.core.sync.SyncInputs
 import com.xnotes.core.sync.SyncMarks
 import com.xnotes.core.sync.SyncPaths
 import com.xnotes.core.sync.SyncRecord
+import com.xnotes.core.sync.SyncTotals
 import com.xnotes.core.sync.WaitReason
 import com.xnotes.core.sync.Waiting
 import com.xnotes.core.util.DocumentKind
@@ -140,9 +141,16 @@ object SyncEngine {
         val driveOnly: List<String> = emptyList(),
         /** What sync did, newest first. */
         val log: List<LogEntry> = emptyList(),
+        /** Bytes still to go up: the rest of what moves now, what this pass sends next, and what waits here. */
+        val upLeft: Long = 0L,
+        /** Bytes gone up since nothing was last on its way up. */
+        val upSent: Long = 0L,
     ) {
         /** Whether something needs the user: the red dot. */
         val needsYou: Boolean get() = trouble != null || questions.isNotEmpty() || block != null
+
+        /** Bytes gone up of all that is on its way, counting what moves now: with [upLeft], the whole upload bar. */
+        val upDone: Long get() = upSent + transfers.values.sumOf { if (it.up) it.done else 0L }
     }
 
     private val flow = MutableStateFlow(State())
@@ -1022,6 +1030,7 @@ object SyncEngine {
         val name = SyncPaths.name(path)
         if (DocumentKind.ofName(name) == DocumentKind.PDF && PdfExports.isWaiting(uri)) return null
         val temp = File.createTempFile("upload", ".bin", workDir())
+        var went = -1L
         try {
             val snap = tree.snapshot(path, temp) ?: return null
             var id = record?.takeIf { !it.folder && it.id.isNotEmpty() }?.id ?: over?.id
@@ -1067,13 +1076,14 @@ object SyncEngine {
                 base = if (helper(path)) temp.readText() else null, question = question, theirRevision = theirs,
             )
             store.put(r)
+            went = total
             lastSent[PdfExports.keyOf(uri)] = SystemClock.elapsedRealtime()
             logged(LogKind.UPLOADED, path, snap.size.toString())
             if (question != null) logged(LogKind.ASKED, path, question.name)
             return r
         } finally {
             temp.delete()
-            transferDone(path)
+            transferDone(path, went)
         }
     }
 
@@ -1602,10 +1612,19 @@ object SyncEngine {
     // --- state ---
 
     private fun edit(change: (State) -> State) {
-        flow.update(change)
+        flow.update { tallied(change(it)) }
         // Built here, on the thread that changed the queue, rather than by the first tile that asks.
         indexOf(flow.value.queue)
         if (service != null) renotify()
+    }
+
+    /** [s] with what is left to upload; the count of what went up starts over once nothing is on its way. */
+    private fun tallied(s: State): State {
+        val running = HashMap<String, Long>()
+        for ((k, t) in s.transfers) if (t.up) running[k] = t.total - t.done
+        val left = SyncTotals.uploadLeft(running, s.queue, s.waiting)
+        val sent = if (running.isEmpty() && s.queue.none { it.up }) 0L else s.upSent
+        return if (left == s.upLeft && sent == s.upSent) s else s.copy(upLeft = left, upSent = sent)
     }
 
     private fun indexOf(queue: List<Queued>): QueueIndex = queueIndex.takeIf { it.queue === queue } ?: QueueIndex(queue).also { queueIndex = it }
@@ -1682,8 +1701,18 @@ object SyncEngine {
         edit { it.copy(transfers = it.transfers + (key to Transfer(path, up, done, total, old?.since ?: now, now))) }
     }
 
-    private fun transferDone(path: String) {
-        edit { it.copy(transfers = it.transfers - SyncPaths.key(path), tick = it.tick + 1) }
+    /** A transfer ended. One that sent [sent] bytes leaves what waits too, and counts toward the upload bar. */
+    private fun transferDone(path: String, sent: Long = -1L) {
+        val key = SyncPaths.key(path)
+        edit {
+            it.copy(
+                transfers = it.transfers - key,
+                queue = it.queue.without(key) { q -> q.path },
+                waiting = if (sent >= 0L) it.waiting.without(key) { w -> w.path } else it.waiting,
+                upSent = if (sent >= 0L) it.upSent + sent else it.upSent,
+                tick = it.tick + 1,
+            )
+        }
     }
 
     // --- work and the service ---

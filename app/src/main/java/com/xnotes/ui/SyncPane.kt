@@ -289,6 +289,7 @@ private fun Figures(editor: Editor, s: SyncEngine.State, prefs: Preferences, lis
             if (s.email.isNotEmpty()) Text(stringResource(R.string.sync_drive), color = palette.textDim.toComposeColor(), fontSize = 12.5.sp)
         }
         StateLine(s)
+        if (s.upLeft > 0L) UploadLeft(s)
         Spacer(Modifier.height(6.dp))
         Figure(stringResource(R.string.sync_next_check)) { NextCheck(s, prefs) }
         val last = s.lastPass
@@ -374,6 +375,27 @@ private fun StateLine(s: SyncEngine.State) {
         }
         Spacer(Modifier.width(10.dp))
         Text(text, color = if (tint == danger) danger else palette.text.toComposeColor(), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** How much is left to upload, and one bar for all of it: what moves now, what this pass sends next and what waits. */
+@Composable
+private fun UploadLeft(s: SyncEngine.State) {
+    val palette = LocalPalette.current
+    val context = LocalContext.current
+    val done = s.upDone
+    val fraction = (done.toFloat() / (done + s.upLeft)).coerceIn(0f, 1f)
+    Figure(stringResource(R.string.sync_up_left)) {
+        Text(Formatter.formatFileSize(context, s.upLeft), color = palette.text.toComposeColor(), fontSize = 13.sp, maxLines = 1)
+    }
+    Row(Modifier.fillMaxWidth().height(20.dp).padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        LinearProgressIndicator(
+            progress = { fraction },
+            modifier = Modifier.weight(1f).height(4.dp).clip(CircleShape),
+            color = palette.accent.toComposeColor(),
+            trackColor = palette.border.toComposeColor(),
+        )
+        Text("${(fraction * 100).toInt()}%", color = palette.text.toComposeColor(), fontSize = 12.5.sp, maxLines = 1, textAlign = TextAlign.End, modifier = Modifier.width(48.dp).padding(end = 8.dp))
     }
 }
 

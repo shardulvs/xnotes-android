@@ -1394,6 +1394,7 @@
         <item quantity="one">%d note waiting</item>
         <item quantity="other">%d notes waiting</item>
     </plurals>
+    <string name="sync_up_left">Left to upload</string>
     <string name="sync_next_check">Next check</string>
     <string name="sync_next_manual">Manual</string>
     <string name="sync_next_now">Now</string>
