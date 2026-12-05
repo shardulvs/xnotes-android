@@ -2265,7 +2265,7 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         history.clear()
         interaction.resetGestureState()
         view.background = next.background
-        view.paperColor = next.background.paperColor ?: view.paperColor
+        view.paperColor = next.background.paperColor ?: palette?.paper ?: view.paperColor
         rebuildScene()
         appliedInitialView = false
         applyInitialView()
@@ -2372,7 +2372,7 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
     fun setBackground(background: CanvasBackground) {
         document.background = background
         view.background = background
-        view.paperColor = background.paperColor ?: view.paperColor
+        view.paperColor = background.paperColor ?: palette?.paper ?: view.paperColor
         markDirty()
     }
 
