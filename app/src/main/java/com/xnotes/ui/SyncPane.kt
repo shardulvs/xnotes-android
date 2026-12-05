@@ -1037,7 +1037,7 @@ internal fun syncMarkTint(mark: Mark): Color {
     val palette = LocalPalette.current
     return when (mark) {
         Mark.PROBLEM -> palette.danger.toComposeColor()
-        Mark.SENDING, Mark.FETCHING, Mark.WAITING -> palette.accent.toComposeColor()
+        Mark.SENDING, Mark.FETCHING, Mark.WAITING, Mark.BEHIND -> palette.accent.toComposeColor()
         else -> palette.textDim.toComposeColor()
     }
 }

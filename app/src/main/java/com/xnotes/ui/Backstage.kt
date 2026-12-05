@@ -50,6 +50,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -113,6 +114,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -516,7 +519,7 @@ private fun BackstageSidebar(modifier: Modifier, nav: SidebarNav, onCollapse: ()
         }
         RailDivider()
         nav.sync?.let { alert ->
-            Command(XnotesIcons.sync, stringResource(R.string.sync), selected = nav.view == BackstageView.SYNC, dot = alert) {
+            Command(XnotesIcons.sync, stringResource(R.string.sync), selected = nav.view == BackstageView.SYNC, dot = alert, trailing = { SyncProgress(rail = false) }) {
                 nav.onSelectView(BackstageView.SYNC)
             }
         }
@@ -564,6 +567,7 @@ private fun BackstageRail(modifier: Modifier, nav: SidebarNav, onExpand: () -> U
             Box {
                 RailItem(XnotesIcons.sync, stringResource(R.string.sync), selected = nav.view == BackstageView.SYNC) { nav.onSelectView(BackstageView.SYNC) }
                 if (alert) SyncAlertDot(Modifier.align(Alignment.TopCenter).padding(start = 26.dp, top = 8.dp))
+                SyncProgress(rail = true, Modifier.align(Alignment.BottomCenter).padding(start = 30.dp, bottom = 6.dp))
             }
         }
         if (nav.trashCount >= 0) RailItem(XnotesIcons.trash, stringResource(R.string.trash), selected = nav.view == BackstageView.TRASH) { nav.onSelectView(BackstageView.TRASH) }
@@ -644,7 +648,7 @@ private fun Modifier.sidebarRow(selected: Boolean): Modifier {
 private val SIDEBAR_ROW_PADDING = PaddingValues(start = 12.dp, end = 16.dp)
 
 @Composable
-private fun Command(icon: ImageVector, label: String, selected: Boolean = false, count: String? = null, dot: Boolean = false, onClick: () -> Unit) {
+private fun Command(icon: ImageVector, label: String, selected: Boolean = false, count: String? = null, dot: Boolean = false, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
     val palette = LocalPalette.current
     Row(
         Modifier
@@ -662,8 +666,45 @@ private fun Command(icon: ImageVector, label: String, selected: Boolean = false,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
             modifier = Modifier.weight(1f),
         )
+        trailing?.invoke()
         if (count != null) Text(count, color = palette.textDim.toComposeColor(), fontSize = 13.sp)
         if (dot) SyncAlertDot()
+    }
+}
+
+/**
+ * The ring on the Sync entry while notes move, as far round as the current one has got, and how many
+ * are left: beside the name in the sidebar, at the icon's corner on the rail. It reads the engine
+ * itself, so a transfer's progress redraws it and nothing around it.
+ */
+@Composable
+private fun SyncProgress(rail: Boolean, modifier: Modifier = Modifier) {
+    val moving by remember {
+        com.xnotes.platform.sync.SyncEngine.state.map { s ->
+            if (s.transfers.isEmpty()) null else (s.transfers.values.first().fraction) to maxOf(s.queue.size, s.transfers.size)
+        }.distinctUntilChanged()
+    }.collectAsState(null)
+    val (fraction, left) = moving ?: return
+    val palette = LocalPalette.current
+    val accent = palette.accent.toComposeColor()
+    val said = pluralStringResource(R.plurals.sync_moving_left, left, left)
+    if (rail) {
+        Box(
+            modifier.size(18.dp).clip(CircleShape).background(palette.bg.toComposeColor()).semantics { contentDescription = said },
+            contentAlignment = Alignment.Center,
+        ) {
+            CircularProgressIndicator(progress = { fraction }, modifier = Modifier.size(18.dp), color = accent, trackColor = palette.border.toComposeColor(), strokeWidth = 2.dp)
+            Text(if (left > 99) "99+" else "$left", color = palette.text.toComposeColor(), fontSize = 8.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        }
+    } else {
+        Row(
+            modifier.padding(end = 8.dp).semantics(mergeDescendants = true) { contentDescription = said },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            CircularProgressIndicator(progress = { fraction }, modifier = Modifier.size(14.dp), color = accent, trackColor = palette.border.toComposeColor(), strokeWidth = 2.dp)
+            Text("$left", color = palette.textDim.toComposeColor(), fontSize = 13.sp)
+        }
     }
 }
 

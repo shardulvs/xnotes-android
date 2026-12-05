@@ -1310,19 +1310,10 @@
     <string name="sync_disconnect">Disconnect</string>
     <string name="sync_disconnect_title">Disconnect Google Drive?</string>
     <string name="sync_disconnect_body">The notes on this device stay as they are, and nothing is deleted from Drive. Notes that are only on Drive no longer show here.</string>
-    <string name="sync_checking">Checking for changes…</string>
-    <string name="sync_offline">Offline. Sync resumes when you are back online.</string>
-    <string name="sync_last_checked">Last checked %1$s</string>
-    <string name="sync_not_checked">Not checked yet</string>
-    <string name="sync_checked_now">Last checked just now</string>
-    <string name="sync_refresh">Refresh</string>
     <string name="sync_download_label">Download new notes</string>
     <string name="sync_download_open">When opened</string>
     <string name="sync_download_auto">Automatically</string>
     <string name="sync_needs_you">Needs your attention</string>
-    <string name="sync_transfers">Transfers</string>
-    <string name="sync_paused_items">Paused on every device</string>
-    <string name="sync_local_items">Only on this device</string>
     <string name="sync_pause">Pause sync</string>
     <string name="sync_resume">Resume sync</string>
     <string name="sync_again">Sync again</string>
@@ -1481,4 +1472,8 @@
     <string name="sync_keep_here">Keep only here</string>
     <string name="sync_mark_synced">Synced</string>
     <string name="sync_mark_behind">Newer on Drive</string>
+    <plurals name="sync_moving_left">
+        <item quantity="one">Syncing, %d note left</item>
+        <item quantity="other">Syncing, %d notes left</item>
+    </plurals>
 </resources>

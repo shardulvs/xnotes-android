@@ -69,8 +69,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xnotes.R
 import com.xnotes.core.model.Rgba
+import com.xnotes.core.sync.Mark
+import com.xnotes.core.sync.SyncPaths
 import com.xnotes.core.util.DocumentKind
 import com.xnotes.platform.DocMetaStore
+import com.xnotes.platform.sync.SyncEngine
 import com.xnotes.settings.ExplorerSortKey
 import com.xnotes.settings.ExplorerView
 import com.xnotes.settings.ThumbShape
@@ -303,7 +306,7 @@ internal fun ThumbBadges(b: ExplorerBody, e: BrowseEntry, inset: Dp = 8.dp) {
         val pages = b.pages(e)
         if (b.view.showPages && pages > 1) TileBadge(XnotesIcons.pages, "$pages", Modifier.align(Alignment.BottomEnd))
         ExportRing(e, Modifier.align(Alignment.TopEnd))
-        SyncRing(b, e, Modifier.align(Alignment.TopEnd))
+        SyncBadge(b, e, Modifier.align(Alignment.TopStart))
     }
 }
 
@@ -337,30 +340,94 @@ internal fun ExportRing(e: BrowseEntry, modifier: Modifier = Modifier) {
     }
 }
 
-/** A ring on the tile of a note going up to Drive or coming down from it, as far round as that has got. */
+/** What [e]'s sync mark depends on, without a transfer's progress, which would redraw every tile on every step. */
 @Composable
-internal fun SyncRing(b: ExplorerBody, e: BrowseEntry, modifier: Modifier = Modifier) {
-    if (e.isDir || (!b.syncing && !e.cloud)) return
-    val transfers by remember { com.xnotes.platform.sync.SyncEngine.state.map { it.transfers }.distinctUntilChanged() }.collectAsState(emptyMap())
-    if (transfers.isEmpty()) return
-    val path = remember(e.documentUri) { if (e.cloud) e.cloudPath else com.xnotes.platform.sync.SyncEngine.pathOf(e.documentUri) } ?: return
-    val t = transfers[com.xnotes.core.sync.SyncPaths.key(path)] ?: return
+private fun rememberSyncMark(e: BrowseEntry): Mark {
+    val sync by remember {
+        SyncEngine.state.map { listOf(it.tick, it.transfers.keys, it.queue, it.status) }.distinctUntilChanged()
+    }.collectAsState(null)
+    return remember(sync, e.documentUri, e.size, e.modified) {
+        when {
+            !e.cloud -> SyncEngine.markOf(e.documentUri, e.isDir, if (e.isDir) -1L else e.size, if (e.isDir) -1L else e.modified)
+            SyncPaths.key(e.cloudPath) in SyncEngine.state.value.transfers -> Mark.FETCHING
+            else -> Mark.CLOUD
+        }
+    }
+}
+
+/** How far what moves at [e] has got and, for a folder, how many move inside; null once nothing does. */
+@Composable
+private fun rememberMoving(e: BrowseEntry): Pair<Float, Int>? {
+    val path = remember(e.documentUri) { if (e.cloud) e.cloudPath else SyncEngine.pathOf(e.documentUri) } ?: return null
+    val now = { s: SyncEngine.State -> if (e.isDir) SyncEngine.movingIn(path) else s.transfers[SyncPaths.key(path)]?.let { it.fraction to 1 } }
+    val moving by remember(path, e.isDir) { SyncEngine.state.map(now).distinctUntilChanged() }.collectAsState(now(SyncEngine.state.value))
+    return moving
+}
+
+/** A moving note's percent, or how many notes move inside a folder. */
+private fun movingLabel(fraction: Float, count: Int, folder: Boolean): String =
+    if (folder && count > 1) "$count" else "${(fraction * 100).toInt()}%"
+
+/**
+ * What sync says of [e] at the top left of its thumbnail: synced, waiting, on Drive only, paused,
+ * kept here only or needing the user, and while it moves a ring with how far it has got. The check
+ * ring takes the corner while selecting.
+ */
+@Composable
+internal fun SyncBadge(b: ExplorerBody, e: BrowseEntry, modifier: Modifier = Modifier) {
+    if (!b.syncing && !e.cloud || b.host.selecting()) return
+    val mark = rememberSyncMark(e)
+    val (icon, said) = syncMarkIcon(mark) ?: return
     val palette = LocalPalette.current
+    if (mark.moving) {
+        val (fraction, count) = rememberMoving(e) ?: return
+        val label = movingLabel(fraction, count, e.isDir)
+        val shape = MaterialTheme.shapes.medium
+        val accent = palette.accent.toComposeColor()
+        Row(
+            modifier
+                .height(22.dp)
+                .clip(shape)
+                .background(palette.bg.withAlpha(if (palette.isDark) 200 else 235).toComposeColor())
+                .border(1.dp, palette.border.toComposeColor(), shape)
+                .padding(start = 3.dp, end = 7.dp)
+                .semantics(mergeDescendants = true) { contentDescription = "$said $label" },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(progress = { fraction }, modifier = Modifier.size(16.dp), color = accent, trackColor = palette.border.toComposeColor(), strokeWidth = 2.dp)
+                Icon(icon, null, tint = accent, modifier = Modifier.size(9.dp))
+            }
+            Text(label, color = palette.text.toComposeColor(), fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        }
+        return
+    }
+    if (mark == Mark.PROBLEM) {
+        ProblemDot(said, 22.dp, modifier)
+        return
+    }
     Box(
         modifier
             .size(22.dp)
             .clip(CircleShape)
             .background(palette.bg.withAlpha(if (palette.isDark) 200 else 235).toComposeColor())
-            .border(1.dp, palette.border.toComposeColor(), CircleShape),
+            .border(1.dp, palette.border.toComposeColor(), CircleShape)
+            .semantics { contentDescription = said },
         contentAlignment = Alignment.Center,
     ) {
-        CircularProgressIndicator(
-            progress = { t.fraction },
-            modifier = Modifier.size(13.dp),
-            color = palette.accent.toComposeColor(),
-            trackColor = palette.border.toComposeColor(),
-            strokeWidth = 2.dp,
-        )
+        Icon(icon, null, tint = syncMarkTint(mark), modifier = Modifier.size(13.dp))
+    }
+}
+
+/** A red disc with an exclamation mark: a question waits on this note. */
+@Composable
+private fun ProblemDot(said: String, size: Dp, modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(size).clip(CircleShape).background(LocalPalette.current.danger.toComposeColor()).semantics { contentDescription = said },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(XnotesIcons.exclaim, null, tint = Color.White, modifier = Modifier.size(size * 0.64f))
     }
 }
 
@@ -439,17 +506,30 @@ private fun Modifier.registered(b: ExplorerBody, e: BrowseEntry): Modifier {
     return this.onPlaced { b.host.onPlaced(e, it) }
 }
 
-/** What sync says of [e], as a small icon before its name: on Drive only, moving, paused, local only, or needing the user. */
+/** What sync says of [e] before its name, where a row or a chip has no thumbnail to carry it: the badge's marks, smaller. */
 @Composable
 internal fun SyncMark(b: ExplorerBody, e: BrowseEntry, gap: Dp = 6.dp) {
     if (!b.syncing && !e.cloud) return
-    // What a mark depends on, without a transfer's progress, which would redraw every tile on every step.
-    val sync by remember {
-        com.xnotes.platform.sync.SyncEngine.state.map { Triple(it.tick, it.transfers.keys, it.status) }.distinctUntilChanged()
-    }.collectAsState(null)
-    val mark = if (e.cloud) com.xnotes.core.sync.Mark.CLOUD
-    else remember(sync, e.documentUri) { com.xnotes.platform.sync.SyncEngine.markOf(e.documentUri) }
+    val mark = rememberSyncMark(e)
     val (icon, said) = syncMarkIcon(mark) ?: return
+    val palette = LocalPalette.current
+    if (mark.moving) {
+        val (fraction, count) = rememberMoving(e) ?: return
+        val label = movingLabel(fraction, count, e.isDir)
+        Row(
+            Modifier.padding(end = gap).semantics(mergeDescendants = true) { contentDescription = "$said $label" },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            CircularProgressIndicator(progress = { fraction }, modifier = Modifier.size(13.dp), color = palette.accent.toComposeColor(), trackColor = palette.border.toComposeColor(), strokeWidth = 2.dp)
+            Text(label, color = palette.accent.toComposeColor(), fontSize = 11.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        }
+        return
+    }
+    if (mark == Mark.PROBLEM) {
+        ProblemDot(said, 14.dp, Modifier.padding(end = gap))
+        return
+    }
     Icon(icon, said, tint = syncMarkTint(mark), modifier = Modifier.padding(end = gap).size(14.dp))
 }
 
@@ -503,7 +583,6 @@ internal fun GridFileTile(b: ExplorerBody, e: BrowseEntry) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OpenMark(b, e)
-                    SyncMark(b, e)
                     Text(b.label(e), color = palette.text.toComposeColor(), fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 val meta = b.metaText(e)
@@ -562,11 +641,13 @@ internal fun FolderChipTile(b: ExplorerBody, e: BrowseEntry, height: Dp = 60.dp)
         Icon(XnotesIcons.folder, null, tint = if (active) onAccent else (code ?: palette.textDim.toComposeColor()), modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(b.label(e), color = if (active) onAccent else palette.text.toComposeColor(), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                SyncMark(b, e)
+                Text(b.label(e), color = if (active) onAccent else palette.text.toComposeColor(), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             val meta = b.metaOverride?.invoke(e) ?: b.counts[e.documentUri]?.let { itemsLabel(b.words, it) }
             if (meta != null) Text(meta, color = if (active) onAccent else palette.textDim.toComposeColor(), fontSize = 11.5.sp, maxLines = 1)
         }
-        SyncMark(b, e)
         if (b.host.isPinned(e)) Icon(XnotesIcons.pin, stringResource(R.string.pinned_to_sidebar), tint = if (active) onAccent else palette.textDim.toComposeColor(), modifier = Modifier.size(14.dp))
         // Kept in select mode so the chip never changes width; there it only ends the selection.
         if (selecting) {
@@ -607,6 +688,7 @@ internal fun FolderCardTile(b: ExplorerBody, e: BrowseEntry) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(XnotesIcons.folder, null, tint = code ?: palette.textDim.toComposeColor(), modifier = Modifier.size(44.dp))
+            SyncBadge(b, e, Modifier.align(Alignment.TopStart).padding(8.dp))
             if (selecting) CheckRing(b.host.isSelected(e), Modifier.align(Alignment.TopStart).padding(8.dp))
         }
         Row(
@@ -617,10 +699,7 @@ internal fun FolderCardTile(b: ExplorerBody, e: BrowseEntry) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SyncMark(b, e)
-                    Text(b.label(e), color = palette.text.toComposeColor(), fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                Text(b.label(e), color = palette.text.toComposeColor(), fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(b.metaText(e), color = palette.textDim.toComposeColor(), fontSize = 11.5.sp, maxLines = 1)
             }
             if (!selecting) EntryMenuButton(b, e, palette.textDim.toComposeColor())
@@ -737,7 +816,7 @@ internal fun GalleryItem(b: ExplorerBody, e: BrowseEntry, shelf: Dp) {
                     if (selected) Box(Modifier.fillMaxSize().background(palette.selectionBackground.withAlpha(77).toComposeColor()))
                     if (selecting) CheckRing(selected, Modifier.align(Alignment.TopStart).padding(6.dp))
                     ExportRing(e, Modifier.align(Alignment.TopEnd).padding(6.dp))
-                    SyncRing(b, e, Modifier.align(Alignment.TopEnd).padding(6.dp))
+                    SyncBadge(b, e, Modifier.align(Alignment.TopStart).padding(6.dp))
                 }
             }
         }
@@ -745,7 +824,6 @@ internal fun GalleryItem(b: ExplorerBody, e: BrowseEntry, shelf: Dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(horizontal = 4.dp)) {
             if (code != null) Box(Modifier.size(8.dp).clip(CircleShape).background(code))
             OpenMark(b, e, gap = 0.dp)
-            SyncMark(b, e, gap = 0.dp)
             Text(b.label(e), color = palette.text.toComposeColor(), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(3.dp))
@@ -790,13 +868,12 @@ internal fun TimelineCard(b: ExplorerBody, e: BrowseEntry, side: Dp) {
                 }
             }
             ExportRing(e, Modifier.align(Alignment.TopEnd).padding(6.dp))
-            SyncRing(b, e, Modifier.align(Alignment.TopEnd).padding(6.dp))
+            SyncBadge(b, e, Modifier.align(Alignment.TopStart).padding(6.dp))
             if (selecting) CheckRing(selected, Modifier.align(Alignment.TopStart).padding(6.dp))
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OpenMark(b, e)
-                SyncMark(b, e)
                 Text(b.label(e), color = palette.text.toComposeColor(), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -839,7 +916,10 @@ internal fun GalleryFolderChip(b: ExplorerBody, e: BrowseEntry) {
     ) {
         val fg = if (active) palette.selectionForeground.toComposeColor() else palette.text.toComposeColor()
         Icon(XnotesIcons.folder, null, tint = if (active) fg else (code ?: palette.textDim.toComposeColor()), modifier = Modifier.size(20.dp))
-        Text(b.label(e), color = fg, fontSize = 14.sp, maxLines = 1)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SyncMark(b, e)
+            Text(b.label(e), color = fg, fontSize = 14.sp, maxLines = 1)
+        }
         b.counts[e.documentUri]?.let { Text("$it", color = if (active) fg else palette.textDim.toComposeColor(), fontSize = 12.sp) }
     }
 }
