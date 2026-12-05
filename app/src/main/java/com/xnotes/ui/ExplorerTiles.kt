@@ -390,7 +390,7 @@ internal fun EntryMenuFor(b: ExplorerBody, e: BrowseEntry, expanded: Boolean, on
     val m = b.host.menu
     if (e.cloud) {
         androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-            MenuItem(stringResource(R.string.sync_download), XnotesIcons.cloudDown, onClick = { onDismiss(); m.download(e) })
+            MenuItem(stringResource(R.string.sync_download), XnotesIcons.fromDrive, onClick = { onDismiss(); m.download(e) })
             MenuItem(stringResource(R.string.sync_delete_from_drive), XnotesIcons.trash, danger = true, onClick = { onDismiss(); m.deleteFromDrive(e) })
         }
         return
@@ -402,12 +402,12 @@ internal fun EntryMenuFor(b: ExplorerBody, e: BrowseEntry, expanded: Boolean, on
             com.xnotes.core.sync.Mark.PROBLEM ->
                 MenuItem(stringResource(R.string.sync_choose_version), XnotesIcons.alert, onClick = { dismiss(); m.resolve(e) })
             com.xnotes.core.sync.Mark.LOCAL_ONLY ->
-                MenuItem(stringResource(R.string.sync_again), XnotesIcons.cloudUp, onClick = { dismiss(); m.syncAgain(e) })
+                MenuItem(stringResource(R.string.sync_again), XnotesIcons.sync, onClick = { dismiss(); m.syncAgain(e) })
             com.xnotes.core.sync.Mark.PAUSED ->
                 MenuItem(stringResource(R.string.sync_resume), XnotesIcons.play, onClick = { dismiss(); m.pauseSync(e, false) })
             else -> if (synced) {
                 MenuItem(stringResource(R.string.sync_pause), XnotesIcons.pause, onClick = { dismiss(); m.pauseSync(e, true) })
-                MenuItem(stringResource(R.string.sync_remove_from_drive), XnotesIcons.cloudOff, onClick = { dismiss(); m.removeFromDrive(e) })
+                MenuItem(stringResource(R.string.sync_remove_from_drive), XnotesIcons.thisDevice, onClick = { dismiss(); m.removeFromDrive(e) })
             }
         }
     })

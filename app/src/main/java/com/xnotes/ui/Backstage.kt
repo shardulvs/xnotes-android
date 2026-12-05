@@ -516,7 +516,7 @@ private fun BackstageSidebar(modifier: Modifier, nav: SidebarNav, onCollapse: ()
         }
         RailDivider()
         nav.sync?.let { alert ->
-            Command(XnotesIcons.cloud, stringResource(R.string.sync), selected = nav.view == BackstageView.SYNC, dot = alert) {
+            Command(XnotesIcons.sync, stringResource(R.string.sync), selected = nav.view == BackstageView.SYNC, dot = alert) {
                 nav.onSelectView(BackstageView.SYNC)
             }
         }
@@ -562,7 +562,7 @@ private fun BackstageRail(modifier: Modifier, nav: SidebarNav, onExpand: () -> U
         }
         nav.sync?.let { alert ->
             Box {
-                RailItem(XnotesIcons.cloud, stringResource(R.string.sync), selected = nav.view == BackstageView.SYNC) { nav.onSelectView(BackstageView.SYNC) }
+                RailItem(XnotesIcons.sync, stringResource(R.string.sync), selected = nav.view == BackstageView.SYNC) { nav.onSelectView(BackstageView.SYNC) }
                 if (alert) SyncAlertDot(Modifier.align(Alignment.TopCenter).padding(start = 26.dp, top = 8.dp))
             }
         }

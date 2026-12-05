@@ -564,7 +564,7 @@ private fun ViewPicker(
 
 /** A value on a raised field, ringed in the accent while its list is open. */
 @Composable
-private fun PickerField(value: String, icon: ImageVector?, open: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun PickerField(value: String, icon: ImageVector?, open: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val palette = LocalPalette.current
     val shape = MaterialTheme.shapes.small
     Row(

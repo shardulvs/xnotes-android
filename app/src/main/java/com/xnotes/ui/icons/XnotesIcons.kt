@@ -373,12 +373,11 @@ object XnotesIcons {
     val tune = icon("M21 4h-7", "M10 4H3", "M21 12h-9", "M8 12H3", "M21 20h-5", "M12 20H3", "M14 2v4", "M8 10v4", "M16 18v4")
     val restore = icon("M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5")
 
-    // Google Drive sync: a cloud, alone, crossed out, or with an arrow going up or coming down.
-    val cloud = icon("M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z")
-    val cloudOff = icon("M2 2l20 20", "M5.782 5.782A7 7 0 0 0 9 19h8.5a4.5 4.5 0 0 0 1.307-.193", "M21.532 16.5A4.5 4.5 0 0 0 17.5 10h-1.79A7.008 7.008 0 0 0 10 5.07")
-    val cloudUp = icon("M12 13v8", "M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242", "M8 17l4-4 4 4")
-    val cloudDown = icon("M12 13v8l-4-4", "M12 21l4-4", "M4.393 15.269A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.436 8.284")
-    val refresh = icon("M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", "M21 3v5h-5", "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", "M8 16H3v5")
+    // Google Drive sync: the circular arrows, and the marks a note carries.
+    val sync = icon("M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", "M21 3v5h-5", "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", "M8 16H3v5")
+    val fromDrive = icon("M12 3v12", "M7 10l5 5 5-5", "M5 21h14")
+    val thisDevice = icon(roundRect(5.0, 2.0, 14.0, 20.0, 2.5), "M12 18h.01")
+    val exclaim = icon("M12 6v8", "M12 18h.01")
     val alert = icon(circle(12.0, 12.0, 10.0), "M12 8v4", "M12 16h.01")
     val moveToFolder = icon(
         "M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1",
