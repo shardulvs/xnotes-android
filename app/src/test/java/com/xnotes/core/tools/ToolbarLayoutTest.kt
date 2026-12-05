@@ -19,7 +19,7 @@ class ToolbarLayoutTest {
         assertEquals(
             listOf(
                 ToolbarItem.PEN, ToolbarItem.DASHED, ToolbarItem.CALLIGRAPHY, ToolbarItem.SPEED,
-                ToolbarItem.TAPER, ToolbarItem.HIGHLIGHTER, ToolbarItem.ERASER,
+                ToolbarItem.TAPER, ToolbarItem.HIGHLIGHTER, ToolbarItem.UNIFIED_PEN, ToolbarItem.ERASER,
             ),
             d.sections[2].entries.map { it.item },
         )
@@ -33,6 +33,24 @@ class ToolbarLayoutTest {
         )
         assertEquals(listOf(ToolbarItem.UNDO, ToolbarItem.REDO), d.sections[7].entries.map { it.item })
         assertEquals(listOf(ToolbarItem.SEARCH), d.sections[8].entries.map { it.item })
+    }
+
+    @Test fun penGroupIsOptionalOnNewAndStoredBars() {
+        for (layout in listOf(ToolbarLayout.DEFAULT, ToolbarLayout.CANVAS_DEFAULT)) {
+            val allowed = layout.items().toSet()
+            val raw = layout.toRaw().map { section ->
+                section.filterNot { it.first == ToolbarItem.UNIFIED_PEN.id }
+            }
+            val restored = ToolbarLayout.fromRaw(raw, allowed, layout)
+            val entry = restored.sections.flatMap { it.entries }.single { it.item == ToolbarItem.UNIFIED_PEN }
+            assertFalse(entry.visible)
+            assertFalse(layout.sections.flatMap { it.visibleEntries }.any { it.item == ToolbarItem.UNIFIED_PEN })
+            val enabled = restored.toRaw().map { section ->
+                section.map { if (it.first == ToolbarItem.UNIFIED_PEN.id) it.first to true else it }
+            }
+            assertTrue(ToolbarLayout.fromRaw(enabled, allowed, layout).visibleSections
+                .flatMap { it.visibleEntries }.any { it.item == ToolbarItem.UNIFIED_PEN })
+        }
     }
 
     @Test fun defaultContainsEveryItemOnce() {

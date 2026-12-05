@@ -339,6 +339,8 @@ private fun edgeOf(position: ToolbarPosition): Alignment = when (position) {
 internal class ToolbarMove {
     /** The pane the bar is carried about, which the finger is placed in. */
     var area: LayoutCoordinates? = null
+    /** A tool that owns its long press must not also lift the bar. */
+    var toolGesture = false
     var onPlace: (ToolbarPosition, Boolean) -> Unit = { _, _ -> }
 
     /** How long the bar is when it hugs its tools, in px along its edge. */
@@ -465,7 +467,7 @@ private fun Modifier.carriesToolbar(move: ToolbarMove, look: ToolbarLook, thickn
                     }
                 }
                 // The loop ended before the wait did: the press let go, or went somewhere.
-                if (moved != null) return@awaitEachGesture
+                if (moved != null || move.toolGesture) return@awaitEachGesture
                 fun inArea(p: Offset): Offset? {
                     val bar = where[0]?.takeIf { it.isAttached } ?: return null
                     val area = move.area?.takeIf { it.isAttached } ?: return null

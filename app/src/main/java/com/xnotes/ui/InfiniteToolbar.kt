@@ -98,6 +98,8 @@ fun InfiniteToolbar(
                 when (val item = entry.item) {
                     ToolbarItem.HOME -> ToolbarIcon(XnotesIcons.prev, stringResource(R.string.toolbar_home)) { onOpenBackstage() }
 
+                    ToolbarItem.UNIFIED_PEN -> PenGroup(editor, editor.tool, toolIcons, editor::armTool)
+
                     in CANVAS_TOOL_OF -> {
                         val tool = CANVAS_TOOL_OF.getValue(item)
                         val icon = toolIcons[tool]

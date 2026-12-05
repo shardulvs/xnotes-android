@@ -1285,4 +1285,6 @@
     <string name="toolbar_size_compact">Compact</string>
     <string name="toolbar_size_regular">Regular</string>
     <string name="toolbar_size_comfortable">Comfortable</string>
+    <string name="toolbar_unified_pen">Pen group</string>
+    <string name="tip_hold_for_pens">Hold and drag to choose a pen</string>
 </resources>
