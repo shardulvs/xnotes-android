@@ -23,6 +23,7 @@ import com.xnotes.settings.ToolbarSize
 internal fun prefGroups(s: PrefsState, c: PrefCategory): List<PrefGroup>? = when (c) {
     PrefCategory.APPEARANCE -> appearanceGroups(s)
     PrefCategory.TOOLBAR -> toolbarGroups(s)
+    PrefCategory.PEN -> penGroups(s)
     else -> null
 }
 
@@ -68,6 +69,17 @@ private fun resetPage(s: PrefsState, c: PrefCategory) {
             s.updateHome(p.copy(toolbarLook = d.toolbarLook))
             s.editor.applyToolbarColorCount(Settings().toolbarColorCount)
         }
+        PrefCategory.PEN -> s.update(
+            p.copy(
+                penButtonTool = d.penButtonTool,
+                penButton2Tool = d.penButton2Tool,
+                stylusButtonTap = d.stylusButtonTap,
+                stylusButton2Tap = d.stylusButton2Tap,
+                penButtonHover = d.penButtonHover,
+                stylusDoubleTap = d.stylusDoubleTap,
+                detectShapes = d.detectShapes,
+            ),
+        )
         else -> {}
     }
 }
@@ -227,6 +239,52 @@ private fun toolbarGroups(s: PrefsState): List<PrefGroup> {
                 navItem(stringResource(R.string.pref_canvas_toolbar), toolbarSummary(e.canvasToolbarLayout)) { s.open(PrefCategory.TOOLBAR, PrefSub.CANVAS_TOOLBAR) },
             ),
             caption = stringResource(R.string.pref_tools),
+        ),
+    )
+}
+
+// Pen and stylus
+
+@Composable
+private fun penGroups(s: PrefsState): List<PrefGroup> {
+    val p = s.prefs
+    val holds = penButtonOptions.map { (id, res) -> id to stringResource(res) }
+    val clicks = tapGestureOptions.map { (id, res) -> id to stringResource(res) }
+    return listOf(
+        PrefGroup(
+            buildList {
+                // Each side button arms a tool while held, and runs an action on a click of it.
+                add(
+                    pairItem(
+                        stringResource(R.string.pref_side_button_1),
+                        first = { ChoiceField(holds, p.penButtonTool) { s.update(p.copy(penButtonTool = it)) } },
+                        second = { ChoiceField(clicks, p.stylusButtonTap) { s.update(p.copy(stylusButtonTap = it)) } },
+                    ),
+                )
+                add(
+                    pairItem(
+                        stringResource(R.string.pref_side_button_2),
+                        first = { ChoiceField(holds, p.penButton2Tool) { s.update(p.copy(penButton2Tool = it)) } },
+                        second = { ChoiceField(clicks, p.stylusButton2Tap) { s.update(p.copy(stylusButton2Tap = it)) } },
+                    ),
+                )
+                // Only the eraser and pan work from a hover, so the switch shows once a button holds one.
+                if (listOf(p.penButtonTool, p.penButton2Tool).any { it == "eraser" || it == "pan" }) {
+                    add(switchItem(stringResource(R.string.pref_hover), p.penButtonHover, stringResource(R.string.pref_hover_desc), stringResource(R.string.pref_hover_info)) {
+                        s.update(p.copy(penButtonHover = it))
+                    })
+                }
+            },
+            head = { TableHead(stringResource(R.string.pref_while_held), stringResource(R.string.pref_on_a_click)) },
+        ),
+        PrefGroup(
+            listOf(
+                choiceItem(stringResource(R.string.pref_stylus_double_tap), clicks, p.stylusDoubleTap, stringResource(R.string.pref_double_tap_desc)) {
+                    s.update(p.copy(stylusDoubleTap = it))
+                },
+                switchItem(stringResource(R.string.pref_snap_shapes), p.detectShapes, stringResource(R.string.pref_snap_shapes_desc)) { s.update(p.copy(detectShapes = it)) },
+            ),
+            caption = stringResource(R.string.pref_pen),
         ),
     )
 }

@@ -1005,4 +1005,15 @@
     <string name="pref_arrange_hint">变暗的工具已从工具栏隐藏。轻点工具可显示或隐藏它。</string>
     <string name="pref_reset_toolbar">重置此工具栏</string>
     <string name="pref_move_section">移动第 %1$d 个分区</string>
+    <string name="pref_side_button_1">侧键 1</string>
+    <string name="pref_side_button_2">侧键 2</string>
+    <string name="pref_while_held">按住时</string>
+    <string name="pref_on_a_click">单击时</string>
+    <string name="pref_hover">悬停时生效</string>
+    <string name="pref_hover_desc">笔悬停在屏幕上方即可擦除或平移。</string>
+    <string name="pref_hover_info">开启后，按住设为橡皮擦或平移的侧键，笔在屏幕上方移动时就会擦除或平移，笔尖无需触碰屏幕。快速单击仍执行其单击操作。</string>
+    <string name="pref_pen">笔</string>
+    <string name="pref_double_tap_desc">适用于能报告双击的笔。</string>
+    <string name="pref_snap_shapes">长按笔画转换为形状</string>
+    <string name="pref_snap_shapes_desc">在笔画末尾保持笔尖不动。</string>
 </resources>

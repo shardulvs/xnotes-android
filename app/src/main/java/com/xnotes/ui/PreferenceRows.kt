@@ -363,6 +363,55 @@ internal fun controlItem(
     }
 }
 
+/** The column headings over a card of [pairItem] rows, each over its field. */
+@Composable
+internal fun TableHead(first: String, second: String) {
+    val palette = LocalPalette.current
+    val width = prefFieldWidth()
+    @Composable
+    fun heading(text: String) = Text(
+        text,
+        color = palette.textDim.toComposeColor(),
+        fontSize = 12.5.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.width(width).padding(start = 12.dp),
+    )
+    Row(Modifier.fillMaxWidth().height(40.dp).padding(start = 16.dp, end = 14.dp, bottom = 6.dp), verticalAlignment = Alignment.Bottom) {
+        Spacer(Modifier.weight(1f))
+        heading(first)
+        Spacer(Modifier.width(8.dp))
+        heading(second)
+    }
+}
+
+/** A row of a two-column card: its label, then [first] and [second] under the [TableHead]'s columns. A narrow page puts the fields under the label. */
+internal fun pairItem(
+    title: String,
+    desc: String? = null,
+    first: @Composable () -> Unit,
+    second: @Composable () -> Unit,
+) = PrefItem(title, desc) {
+    @Composable
+    fun fields() = Row(verticalAlignment = Alignment.CenterVertically) {
+        first()
+        Spacer(Modifier.width(8.dp))
+        second()
+    }
+    if (LocalPrefNarrow.current) {
+        Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrefLabel(title, desc)
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { fields() }
+        }
+    } else {
+        PrefRow {
+            PrefLabel(title, desc, modifier = Modifier.weight(1f))
+            fields()
+        }
+    }
+}
+
 /**
  * A slider row: the label, the track, and [value] in words at its end. A narrow page puts the
  * track under the label. It lands on whole steps when given [steps].

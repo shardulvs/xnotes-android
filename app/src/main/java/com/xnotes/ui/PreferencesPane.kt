@@ -119,8 +119,8 @@ private val NAME_TEMPLATE_PRESETS = listOf(
     "note_YYYY-MM-DD",
     "note_YYYY-MM-DD_HH-mm",
 )
-private val penButtonOptions = listOf("eraser" to R.string.tool_eraser, "pan" to R.string.tool_pan, "select" to R.string.tool_select, "none" to R.string.none)
-private val tapGestureOptions = listOf(
+internal val penButtonOptions = listOf("eraser" to R.string.tool_eraser, "pan" to R.string.tool_pan, "select" to R.string.tool_select, "none" to R.string.none)
+internal val tapGestureOptions = listOf(
     "none" to R.string.none,
     "undo" to R.string.undo,
     "redo" to R.string.redo,
@@ -502,25 +502,7 @@ private fun LegacyPreferences(s: PrefsState) {
                 Chip(stringResource(R.string.pan_two), prefs.zoomLockPan == "double") { update(prefs.copy(zoomLockPan = "double")) }
                 Chip(stringResource(R.string.pan_none), prefs.zoomLockPan == "none") { update(prefs.copy(zoomLockPan = "none")) }
             }
-            CheckRow(stringResource(R.string.pref_detect_shapes), prefs.detectShapes) { update(prefs.copy(detectShapes = it)) }
             val tapOptions = tapGestureOptions.map { (id, res) -> id to stringResource(res) }
-            PenButtonRows(
-                stringResource(R.string.pref_pen_button_1),
-                prefs.penButtonTool, { update(prefs.copy(penButtonTool = it)) },
-                tapOptions, prefs.stylusButtonTap, { update(prefs.copy(stylusButtonTap = it)) },
-            )
-            PenButtonRows(
-                stringResource(R.string.pref_pen_button_2),
-                prefs.penButton2Tool, { update(prefs.copy(penButton2Tool = it)) },
-                tapOptions, prefs.stylusButton2Tap, { update(prefs.copy(stylusButton2Tap = it)) },
-            )
-            if (listOf(prefs.penButtonTool, prefs.penButton2Tool).any { it == "eraser" || it == "pan" }) {
-                CheckRow(stringResource(R.string.pref_pen_button_hover), prefs.penButtonHover) {
-                    update(prefs.copy(penButtonHover = it))
-                }
-            }
-            FieldLabel(stringResource(R.string.pref_stylus_double_tap))
-            OptionDropdown(tapOptions, prefs.stylusDoubleTap) { update(prefs.copy(stylusDoubleTap = it)) }
             FieldLabel(stringResource(R.string.pref_two_finger_tap))
             OptionDropdown(tapOptions, prefs.twoFingerTap) { update(prefs.copy(twoFingerTap = it)) }
             FieldLabel(stringResource(R.string.pref_three_finger_tap))
