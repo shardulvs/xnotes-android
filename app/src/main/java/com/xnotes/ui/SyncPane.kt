@@ -357,6 +357,9 @@ private fun StateLine(s: SyncEngine.State, live: Boolean) {
     val dim = palette.textDim.toComposeColor()
     val accent = palette.accent.toComposeColor()
     val running = s.status == SyncEngine.Status.CHECKING || s.status == SyncEngine.Status.SIGNING_IN
+    // What the next pass moves: a paused note waits on the user, not on sync.
+    val send = s.waiting.count { it.reason != WaitReason.PAUSED }
+    val fetch = s.behind.size
     val (icon, tint, text) = when {
         s.status == SyncEngine.Status.SIGNING_IN -> Triple(null, accent, stringResource(R.string.sync_state_signing_in))
         s.status == SyncEngine.Status.CHECKING && s.queueTotal > 0 ->
@@ -367,7 +370,12 @@ private fun StateLine(s: SyncEngine.State, live: Boolean) {
         s.status == SyncEngine.Status.PAUSED -> Triple(XnotesIcons.pause, dim, stringResource(R.string.sync_state_paused))
         s.status == SyncEngine.Status.NO_WIFI -> Triple(XnotesIcons.pause, dim, stringResource(R.string.sync_state_no_wifi))
         s.status == SyncEngine.Status.OFFLINE -> Triple(XnotesIcons.alert, dim, stringResource(R.string.sync_state_offline))
-        s.waiting.isNotEmpty() -> Triple(XnotesIcons.arrowUp, accent, pluralStringResource(R.plurals.sync_state_waiting, s.waiting.size, s.waiting.size))
+        fetch == 0 && send > 0 -> Triple(XnotesIcons.arrowUp, accent, pluralStringResource(R.plurals.sync_state_to_send, send, send))
+        send == 0 && fetch > 0 -> Triple(XnotesIcons.arrowDown, accent, pluralStringResource(R.plurals.sync_state_to_fetch, fetch, fetch))
+        send > 0 -> Triple(
+            XnotesIcons.sync, accent,
+            stringResource(R.string.sync_state_send_fetch, pluralStringResource(R.plurals.sync_state_to_send, send, send), pluralStringResource(R.plurals.sync_state_to_fetch, fetch, fetch)),
+        )
         else -> Triple(XnotesIcons.check, accent, stringResource(R.string.sync_state_up_to_date))
     }
     Row(Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -78,6 +78,48 @@ class SyncActivityTest {
         assertEquals(0L, SyncTotals.uploadLeft(emptyMap(), listOf(Queued("B/Down.xnote", false, 5_000)), emptyList()))
     }
 
+    @Test fun whatIsLeftToFetchIsWhatDriveChangedAndThisDeviceDidNot() {
+        fun rec(path: String, id: String, rev: String = "r1", md5: String = "m1") = SyncRecord(path, id, revision = rev, md5 = md5, size = 10, modified = 100)
+        fun here(path: String, size: Long = 10, modified: Long = 100) = SyncPaths.key(path) to LocalItem(path, false, size, modified)
+        val records = listOf(
+            rec("Math/Newer.xnote", "a"),
+            rec("Math/Same.xnote", "b"),
+            rec("Math/Both.xnote", "c"),
+            rec("Math/Frozen.xnote", "d"),
+            rec("Math/Asked.xnote", "e").copy(question = Question.CONFLICT),
+            rec("Math/Gone.xnote", "f"),
+            rec("Math/Renamed.xnote", "g"),
+            rec("Old", "h").copy(folder = true),
+        )
+        val remote = listOf(
+            RemoteItem("a", "Math/Newer.xnote", false, md5 = "m2", revision = "r2"),
+            RemoteItem("b", "Math/Same.xnote", false, md5 = "m1", revision = "r2"),
+            RemoteItem("c", "Math/Both.xnote", false, md5 = "m2", revision = "r2"),
+            RemoteItem("d", "Math/Frozen.xnote", false, md5 = "m2", revision = "r2"),
+            RemoteItem("e", "Math/Asked.xnote", false, md5 = "m2", revision = "r2"),
+            RemoteItem("f", "Math/Gone.xnote", false, md5 = "m2", revision = "r2"),
+            RemoteItem("g", "Math/Moved.xnote", false, md5 = "m2", revision = "r2"),
+            RemoteItem("n", "Math/New.xnote", false, md5 = "m9", revision = "r1"),
+            RemoteItem("o", "Old/Inside.xnote", false, md5 = "m9", revision = "r1"),
+            RemoteItem("t", "Math/Settings.json", false, md5 = "m9", revision = "r1"),
+        )
+        val local = mapOf(
+            here("Math/Newer.xnote"), here("Math/Same.xnote"), here("Math/Both.xnote", modified = 200), here("Math/Frozen.xnote"),
+            here("Math/Asked.xnote"), here("Math/Renamed.xnote"),
+        )
+        val skip = { path: String -> path == "Math/Frozen.xnote" }
+        assertEquals(
+            "Drive's newer content only, wherever Drive moved it",
+            listOf("Math/Newer.xnote", "Math/Renamed.xnote"),
+            SyncTotals.toFetch(records, remote, local, fetchAll = false, skip),
+        )
+        assertEquals(
+            "with new notes downloaded, the one only Drive holds too, but nothing inside a folder deleted here",
+            listOf("Math/New.xnote", "Math/Newer.xnote", "Math/Renamed.xnote"),
+            SyncTotals.toFetch(records, remote, local, fetchAll = true, skip),
+        )
+    }
+
     @Test fun aFolderKeepsItsOwnMarkUnlessSomethingInsideNeedsTheEye() {
         assertEquals(Mark.SYNCED, SyncMarks.folder(Mark.SYNCED, null))
         assertEquals(Mark.WAITING, SyncMarks.folder(Mark.SYNCED, Mark.WAITING))

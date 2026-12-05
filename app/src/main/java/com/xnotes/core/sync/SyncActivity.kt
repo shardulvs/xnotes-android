@@ -75,6 +75,37 @@ object SyncTotals {
         for (w in waiting) if (w.reason != WaitReason.PAUSED && seen.add(SyncPaths.key(w.path))) left += w.size.coerceAtLeast(0L)
         return left
     }
+
+    /**
+     * Notes the next pass brings down, as [remote], Drive's last listing, has them: each changed there
+     * and not here ([local] by key), and with [fetchAll] each note only Drive holds. [skip] leaves out
+     * a path paused or kept here only. A note changed on both sides is a question, not a fetch.
+     */
+    fun toFetch(records: Collection<SyncRecord>, remote: Collection<RemoteItem>, local: Map<String, LocalItem>, fetchAll: Boolean, skip: (String) -> Boolean): List<String> {
+        val byId = remote.associateBy { it.id }
+        val claimed = HashSet<String>()
+        val out = ArrayList<String>()
+        for (r in records) {
+            if (r.id.isNotEmpty()) claimed += r.id
+            if (r.folder || r.localOnly || r.deleted || r.question != null || r.id.isEmpty()) continue
+            if (SyncPaths.kind(r.path, false) != SyncPaths.Kind.DOCUMENT) continue
+            val d = byId[r.id]?.takeIf { !it.folder } ?: continue
+            val l = local[SyncPaths.key(r.path)]?.takeIf { !it.folder } ?: continue
+            if (l.size != r.size || l.modified != r.modified) continue
+            if (Reconciler.remoteChanged(r, d) && !skip(r.path)) out += r.path
+        }
+        if (fetchAll) {
+            // A folder deleted here keeps out what Drive still holds in it, as a pass does.
+            val gone = records.filter { it.folder && SyncPaths.key(it.path) !in local }
+            for (d in remote) {
+                if (d.folder || d.id in claimed || SyncPaths.key(d.path) in local) continue
+                if (SyncPaths.kind(d.path, false) != SyncPaths.Kind.DOCUMENT || skip(d.path)) continue
+                if (gone.any { SyncPaths.within(d.path, it.path) }) continue
+                out += d.path
+            }
+        }
+        return out.sortedBy { it.lowercase() }
+    }
 }
 
 /** What sync did, for the Sync page's log. */

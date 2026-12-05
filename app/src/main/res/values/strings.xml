@@ -1390,10 +1390,15 @@
     <string name="sync_state_needs_you">Needs you</string>
     <string name="sync_state_stopped">Stopped</string>
     <string name="sync_state_signing_in">Signing in</string>
-    <plurals name="sync_state_waiting">
-        <item quantity="one">%d note waiting</item>
-        <item quantity="other">%d notes waiting</item>
+    <plurals name="sync_state_to_send">
+        <item quantity="one">%d to send</item>
+        <item quantity="other">%d to send</item>
     </plurals>
+    <plurals name="sync_state_to_fetch">
+        <item quantity="one">%d to fetch</item>
+        <item quantity="other">%d to fetch</item>
+    </plurals>
+    <string name="sync_state_send_fetch">%1$s, %2$s</string>
     <string name="sync_up_left">Left to upload</string>
     <string name="sync_next_check">Next check</string>
     <string name="sync_next_manual">Manual</string>

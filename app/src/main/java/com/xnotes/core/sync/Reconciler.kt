@@ -36,6 +36,9 @@ object Reconciler {
     const val MASS_DELETE_MIN = 10
     const val MASS_DELETE_SHARE = 0.3
 
+    /** Whether Drive's copy [d] changed since [r] was last level with it. */
+    fun remoteChanged(r: SyncRecord, d: RemoteItem): Boolean = d.revision != r.revision && (d.md5.isEmpty() || d.md5 != r.md5)
+
     /** The steps for [i]; with [moves] off, moves still pending are left for a later pass. */
     fun plan(i: SyncInputs, moves: Boolean = true): Plan {
         if (moves) {
@@ -398,9 +401,6 @@ object Reconciler {
             }
             return true
         }
-
-        private fun remoteChanged(r: SyncRecord, d: RemoteItem): Boolean =
-            d.revision != r.revision && (d.md5.isEmpty() || d.md5 != r.md5)
 
         /** Whether [path] or a folder above it is paused on Drive. */
         private fun paused(path: String, d: RemoteItem?): Boolean =

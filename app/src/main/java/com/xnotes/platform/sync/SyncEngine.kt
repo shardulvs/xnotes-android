@@ -136,6 +136,8 @@ object SyncEngine {
         val queueTotal: Int = 0,
         /** Notes changed here that have not gone up, and why. */
         val waiting: List<Waiting> = emptyList(),
+        /** Notes newer on Drive, as its last listing has them, that have not come down: none before Drive is read. */
+        val behind: List<String> = emptyList(),
         /** Notes in step with Drive, and notes on Drive only. */
         val synced: List<String> = emptyList(),
         val driveOnly: List<String> = emptyList(),
@@ -229,6 +231,7 @@ object SyncEngine {
 
     /** The queue as the explorer looks it up, built once for each queue. */
     @Volatile private var queueIndex = QueueIndex(emptyList())
+    @Volatile private var behindIndex: Pair<List<String>, Set<String>> = emptyList<String>() to emptySet()
 
     // --- what was last seen ---
 
@@ -1513,6 +1516,7 @@ object SyncEngine {
         val changed = r == null || r.deleted || r.id.isEmpty() ||
             if (size >= 0L && modified > 0L) r.size != size || r.modified != modified else l != null && (l.size != r.size || l.modified != r.modified)
         if (changed) return if (pausedAll) Mark.PAUSED else Mark.WAITING
+        if (key in behindOf(s.behind)) return if (pausedAll) Mark.PAUSED else Mark.BEHIND
         return Mark.SYNCED
     }
 
@@ -1628,6 +1632,10 @@ object SyncEngine {
 
     private fun indexOf(queue: List<Queued>): QueueIndex = queueIndex.takeIf { it.queue === queue } ?: QueueIndex(queue).also { queueIndex = it }
 
+    /** The keys of [behind], built once for each list. */
+    private fun behindOf(behind: List<String>): Set<String> =
+        behindIndex.takeIf { it.first === behind }?.second ?: behind.mapTo(HashSet()) { SyncPaths.key(it) }.also { behindIndex = behind to it }
+
     /** [this] without the entry at [key], the same list when it holds none. */
     private fun <T> List<T>.without(key: String, path: (T) -> String): List<T> =
         if (none { SyncPaths.key(path(it)) == key }) this else filterNot { SyncPaths.key(path(it)) == key }
@@ -1651,18 +1659,22 @@ object SyncEngine {
         val all = store.all()
         val rem = remote
         localOnlyFolders = all.filter { it.localOnly && it.folder }.mapTo(HashSet()) { SyncPaths.key(it.path) }
+        val behind = if (rem == null) emptyList() else SyncTotals.toFetch(all, rem.items, scanned, fetchAll) { pausedAt(it) || localOnlyAbove(it) }
         val pressing = HashMap<String, Mark>()
+        for (b in behind) pressing[b] = Mark.BEHIND
         for (w in s.waiting) pressing[w.path] = Mark.WAITING
         for (r in all) if (r.question != null) pressing[r.path] = Mark.PROBLEM
         rolled = SyncMarks.rollUp(pressing)
         val waiting = s.waiting.mapTo(HashSet()) { SyncPaths.key(it.path) }
+        val newer = behindOf(behind)
         return s.copy(
+            behind = behind,
             questions = all.filter { it.question != null }.sortedBy { it.path.lowercase() },
             localOnly = all.filter { it.localOnly && all.none { o -> o !== it && o.localOnly && SyncPaths.within(it.path, o.path) && o.path != it.path } }.map { it.path },
             paused = rem?.items?.filter { it.paused }?.map { it.path }.orEmpty().sortedBy { it.lowercase() },
             synced = all.filter { r ->
                 !r.folder && !r.localOnly && !r.deleted && r.id.isNotEmpty() && r.question == null && SyncPaths.kind(r.path, false) == SyncPaths.Kind.DOCUMENT &&
-                    SyncPaths.key(r.path) !in waiting && !pausedAt(r.path) && !localOnlyAbove(r.path)
+                    SyncPaths.key(r.path) !in waiting && SyncPaths.key(r.path) !in newer && !pausedAt(r.path) && !localOnlyAbove(r.path)
             }.map { it.path }.sortedBy { it.lowercase() },
             driveOnly = rem?.byPath?.values?.filter { d -> !d.folder && SyncPaths.kind(d.path, false) == SyncPaths.Kind.DOCUMENT && store[d.path] == null }
                 ?.map { it.path }.orEmpty().sortedBy { it.lowercase() },
@@ -1708,6 +1720,7 @@ object SyncEngine {
                 transfers = it.transfers - key,
                 queue = it.queue.without(key) { q -> q.path },
                 waiting = if (sent >= 0L) it.waiting.without(key) { w -> w.path } else it.waiting,
+                behind = if (sent < 0L) it.behind.without(key) { b -> b } else it.behind,
                 upSent = if (sent >= 0L) it.upSent + sent else it.upSent,
                 tick = it.tick + 1,
             )
