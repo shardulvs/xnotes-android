@@ -58,7 +58,6 @@ import com.xnotes.core.sync.Question
 import com.xnotes.core.sync.SyncPaths
 import com.xnotes.core.sync.SyncRecord
 import com.xnotes.core.util.DocumentKind
-import com.xnotes.platform.sync.DriveConfig
 import com.xnotes.platform.sync.SyncEngine
 import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.LocalPalette
@@ -271,10 +270,10 @@ private fun Intro(s: SyncEngine.State, onConnect: () -> Unit) {
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                FilledButton(XnotesIcons.cloud, stringResource(R.string.sync_connect_drive), enabled = DriveConfig.configured, onClick = onConnect)
+                FilledButton(XnotesIcons.cloud, stringResource(R.string.sync_connect_drive), enabled = SyncEngine.configured, onClick = onConnect)
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    stringResource(if (DriveConfig.configured) R.string.sync_connect_hint else R.string.sync_no_client),
+                    stringResource(if (SyncEngine.configured) R.string.sync_connect_hint else R.string.sync_no_client),
                     color = palette.textDim.toComposeColor(), fontSize = 13.sp, modifier = Modifier.weight(1f, fill = false),
                 )
             }

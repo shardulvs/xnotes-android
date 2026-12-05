@@ -12,7 +12,12 @@ import java.time.Instant
  * The Drive REST calls sync makes (v3), with the `drive.file` scope: only files xnotes put on Drive
  * are seen. [token] gives a current access token, refreshing one that ran out.
  */
-class DriveApi(private val token: () -> String) {
+class DriveApi(
+    private val token: () -> String,
+    private val api: String = API,
+    private val uploads: String = UPLOAD,
+    private val chunk: Long = CHUNK,
+) {
 
     /** A Drive file or folder as sync reads it. */
     class Item(
@@ -35,7 +40,7 @@ class DriveApi(private val token: () -> String) {
     class About(val email: String, val name: String, val limit: Long, val usage: Long)
 
     fun about(): About {
-        val o = Http.json("GET", "$API/about?fields=${Http.encode("user(displayName,emailAddress),storageQuota(limit,usage)")}", token())
+        val o = Http.json("GET", "$api/about?fields=${Http.encode("user(displayName,emailAddress),storageQuota(limit,usage)")}", token())
         val user = o.optJSONObject("user")
         val quota = o.optJSONObject("storageQuota")
         return About(
@@ -47,14 +52,14 @@ class DriveApi(private val token: () -> String) {
     /** The folder named [name] in [parent] that xnotes made, the earliest when there are several. */
     fun findFolder(name: String, parent: String = "root"): Item? {
         val q = "name = '${name.replace("\\", "\\\\").replace("'", "\\'")}' and mimeType = '$FOLDER' and '$parent' in parents and trashed = false"
-        val o = Http.json("GET", "$API/files?q=${Http.encode(q)}&spaces=drive&pageSize=100&fields=${Http.encode("files($FIELDS)")}", token())
+        val o = Http.json("GET", "$api/files?q=${Http.encode(q)}&spaces=drive&pageSize=100&fields=${Http.encode("files($FIELDS)")}", token())
         return items(o.optJSONArray("files")).minByOrNull { it.created }
     }
 
     fun createFolder(name: String, parent: String, properties: Map<String, String> = emptyMap()): Item {
         val body = JSONObject().put("name", name).put("mimeType", FOLDER).put("parents", JSONArray().put(parent))
         if (properties.isNotEmpty()) body.put("properties", JSONObject(properties))
-        return item(Http.json("POST", "$API/files?fields=${Http.encode(FIELDS)}", token(), body))
+        return item(Http.json("POST", "$api/files?fields=${Http.encode(FIELDS)}", token(), body))
     }
 
     /** Every file and folder xnotes can see that is not in Drive's trash. */
@@ -62,7 +67,7 @@ class DriveApi(private val token: () -> String) {
         val out = ArrayList<Item>()
         var page: String? = null
         do {
-            val url = "$API/files?q=${Http.encode("trashed = false")}&spaces=drive&pageSize=1000&fields=${Http.encode("nextPageToken,files($FIELDS)")}" +
+            val url = "$api/files?q=${Http.encode("trashed = false")}&spaces=drive&pageSize=1000&fields=${Http.encode("nextPageToken,files($FIELDS)")}" +
                 (page?.let { "&pageToken=${Http.encode(it)}" } ?: "")
             val o = Http.json("GET", url, token())
             out += items(o.optJSONArray("files"))
@@ -72,7 +77,7 @@ class DriveApi(private val token: () -> String) {
     }
 
     fun startPageToken(): String =
-        Http.json("GET", "$API/changes/startPageToken", token()).optString("startPageToken")
+        Http.json("GET", "$api/changes/startPageToken", token()).optString("startPageToken")
 
     /** How many changes came since [pageToken], and the token to ask from next time. */
     fun changes(pageToken: String): Pair<Int, String> {
@@ -81,7 +86,7 @@ class DriveApi(private val token: () -> String) {
         while (true) {
             val o = Http.json(
                 "GET",
-                "$API/changes?pageToken=${Http.encode(page)}&pageSize=1000&spaces=drive&includeRemoved=true&fields=${Http.encode("nextPageToken,newStartPageToken,changes(fileId)")}",
+                "$api/changes?pageToken=${Http.encode(page)}&pageSize=1000&spaces=drive&includeRemoved=true&fields=${Http.encode("nextPageToken,newStartPageToken,changes(fileId)")}",
                 token(),
             )
             count += o.optJSONArray("changes")?.length() ?: 0
@@ -96,7 +101,7 @@ class DriveApi(private val token: () -> String) {
 
     /** [id] as it is now, or null when it is gone or in Drive's trash. */
     fun get(id: String): Item? = try {
-        item(Http.json("GET", "$API/files/${Http.encode(id)}?fields=${Http.encode(FIELDS)}", token())).takeIf { !it.trashed }
+        item(Http.json("GET", "$api/files/${Http.encode(id)}?fields=${Http.encode(FIELDS)}", token())).takeIf { !it.trashed }
     } catch (e: GoogleException) {
         if (e.notFound) null else throw e
     }
@@ -115,7 +120,7 @@ class DriveApi(private val token: () -> String) {
         properties?.let { p -> body.put("properties", JSONObject().apply { for ((k, v) in p) put(k, v ?: JSONObject.NULL) }) }
         trashed?.let { body.put("trashed", it) }
         val q = Http.query(mapOf("fields" to FIELDS, "addParents" to addParent, "removeParents" to removeParent))
-        return item(Http.json("PATCH", "$API/files/${Http.encode(id)}?$q", token(), body))
+        return item(Http.json("PATCH", "$api/files/${Http.encode(id)}?$q", token(), body))
     }
 
     /**
@@ -151,7 +156,7 @@ class DriveApi(private val token: () -> String) {
         val size = source.length()
         val start = Http.call(
             if (id == null) "POST" else "PATCH",
-            if (id == null) "$UPLOAD/files?uploadType=resumable&fields=${Http.encode(FIELDS)}" else "$UPLOAD/files/${Http.encode(id)}?uploadType=resumable&fields=${Http.encode(FIELDS)}",
+            if (id == null) "$uploads/files?uploadType=resumable&fields=${Http.encode(FIELDS)}" else "$uploads/files/${Http.encode(id)}?uploadType=resumable&fields=${Http.encode(FIELDS)}",
             token(),
             meta.toString().toByteArray(Charsets.UTF_8),
             "application/json; charset=UTF-8",
@@ -164,7 +169,7 @@ class DriveApi(private val token: () -> String) {
         RandomAccessFile(source, "r").use { raf ->
             while (true) {
                 if (cancelled()) throw IOException("cancelled")
-                val len = minOf(CHUNK, size - at)
+                val len = minOf(chunk, size - at)
                 val res = try {
                     raf.seek(at)
                     val input = java.nio.channels.Channels.newInputStream(raf.channel)
@@ -193,8 +198,8 @@ class DriveApi(private val token: () -> String) {
 
     /** Writes [id]'s content, or that of its [revision], into [out]. */
     fun download(id: String, out: OutputStream, revision: String? = null, onBytes: (Long) -> Unit = {}) {
-        val url = if (revision == null) "$API/files/${Http.encode(id)}?alt=media"
-        else "$API/files/${Http.encode(id)}/revisions/${Http.encode(revision)}?alt=media"
+        val url = if (revision == null) "$api/files/${Http.encode(id)}?alt=media"
+        else "$api/files/${Http.encode(id)}/revisions/${Http.encode(revision)}?alt=media"
         Http.download(url, token(), out, onBytes)
     }
 
@@ -203,7 +208,7 @@ class DriveApi(private val token: () -> String) {
         val out = ArrayList<Revision>()
         var page: String? = null
         do {
-            val url = "$API/files/${Http.encode(id)}/revisions?pageSize=1000&fields=${Http.encode("nextPageToken,revisions(id,md5Checksum,modifiedTime)")}" +
+            val url = "$api/files/${Http.encode(id)}/revisions?pageSize=1000&fields=${Http.encode("nextPageToken,revisions(id,md5Checksum,modifiedTime)")}" +
                 (page?.let { "&pageToken=${Http.encode(it)}" } ?: "")
             val o = Http.json("GET", url, token())
             val a = o.optJSONArray("revisions") ?: JSONArray()
@@ -254,12 +259,12 @@ class DriveApi(private val token: () -> String) {
 
     companion object {
         const val FOLDER = "application/vnd.google-apps.folder"
-        private const val API = "https://www.googleapis.com/drive/v3"
-        private const val UPLOAD = "https://www.googleapis.com/upload/drive/v3"
+        const val API = "https://www.googleapis.com/drive/v3"
+        const val UPLOAD = "https://www.googleapis.com/upload/drive/v3"
         private const val FIELDS = "id,name,mimeType,parents,md5Checksum,headRevisionId,modifiedTime,createdTime,size,properties,thumbnailLink,trashed"
 
         /** Upload chunks: a multiple of the 256 KiB Drive asks for. */
-        private const val CHUNK = 8L * 1024 * 1024
+        const val CHUNK = 8L * 1024 * 1024
         private const val RETRIES = 5
 
         /** Properties xnotes keeps on its Drive files. */

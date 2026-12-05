@@ -109,7 +109,7 @@ object SyncEngine {
     private lateinit var app: Context
     private lateinit var store: SyncStore
     private var auth: GoogleAuth? = null
-    private val api = DriveApi(::token)
+    @Volatile private var api = DriveApi(::token)
     @Volatile private var ready = false
 
     /** The app around sync; set by the editor once it is up. */
@@ -171,7 +171,13 @@ object SyncEngine {
             app = context.applicationContext
             store = SyncStore(File(app.noBackupFilesDir, "sync"))
             store.load()
-            if (DriveConfig.configured) auth = GoogleAuth(DriveConfig.CLIENT_ID, DriveConfig.CLIENT_SECRET)
+            val stand = standIn()
+            if (stand != null) {
+                auth = GoogleAuth(stand.optString("clientId", "test"), "", stand.getString("auth"), stand.getString("token"), stand.optString("revoke", stand.getString("token")))
+                api = DriveApi(::token, stand.getString("api"), stand.getString("upload"))
+            } else if (DriveConfig.configured) {
+                auth = GoogleAuth(DriveConfig.CLIENT_ID, DriveConfig.CLIENT_SECRET)
+            }
             ready = true
         }
         val a = store.account
@@ -182,6 +188,20 @@ object SyncEngine {
     }
 
     val connected: Boolean get() = ready && store.account != null
+
+    /** Whether this build can sign in at all: it carries a Drive client, or a test points it at a stand-in. */
+    val configured: Boolean get() = ready && auth != null
+
+    /**
+     * A stand-in for Google that a debuggable build may be pointed at for testing, through a file
+     * only `run-as` can write: the endpoints of a local fake of Drive and of its sign-in.
+     */
+    private fun standIn(): org.json.JSONObject? {
+        if (app.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) return null
+        val f = File(app.filesDir, "sync-endpoints.json")
+        if (!f.exists()) return null
+        return runCatching { org.json.JSONObject(f.readText()) }.getOrNull()
+    }
 
     /** The local folder sync works in, for the host's root. */
     private fun tree(): LocalTree? {
@@ -660,7 +680,7 @@ object SyncEngine {
         val uri = tree.uriOf(path) ?: return null
         val name = SyncPaths.name(path)
         if (DocumentKind.ofName(name) == DocumentKind.PDF && PdfExports.isWaiting(uri)) return null
-        val temp = File.createTempFile("up", ".bin", workDir())
+        val temp = File.createTempFile("upload", ".bin", workDir())
         try {
             val snap = tree.snapshot(path, temp) ?: return null
             var id = record?.takeIf { !it.folder && it.id.isNotEmpty() }?.id ?: over?.id

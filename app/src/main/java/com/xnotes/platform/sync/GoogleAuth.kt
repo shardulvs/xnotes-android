@@ -16,7 +16,13 @@ import java.net.URLDecoder
  * port of. PKCE keeps a code caught on the way useless to anyone else, and [Pending.state] ties the
  * answer to the request.
  */
-class GoogleAuth(private val clientId: String, private val clientSecret: String) {
+class GoogleAuth(
+    private val clientId: String,
+    private val clientSecret: String,
+    private val authUrl: String = AUTH,
+    private val tokenUrl: String = TOKEN,
+    private val revokeUrl: String = REVOKE,
+) {
 
     class Tokens(val access: String, val refresh: String?, val expiresAt: Long)
 
@@ -44,7 +50,7 @@ class GoogleAuth(private val clientId: String, private val clientSecret: String)
         val redirect = "http://127.0.0.1:${server.localPort}"
         val verifier = Pkce.verifier()
         val state = Pkce.state()
-        val url = AUTH + "?" + Http.query(
+        val url = authUrl + "?" + Http.query(
             mapOf(
                 "client_id" to clientId,
                 "redirect_uri" to redirect,
@@ -84,7 +90,7 @@ class GoogleAuth(private val clientId: String, private val clientSecret: String)
                 onAnswered()
                 val code = answer["code"] ?: throw Refused(notGranted = answer["error"] == "access_denied")
                 val tokens = Http.form(
-                    TOKEN,
+                    tokenUrl,
                     mapOf(
                         "code" to code,
                         "client_id" to clientId,
@@ -106,7 +112,7 @@ class GoogleAuth(private val clientId: String, private val clientSecret: String)
     /** A fresh access token for [refresh]. IO. */
     fun refresh(refresh: String): Tokens = tokensOf(
         Http.form(
-            TOKEN,
+            tokenUrl,
             mapOf(
                 "client_id" to clientId,
                 "client_secret" to clientSecret.ifBlank { null },
@@ -118,7 +124,7 @@ class GoogleAuth(private val clientId: String, private val clientSecret: String)
 
     /** Tells Google this device's access is given up. IO; failure ignored. */
     fun revoke(token: String) {
-        runCatching { Http.call("POST", "$REVOKE?token=${Http.encode(token)}", type = "application/x-www-form-urlencoded", accept = setOf(400)) }
+        runCatching { Http.call("POST", "$revokeUrl?token=${Http.encode(token)}", type = "application/x-www-form-urlencoded", accept = setOf(400)) }
     }
 
     /** The answer [socket] carries for [p], answered with [page]; null for any other request, which gets a 404. */
