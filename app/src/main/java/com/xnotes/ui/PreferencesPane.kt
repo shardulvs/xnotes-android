@@ -484,67 +484,6 @@ private fun LegacyPreferences(s: PrefsState) {
             Modifier.fillMaxSize().imePadding().verticalScroll(scrollState),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            SectionTitle(stringResource(R.string.pref_new_notes))
-            FieldLabel(stringResource(R.string.pref_filename_template))
-            Text(
-                stringResource(R.string.pref_filename_template_help),
-                color = palette.textDim.toComposeColor(),
-                fontSize = 12.sp,
-            )
-            OutlinedTextField(
-                value = prefs.newNoteNameTemplate,
-                onValueChange = { update(prefs.copy(newNoteNameTemplate = it)) },
-                singleLine = true,
-                placeholder = { Text(NameTemplate.DEFAULT) },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                modifier = Modifier.width(280.dp),
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                NAME_TEMPLATE_PRESETS.forEach { t ->
-                    Chip(t, prefs.newNoteNameTemplate == t) { update(prefs.copy(newNoteNameTemplate = t)) }
-                }
-            }
-            Text(
-                stringResource(R.string.pref_next_note_named, "${editor.newNoteStem(emptySet())}.xnote"),
-                color = palette.textDim.toComposeColor(),
-                fontSize = 12.sp,
-            )
-
-            HorizontalDivider(color = palette.border.toComposeColor())
-            SectionTitle(stringResource(R.string.pref_page))
-            FieldLabel(stringResource(R.string.pref_default_page_size))
-            SizeDropdown(prefs.defaultPageSize) { it?.let { size -> update(prefs.copy(defaultPageSize = size)) } }
-            if (prefs.defaultPageSize == PageSize.CUSTOM) {
-                // A custom page is taken as typed, so the orientation chips have nothing to say
-                // about it and are left out rather than shown doing nothing.
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MillimetreField(stringResource(R.string.width_mm), prefs.customPageWidthMm) {
-                        update(prefs.copy(customPageWidthMm = it))
-                    }
-                    MillimetreField(stringResource(R.string.height_mm), prefs.customPageHeightMm) {
-                        update(prefs.copy(customPageHeightMm = it))
-                    }
-                }
-            } else {
-                FieldLabel(stringResource(R.string.pref_orientation))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Chip(stringResource(R.string.orientation_portrait), prefs.defaultPageOrientation == Orientation.PORTRAIT) {
-                        update(prefs.copy(defaultPageOrientation = Orientation.PORTRAIT))
-                    }
-                    Chip(stringResource(R.string.orientation_landscape), prefs.defaultPageOrientation == Orientation.LANDSCAPE) {
-                        update(prefs.copy(defaultPageOrientation = Orientation.LANDSCAPE))
-                    }
-                }
-            }
-            FieldLabel(stringResource(R.string.pref_page_colour))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SwatchCircles(editor, SwatchRole.PAPER, prefs.pageColor) { update(prefs.copy(pageColor = it)) }
-            }
-            CheckRow(stringResource(R.string.pref_page_colour_follows_theme), prefs.pageColor == null) {
-                update(prefs.copy(pageColor = if (it) null else editor.swatches(SwatchRole.PAPER).first()))
-            }
-
-            HorizontalDivider(color = palette.border.toComposeColor())
             SectionTitle(stringResource(R.string.pref_home_explorer))
             Text(
                 stringResource(R.string.pref_home_explorer_help),

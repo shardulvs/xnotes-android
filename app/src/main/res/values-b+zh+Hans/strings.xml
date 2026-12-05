@@ -1035,4 +1035,10 @@
     <string name="pref_zoom_canvases">画布</string>
     <string name="pref_no_limit">不限</string>
     <string name="pref_zoom_limits_info">双指缩放、缩放按钮、按键和所有适应操作都会停在这些限制处。笔记可以不设限制；画布始终有限制。笔记中的齿轮菜单也能设置笔记的限制。</string>
+    <string name="pref_filename">文件名</string>
+    <string name="pref_presets">预设</string>
+    <string name="pref_page_size">页面大小</string>
+    <string name="pref_custom_size">宽度和高度</string>
+    <string name="pref_mm">mm</string>
+    <string name="pref_page_colour_desc">跟随主题，或为每个新页面使用同一种颜色。</string>
 </resources>

@@ -1,9 +1,35 @@
 package com.xnotes.ui
 
 import android.os.Build
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.xnotes.ui.theme.LocalPalette
+import com.xnotes.ui.theme.toComposeColor
 import androidx.compose.ui.res.stringResource
 import com.xnotes.R
+import com.xnotes.core.model.Orientation
+import com.xnotes.core.model.PageSize
+import com.xnotes.core.util.NameTemplate
+import com.xnotes.settings.SwatchRole
 import com.xnotes.settings.CornerStyle
 import com.xnotes.settings.MaterialColourMode
 import com.xnotes.settings.MaterialStyle
@@ -26,6 +52,7 @@ internal fun prefGroups(s: PrefsState, c: PrefCategory): List<PrefGroup>? = when
     PrefCategory.PEN -> penGroups(s)
     PrefCategory.TOUCH -> touchGroups(s)
     PrefCategory.NOTES -> notesGroups(s)
+    PrefCategory.NEW_NOTES -> newNotesGroups(s)
     else -> null
 }
 
@@ -106,6 +133,16 @@ private fun resetPage(s: PrefsState, c: PrefCategory) {
                 maxZoomPercent = d.maxZoomPercent,
                 canvasMinZoomPercent = d.canvasMinZoomPercent,
                 canvasMaxZoomPercent = d.canvasMaxZoomPercent,
+            ),
+        )
+        PrefCategory.NEW_NOTES -> s.update(
+            p.copy(
+                newNoteNameTemplate = d.newNoteNameTemplate,
+                defaultPageSize = d.defaultPageSize,
+                defaultPageOrientation = d.defaultPageOrientation,
+                customPageWidthMm = d.customPageWidthMm,
+                customPageHeightMm = d.customPageHeightMm,
+                pageColor = d.pageColor,
             ),
         )
         else -> {}
@@ -424,3 +461,98 @@ private fun notesGroups(s: PrefsState): List<PrefGroup> {
         ),
     )
 }
+
+// New notes
+
+/** One-tap filename templates offered beside the typed one. */
+private val NAME_PRESETS = listOf(NameTemplate.DEFAULT, "note_YYYY-MM-DD", "note_YYYY-MM-DD_HH-mm")
+
+@Composable
+private fun newNotesGroups(s: PrefsState): List<PrefGroup> {
+    val p = s.prefs
+    val e = s.editor
+    val filename = stringResource(R.string.pref_filename)
+    val sizes = PageSize.entries.map { it to pageSizeLabel(it) }
+    val orientations = listOf(
+        Orientation.PORTRAIT to stringResource(R.string.orientation_portrait),
+        Orientation.LANDSCAPE to stringResource(R.string.orientation_landscape),
+    )
+    return listOf(
+        PrefGroup(
+            listOf(
+                PrefItem(filename) {
+                    val palette = LocalPalette.current
+                    Column(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 14.dp, top = 12.dp, bottom = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        PrefLabel(filename, info = stringResource(R.string.pref_filename_template_help))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            PrefTextInput(p.newNoteNameTemplate, { s.update(p.copy(newNoteNameTemplate = it)) }, Modifier.weight(1f), placeholder = NameTemplate.DEFAULT)
+                            Spacer(Modifier.width(8.dp))
+                            PrefField(stringResource(R.string.pref_presets)) { close ->
+                                NAME_PRESETS.forEach { t ->
+                                    ChoiceMenuItem(t == p.newNoteNameTemplate, onClick = { close(); s.update(p.copy(newNoteNameTemplate = t)) }) { fg -> Text(t, color = fg) }
+                                }
+                            }
+                        }
+                        Text(
+                            stringResource(R.string.pref_next_note_named, "${e.newNoteStem(emptySet())}.xnote"),
+                            color = palette.textDim.toComposeColor(),
+                            fontSize = 12.5.sp,
+                        )
+                    }
+                },
+            ),
+        ),
+        PrefGroup(
+            buildList {
+                add(choiceItem(stringResource(R.string.pref_page_size), sizes, p.defaultPageSize) { s.update(p.copy(defaultPageSize = it)) })
+                // A custom page is taken as typed, so its sides stand in for the orientation.
+                if (p.defaultPageSize == PageSize.CUSTOM) {
+                    add(
+                        pairItem(
+                            stringResource(R.string.pref_custom_size),
+                            first = { MmField(p.customPageWidthMm, stringResource(R.string.width_mm)) { s.update(p.copy(customPageWidthMm = it)) } },
+                            second = { MmField(p.customPageHeightMm, stringResource(R.string.height_mm)) { s.update(p.copy(customPageHeightMm = it)) } },
+                        ),
+                    )
+                } else {
+                    add(choiceItem(stringResource(R.string.pref_orientation), orientations, p.defaultPageOrientation) { s.update(p.copy(defaultPageOrientation = it)) })
+                }
+                add(
+                    controlItem(stringResource(R.string.pref_page_colour), stringResource(R.string.pref_page_colour_desc)) {
+                        ColorOrNone(stringResource(R.string.pref_theme), p.pageColor, e.swatches(SwatchRole.PAPER).first(), { s.update(p.copy(pageColor = it)) }) { dismiss, pick ->
+                            PageColorGridPopup(p.pageColor, dismiss, pick)
+                        }
+                    },
+                )
+            },
+            caption = stringResource(R.string.pref_page),
+        ),
+    )
+}
+
+/**
+ * One side of a custom page, in millimetres. The field keeps whatever is typed so a number can be
+ * cleared and retyped; only a value that parses inside the settable range reaches the preference.
+ */
+@Composable
+private fun MmField(value: Double, label: String, onChange: (Double) -> Unit) {
+    var text by remember { mutableStateOf(formatMm(value)) }
+    // Adopt an outside change, such as a reset, without ever rewriting what is being typed.
+    LaunchedEffect(value) { if (text.trim().toDoubleOrNull() != value) text = formatMm(value) }
+    PrefTextInput(
+        text,
+        { raw ->
+            text = raw
+            parseMm(raw)?.let(onChange)
+        },
+        Modifier.width(prefFieldWidth()).semanticsLabel(label),
+        suffix = stringResource(R.string.pref_mm),
+        keyboardType = KeyboardType.Decimal,
+    )
+}
+
+private fun Modifier.semanticsLabel(label: String): Modifier =
+    this.then(Modifier.semantics { contentDescription = label })
