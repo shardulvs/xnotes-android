@@ -429,39 +429,20 @@
     <string name="back_to_home">Back to home</string>
     <string name="show_sidebar">Show sidebar</string>
     <string name="preferences">Preferences</string>
-    <string name="reset_to_defaults">Reset to defaults</string>
     <string name="use_default">Use the default</string>
-    <string name="pref_general">General</string>
-    <string name="pref_ui_theme">UI theme</string>
     <string name="theme_system">System</string>
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
     <string name="theme_oled">OLED</string>
-    <string name="pref_accent_colour">Accent colour</string>
     <string name="pref_start_fullscreen">Start in fullscreen</string>
-    <string name="pref_keep_screen_on">Keep the screen on in notes and canvases</string>
     <string name="pref_open_in_tabs">Open files in tabs</string>
-    <string name="pref_input">Input</string>
-    <string name="pref_finger_draws">Draw with finger (off = finger pans)</string>
     <string name="pref_scroll_momentum">Keep scrolling after a flick</string>
     <string name="pref_zoom_lock_pan">Panning while zoom is locked</string>
-    <string name="pan_single">Single-finger pan</string>
-    <string name="pan_two">Two-finger pan</string>
-    <string name="pan_none">No pan</string>
-    <string name="pref_detect_shapes">Snap held strokes to shapes (hold the pen still)</string>
-    <string name="pref_pen_button_1">Stylus side button 1</string>
-    <string name="pref_pen_button_2">Stylus side button 2</string>
-    <string name="pen_button_hold">Hold</string>
-    <string name="pen_button_tap">Tap</string>
-    <string name="pref_pen_button_hover">Activate during hover (no need to touch the screen)</string>
     <string name="pref_two_finger_tap">Two-finger tap</string>
     <string name="pref_three_finger_tap">Three-finger tap</string>
     <string name="pref_four_finger_tap">Four-finger tap</string>
     <string name="pref_stylus_double_tap">Stylus double-tap</string>
-    <string name="pref_new_notes">New notes</string>
-    <string name="pref_filename_template">Filename template</string>
     <string name="pref_page">Page</string>
-    <string name="pref_default_page_size">Default page size</string>
     <string name="width_mm">Width (mm)</string>
     <string name="height_mm">Height (mm)</string>
     <string name="pref_orientation">Orientation</string>
@@ -469,28 +450,18 @@
     <string name="orientation_landscape">Landscape</string>
     <string name="pref_hide_page_borders">Hide page borders</string>
     <string name="pref_page_colour">Page colour</string>
-    <string name="pref_page_colour_follows_theme">Page colour follows the theme</string>
-    <string name="pref_pdf_export">PDF export</string>
     <string name="pref_pdf_heading_bookmarks">Bookmarks from headings</string>
-    <string name="pref_performance">Performance</string>
     <string name="pref_cache_help">More keeps more of a note ready as you scroll. Automatic sizes it to this device.</string>
-    <string name="pref_disable_front_buffering">Disable front buffering</string>
     <string name="pref_front_buffering_help">Front buffering paints the pen\'s ink straight into the frame the screen is showing, which is what makes it feel instant. A few panels do not hand that over cleanly, and there the ink can flicker or fall behind the nib. Turn it off on those and every stroke goes through the ordinary canvas.</string>
-    <string name="pref_code_highlighting">Code highlighting</string>
     <string name="pref_default_code_language">Default code language</string>
     <string name="pref_code_language_help">\"Paste as Code\" highlights the pasted block in this language.</string>
     <string name="code_plain">plain (no highlighting)</string>
     <string name="pref_code_theme">Code theme</string>
     <string name="pref_code_theme_help">Import a Helix editor theme (.toml) to recolour code.</string>
     <string name="custom_theme">Custom theme</string>
-    <string name="import_theme">Import theme…</string>
     <string name="pref_fonts">Fonts</string>
     <string name="pref_fonts_help">Import a .ttf or .otf to offer it in the text font pickers.</string>
-    <string name="import_font">Import font…</string>
-    <string name="mono_suffix">"  mono"</string>
     <string name="remove">Remove</string>
-    <string name="pref_toolbar">Toolbar</string>
-    <string name="pref_toolbar_help">Tap a tool to show or hide it. Long-press to drag it within or across sections. Long-press a section\'s top to move the whole section.</string>
     <string name="toggle_pan">Toggle pan</string>
     <string name="toggle_eraser">Toggle eraser</string>
     <string name="toggle_lasso">Toggle lasso</string>
@@ -529,13 +500,7 @@
     <string name="show_debug_menu">Show debug menu</string>
     <string name="pref_filename_template_help">YYYY YY MM DD HH mm ss expand to the creation date and time. # becomes the number that keeps the name free in its folder.</string>
     <string name="pref_next_note_named">The next note is named %1$s</string>
-    <string name="pref_side_margin_px">"Page margin  %1$d px"</string>
-    <string name="pref_cache_memory_auto">"Cache memory  Automatic (%1$d MB)"</string>
-    <string name="pref_cache_memory_mb">"Cache memory  %1$d MB"</string>
-    <string name="pref_tab_memory_auto">"Tab memory  Automatic (%1$d MB)"</string>
-    <string name="pref_tab_memory_mb">"Tab memory  %1$d MB"</string>
     <string name="pref_tab_memory_help">Tabs you are not looking at keep their undo while they fit. Past this, the least recently used are unloaded and open again from their file.</string>
-    <string name="pref_toolbar_colours_n">"Colours on the toolbar  %1$d"</string>
 
     <!-- Home screen and explorer -->
     <string name="collapse_sidebar">Collapse sidebar</string>
@@ -780,8 +745,6 @@
     <string name="err_pin_note">Couldn’t pin the note.</string>
     <string name="pref_backup">Backup</string>
     <string name="pref_backup_help">Your pens and tools, toolbars, colours, theme, gestures and stylus buttons, the defaults for new notes, canvases and tables, explorer views, imported fonts and code theme, in one file to carry to another device. The notes folder, pins, recents and this device’s performance settings stay behind.</string>
-    <string name="export_settings">Export settings…</string>
-    <string name="import_settings">Import settings…</string>
     <string name="import_settings_title">Import settings?</string>
     <string name="import_settings_confirm">Everything this file holds replaces what is set now. Anything it leaves out stays as it is.</string>
     <string name="settings_exported">Settings exported.</string>
@@ -1206,9 +1169,6 @@
     </plurals>
 
     <!-- Preferences: home and explorer -->
-    <string name="pref_home_explorer">Home &amp; explorer</string>
-    <string name="pref_home_explorer_help">How the home screen and the file explorer look and behave. Layouts can still be switched per folder from the explorer.</string>
-    <string name="pref_default_layout">Default layout</string>
     <string name="pref_switcher_layouts">Layouts in the switcher</string>
     <string name="pref_sidebar_sections">Sidebar sections</string>
     <string name="pref_home_opens_to">Home opens to</string>
@@ -1225,17 +1185,13 @@
     <string name="until_emptied">Until emptied</string>
     <string name="pref_colour_names">Colour names</string>
     <string name="name_a_colour">Name a colour</string>
-    <string name="pref_per_folder_views">Remember the view per folder</string>
     <string name="pref_show_folder_counts">Show item counts on folders</string>
-    <string name="pref_show_extensions">Show file extensions (.xnote, .xcanvas)</string>
     <string name="pref_dates">Dates</string>
     <string name="material_system_colours">System colours</string>
     <string name="material_system_fallback">Uses the default accent on this device.</string>
     <string name="material_custom_colour">Choose a custom colour</string>
     <string name="material_style">Style</string>
-    <string name="material_tone">Colour mode</string>
     <string name="material_surface_colour">Surface colour</string>
-    <string name="material_colour_presets">Colour presets</string>
     <string name="material_custom">Custom</string>
     <string name="material_bubblegum">Bubblegum</string>
     <string name="material_cobalt">Cobalt</string>
@@ -1266,13 +1222,10 @@
     <string name="material_style_clean_description">Colourful accents with untinted neutral backgrounds.</string>
     <string name="material_style_muted_description">Subtle colour with neutral surfaces.</string>
     <string name="material_style_grayscale_description">No colour tint. Your chosen colour is kept for other styles.</string>
-    <string name="material_contrast">"Contrast  %1$s"</string>
     <string name="pref_corners">Corners</string>
     <string name="corners_sharp">Sharp</string>
     <string name="corners_rounded">Rounded</string>
     <string name="corners_soft">Soft</string>
-    <string name="pref_liquid_glass">Liquid glass (experimental)</string>
-    <string name="pref_glass_intensity">"Intensity  %1$s"</string>
     <string name="glass_more_clear">More clear</string>
     <string name="glass_default">Default</string>
     <string name="glass_more_tinted">More tinted</string>

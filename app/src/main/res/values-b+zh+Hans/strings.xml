@@ -309,35 +309,17 @@
     <string name="back_to_home">返回首页</string>
     <string name="show_sidebar">显示侧边栏</string>
     <string name="preferences">偏好设置</string>
-    <string name="reset_to_defaults">恢复默认设置</string>
-    <string name="pref_general">常规</string>
-    <string name="pref_ui_theme">界面主题</string>
     <string name="theme_system">跟随系统</string>
     <string name="theme_dark">深色</string>
     <string name="theme_light">浅色</string>
     <string name="theme_oled">OLED</string>
-    <string name="pref_accent_colour">强调色</string>
     <string name="pref_start_fullscreen">启动时全屏</string>
-    <string name="pref_input">输入</string>
-    <string name="pref_finger_draws">用手指绘制（关闭时手指用于平移）</string>
     <string name="pref_zoom_lock_pan">锁定缩放时的平移方式</string>
-    <string name="pan_single">单指平移</string>
-    <string name="pan_two">双指平移</string>
-    <string name="pan_none">不平移</string>
-    <string name="pref_detect_shapes">长按笔画后转换为形状（保持笔尖不动）</string>
-    <string name="pref_pen_button_1">手写笔侧键 1</string>
-    <string name="pref_pen_button_2">手写笔侧键 2</string>
-    <string name="pen_button_hold">按住</string>
-    <string name="pen_button_tap">点按</string>
-    <string name="pref_pen_button_hover">悬停时启用（无需触碰屏幕）</string>
     <string name="pref_two_finger_tap">双指点按</string>
     <string name="pref_three_finger_tap">三指点按</string>
     <string name="pref_four_finger_tap">四指点按</string>
     <string name="pref_stylus_double_tap">手写笔双击</string>
-    <string name="pref_new_notes">新笔记</string>
-    <string name="pref_filename_template">文件名模板</string>
     <string name="pref_page">页面</string>
-    <string name="pref_default_page_size">默认页面大小</string>
     <string name="width_mm">宽度（毫米）</string>
     <string name="height_mm">高度（毫米）</string>
     <string name="pref_orientation">方向</string>
@@ -345,28 +327,18 @@
     <string name="orientation_landscape">横向</string>
     <string name="pref_hide_page_borders">隐藏页面边框</string>
     <string name="pref_page_colour">页面颜色</string>
-    <string name="pref_page_colour_follows_theme">页面颜色跟随主题</string>
-    <string name="pref_pdf_export">PDF 导出</string>
     <string name="pref_pdf_heading_bookmarks">根据标题生成书签</string>
-    <string name="pref_performance">性能</string>
     <string name="pref_cache_help">设置越高，滚动时已准备好的内容越多。“自动”会按此设备调整。</string>
-    <string name="pref_disable_front_buffering">禁用前缓冲绘制</string>
     <string name="pref_front_buffering_help">前缓冲绘制可降低笔迹延迟。部分屏幕可能出现笔迹闪烁或跟笔延迟，遇到这些问题时可关闭此功能，使用常规画布绘制。</string>
-    <string name="pref_code_highlighting">代码高亮</string>
     <string name="pref_default_code_language">默认代码语言</string>
     <string name="pref_code_language_help">“粘贴为代码”会使用此语言高亮粘贴的代码块。</string>
     <string name="code_plain">纯文本（无高亮）</string>
     <string name="pref_code_theme">代码主题</string>
     <string name="pref_code_theme_help">导入 Helix 编辑器主题（.toml）以更改代码颜色。</string>
     <string name="custom_theme">自定义主题</string>
-    <string name="import_theme">导入主题…</string>
     <string name="pref_fonts">字体</string>
     <string name="pref_fonts_help">导入 .ttf 或 .otf 文件，以便在文本字体列表中使用。</string>
-    <string name="import_font">导入字体…</string>
-    <string name="mono_suffix">"  等宽"</string>
     <string name="remove">移除</string>
-    <string name="pref_toolbar">工具栏</string>
-    <string name="pref_toolbar_help">点按工具以显示或隐藏。长按可在分组内或分组间拖动。长按分组顶部可移动整个分组。</string>
     <string name="toggle_pan">切换平移</string>
     <string name="toggle_eraser">切换橡皮擦</string>
     <string name="toggle_previous">切换上一个工具</string>
@@ -374,10 +346,6 @@
     <string name="show_debug_menu">显示调试菜单</string>
     <string name="pref_filename_template_help">YYYY YY MM DD HH mm ss 会展开为创建日期和时间。# 会变为序号以确保文件夹中的名称不重复。</string>
     <string name="pref_next_note_named">下一个笔记将命名为 %1$s</string>
-    <string name="pref_side_margin_px">"页边距  %1$d px"</string>
-    <string name="pref_cache_memory_auto">"缓存内存  自动（%1$d MB）"</string>
-    <string name="pref_cache_memory_mb">"缓存内存  %1$d MB"</string>
-    <string name="pref_toolbar_colours_n">"工具栏颜色  %1$d"</string>
 
     <!-- Home screen and explorer -->
     <string name="collapse_sidebar">收起侧边栏</string>
@@ -564,8 +532,6 @@
     <string name="err_pin_note">无法固定笔记。</string>
     <string name="pref_backup">备份</string>
     <string name="pref_backup_help">你的笔和工具、工具栏、颜色、主题、手势和手写笔按键、新笔记、画布和表格的默认设置、浏览器视图、导入的字体和代码主题，打包成一个文件，带到另一台设备上。笔记文件夹、固定项、最近项和这台设备的性能设置不会带走。</string>
-    <string name="export_settings">导出设置…</string>
-    <string name="import_settings">导入设置…</string>
     <string name="import_settings_title">导入设置？</string>
     <string name="import_settings_confirm">此文件中的内容将替换当前的设置，文件中没有的内容保持不变。</string>
     <string name="settings_exported">设置已导出。</string>
@@ -930,9 +896,6 @@
     </plurals>
 
     <!-- Preferences: home and explorer -->
-    <string name="pref_home_explorer">首页与文件浏览器</string>
-    <string name="pref_home_explorer_help">首页和文件浏览器的外观与行为。仍可在文件浏览器中为每个文件夹单独切换布局。</string>
-    <string name="pref_default_layout">默认布局</string>
     <string name="pref_switcher_layouts">切换器中的布局</string>
     <string name="pref_sidebar_sections">侧边栏分区</string>
     <string name="pref_home_opens_to">首页打开位置</string>
@@ -945,9 +908,7 @@
     <string name="until_emptied">直到清空</string>
     <string name="pref_colour_names">颜色名称</string>
     <string name="name_a_colour">为颜色命名</string>
-    <string name="pref_per_folder_views">为每个文件夹记住视图</string>
     <string name="pref_show_folder_counts">在文件夹上显示项目数</string>
-    <string name="pref_show_extensions">显示文件扩展名（.xnote、.xcanvas）</string>
     <string name="pref_dates">日期</string>
     <string name="prefcat_appearance">外观</string>
     <string name="prefcat_appearance_sub">主题、颜色、圆角、玻璃</string>

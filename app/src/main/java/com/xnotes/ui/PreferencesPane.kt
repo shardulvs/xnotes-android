@@ -364,7 +364,7 @@ private fun PageContent(s: PrefsState, c: PrefCategory, sub: PrefSub?, onBack: (
     }
     val groups = prefGroups(s, c)
     PrefScroll(c) {
-        PrefPageTitle(stringResource(c.title), onBack, pageInfo(c))
+        PrefPageTitle(stringResource(c.title), onBack)
         PrefGroups(groups)
         PageEnd(s, c)
     }

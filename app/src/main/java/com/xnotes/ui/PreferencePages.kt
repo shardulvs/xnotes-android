@@ -78,10 +78,6 @@ internal fun prefGroups(s: PrefsState, c: PrefCategory): List<PrefGroup> = when 
     PrefCategory.DEVICE -> deviceGroups(s)
 }
 
-/** What the (i) beside a page's title says, for a page that has one. */
-@Composable
-internal fun pageInfo(c: PrefCategory): String? = null
-
 /** What closes a page: "Reset this page", putting back the defaults of what it holds. */
 @Composable
 internal fun PageEnd(s: PrefsState, c: PrefCategory) {
