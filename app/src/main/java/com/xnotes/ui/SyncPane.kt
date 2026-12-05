@@ -155,10 +155,13 @@ internal fun SyncPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () ->
         if (!s.connected) {
             NotConnected(s, connect, Modifier.weight(1f).fillMaxWidth())
         } else {
+            // Worked out again when a list changes, not on every step of a transfer.
+            val rows = remember(s.queue, s.waiting, s.transfers.keys) { queueRows(s) }
+            val listed = remember(listing, s.synced, s.driveOnly, s.localOnly, s.paused) { listing?.let { listedPaths(s, it) } }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val wide = maxWidth >= TWO_PANES
                 val lists: LazyListScope.() -> Unit = {
-                    syncItems(editor, s, prefs, wide, listing, onList = { listing = it }, onRemove = { removing = it }, onDelete = { deleting = it }, onConnect = connect)
+                    syncItems(editor, s, prefs, wide, listing, listed, rows, onList = { listing = it }, onRemove = { removing = it }, onDelete = { deleting = it }, onConnect = connect)
                 }
                 if (wide) {
                     Row(Modifier.fillMaxSize()) {
@@ -486,6 +489,24 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 
 // --- the lists ---
 
+/** The queue below what moves now: what this pass moves next, then what waits here; each note once. */
+private class QueueRows(val planned: List<Queued>, val waiting: List<Waiting>)
+
+private fun queueRows(s: SyncEngine.State): QueueRows {
+    val seen = HashSet(s.transfers.keys)
+    val planned = s.queue.filter { seen.add(SyncPaths.key(it.path)) }
+    val waiting = s.waiting.filter { seen.add(SyncPaths.key(it.path)) }
+    return QueueRows(planned, waiting)
+}
+
+/** The notes a count lists, each once. */
+private fun listedPaths(s: SyncEngine.State, listing: SyncList): List<String> = when (listing) {
+    SyncList.SYNCED -> s.synced
+    SyncList.DRIVE_ONLY -> s.driveOnly
+    SyncList.LOCAL_ONLY -> s.localOnly
+    SyncList.PAUSED -> s.paused
+}.distinctBy { SyncPaths.key(it) }
+
 /** The right pane's rows: a count's notes, or what needs the user, the queue and the log. */
 private fun LazyListScope.syncItems(
     editor: Editor,
@@ -493,18 +514,15 @@ private fun LazyListScope.syncItems(
     prefs: Preferences,
     wide: Boolean,
     listing: SyncList?,
+    listed: List<String>?,
+    rows: QueueRows,
     onList: (SyncList?) -> Unit,
     onRemove: (String) -> Unit,
     onDelete: (String) -> Unit,
     onConnect: () -> Unit,
 ) {
     if (listing != null) {
-        val paths = when (listing) {
-            SyncList.SYNCED -> s.synced
-            SyncList.DRIVE_ONLY -> s.driveOnly
-            SyncList.LOCAL_ONLY -> s.localOnly
-            SyncList.PAUSED -> s.paused
-        }.distinctBy { SyncPaths.key(it) }
+        val paths = listed.orEmpty()
         item(key = "list") { ListHead(listing, paths.size) { onList(null) } }
         if (paths.isEmpty()) item(key = "list-empty") { EmptyRow(stringResource(R.string.sync_log_empty)) }
         items(paths, key = { "l:${SyncPaths.key(it)}" }) { path -> ListRow(editor, listing, path, wide, onRemove, onDelete) }
@@ -526,10 +544,8 @@ private fun LazyListScope.syncItems(
     }
     // The queue: what moves now, what this pass will move next, and what waits here and why.
     val running = s.transfers.values.sortedBy { it.path.lowercase() }
-    val moving = running.mapTo(HashSet()) { SyncPaths.key(it.path) }
-    val planned = s.queue.filter { SyncPaths.key(it.path) !in moving }.distinctBy { SyncPaths.key(it.path) }
-    val queued = moving + planned.map { SyncPaths.key(it.path) }
-    val waiting = s.waiting.filter { SyncPaths.key(it.path) !in queued }.distinctBy { SyncPaths.key(it.path) }
+    val planned = rows.planned
+    val waiting = rows.waiting
     item(key = "queue") { SectionHead(stringResource(R.string.sync_queue), running.size + planned.size + waiting.size) }
     if (running.isEmpty() && planned.isEmpty() && waiting.isEmpty()) item(key = "queue-empty") { EmptyRow(stringResource(R.string.sync_queue_empty)) }
     items(running, key = { "t:${SyncPaths.key(it.path)}" }) { t -> TransferRow(t, wide) }

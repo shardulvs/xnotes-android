@@ -33,6 +33,34 @@ data class Waiting(val path: String, val size: Long, val reason: WaitReason)
 /** A transfer a pass has planned, in the order it will run. */
 data class Queued(val path: String, val up: Boolean, val size: Long)
 
+/** The queue looked up by note and by folder: built once for each queue, so no tile's mark walks it. */
+class QueueIndex(val queue: List<Queued>) {
+    private val at = HashMap<String, Queued>()
+    private val inside = HashMap<String, Mark>()
+    private val counts = HashMap<String, Int>()
+
+    init {
+        for (q in queue) {
+            at.putIfAbsent(SyncPaths.key(q.path), q)
+            val mark = if (q.up) Mark.WAITING else Mark.BEHIND
+            for (folder in SyncPaths.ancestors(q.path)) {
+                val k = SyncPaths.key(folder)
+                inside.putIfAbsent(k, mark)
+                counts[k] = (counts[k] ?: 0) + 1
+            }
+        }
+    }
+
+    /** The transfer queued for the note at [key]. */
+    operator fun get(key: String): Queued? = at[key]
+
+    /** The mark of the first transfer queued under the folder at [key]. */
+    fun inside(key: String): Mark? = inside[key]
+
+    /** How many transfers are queued under the folder at [key], at any depth. */
+    fun count(key: String): Int = counts[key] ?: 0
+}
+
 /** What sync did, for the Sync page's log. */
 enum class LogKind {
     UPLOADED, DOWNLOADED, MOVED_HERE, MOVED_THERE, TRASHED_HERE, TRASHED_THERE, DELETED_HERE, ASKED, MERGED,

@@ -45,6 +45,24 @@ class SyncActivityTest {
         assertNull("the top folder is not a tile", rolled[""])
     }
 
+    @Test fun theQueueIndexFindsANoteAndWhatWaitsUnderAFolder() {
+        val index = QueueIndex(
+            listOf(
+                Queued("Physics/Labs/Lab 1.xnote", up = false, size = 10),
+                Queued("Physics/Week 3.xnote", up = true, size = 20),
+                Queued("Top.xnote", up = true, size = 30),
+            ),
+        )
+        assertEquals(20L, index["physics/week 3.xnote"]?.size)
+        assertNull(index["physics/week 4.xnote"])
+        assertEquals("the first queued under a folder gives its mark", Mark.BEHIND, index.inside("physics"))
+        assertEquals(Mark.BEHIND, index.inside("physics/labs"))
+        assertNull(index.inside("maths"))
+        assertEquals(2, index.count("physics"))
+        assertEquals(1, index.count("physics/labs"))
+        assertEquals(0, index.count(""))
+    }
+
     @Test fun aFolderKeepsItsOwnMarkUnlessSomethingInsideNeedsTheEye() {
         assertEquals(Mark.SYNCED, SyncMarks.folder(Mark.SYNCED, null))
         assertEquals(Mark.WAITING, SyncMarks.folder(Mark.SYNCED, Mark.WAITING))

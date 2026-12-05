@@ -45,6 +45,9 @@ class SyncStore(private val dir: File) {
 
     private val records = LinkedHashMap<String, SyncRecord>()
 
+    /** Held while a file is written, so saves land in the order they were taken. Taken before the store's own lock. */
+    private val writing = Any()
+
     fun load() = synchronized(this) {
         records.clear()
         account = runCatching {
@@ -120,27 +123,27 @@ class SyncStore(private val dir: File) {
     }
 
     /** Forgets everything but leaves the files alone, as Disconnect does. */
-    fun clearAll() = synchronized(this) {
-        records.clear()
-        root = null
-        appFolder = null
-        pageToken = null
-        settled = false
-        lastChecked = 0L
-        lastPass = null
-        driveUsed = -1L
-        driveLimit = -1L
-        setAccount(null)
-        File(dir, STATE).delete()
-        File(dir, LOG).delete()
+    fun clearAll() = synchronized(writing) {
+        synchronized(this) {
+            records.clear()
+            root = null
+            appFolder = null
+            pageToken = null
+            settled = false
+            lastChecked = 0L
+            lastPass = null
+            driveUsed = -1L
+            driveLimit = -1L
+            setAccount(null)
+            File(dir, STATE).delete()
+            File(dir, LOG).delete()
+        }
     }
 
-    fun save() = synchronized(this) {
-        val a = JSONArray()
-        for (r in records.values) a.put(jsonOf(r))
-        write(
-            File(dir, STATE),
-            JSONObject()
+    fun save() = synchronized(writing) {
+        // Copied under the lock and written outside it, so a tile reading a record never waits on the disk.
+        val (rows, head) = synchronized(this) {
+            records.values.toList() to JSONObject()
                 .put("version", 1)
                 .put("root", root ?: "")
                 .put("appFolder", appFolder ?: "")
@@ -158,8 +161,10 @@ class SyncStore(private val dir: File) {
                         )
                     }
                 }
-                .put("records", a),
-        )
+        }
+        val a = JSONArray()
+        for (r in rows) a.put(jsonOf(r))
+        write(File(dir, STATE), head.put("records", a))
     }
 
     /** The log as last saved, newest first. */
@@ -174,7 +179,7 @@ class SyncStore(private val dir: File) {
         return out
     }
 
-    fun saveLog(lines: List<LogEntry>) {
+    fun saveLog(lines: List<LogEntry>) = synchronized(writing) {
         val a = JSONArray()
         for (e in lines) {
             a.put(

@@ -26,6 +26,7 @@ import com.xnotes.core.sync.Mark
 import com.xnotes.core.sync.PassSummary
 import com.xnotes.core.sync.Plan
 import com.xnotes.core.sync.Question
+import com.xnotes.core.sync.QueueIndex
 import com.xnotes.core.sync.Queued
 import com.xnotes.core.sync.Reconciler
 import com.xnotes.core.sync.RemoteItem
@@ -74,6 +75,12 @@ object SyncEngine {
     private const val SETTLE_MS = 1_500L
     private const val SAVE_EVERY_MS = 2_000L
 
+    /** How often a transfer's progress is told: each step redraws the queue, the rings and the badges. */
+    private const val STEP_MS = 100L
+
+    /** How often the notification follows it: Android drops updates that come faster than five a second. */
+    private const val NOTIFY_MS = 400L
+
     /** How long the send after leaving waits for xnotes PDFs to finish exporting, and for one to start. */
     private const val EXPORT_WAIT_MS = 5L * 60 * 1000
     private const val EXPORT_IDLE_MS = 15_000L
@@ -92,8 +99,8 @@ object SyncEngine {
     /** What the user answers a question with. */
     enum class Answer { MINE, THEIRS, BOTH, KEEP, DELETE }
 
-    /** A transfer running: [done] of [total] bytes, since [since] on the elapsed-time clock. */
-    class Transfer(val path: String, val up: Boolean, val done: Long, val total: Long, val since: Long) {
+    /** A transfer running: [done] of [total] bytes, since [since] and last told at [at], both on the elapsed-time clock. */
+    class Transfer(val path: String, val up: Boolean, val done: Long, val total: Long, val since: Long, val at: Long = since) {
         val fraction: Float get() = if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f
     }
 
@@ -212,6 +219,9 @@ object SyncEngine {
     @Volatile private var rolled: Map<String, Mark> = emptyMap()
     @Volatile private var localOnlyFolders: Set<String> = emptySet()
 
+    /** The queue as the explorer looks it up, built once for each queue. */
+    @Volatile private var queueIndex = QueueIndex(emptyList())
+
     // --- what was last seen ---
 
     private class Remote(val items: List<RemoteItem>, val drive: Map<String, DriveApi.Item>) {
@@ -219,6 +229,11 @@ object SyncEngine {
             for (d in items.sortedWith(compareBy({ it.created }, { it.id }))) m.putIfAbsent(SyncPaths.key(d.path), d)
         }
         val byId: Map<String, RemoteItem> = items.associateBy { it.id }
+
+        /** The notes in each folder, by the folder's key: what the explorer lists as only on Drive. */
+        val notesIn: Map<String, List<RemoteItem>> = byPath.values
+            .filter { !it.folder && SyncPaths.kind(it.path, false) == SyncPaths.Kind.DOCUMENT }
+            .groupBy { SyncPaths.key(SyncPaths.parent(it.path)) }
     }
 
     @Volatile private var remote: Remote? = null
@@ -227,6 +242,8 @@ object SyncEngine {
 
     @Volatile private var service: SyncService? = null
     @Volatile private var starting = false
+    @Volatile private var notifiedAt = 0L
+    private val notifyLater = AtomicBoolean(false)
 
     @Volatile private var access: GoogleAuth.Tokens? = null
     private val tokenLock = Any()
@@ -901,7 +918,7 @@ object SyncEngine {
                 }
                 if (s is Step.Upload || s is Step.Download) {
                     val k = SyncPaths.key(s.path)
-                    edit { st -> st.copy(queue = st.queue.filterNot { SyncPaths.key(it.path) == k }) }
+                    edit { st -> st.copy(queue = st.queue.without(k) { it.path }) }
                 }
                 // What went through is kept as it goes, so a pass cut short never sends it twice.
                 if (SystemClock.elapsedRealtime() - saved > SAVE_EVERY_MS) {
@@ -1395,10 +1412,12 @@ object SyncEngine {
     fun syncAgain(path: String) {
         if (!connected) return
         for (x in store.all()) if (SyncPaths.within(x.path, path) && x.localOnly) store.remove(x.path)
-        store.save()
         logged(LogKind.SYNCED_AGAIN, path)
-        edit { withRecords(it.copy(tick = it.tick + 1)) }
-        check()
+        submit(demand) {
+            store.save()
+            edit { withRecords(it.copy(tick = it.tick + 1)) }
+            check()
+        }
     }
 
     /** The many deletes a pass stopped at go ahead. */
@@ -1421,7 +1440,7 @@ object SyncEngine {
             }
             if (gone) store.remove(r.path)
         }
-        store.save()
+        submit(demand) { store.save() }
         edit { it.copy(block = null) }
         check(full = true)
     }
@@ -1431,7 +1450,7 @@ object SyncEngine {
         val root = host?.root ?: return
         store.root = root
         store.clearRecords()
-        store.save()
+        submit(demand) { store.save() }
         edit { it.copy(trouble = null) }
         check(full = true)
     }
@@ -1468,7 +1487,7 @@ object SyncEngine {
             }
             var inside = rolled[key]
             for (t in s.transfers.values) if (SyncPaths.within(t.path, path)) inside = SyncMarks.worse(inside, if (t.up) Mark.SENDING else Mark.FETCHING)
-            for (q in s.queue) if (SyncPaths.within(q.path, path)) inside = SyncMarks.worse(inside, if (q.up) Mark.WAITING else Mark.BEHIND)
+            indexOf(s.queue).inside(key)?.let { inside = SyncMarks.worse(inside, it) }
             val shown = SyncMarks.folder(own, inside)
             // With everything paused, what waits inside waits on that.
             return if (pausedAll && (shown == Mark.WAITING || shown == Mark.BEHIND)) Mark.PAUSED else shown
@@ -1479,7 +1498,7 @@ object SyncEngine {
         if (r?.question != null) return Mark.PROBLEM
         if (r?.localOnly == true || localOnlyAbove(path)) return Mark.LOCAL_ONLY
         if (pausedAt(path)) return Mark.PAUSED
-        s.queue.firstOrNull { SyncPaths.key(it.path) == key }?.let { return if (it.up) Mark.WAITING else Mark.BEHIND }
+        indexOf(s.queue)[key]?.let { return if (it.up) Mark.WAITING else Mark.BEHIND }
         val l = scanned[key]
         val changed = r == null || r.deleted || r.id.isEmpty() ||
             if (size >= 0L && modified > 0L) r.size != size || r.modified != modified else l != null && (l.size != r.size || l.modified != r.modified)
@@ -1491,7 +1510,7 @@ object SyncEngine {
     fun movingIn(path: String): Pair<Float, Int>? {
         val s = state.value
         val active = s.transfers.values.firstOrNull { SyncPaths.within(it.path, path) }
-        val waiting = s.queue.count { SyncPaths.within(it.path, path) }
+        val waiting = indexOf(s.queue).count(SyncPaths.key(path))
         if (active == null && waiting == 0) return null
         return (active?.fraction ?: 0f) to maxOf(waiting, if (active != null) 1 else 0)
     }
@@ -1515,11 +1534,7 @@ object SyncEngine {
     fun cloudOnly(folder: String, here: Set<String>): List<RemoteItem> {
         if (!connected || state.value.trouble == Trouble.OTHER_FOLDER) return emptyList()
         val rem = remote ?: return emptyList()
-        return rem.byPath.values.filter { d ->
-            !d.folder && SyncPaths.parent(d.path).equals(folder, ignoreCase = true) &&
-                SyncPaths.kind(d.path, false) == SyncPaths.Kind.DOCUMENT &&
-                SyncPaths.name(d.path).lowercase() !in here && store[d.path] == null
-        }
+        return rem.notesIn[SyncPaths.key(folder)].orEmpty().filter { d -> SyncPaths.name(d.path).lowercase() !in here && store[d.path] == null }
     }
 
     /** The cover Drive keeps for the cloud-only note at [path], as image bytes, or null. IO. */
@@ -1588,7 +1603,28 @@ object SyncEngine {
 
     private fun edit(change: (State) -> State) {
         flow.update(change)
-        service?.let { s -> runCatching { app.getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification(s)) } }
+        // Built here, on the thread that changed the queue, rather than by the first tile that asks.
+        indexOf(flow.value.queue)
+        if (service != null) renotify()
+    }
+
+    private fun indexOf(queue: List<Queued>): QueueIndex = queueIndex.takeIf { it.queue === queue } ?: QueueIndex(queue).also { queueIndex = it }
+
+    /** [this] without the entry at [key], the same list when it holds none. */
+    private fun <T> List<T>.without(key: String, path: (T) -> String): List<T> =
+        if (none { SyncPaths.key(path(it)) == key }) this else filterNot { SyncPaths.key(path(it)) == key }
+
+    /** Brings the notification up to date, at most every [NOTIFY_MS], the last change always shown. */
+    private fun renotify() {
+        val wait = notifiedAt + NOTIFY_MS - SystemClock.elapsedRealtime()
+        if (wait > 0L) {
+            if (notifyLater.compareAndSet(false, true)) timer.schedule({ notifyLater.set(false); renotify() }, wait, TimeUnit.MILLISECONDS)
+            return
+        }
+        // With no work left the service is on its way out, and a late update would bring the notification back.
+        val s = service?.takeIf { jobs.get() > 0 } ?: return
+        notifiedAt = SystemClock.elapsedRealtime()
+        runCatching { app.getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification(s)) }
     }
 
     /** [s] with the questions, pauses, counts and local-only notes the records hold now. */
@@ -1641,9 +1677,9 @@ object SyncEngine {
     private fun transfer(path: String, up: Boolean, done: Long, total: Long) {
         val key = SyncPaths.key(path)
         val old = state.value.transfers[key]
-        if (old != null && total > 0 && done < total && (done - old.done).toFloat() / total < 0.01f) return
-        val since = old?.since ?: SystemClock.elapsedRealtime()
-        edit { it.copy(transfers = it.transfers + (key to Transfer(path, up, done, total, since))) }
+        val now = SystemClock.elapsedRealtime()
+        if (old != null && (total <= 0L || done < total) && now - old.at < STEP_MS) return
+        edit { it.copy(transfers = it.transfers + (key to Transfer(path, up, done, total, old?.since ?: now, now))) }
     }
 
     private fun transferDone(path: String) {
