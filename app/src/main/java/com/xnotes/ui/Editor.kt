@@ -868,6 +868,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             it.applyPalette(palette)
             // Both editors write inserted images into the same purged-on-launch temp dir.
             it.imageDir = imageDir
+            it.externalDrop = com.xnotes.platform.ExternalDrop.create(
+                autosaveScope, viewContext,
+                prepare = { point -> if (noteOpen && canvasOpen) it.prepareExternalDrop(point, imageDir) else null },
+                onFailure = { message = appContext.getString(R.string.err_drop_content) },
+                acceptsDrop = com.xnotes.platform.ExternalDrop::acceptsImages,
+            )
             it.onMessage = { m, action -> say(m, action) }
             it.tabsHud = { tabsHud() }
             for (t in ToolDefaults.persistedTools) it.setToolConfig(t, settings.configFor(t))
@@ -1795,7 +1801,13 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** Set when a side-panel thumbnail stood in for a formula, so they render again once it lands. */
     @Volatile private var thumbsAwaitMath = false
 
+    val externalDrop: com.xnotes.platform.ExternalDrop.Receiver
+
     init {
+        externalDrop = com.xnotes.platform.ExternalDrop.create(
+            autosaveScope, viewContext, ::prepareExternalDrop,
+            onFailure = { message = appContext.getString(R.string.err_drop_content) },
+        )
         com.xnotes.platform.MathRendering.addListener(mathLanded)
         if (pane == Pane.PRIMARY) reloadTemplateLibrary()
         view.input = { ev ->
@@ -2691,6 +2703,36 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
+    /** Capture the document and paper under a drop before asynchronously copying its data. */
+    private fun prepareExternalDrop(viewportPoint: Pt): com.xnotes.platform.ExternalDrop.Target? {
+        if (!noteOpen || canvasOpen || readOnly) return null
+        val doc = state.document
+        val contentPoint = state.viewportToContent(viewportPoint)
+        val index = state.pageIndexAtContent(contentPoint) ?: return null
+        val page = doc.pages.getOrNull(index) ?: return null
+        val local = state.toPageSpace(index, contentPoint)
+        val area = state.footprint(page)
+        return com.xnotes.platform.ExternalDrop.Target(imageDir) { content ->
+            val currentIndex = doc.pages.indexOf(page)
+            if (state.document !== doc || !noteOpen || canvasOpen || readOnly || !surfaces.isAttachedToWindow || currentIndex < 0) false else {
+                controller.commitTextEdit()
+                val items = com.xnotes.core.importing.DropPlacement.items(
+                    content, local, area, true, controller.boxDefaults, textMeasurer,
+                )
+                if (items.isEmpty()) false else {
+                    page.items.addAll(items)
+                    items.forEach { state.appendToCache(page, it) }
+                    history.push(CompositeCommand(items.map { AddItem(page, it) }))
+                    doc.dirty = true
+                    controller.selectPlaced(currentIndex, items)
+                    refreshContent()
+                    view.requestRender()
+                    true
+                }
+            }
+        }
+    }
+
     fun insertImage(bytes: ByteArray) = insertImageAt(bytes, null)
 
     /** Insert an image, centred on [atContent] (or on the current page when null). */
@@ -2710,24 +2752,25 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val pr = state.pageRects.getOrNull(index)
         // A photo stands the way its camera's EXIF data says, turned in place rather than re-encoded.
         val turn = com.xnotes.platform.ImageDecoder.exifTurn(file.path)
-        val (iw, ih) = if (turn % 180 != 0) size.height to size.width else size.width to size.height
-        val maxW = page.width * 0.6
-        val maxH = page.height * 0.6
-        val scale = minOf(1.0, maxW / iw, maxH / ih)
-        val w = iw * scale
-        val h = ih * scale
-        // Placed anywhere on the paper, margins included, but never hanging off it.
         val cover = state.footprint(page)
-        val rect = if (atContent != null && pr != null) {
-            Rect(
-                (atContent.x - pr.left - w / 2 + cover.left).coerceIn(cover.left, cover.right - w),
-                (atContent.y - pr.top - h / 2 + cover.top).coerceIn(cover.top, cover.bottom - h),
-                w, h,
-            )
+        val centre = if (atContent != null && pr != null) {
+            Pt(atContent.x - pr.left + cover.left, atContent.y - pr.top + cover.top)
         } else {
-            Rect((page.width - w) / 2.0, (page.height - h) / 2.0, w, h)
+            Pt(page.width / 2.0, page.height / 2.0)
         }
-        val item = ImageItem(ImageData(file, size.width, size.height), rect, orientation = turn)
+        val item = ImageItem.fitted(
+            ImageData(file, size.width, size.height), centre,
+            page.width * 0.6, page.height * 0.6, turn,
+        )
+        // Placed anywhere on the paper, margins included, but never hanging off it.
+        if (atContent != null && pr != null) {
+            val rect = item.rect
+            item.rect = Rect(
+                rect.x.coerceIn(cover.left, cover.right - rect.w),
+                rect.y.coerceIn(cover.top, cover.bottom - rect.h),
+                rect.w, rect.h,
+            )
+        }
         page.items.add(item)
         state.appendToCache(page, item)
         history.push(AddItem(page, item))

@@ -118,6 +118,22 @@ class ImageItem(
 
     companion object {
         const val KIND = "image"
+
+        /** Fit a new image without upscaling, preserving its displayed aspect ratio. */
+        internal fun fitted(
+            image: ImageData, center: Pt, maxW: Double, maxH: Double, orientation: Int,
+        ): ImageItem {
+            val turned = orientation % 180 != 0
+            val iw = if (turned) image.height else image.width
+            val ih = if (turned) image.width else image.height
+            val scale = minOf(1.0, maxW / iw, maxH / ih)
+            val w = iw * scale
+            val h = ih * scale
+            return ImageItem(
+                image, Rect(center.x - w / 2, center.y - h / 2, w, h),
+                orientation = orientation,
+            )
+        }
     }
 }
 
