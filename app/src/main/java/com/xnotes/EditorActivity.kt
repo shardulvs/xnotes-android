@@ -58,6 +58,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -210,6 +211,7 @@ class EditorActivity : ComponentActivity() {
                 if (glitch && elapsed < MIN_LOADER_MS) delay(MIN_LOADER_MS - elapsed)
                 ready = true
                 ed.prewarmBackstage() // warm recents/explorer caches so the first backstage open is instant
+                com.xnotes.platform.sync.SyncEngine.appReturned() // Drive sync, when connected, checks at launch
             }
             XnotesTheme(ed.palette, ed.cornerStyle) {
                 CompositionLocalProvider(com.xnotes.ui.LocalToolbarLook provides ed.toolbarLook, com.xnotes.ui.glass.LocalGlassLook provides ed.glassLook) {
@@ -1151,6 +1153,10 @@ private fun EditorScreen(
                     templateFromImageLauncher.launch(arrayOf("image/*"))
                 },
             )
+
+            // A question Drive sync holds on a note is put as the user leaves that note, never while it is on screen.
+            val syncAsk = com.xnotes.platform.sync.SyncEngine.state.collectAsState().value.ask
+            if (syncAsk != null) com.xnotes.ui.SyncQuestionSheet(editor, syncAsk) { com.xnotes.platform.sync.SyncEngine.later() }
 
             // TOP LAYER: the open panes (toolbar + canvas each), pushed over backstage. Back acts on
             // the focused pane; its handlers live here so — composed after backstage — they win while

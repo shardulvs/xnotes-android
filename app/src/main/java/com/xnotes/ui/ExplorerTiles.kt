@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -112,6 +113,13 @@ internal class EntryActions(
     val exportPdf: (BrowseEntry) -> Unit,
     val convert: (BrowseEntry) -> Unit,
     val preview: (BrowseEntry) -> Unit,
+    /** Google Drive sync: a cloud-only note downloaded or deleted from Drive, and a synced item paused, resumed, kept local or answered. */
+    val download: (BrowseEntry) -> Unit = {},
+    val deleteFromDrive: (BrowseEntry) -> Unit = {},
+    val pauseSync: (BrowseEntry, Boolean) -> Unit = { _, _ -> },
+    val removeFromDrive: (BrowseEntry) -> Unit = {},
+    val syncAgain: (BrowseEntry) -> Unit = {},
+    val resolve: (BrowseEntry) -> Unit = {},
 )
 
 /** Everything an explorer layout draws from: the view, what's in it, and how to describe each item. */
@@ -145,6 +153,8 @@ internal class ExplorerBody(
     val metaOverride: ((BrowseEntry) -> String?)? = null,
     /** The folder each item sits in, shown where items come from many folders. */
     val whereOf: ((BrowseEntry) -> String?)? = null,
+    /** Whether Google Drive sync is connected, so tiles carry its marks. */
+    val syncing: Boolean = false,
 ) {
     val zone: ZoneId = ZoneId.systemDefault()
 
@@ -173,6 +183,13 @@ internal class ExplorerBody(
     }
 
     fun colorOf(e: BrowseEntry): Rgba? = e.color.takeIf { view.showColour }
+
+    /** How faint [e] draws: a cut item faint, a note only on Drive dimmed. */
+    fun dim(e: BrowseEntry): Float = when {
+        host.isCut(e) -> 0.4f
+        e.cloud -> 0.55f
+        else -> 1f
+    }
 }
 
 /** What [e] is, which for a file is what its name says: a note made from a PDF is a note, and only a `.pdf` is a PDF. */
@@ -209,7 +226,28 @@ internal fun EntryThumb(editor: Editor, entry: BrowseEntry, shape: ThumbShape, m
 
 /** The top of [entry]'s first page as a square, or with [whole] the page entire; seeded from memory, null until loaded. */
 @Composable
-internal fun rememberThumb(editor: Editor, entry: BrowseEntry, whole: Boolean): ImageBitmap? = key(editor, editor.thumbnailVersion) {
+internal fun rememberThumb(editor: Editor, entry: BrowseEntry, whole: Boolean): ImageBitmap? =
+    if (entry.cloud) rememberCloudCover(entry) else rememberFileThumb(editor, entry, whole)
+
+/** Drive's cover of a note only on Drive, decoded once and kept for the session. */
+private val cloudCovers = android.util.LruCache<String, ImageBitmap>(48)
+
+@Composable
+private fun rememberCloudCover(entry: BrowseEntry): ImageBitmap? {
+    val key = "${entry.cloudPath}@${entry.modified}"
+    val cover by produceState(cloudCovers.get(key), key) {
+        if (value != null) return@produceState
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.xnotes.platform.sync.SyncEngine.cover(entry.cloudPath)?.let { bytes ->
+                android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+            }
+        }?.also { cloudCovers.put(key, it) }
+    }
+    return cover
+}
+
+@Composable
+private fun rememberFileThumb(editor: Editor, entry: BrowseEntry, whole: Boolean): ImageBitmap? = key(editor, editor.thumbnailVersion) {
     val thumb by produceState<ImageBitmap?>(
         if (whole) editor.cachedPageThumb(entry.documentUri, entry.name, entry.modified) else editor.cachedNoteTile(entry.documentUri, entry.name, entry.modified),
         entry.documentUri, entry.modified, whole,
@@ -320,6 +358,29 @@ internal fun convertLabel(e: BrowseEntry): Int? = if (e.isDir) null else when (D
 @Composable
 internal fun EntryMenuFor(b: ExplorerBody, e: BrowseEntry, expanded: Boolean, onDismiss: () -> Unit) {
     val m = b.host.menu
+    if (e.cloud) {
+        androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+            MenuItem(stringResource(R.string.sync_download), XnotesIcons.cloudDown, onClick = { onDismiss(); m.download(e) })
+            MenuItem(stringResource(R.string.sync_delete_from_drive), XnotesIcons.trash, danger = true, onClick = { onDismiss(); m.deleteFromDrive(e) })
+        }
+        return
+    }
+    val mark = if (b.syncing && expanded) com.xnotes.platform.sync.SyncEngine.markOf(e.documentUri) else com.xnotes.platform.sync.SyncEngine.Mark.NONE
+    val synced = b.syncing && expanded && com.xnotes.platform.sync.SyncEngine.pathOf(e.documentUri)?.let { com.xnotes.platform.sync.SyncEngine.recorded(it) } == true
+    val syncRows: (@Composable (() -> Unit) -> Unit)? = if (!b.syncing) null else ({ dismiss ->
+        when (mark) {
+            com.xnotes.platform.sync.SyncEngine.Mark.PROBLEM ->
+                MenuItem(stringResource(R.string.sync_choose_version), XnotesIcons.alert, onClick = { dismiss(); m.resolve(e) })
+            com.xnotes.platform.sync.SyncEngine.Mark.LOCAL_ONLY ->
+                MenuItem(stringResource(R.string.sync_again), XnotesIcons.cloudUp, onClick = { dismiss(); m.syncAgain(e) })
+            com.xnotes.platform.sync.SyncEngine.Mark.PAUSED ->
+                MenuItem(stringResource(R.string.sync_resume), XnotesIcons.play, onClick = { dismiss(); m.pauseSync(e, false) })
+            else -> if (synced) {
+                MenuItem(stringResource(R.string.sync_pause), XnotesIcons.pause, onClick = { dismiss(); m.pauseSync(e, true) })
+                MenuItem(stringResource(R.string.sync_remove_from_drive), XnotesIcons.cloudOff, onClick = { dismiss(); m.removeFromDrive(e) })
+            }
+        }
+    })
     EntryMenu(
         expanded, onDismiss,
         onRename = { m.rename(e) }, onCopy = { m.copy(e) }, onCut = { m.cut(e) }, onDelete = { m.delete(e) },
@@ -337,6 +398,7 @@ internal fun EntryMenuFor(b: ExplorerBody, e: BrowseEntry, expanded: Boolean, on
         onMoveTo = { m.moveTo(e) },
         onPreview = if (e.isDir) null else ({ m.preview(e) }),
         deleteLabel = b.deleteLabel,
+        syncRows = syncRows,
     )
 }
 
@@ -345,6 +407,17 @@ internal fun EntryMenuFor(b: ExplorerBody, e: BrowseEntry, expanded: Boolean, on
 private fun Modifier.registered(b: ExplorerBody, e: BrowseEntry): Modifier {
     DisposableEffect(e.documentUri) { onDispose { b.host.onPlaced(e, null) } }
     return this.onPlaced { b.host.onPlaced(e, it) }
+}
+
+/** What sync says of [e], as a small icon before its name: on Drive only, moving, paused, local only, or needing the user. */
+@Composable
+internal fun SyncMark(b: ExplorerBody, e: BrowseEntry, gap: Dp = 6.dp) {
+    if (!b.syncing && !e.cloud) return
+    val sync by com.xnotes.platform.sync.SyncEngine.state.collectAsState()
+    val mark = if (e.cloud) com.xnotes.platform.sync.SyncEngine.Mark.CLOUD
+    else remember(sync, e.documentUri) { com.xnotes.platform.sync.SyncEngine.markOf(e.documentUri) }
+    val (icon, said) = syncMarkIcon(mark) ?: return
+    Icon(icon, said, tint = syncMarkTint(mark), modifier = Modifier.padding(end = gap).size(14.dp))
 }
 
 /** The accent dot before the name of a file open in a tab, [gap] from the name. */
@@ -373,7 +446,7 @@ internal fun GridFileTile(b: ExplorerBody, e: BrowseEntry) {
     val shape = MaterialTheme.shapes.medium
     Column(
         Modifier
-            .alpha(if (b.host.isCut(e)) 0.4f else 1f)
+            .alpha(b.dim(e))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { b.host.onClick(e) }
             .registered(b, e),
     ) {
@@ -397,6 +470,7 @@ internal fun GridFileTile(b: ExplorerBody, e: BrowseEntry) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OpenMark(b, e)
+                    SyncMark(b, e)
                     Text(b.label(e), color = palette.text.toComposeColor(), fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 val meta = b.metaText(e)
@@ -448,7 +522,7 @@ internal fun FolderChipTile(b: ExplorerBody, e: BrowseEntry, height: Dp = 60.dp)
                 onClick = { b.host.onClick(e) },
                 onLongClick = { b.host.onLongClick(e) },
             )
-            .alpha(if (b.host.isCut(e)) 0.4f else 1f)
+            .alpha(b.dim(e))
             .padding(start = 12.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -459,6 +533,7 @@ internal fun FolderChipTile(b: ExplorerBody, e: BrowseEntry, height: Dp = 60.dp)
             val meta = b.metaOverride?.invoke(e) ?: b.counts[e.documentUri]?.let { itemsLabel(b.words, it) }
             if (meta != null) Text(meta, color = if (active) onAccent else palette.textDim.toComposeColor(), fontSize = 11.5.sp, maxLines = 1)
         }
+        SyncMark(b, e)
         if (b.host.isPinned(e)) Icon(XnotesIcons.pin, stringResource(R.string.pinned_to_sidebar), tint = if (active) onAccent else palette.textDim.toComposeColor(), modifier = Modifier.size(14.dp))
         // Kept in select mode so the chip never changes width; there it only ends the selection.
         if (selecting) {
@@ -483,7 +558,7 @@ internal fun FolderCardTile(b: ExplorerBody, e: BrowseEntry) {
     val shape = MaterialTheme.shapes.medium
     Column(
         Modifier
-            .alpha(if (b.host.isCut(e)) 0.4f else 1f)
+            .alpha(b.dim(e))
             .registered(b, e)
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -509,7 +584,10 @@ internal fun FolderCardTile(b: ExplorerBody, e: BrowseEntry) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(b.label(e), color = palette.text.toComposeColor(), fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SyncMark(b, e)
+                    Text(b.label(e), color = palette.text.toComposeColor(), fontSize = 13.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 Text(b.metaText(e), color = palette.textDim.toComposeColor(), fontSize = 11.5.sp, maxLines = 1)
             }
             if (!selecting) EntryMenuButton(b, e, palette.textDim.toComposeColor())
@@ -533,7 +611,7 @@ internal fun ListRow(b: ExplorerBody, e: BrowseEntry, wide: Boolean) {
         Modifier
             .fillMaxWidth()
             .height(if (compact) 40.dp else 56.dp)
-            .alpha(if (b.host.isCut(e)) 0.4f else 1f)
+            .alpha(b.dim(e))
             .background(if (selected) palette.selectionBackground.toComposeColor() else Color.Transparent)
             .registered(b, e)
             .combinedClickable(
@@ -562,6 +640,7 @@ internal fun ListRow(b: ExplorerBody, e: BrowseEntry, wide: Boolean) {
             Column(Modifier.weight(1f, fill = false)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OpenMark(b, e)
+                    SyncMark(b, e)
                     Text(b.label(e), color = fg, fontSize = 14.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 val where = b.whereOf?.invoke(e)
@@ -608,7 +687,7 @@ internal fun GalleryItem(b: ExplorerBody, e: BrowseEntry, shelf: Dp) {
     Column(
         Modifier
             .fillMaxWidth()
-            .alpha(if (b.host.isCut(e)) 0.4f else 1f)
+            .alpha(b.dim(e))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { b.host.onClick(e) }
             .registered(b, e),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -632,6 +711,7 @@ internal fun GalleryItem(b: ExplorerBody, e: BrowseEntry, shelf: Dp) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp), modifier = Modifier.padding(horizontal = 4.dp)) {
             if (code != null) Box(Modifier.size(8.dp).clip(CircleShape).background(code))
             OpenMark(b, e, gap = 0.dp)
+            SyncMark(b, e, gap = 0.dp)
             Text(b.label(e), color = palette.text.toComposeColor(), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.height(3.dp))
@@ -661,7 +741,7 @@ internal fun TimelineCard(b: ExplorerBody, e: BrowseEntry, side: Dp) {
     Column(
         Modifier
             .width(side)
-            .alpha(if (b.host.isCut(e)) 0.4f else 1f)
+            .alpha(b.dim(e))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { b.host.onClick(e) }
             .registered(b, e),
         verticalArrangement = Arrangement.spacedBy(7.dp),
@@ -681,6 +761,7 @@ internal fun TimelineCard(b: ExplorerBody, e: BrowseEntry, side: Dp) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OpenMark(b, e)
+                SyncMark(b, e)
                 Text(b.label(e), color = palette.text.toComposeColor(), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -838,7 +919,7 @@ internal fun PinnedCard(b: ExplorerBody, e: BrowseEntry, whole: Boolean) {
     Column(
         Modifier
             .width(width)
-            .alpha(if (b.host.isCut(e)) 0.4f else 1f)
+            .alpha(b.dim(e))
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { b.host.onClick(e) }
             .registered(b, e),
         verticalArrangement = Arrangement.spacedBy(3.dp),
