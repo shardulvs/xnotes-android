@@ -113,6 +113,7 @@ object Reconciler {
 
         private val records = i.records.sortedBy { SyncPaths.depth(it.path) }
         private val recordKeys = records.mapTo(HashSet()) { SyncPaths.key(it.path) }
+        private val localOnlyFolders = records.filter { it.folder && it.localOnly }.map { it.path }
         private val claimed = HashSet<String>()
         private val handled = HashSet<String>()
         private val steps = ArrayList<Step>()
@@ -201,6 +202,10 @@ object Reconciler {
         // --- helper files with a record ---
 
         private fun helper(r: SyncRecord, l: LocalItem?, d: RemoteItem?) {
+            if (r.localOnly) {
+                if (l == null) steps += Step.Forget(r.path)
+                return
+            }
             if (paused(r.path, d)) return
             val template = SyncPaths.kind(r.path, false) == Kind.TEMPLATE
             when {
@@ -279,6 +284,8 @@ object Reconciler {
                 if (k in handled || k in recordKeys) continue
                 val kind = SyncPaths.kind(l.path, l.folder)
                 if (!SyncPaths.synced(kind)) continue
+                // What is made in a folder kept on this device only stays here with it.
+                if (localOnlyFolders.any { SyncPaths.within(l.path, it) }) continue
                 val d = remoteByPath[k]?.takeIf { it.id !in claimed }
                 if (d != null) {
                     claimed += d.id

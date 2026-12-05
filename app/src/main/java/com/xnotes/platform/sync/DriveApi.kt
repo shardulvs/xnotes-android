@@ -119,13 +119,14 @@ class DriveApi(private val token: () -> String) {
     }
 
     /**
-     * Sends [source] as [name] in [parent]: a new file, or a new revision of [id]. Resumable, in
-     * chunks, so a dropped connection picks up where Drive says it got to. [thumbnail] is a PNG
-     * cover Drive shows for a file it cannot draw itself.
+     * Sends [source] as [name] in [parent]: a new file, or a new revision of [id], whose name and
+     * folder are left as they are when [name] is null. Resumable, in chunks, so a dropped connection
+     * picks up where Drive says it got to. [thumbnail] is a PNG cover Drive shows for a file it
+     * cannot draw itself.
      */
     fun upload(
         id: String?,
-        name: String,
+        name: String?,
         parent: String?,
         mime: String,
         properties: Map<String, String?>,
@@ -134,7 +135,8 @@ class DriveApi(private val token: () -> String) {
         onProgress: (Float) -> Unit = {},
         cancelled: () -> Boolean = { false },
     ): Item {
-        val meta = JSONObject().put("name", name)
+        val meta = JSONObject()
+        name?.let { meta.put("name", it) }
         if (id == null) {
             meta.put("mimeType", mime)
             parent?.let { meta.put("parents", JSONArray().put(it)) }

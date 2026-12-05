@@ -22,8 +22,11 @@ interface SyncHost {
     /** Sync moved or renamed a file or folder from [old] to [new], named [name] when the name changed: what is keyed by it follows. */
     fun moved(old: String, new: String, name: String?)
 
-    /** Something the explorer lists changed. */
+    /** Something the explorer lists changed, colour names and pins included. */
     fun changed()
+
+    /** A template in the library came from Drive. */
+    fun templatesChanged()
 
     /** A small cover of the document at [uri], as PNG, or null. IO. */
     fun cover(uri: String, name: String, modified: Long): ByteArray?

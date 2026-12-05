@@ -61,6 +61,7 @@ object SyncEngine {
     private const val CHECK_EVERY_MS = 3L * 60 * 1000
     private const val SEND_OPEN_AFTER_MS = 15L * 60 * 1000
     private const val SETTLE_MS = 1_500L
+    private const val SAVE_EVERY_MS = 2_000L
     private const val CHANNEL = "sync"
     private const val NOTIFICATION_ID = 43
     private const val APP_FOLDER = "xnotes"
@@ -568,12 +569,18 @@ object SyncEngine {
     // --- carrying a plan out ---
 
     private fun run(steps: List<Step>, tree: LocalTree, scan: LocalTree.Scan) {
+        var saved = SystemClock.elapsedRealtime()
         for (s in steps) {
             try {
                 step(s, tree, scan)
             } catch (e: GoogleException) {
                 if (e.signedOut || e.full || e.passing) throw e
                 Log.w(TAG, "step ${s::class.simpleName} ${s.path} failed", e)
+            }
+            // What went through is kept as it goes, so a pass cut short never sends it twice.
+            if (SystemClock.elapsedRealtime() - saved > SAVE_EVERY_MS) {
+                store.save()
+                saved = SystemClock.elapsedRealtime()
             }
         }
         made.clear()
@@ -675,7 +682,8 @@ object SyncEngine {
             val kind = DocumentKind.ofName(name)
             val cover = if (kind == DocumentKind.NOTE || kind == DocumentKind.CANVAS) runCatching { host?.cover(uri, name, snap.modified) }.getOrNull() else null
             transfer(path, up = true, 0f)
-            val sent = api.upload(id, name, parent, mimeOf(name), mapOf(DriveApi.PROP_DEVICE to deviceName()), cover, temp, { transfer(path, true, it) })
+            // A new version leaves the file's name and folder to the move that follows a local one.
+            val sent = api.upload(id, name.takeIf { id == null }, parent, mimeOf(name), mapOf(DriveApi.PROP_DEVICE to deviceName()), cover, temp, { transfer(path, true, it) })
             // Drive keeps every version: one that landed between the look above and this upload is the other device's, and is asked about.
             var question: Question? = null
             var theirs = ""
@@ -689,7 +697,8 @@ object SyncEngine {
                 }
             }
             val r = SyncRecord(
-                path, sent.id, revision = sent.revision, md5 = sent.md5.ifEmpty { snap.md5 }, size = snap.size, modified = snap.modified,
+                path, sent.id, remotePath = if (id != null) record?.remotePath ?: path else path,
+                revision = sent.revision, md5 = sent.md5.ifEmpty { snap.md5 }, size = snap.size, modified = snap.modified,
                 base = if (helper(path)) temp.readText() else null, question = question, theirRevision = theirs,
             )
             store.put(r)
@@ -727,6 +736,7 @@ object SyncEngine {
                 ),
             )
             host?.changed()
+            if (SyncPaths.kind(path, false) == SyncPaths.Kind.TEMPLATE) host?.templatesChanged()
             return landed
         } finally {
             temp.delete()
@@ -749,7 +759,7 @@ object SyncEngine {
             var revision = s.remote.revision
             var id = s.remote.id
             if (merged != theirs) {
-                val sent = api.upload(id, name, null, "application/json", mapOf(DriveApi.PROP_DEVICE to deviceName()), null, temp)
+                val sent = api.upload(id, null, null, "application/json", mapOf(DriveApi.PROP_DEVICE to deviceName()), null, temp)
                 revision = sent.revision
                 id = sent.id
             }
@@ -1076,6 +1086,9 @@ object SyncEngine {
         }
         return Mark.NONE
     }
+
+    /** Whether a note at [path] waits on Drive, not yet downloaded here: what points at it still stands. */
+    fun onDrive(path: String): Boolean = connected && remote?.byPath?.get(SyncPaths.key(path))?.folder == false
 
     /** Whether [path] is synced with a copy on Drive, so it can be paused or kept here only. */
     fun recorded(path: String): Boolean = ready && store[path]?.let { !it.localOnly && !it.deleted && it.id.isNotEmpty() } == true

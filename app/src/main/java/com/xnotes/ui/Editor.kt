@@ -7214,7 +7214,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                         created = createdStore.get(documentKey(uri.toString())) ?: modified, parentDocId = parentId, color = colour,
                     )
                 }
-            }.getOrNull() ?: continue
+            }.getOrNull()
+            // A pin on a note that waits on Drive, not downloaded here, stands: dropping it would drop it everywhere.
+            if (entry == null) {
+                if (com.xnotes.platform.sync.SyncEngine.onDrive(path)) kept += path
+                continue
+            }
             kept += path
             out += entry
         }
@@ -11304,8 +11309,16 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
 
         override fun changed() {
-            autosaveScope.launch { treeVersion++ }
+            autosaveScope.launch {
+                withContext(Dispatchers.IO) {
+                    loadColorNames()
+                    loadNotePins()
+                }
+                treeVersion++
+            }
         }
+
+        override fun templatesChanged() = reloadTemplateLibrary()
 
         override fun cover(uri: String, name: String, modified: Long): ByteArray? = runCatching { syncCover(uri, name, modified) }.getOrNull()
     }

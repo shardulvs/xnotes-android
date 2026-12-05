@@ -68,7 +68,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
@@ -162,6 +164,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.math.roundToInt
+
+/** What the explorer reads of sync: whether it is on, and a count that moves when its notes or marks change. */
+private data class SyncView(val connected: Boolean, val tick: Int)
 
 /** Which pane the backstage shows on the right. */
 enum class BackstageView { HOME, PREFERENCES, ABOUT, TRASH, SYNC }
@@ -322,9 +327,10 @@ private fun BackstageContent(
     LaunchedEffect(editor.browseRoot) { editor.browseRoot?.let { r -> withContext(Dispatchers.IO) { editor.purgeExpiredTrash(r, prefs.trashDays) } } }
     // Kept while its inputs hold, so folding the sidebar never recomposes the rail or the sidebar.
     val showRecent = prefs.sidebarRecent && editor.browseRoot != null
-    val syncState by com.xnotes.platform.sync.SyncEngine.state.collectAsState()
+    // Only whether sync needs the user, so a transfer's progress never recomposes the sidebar.
+    val syncAlert by remember { com.xnotes.platform.sync.SyncEngine.state.map { it.needsYou }.distinctUntilChanged() }.collectAsState(false)
     // Hidden from the sidebar, Sync still shows while something there needs the user.
-    val sync = if (prefs.sidebarSync || syncState.needsYou) syncState.needsYou else null
+    val sync = if (prefs.sidebarSync || syncAlert) syncAlert else null
     val nav = remember(view, shownColors, activeColor, pins, activePin, trashCount, showRecent, recentActive, sync) {
         SidebarNav(
             view = view,
@@ -1088,8 +1094,11 @@ private fun ExplorerSection(
     val entries by produceState(editor.cachedChildren(root, currentDocId), root, currentDocId, refreshKey, editor.tabs.homeEpoch, editor.treeVersion) {
         value = withContext(Dispatchers.IO) { editor.browseChildren(root, currentDocId) }
     }
-    // Notes only on Google Drive join the folder's own, dimmed, until they are downloaded.
-    val syncState by com.xnotes.platform.sync.SyncEngine.state.collectAsState()
+    // Notes only on Google Drive join the folder's own, dimmed, until they are downloaded. Only what the
+    // listing needs is read, so a transfer's progress never recomposes the explorer.
+    val syncState by remember {
+        com.xnotes.platform.sync.SyncEngine.state.map { SyncView(it.connected, it.tick) }.distinctUntilChanged()
+    }.collectAsState(SyncView(false, 0))
     val syncFolder = stack.joinToString("/") { it.second }
     val cloudEntries = remember(entries, syncState.tick, syncState.connected, syncFolder, currentDocId) {
         if (!syncState.connected) emptyList() else {

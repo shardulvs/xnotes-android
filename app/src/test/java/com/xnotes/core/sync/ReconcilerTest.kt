@@ -227,6 +227,12 @@ class ReconcilerTest {
         assertTrue(plan(listOf(rec("a.xnote").copy(localOnly = true)), listOf(here("a.xnote", modified = 9)), md5 = mapOf("a.xnote" to "m9")).steps.isEmpty())
     }
 
+    @Test fun aFolderKeptHereOnlyKeepsItsColoursAndNewNotesHere() {
+        val records = listOf(folderRec("A").copy(localOnly = true), rec("A/.xnote/colors.json").copy(localOnly = true), folderRec("A/.xnote").copy(localOnly = true))
+        val local = listOf(dirHere("A"), dirHere("A/.xnote"), here("A/.xnote/colors.json", modified = 7), here("A/new.xnote"))
+        assertTrue(plan(records, local, md5 = mapOf("A/.xnote/colors.json" to "m7")).steps.isEmpty())
+    }
+
     @Test fun aQuestionHoldsItsNote() {
         val r = rec("a.xnote").copy(question = Question.CONFLICT)
         assertTrue(plan(listOf(r), listOf(here("a.xnote", modified = 2000)), listOf(there("a.xnote", md5 = "m3", rev = "r2")), md5 = mapOf("a.xnote" to "m2")).steps.isEmpty())

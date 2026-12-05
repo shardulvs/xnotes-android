@@ -78,6 +78,8 @@ import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
 import java.time.ZoneId
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /** What tiles do when they're used: every callback an explorer tile reaches for, built once per folder tree. */
 @Stable
@@ -301,6 +303,7 @@ internal fun ThumbBadges(b: ExplorerBody, e: BrowseEntry, inset: Dp = 8.dp) {
         val pages = b.pages(e)
         if (b.view.showPages && pages > 1) TileBadge(XnotesIcons.pages, "$pages", Modifier.align(Alignment.BottomEnd))
         ExportRing(e, Modifier.align(Alignment.TopEnd))
+        SyncRing(b, e, Modifier.align(Alignment.TopEnd))
     }
 }
 
@@ -326,6 +329,33 @@ internal fun ExportRing(e: BrowseEntry, modifier: Modifier = Modifier) {
     ) {
         CircularProgressIndicator(
             progress = { fraction },
+            modifier = Modifier.size(13.dp),
+            color = palette.accent.toComposeColor(),
+            trackColor = palette.border.toComposeColor(),
+            strokeWidth = 2.dp,
+        )
+    }
+}
+
+/** A ring on the tile of a note going up to Drive or coming down from it, as far round as that has got. */
+@Composable
+internal fun SyncRing(b: ExplorerBody, e: BrowseEntry, modifier: Modifier = Modifier) {
+    if (e.isDir || (!b.syncing && !e.cloud)) return
+    val transfers by remember { com.xnotes.platform.sync.SyncEngine.state.map { it.transfers }.distinctUntilChanged() }.collectAsState(emptyMap())
+    if (transfers.isEmpty()) return
+    val path = remember(e.documentUri) { if (e.cloud) e.cloudPath else com.xnotes.platform.sync.SyncEngine.pathOf(e.documentUri) } ?: return
+    val t = transfers[com.xnotes.core.sync.SyncPaths.key(path)] ?: return
+    val palette = LocalPalette.current
+    Box(
+        modifier
+            .size(22.dp)
+            .clip(CircleShape)
+            .background(palette.bg.withAlpha(if (palette.isDark) 200 else 235).toComposeColor())
+            .border(1.dp, palette.border.toComposeColor(), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        CircularProgressIndicator(
+            progress = { t.fraction },
             modifier = Modifier.size(13.dp),
             color = palette.accent.toComposeColor(),
             trackColor = palette.border.toComposeColor(),
@@ -413,7 +443,10 @@ private fun Modifier.registered(b: ExplorerBody, e: BrowseEntry): Modifier {
 @Composable
 internal fun SyncMark(b: ExplorerBody, e: BrowseEntry, gap: Dp = 6.dp) {
     if (!b.syncing && !e.cloud) return
-    val sync by com.xnotes.platform.sync.SyncEngine.state.collectAsState()
+    // What a mark depends on, without a transfer's progress, which would redraw every tile on every step.
+    val sync by remember {
+        com.xnotes.platform.sync.SyncEngine.state.map { Triple(it.tick, it.transfers.keys, it.status) }.distinctUntilChanged()
+    }.collectAsState(null)
     val mark = if (e.cloud) com.xnotes.platform.sync.SyncEngine.Mark.CLOUD
     else remember(sync, e.documentUri) { com.xnotes.platform.sync.SyncEngine.markOf(e.documentUri) }
     val (icon, said) = syncMarkIcon(mark) ?: return
@@ -704,6 +737,7 @@ internal fun GalleryItem(b: ExplorerBody, e: BrowseEntry, shelf: Dp) {
                     if (selected) Box(Modifier.fillMaxSize().background(palette.selectionBackground.withAlpha(77).toComposeColor()))
                     if (selecting) CheckRing(selected, Modifier.align(Alignment.TopStart).padding(6.dp))
                     ExportRing(e, Modifier.align(Alignment.TopEnd).padding(6.dp))
+                    SyncRing(b, e, Modifier.align(Alignment.TopEnd).padding(6.dp))
                 }
             }
         }
@@ -756,6 +790,7 @@ internal fun TimelineCard(b: ExplorerBody, e: BrowseEntry, side: Dp) {
                 }
             }
             ExportRing(e, Modifier.align(Alignment.TopEnd).padding(6.dp))
+            SyncRing(b, e, Modifier.align(Alignment.TopEnd).padding(6.dp))
             if (selecting) CheckRing(selected, Modifier.align(Alignment.TopStart).padding(6.dp))
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
