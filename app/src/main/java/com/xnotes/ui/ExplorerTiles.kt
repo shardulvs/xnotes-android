@@ -81,7 +81,15 @@ import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
 import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
 /** What tiles do when they're used: every callback an explorer tile reaches for, built once per folder tree. */
@@ -340,27 +348,39 @@ internal fun ExportRing(e: BrowseEntry, modifier: Modifier = Modifier) {
     }
 }
 
-/** What [e]'s sync mark depends on, without a transfer's progress, which would redraw every tile on every step. */
+/** [e]'s sync mark, worked out off the main thread on each change, so a tile recomposes only when its own mark does. */
 @Composable
 private fun rememberSyncMark(e: BrowseEntry): Mark {
-    val sync by remember {
-        SyncEngine.state.map { listOf(it.tick, it.transfers.keys, it.queue, it.status) }.distinctUntilChanged()
-    }.collectAsState(null)
-    return remember(sync, e.documentUri, e.size, e.modified) {
-        when {
-            !e.cloud -> SyncEngine.markOf(e.documentUri, e.isDir, if (e.isDir) -1L else e.size, if (e.isDir) -1L else e.modified)
-            SyncPaths.key(e.cloudPath) in SyncEngine.state.value.transfers -> Mark.FETCHING
-            else -> Mark.CLOUD
-        }
+    val marks = remember(e.documentUri, e.cloud, e.isDir, e.size, e.modified) {
+        SyncEngine.state.map { markOf(e, it) }.distinctUntilChanged().heldWhileMoving { it.moving }.flowOn(Dispatchers.Default)
     }
+    return marks.collectAsState(remember(marks) { markOf(e, SyncEngine.state.value) }).value
+}
+
+private fun markOf(e: BrowseEntry, s: SyncEngine.State): Mark = when {
+    !e.cloud -> SyncEngine.markOf(e.documentUri, e.isDir, if (e.isDir) -1L else e.size, if (e.isDir) -1L else e.modified)
+    SyncPaths.key(e.cloudPath) in s.transfers -> Mark.FETCHING
+    else -> Mark.CLOUD
+}
+
+/** How long what moves stays shown once it stops: longer than the step from one transfer to the next. */
+private const val MOVING_HOLD_MS = 500L
+
+/** [this], holding a moving value a moment after it stops, so the step between two transfers never flashes what lies under it. */
+internal fun <T> Flow<T>.heldWhileMoving(moving: (T) -> Boolean): Flow<T> = channelFlow {
+    collectLatest { if (!moving(it)) delay(MOVING_HOLD_MS); send(it) }
 }
 
 /** How far what moves at [e] has got and, for a folder, how many move inside; null once nothing does. */
 @Composable
-private fun rememberMoving(e: BrowseEntry): Pair<Float, Int>? {
+private fun rememberMoving(b: ExplorerBody, e: BrowseEntry): Pair<Float, Int>? {
     val path = remember(e.documentUri) { if (e.cloud) e.cloudPath else SyncEngine.pathOf(e.documentUri) } ?: return null
     val now = { s: SyncEngine.State -> if (e.isDir) SyncEngine.movingIn(path) else s.transfers[SyncPaths.key(path)]?.let { it.fraction to 1 } }
-    val moving by remember(path, e.isDir) { SyncEngine.state.map(now).distinctUntilChanged() }.collectAsState(now(SyncEngine.state.value))
+    // Under an open note the ring holds still: its steps would keep the window drawing.
+    val live = !b.editor.homeCovered
+    // Once its transfer ends it keeps the last step, for the moment its mark is held.
+    val moving by remember(path, e.isDir, live) { if (live) SyncEngine.state.map(now).filterNotNull().distinctUntilChanged() else emptyFlow() }
+        .collectAsState(now(SyncEngine.state.value))
     return moving
 }
 
@@ -380,7 +400,7 @@ internal fun SyncBadge(b: ExplorerBody, e: BrowseEntry, modifier: Modifier = Mod
     val (icon, said) = syncMarkIcon(mark) ?: return
     val palette = LocalPalette.current
     if (mark.moving) {
-        val (fraction, count) = rememberMoving(e) ?: return
+        val (fraction, count) = rememberMoving(b, e) ?: return
         val label = movingLabel(fraction, count, e.isDir)
         val shape = MaterialTheme.shapes.medium
         val accent = palette.accent.toComposeColor()
@@ -514,7 +534,7 @@ internal fun SyncMark(b: ExplorerBody, e: BrowseEntry, gap: Dp = 6.dp) {
     val (icon, said) = syncMarkIcon(mark) ?: return
     val palette = LocalPalette.current
     if (mark.moving) {
-        val (fraction, count) = rememberMoving(e) ?: return
+        val (fraction, count) = rememberMoving(b, e) ?: return
         val label = movingLabel(fraction, count, e.isDir)
         Row(
             Modifier.padding(end = gap).semantics(mergeDescendants = true) { contentDescription = "$said $label" },

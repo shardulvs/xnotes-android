@@ -84,6 +84,7 @@ import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.emptyFlow
 
 /** Opens Google's sign-in page in a Custom Tab where the browser offers one, else in the browser itself. */
 internal fun openSignIn(context: Context, url: String): Boolean {
@@ -116,12 +117,13 @@ private val DETAIL_COLUMN = 240.dp
 /**
  * The Sync page. Before connecting: the button that starts it. After: the figures and settings on
  * the left, and on the right what needs the user, the queue and the log, or the notes a count lists.
+ * While a note covers it ([live] false) it holds still, so nothing under the note recomposes or animates.
  */
 @Composable
-internal fun SyncPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () -> Unit) {
+internal fun SyncPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () -> Unit, live: Boolean = true) {
     val palette = LocalPalette.current
     val context = LocalContext.current
-    val s by SyncEngine.state.collectAsState()
+    val s by remember(live) { if (live) SyncEngine.state else emptyFlow<SyncEngine.State>() }.collectAsState(SyncEngine.state.value)
     val prefs = remember(editor.prefsVersion) { editor.preferences }
     var listing by remember { mutableStateOf<SyncList?>(null) }
     var confirmDisconnect by remember { mutableStateOf(false) }
@@ -166,14 +168,14 @@ internal fun SyncPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () ->
                 if (wide) {
                     Row(Modifier.fillMaxSize()) {
                         Column(Modifier.width(FIGURES_WIDTH).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 4.dp, end = 16.dp, bottom = 24.dp)) {
-                            Figures(editor, s, prefs, listing) { listing = if (listing == it) null else it }
+                            Figures(editor, s, prefs, listing, live) { listing = if (listing == it) null else it }
                         }
                         Box(Modifier.fillMaxHeight().width(1.dp).background(palette.border.toComposeColor()))
                         LazyColumn(Modifier.weight(1f).fillMaxHeight(), contentPadding = PaddingValues(start = 20.dp, top = 4.dp, bottom = 24.dp)) { lists() }
                     }
                 } else {
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp)) {
-                        item(key = "figures") { Figures(editor, s, prefs, listing) { listing = if (listing == it) null else it } }
+                        item(key = "figures") { Figures(editor, s, prefs, listing, live) { listing = if (listing == it) null else it } }
                         lists()
                     }
                 }
@@ -280,7 +282,7 @@ private fun NotConnected(s: SyncEngine.State, onConnect: () -> Unit, modifier: M
 
 /** The left pane: the account and its state, the checks, Drive's storage, the counts and the settings. */
 @Composable
-private fun Figures(editor: Editor, s: SyncEngine.State, prefs: Preferences, listing: SyncList?, onList: (SyncList) -> Unit) {
+private fun Figures(editor: Editor, s: SyncEngine.State, prefs: Preferences, listing: SyncList?, live: Boolean, onList: (SyncList) -> Unit) {
     val palette = LocalPalette.current
     val context = LocalContext.current
     Column(Modifier.fillMaxWidth()) {
@@ -288,7 +290,7 @@ private fun Figures(editor: Editor, s: SyncEngine.State, prefs: Preferences, lis
             Text(s.email.ifEmpty { stringResource(R.string.sync_drive) }, color = palette.text.toComposeColor(), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (s.email.isNotEmpty()) Text(stringResource(R.string.sync_drive), color = palette.textDim.toComposeColor(), fontSize = 12.5.sp)
         }
-        StateLine(s)
+        StateLine(s, live)
         if (s.upLeft > 0L) UploadLeft(s)
         Spacer(Modifier.height(6.dp))
         Figure(stringResource(R.string.sync_next_check)) { NextCheck(s, prefs) }
@@ -349,7 +351,7 @@ private fun Figures(editor: Editor, s: SyncEngine.State, prefs: Preferences, lis
 
 /** The state in a word or two, with its mark: a spinner while a pass runs. */
 @Composable
-private fun StateLine(s: SyncEngine.State) {
+private fun StateLine(s: SyncEngine.State, live: Boolean) {
     val palette = LocalPalette.current
     val danger = palette.danger.toComposeColor()
     val dim = palette.textDim.toComposeColor()
@@ -370,8 +372,9 @@ private fun StateLine(s: SyncEngine.State) {
     }
     Row(Modifier.fillMaxWidth().height(36.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
-            if (running || icon == null) CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp, color = tint)
-            else Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp))
+            // Under a note the spinner would keep asking for frames nobody sees.
+            if ((running || icon == null) && live) CircularProgressIndicator(Modifier.size(15.dp), strokeWidth = 2.dp, color = tint)
+            else if (icon != null) Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.width(10.dp))
         Text(text, color = if (tint == danger) danger else palette.text.toComposeColor(), fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)

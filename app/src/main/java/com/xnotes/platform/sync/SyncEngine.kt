@@ -1612,9 +1612,8 @@ object SyncEngine {
     // --- state ---
 
     private fun edit(change: (State) -> State) {
-        flow.update { tallied(change(it)) }
-        // Built here, on the thread that changed the queue, rather than by the first tile that asks.
-        indexOf(flow.value.queue)
+        // The queue's index is built before the state goes out: the main thread, woken by it, would get there first.
+        flow.update { tallied(change(it)).also { s -> indexOf(s.queue) } }
         if (service != null) renotify()
     }
 

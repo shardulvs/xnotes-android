@@ -865,6 +865,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     var noteOpen by mutableStateOf(false)
         private set
 
+    /** Whether open panes cover Home, which then has nothing on screen that needs to keep moving. */
+    val homeCovered: Boolean get() = !tabs.home && (noteOpen || secondary?.noteOpen == true)
+
     /** True when the open document is an infinite canvas rather than a paged note, so the editor
      *  layer hosts the GL canvas and its own chrome. Meaningful only while [noteOpen]. */
     var canvasOpen by mutableStateOf(false)

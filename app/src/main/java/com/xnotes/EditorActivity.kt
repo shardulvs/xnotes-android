@@ -111,7 +111,11 @@ import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.XnotesTheme
 import com.xnotes.ui.theme.toComposeColor
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Minimum time the Classic icon's launch loader stays up, so its animation is seen even when the session restores at once. */
@@ -1154,8 +1158,9 @@ private fun EditorScreen(
                 },
             )
 
-            // A question Drive sync holds on a note is put as the user leaves that note, never while it is on screen.
-            val syncAsk = com.xnotes.platform.sync.SyncEngine.state.collectAsState().value.ask
+            // A question Drive sync holds on a note is put as the user leaves that note, never while it is on screen; read alone, so a transfer's steps never recompose the panes.
+            val syncAsk = remember { com.xnotes.platform.sync.SyncEngine.state.map { it.ask }.distinctUntilChanged().flowOn(Dispatchers.Default) }
+                .collectAsState(com.xnotes.platform.sync.SyncEngine.state.value.ask).value
             if (syncAsk != null) com.xnotes.ui.SyncQuestionSheet(editor, syncAsk) { com.xnotes.platform.sync.SyncEngine.later() }
 
             // TOP LAYER: the open panes (toolbar + canvas each), pushed over backstage. Back acts on

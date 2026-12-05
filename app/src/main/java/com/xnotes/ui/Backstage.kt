@@ -65,12 +65,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -167,9 +171,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.math.roundToInt
-
-/** What the explorer reads of sync: whether it is on, and a count that moves when its notes or marks change. */
-private data class SyncView(val connected: Boolean, val tick: Int)
 
 /** Which pane the backstage shows on the right. */
 enum class BackstageView { HOME, PREFERENCES, ABOUT, TRASH, SYNC }
@@ -331,7 +332,7 @@ private fun BackstageContent(
     // Kept while its inputs hold, so folding the sidebar never recomposes the rail or the sidebar.
     val showRecent = prefs.sidebarRecent && editor.browseRoot != null
     // Only whether sync needs the user, so a transfer's progress never recomposes the sidebar.
-    val syncAlert by remember { com.xnotes.platform.sync.SyncEngine.state.map { it.needsYou }.distinctUntilChanged() }.collectAsState(false)
+    val syncAlert by remember { com.xnotes.platform.sync.SyncEngine.state.map { it.needsYou }.distinctUntilChanged().flowOn(Dispatchers.Default) }.collectAsState(false)
     // Hidden from the sidebar, Sync still shows while something there needs the user.
     val sync = if (prefs.sidebarSync || syncAlert) syncAlert else null
     val nav = remember(view, shownColors, activeColor, pins, activePin, trashCount, showRecent, recentActive, sync) {
@@ -346,6 +347,7 @@ private fun BackstageContent(
             activePin = activePin,
             trashCount = trashCount,
             sync = sync,
+            syncLive = { !editor.homeCovered },
             onHome = { selectView(BackstageView.HOME); explorerNav = ExplorerNav(null) },
             onSelectView = selectView,
             onOpenColor = { selectView(BackstageView.HOME); explorerNav = ExplorerNav(null, it) },
@@ -467,6 +469,8 @@ private class SidebarNav(
     val trashCount: Int,
     /** Whether Sync needs the user, its red dot; null leaves Sync out of the sidebar. */
     val sync: Boolean?,
+    /** Whether the sync ring moves: not under an open note, where its steps would keep the window drawing. */
+    val syncLive: () -> Boolean,
     val onHome: () -> Unit,
     val onSelectView: (BackstageView) -> Unit,
     val onOpenColor: (Rgba) -> Unit,
@@ -519,7 +523,7 @@ private fun BackstageSidebar(modifier: Modifier, nav: SidebarNav, onCollapse: ()
         }
         RailDivider()
         nav.sync?.let { alert ->
-            Command(XnotesIcons.sync, stringResource(R.string.sync), selected = nav.view == BackstageView.SYNC, dot = alert, trailing = { SyncProgress(rail = false) }) {
+            Command(XnotesIcons.sync, stringResource(R.string.sync), selected = nav.view == BackstageView.SYNC, dot = alert, trailing = { SyncProgress(rail = false, nav.syncLive) }) {
                 nav.onSelectView(BackstageView.SYNC)
             }
         }
@@ -567,7 +571,7 @@ private fun BackstageRail(modifier: Modifier, nav: SidebarNav, onExpand: () -> U
             Box {
                 RailItem(XnotesIcons.sync, stringResource(R.string.sync), selected = nav.view == BackstageView.SYNC) { nav.onSelectView(BackstageView.SYNC) }
                 if (alert) SyncAlertDot(Modifier.align(Alignment.TopCenter).padding(start = 26.dp, top = 8.dp))
-                SyncProgress(rail = true, Modifier.align(Alignment.BottomCenter).padding(start = 30.dp, bottom = 6.dp))
+                SyncProgress(rail = true, nav.syncLive, Modifier.align(Alignment.BottomCenter).padding(start = 30.dp, bottom = 6.dp))
             }
         }
         if (nav.trashCount >= 0) RailItem(XnotesIcons.trash, stringResource(R.string.trash), selected = nav.view == BackstageView.TRASH) { nav.onSelectView(BackstageView.TRASH) }
@@ -624,7 +628,7 @@ private fun BackstageMain(
                 BackstageView.HOME -> HomePane(editor, calls, createMode, onCreateMode, sidebarOpen, onShowSidebar, link)
                 BackstageView.PREFERENCES -> PreferencesPane(editor, compact, sidebarOpen, onShowSidebar, onBackToHome, onImportCodeTheme, onImportFont, onBackup)
                 BackstageView.TRASH -> TrashPane(editor, sidebarOpen, onShowSidebar, onOpenPreferences)
-                BackstageView.SYNC -> SyncPane(editor, sidebarOpen, onShowSidebar)
+                BackstageView.SYNC -> SyncPane(editor, sidebarOpen, onShowSidebar, live = !editor.homeCovered)
                 BackstageView.ABOUT -> AboutPane()
             }
         }
@@ -678,11 +682,12 @@ private fun Command(icon: ImageVector, label: String, selected: Boolean = false,
  * itself, so a transfer's progress redraws it and nothing around it.
  */
 @Composable
-private fun SyncProgress(rail: Boolean, modifier: Modifier = Modifier) {
-    val moving by remember {
-        com.xnotes.platform.sync.SyncEngine.state.map { s ->
+private fun SyncProgress(rail: Boolean, live: () -> Boolean, modifier: Modifier = Modifier) {
+    val on = live()
+    val moving by remember(on) {
+        if (!on) emptyFlow() else com.xnotes.platform.sync.SyncEngine.state.map { s ->
             if (s.transfers.isEmpty()) null else (s.transfers.values.first().fraction) to maxOf(s.queue.size, s.transfers.size)
-        }.distinctUntilChanged()
+        }.distinctUntilChanged().heldWhileMoving { it != null }
     }.collectAsState(null)
     val (fraction, left) = moving ?: return
     val palette = LocalPalette.current
@@ -1137,14 +1142,17 @@ private fun ExplorerSection(
     }
     // Notes only on Google Drive join the folder's own, dimmed, until they are downloaded. Only what the
     // listing needs is read, so a transfer's progress never recomposes the explorer.
-    val syncState by remember {
-        com.xnotes.platform.sync.SyncEngine.state.map { SyncView(it.connected, it.tick) }.distinctUntilChanged()
-    }.collectAsState(SyncView(false, 0))
+    val syncConnected by remember { com.xnotes.platform.sync.SyncEngine.state.map { it.connected }.distinctUntilChanged().flowOn(Dispatchers.Default) }
+        .collectAsState(com.xnotes.platform.sync.SyncEngine.state.value.connected)
+    val syncTick = remember { com.xnotes.platform.sync.SyncEngine.state.map { it.tick }.distinctUntilChanged().flowOn(Dispatchers.Default) }
+        .collectAsState(com.xnotes.platform.sync.SyncEngine.state.value.tick)
     val syncFolder = stack.joinToString("/") { it.second }
-    val cloudEntries = remember(entries, syncState.tick, syncState.connected, syncFolder, currentDocId) {
-        if (!syncState.connected) emptyList() else {
-            val here = entries.orEmpty().mapTo(HashSet()) { it.name.lowercase() }
-            com.xnotes.platform.sync.SyncEngine.cloudOnly(syncFolder, here).map { d ->
+    // The count is read inside, so a note going up recomposes the explorer only when the notes on Drive alone change.
+    val cloudEntries by remember(entries, syncConnected, syncFolder, currentDocId) {
+        val here = entries.orEmpty().mapTo(HashSet()) { it.name.lowercase() }
+        derivedStateOf(structuralEqualityPolicy()) {
+            syncTick.value
+            if (!syncConnected) emptyList() else com.xnotes.platform.sync.SyncEngine.cloudOnly(syncFolder, here).map { d ->
                 BrowseEntry(
                     com.xnotes.core.sync.SyncPaths.name(d.path), BrowseEntry.CLOUD_URI + d.path, false, d.size, d.modified,
                     d.created.takeIf { it > 0 } ?: d.modified, parentDocId = currentDocId, cloud = true,
@@ -1446,7 +1454,7 @@ private fun ExplorerSection(
     val restLabel = stringResource(R.string.in_folder, rootName ?: stringResource(R.string.folder))
     // Files open in a tab carry a mark; tapping one goes back to its tab.
     val openKeys = remember(editor.tabs.strip.order, editor.tabs.homeEpoch) { editor.tabs.openKeys() }
-    val body = remember(view, folderRow, groups, metas, counts, now, clock24, prefs, host, showRecent, recentByUri, folderNames, layout, words, pinned, restLabel, shelves, rootDocId, openKeys, syncState.connected) { ExplorerBody(
+    val body = remember(view, folderRow, groups, metas, counts, now, clock24, prefs, host, showRecent, recentByUri, folderNames, layout, words, pinned, restLabel, shelves, rootDocId, openKeys, syncConnected) { ExplorerBody(
         editor = editor,
         openKeys = openKeys,
         view = view,
@@ -1471,7 +1479,7 @@ private fun ExplorerSection(
             else -> null
         },
         metaOverride = if (showRecent) ({ e -> recentByUri[e.documentUri]?.let { openedLabel(words, it.opened, now) } }) else null,
-        syncing = syncState.connected,
+        syncing = syncConnected,
     ) }
     val pathText = (listOf(rootName ?: stringResource(R.string.folder)) + stack.map { it.second }).joinToString(" / ")
     // The Timeline opens on the month of the newest note, until a month is picked.
@@ -1629,7 +1637,7 @@ private fun ExplorerSection(
                 .pullToRefresh(
                     isRefreshing = pulling,
                     state = pullState,
-                    enabled = syncState.connected && layout != ExplorerLayout.COLUMNS,
+                    enabled = syncConnected && layout != ExplorerLayout.COLUMNS,
                     onRefresh = {
                         pulling = true
                         com.xnotes.platform.sync.SyncEngine.check(full = true)
@@ -1817,7 +1825,7 @@ private fun ExplorerSection(
                 val dy = pos.y - origin.y - sz.height / 2f - lift
                 DragPreview(editor, dragItems, sz, Modifier.offset { IntOffset(dx.roundToInt(), dy.roundToInt()) })
             }
-            if (syncState.connected) {
+            if (syncConnected) {
                 PullToRefreshDefaults.Indicator(
                     state = pullState,
                     isRefreshing = pulling,
@@ -1923,11 +1931,11 @@ private fun ExplorerSection(
                             MenuItem(stringResource(R.string.select_all), XnotesIcons.selectAll, onClick = { moreOpen = false; selection.clear(); selection.addAll(arranged.orEmpty()) })
                             MenuItem(stringResource(R.string.change_folder), XnotesIcons.folder, onClick = {
                                 moreOpen = false
-                                if (syncState.connected) confirmFolder = { calls.pickRoot() } else calls.pickRoot()
+                                if (syncConnected) confirmFolder = { calls.pickRoot() } else calls.pickRoot()
                             })
                             MenuItem(stringResource(R.string.forget_folder), XnotesIcons.close, onClick = {
                                 moreOpen = false
-                                if (syncState.connected) confirmFolder = { editor.clearBrowseRoot() } else editor.clearBrowseRoot()
+                                if (syncConnected) confirmFolder = { editor.clearBrowseRoot() } else editor.clearBrowseRoot()
                             })
                         }
                     }
