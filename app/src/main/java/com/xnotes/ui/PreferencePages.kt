@@ -23,7 +23,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import com.xnotes.ui.icons.XnotesIcons
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,7 +49,9 @@ import com.xnotes.core.model.Orientation
 import com.xnotes.core.model.PageSize
 import com.xnotes.core.util.NameTemplate
 import com.xnotes.settings.SwatchRole
+import com.xnotes.core.model.Rgba
 import com.xnotes.settings.CornerStyle
+import com.xnotes.settings.ExplorerLayout
 import com.xnotes.settings.MaterialColourMode
 import com.xnotes.settings.MaterialStyle
 import com.xnotes.core.tools.InkPalette
@@ -68,6 +75,7 @@ internal fun prefGroups(s: PrefsState, c: PrefCategory): List<PrefGroup>? = when
     PrefCategory.NOTES -> notesGroups(s)
     PrefCategory.NEW_NOTES -> newNotesGroups(s)
     PrefCategory.TEXT -> textGroups(s)
+    PrefCategory.HOME -> homeGroups(s)
     else -> null
 }
 
@@ -87,7 +95,7 @@ internal fun SubPage(s: PrefsState, sub: PrefSub, onBack: () -> Unit) {
     when (sub) {
         PrefSub.NOTE_TOOLBAR -> ToolbarArrangePage(s.editor, canvas = false, onBack)
         PrefSub.CANVAS_TOOLBAR -> ToolbarArrangePage(s.editor, canvas = true, onBack)
-        PrefSub.COLOUR_NAMES -> {}
+        PrefSub.COLOUR_NAMES -> ColourNamesPage(s.editor, onBack)
     }
 }
 
@@ -166,6 +174,24 @@ private fun resetPage(s: PrefsState, c: PrefCategory) {
             s.editor.setSlashCommandsPref(d.slashCommands)
             s.update(s.editor.preferences.copy(defaultCodeLanguage = d.defaultCodeLanguage))
         }
+        PrefCategory.HOME -> s.updateHome(
+            p.copy(
+                homeOpensTo = d.homeOpensTo,
+                sidebarRecent = d.sidebarRecent,
+                sidebarPinned = d.sidebarPinned,
+                sidebarColours = d.sidebarColours,
+                sidebarTrash = d.sidebarTrash,
+                sidebarSync = d.sidebarSync,
+                switcherLayouts = d.switcherLayouts,
+                tapPreviews = d.tapPreviews,
+                dateStyle = d.dateStyle,
+                showFolderCounts = d.showFolderCounts,
+                showExtensions = d.showExtensions,
+                trashDays = d.trashDays,
+                importPdfAs = d.importPdfAs,
+                pdfHeadingBookmarks = d.pdfHeadingBookmarks,
+            ),
+        )
         else -> {}
     }
 }
@@ -675,5 +701,149 @@ internal fun AddRow(label: String, onClick: () -> Unit) {
     ) {
         Icon(XnotesIcons.plus, null, tint = accent, modifier = Modifier.size(20.dp))
         Text(label, color = accent, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+// Home and files
+
+@Composable
+private fun homeGroups(s: PrefsState): List<PrefGroup> {
+    val p = s.prefs
+    val e = s.editor
+    val words = rememberExplorerWords()
+    val opens = listOf(
+        "top" to stringResource(R.string.top_folder),
+        "last" to stringResource(R.string.last_folder),
+        "shelves" to stringResource(R.string.recent_and_pinned),
+    )
+    // The sidebar's sections; Trash is one only while deleting keeps things there.
+    val sections = buildList {
+        add(Triple(stringResource(R.string.recent), p.sidebarRecent) { q: Preferences -> q.copy(sidebarRecent = !q.sidebarRecent) })
+        add(Triple(stringResource(R.string.pinned), p.sidebarPinned) { q: Preferences -> q.copy(sidebarPinned = !q.sidebarPinned) })
+        add(Triple(stringResource(R.string.toolbar_colours), p.sidebarColours) { q: Preferences -> q.copy(sidebarColours = !q.sidebarColours) })
+        add(Triple(stringResource(R.string.sync), p.sidebarSync) { q: Preferences -> q.copy(sidebarSync = !q.sidebarSync) })
+        if (p.trashDays != 0) add(Triple(stringResource(R.string.trash), p.sidebarTrash) { q: Preferences -> q.copy(sidebarTrash = !q.sidebarTrash) })
+    }
+    val layouts = ExplorerLayout.entries.map { it to stringResource(it.labelRes) }
+    val dates = listOf(
+        "relative" to words.daysAgo(2),
+        "day" to "${words.shortWeekday(java.time.DayOfWeek.WEDNESDAY)} ${clockText(words, java.time.LocalTime.of(17, 30), true)}",
+        "date" to words.dayMonthYear(16, java.time.Month.SEPTEMBER, 2026),
+    )
+    val trash = listOf(
+        0 to stringResource(R.string.off),
+        7 to pluralStringResource(R.plurals.days_count, 7, 7),
+        30 to pluralStringResource(R.plurals.days_count, 30, 30),
+        Preferences.TRASH_FOREVER to stringResource(R.string.until_emptied),
+    ).let { known -> if (known.any { it.first == p.trashDays }) known else known + (p.trashDays to pluralStringResource(R.plurals.days_count, p.trashDays, p.trashDays)) }
+    val pdfs = listOf(
+        "ask" to stringResource(R.string.import_as_ask),
+        "pdf" to stringResource(R.string.import_as_pdf),
+        "note" to stringResource(R.string.import_as_note),
+    )
+    return listOf(
+        PrefGroup(
+            listOf(
+                choiceItem(stringResource(R.string.pref_home_opens_to), opens, p.homeOpensTo) { s.updateHome(p.copy(homeOpensTo = it)) },
+                checksItem(
+                    stringResource(R.string.pref_sidebar_sections),
+                    sections.map { (label, on, _) -> label to on },
+                    sections.filter { it.second }.joinToString(", ") { it.first }.ifEmpty { null },
+                ) { i -> s.updateHome(sections[i].third(s.prefs)) },
+                checksItem(
+                    stringResource(R.string.pref_switcher_layouts),
+                    layouts.map { (l, label) -> label to (l in p.switcherLayouts) },
+                    layouts.filter { it.first in p.switcherLayouts }.joinToString(", ") { it.second },
+                ) { i ->
+                    // The switcher keeps at least one layout.
+                    val l = layouts[i].first
+                    val now = s.prefs.switcherLayouts
+                    val next = if (l in now) now - l else now + l
+                    if (next.isNotEmpty()) s.updateHome(s.prefs.copy(switcherLayouts = ExplorerLayout.entries.filter { it in next }))
+                },
+            ),
+        ),
+        PrefGroup(
+            buildList {
+                add(choiceItem(stringResource(R.string.pref_tapping_file), listOf(false to stringResource(R.string.tap_opens), true to stringResource(R.string.tap_previews)), p.tapPreviews) {
+                    s.updateHome(p.copy(tapPreviews = it))
+                })
+                add(choiceItem(stringResource(R.string.pref_dates), dates, p.dateStyle) { s.updateHome(p.copy(dateStyle = it)) })
+                add(switchItem(stringResource(R.string.pref_show_folder_counts), p.showFolderCounts) { s.updateHome(p.copy(showFolderCounts = it)) })
+                add(switchItem(stringResource(R.string.pref_show_extensions_title), p.showExtensions, stringResource(R.string.pref_show_extensions_desc)) {
+                    s.updateHome(p.copy(showExtensions = it))
+                })
+                // Colour names live in the notes folder, so there are none to edit without one.
+                if (e.browseRoot != null) {
+                    val named = e.colorNames.keys.take(6)
+                    add(
+                        navItem(
+                            stringResource(R.string.pref_colour_names),
+                            stringResource(R.string.pref_colour_names_desc),
+                            trailing = if (named.isEmpty()) null else ({ ColourDots(named) }),
+                        ) { s.open(PrefCategory.HOME, PrefSub.COLOUR_NAMES) },
+                    )
+                }
+            },
+            caption = stringResource(R.string.pref_files),
+        ),
+        PrefGroup(
+            listOf(
+                choiceItem(stringResource(R.string.pref_keep_deleted), trash, p.trashDays) { s.updateHome(p.copy(trashDays = it)) },
+                choiceItem(stringResource(R.string.pref_import_pdfs), pdfs, p.importPdfAs) { s.updateHome(p.copy(importPdfAs = it)) },
+                switchItem(stringResource(R.string.pref_pdf_heading_bookmarks), p.pdfHeadingBookmarks, stringResource(R.string.pref_bookmarks_desc)) {
+                    s.updateHome(p.copy(pdfHeadingBookmarks = it))
+                },
+            ),
+            caption = stringResource(R.string.pref_trash_pdfs),
+        ),
+    )
+}
+
+/** A few named colours in a row, as the Colour names row's preview. */
+@Composable
+private fun ColourDots(colours: List<Rgba>) {
+    val palette = LocalPalette.current
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        colours.forEach { c -> Box(Modifier.size(12.dp).clip(CircleShape).background(codeTint(c, palette))) }
+    }
+}
+
+/** The colours files are marked with, each with its name; a tap renames or forgets one. */
+@Composable
+private fun ColourNamesPage(e: Editor, onBack: () -> Unit) {
+    val palette = LocalPalette.current
+    var naming by remember { mutableStateOf<Rgba?>(null) }
+    naming?.let { c -> ColorNameDialog(e, c) { naming = null } }
+    var picking by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(Modifier.widthIn(max = 680.dp).fillMaxWidth().padding(bottom = 48.dp)) {
+            PrefPageTitle(stringResource(R.string.pref_colour_names), onBack)
+            val rows = e.colorNames.entries.sortedBy { it.value.lowercase() }.map { (c, name) ->
+                PrefItem(name) {
+                    PrefRow(onClick = { naming = c }, role = Role.Button) {
+                        Box(Modifier.size(16.dp).clip(CircleShape).background(codeTint(c, palette)))
+                        Spacer(Modifier.width(14.dp))
+                        PrefLabel(name, modifier = Modifier.weight(1f))
+                        Icon(XnotesIcons.edit, null, tint = palette.textDim.toComposeColor(), modifier = Modifier.size(18.dp))
+                    }
+                }
+            } + PrefItem(stringResource(R.string.name_a_colour)) {
+                Box {
+                    AddRow(stringResource(R.string.name_a_colour)) { picking = true }
+                    DropdownMenu(expanded = picking, onDismissRequest = { picking = false }) {
+                        ColorCodeMenuContent { c -> picking = false; if (c != null) naming = c }
+                    }
+                }
+            }
+            PrefCard(rows)
+            Text(
+                stringResource(R.string.pref_colour_names_hint),
+                color = palette.textDim.toComposeColor(),
+                fontSize = 12.5.sp,
+                lineHeight = 17.sp,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp),
+            )
+        }
     }
 }
