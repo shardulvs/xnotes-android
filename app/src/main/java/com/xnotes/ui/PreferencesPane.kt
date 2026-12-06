@@ -337,10 +337,11 @@ fun PreferencesPane(
                 }
             }
             Text(
-                stringResource(R.string.pref_next_note_named, "${editor.newNoteStem(emptySet())}.xnote"),
+                stringResource(R.string.pref_next_note_named, editor.newNoteStem(emptySet()) + if (prefs.newNotesAsPdf) ".pdf" else ".xnote"),
                 color = palette.textDim.toComposeColor(),
                 fontSize = 12.sp,
             )
+            CheckRow(stringResource(R.string.pref_new_notes_as_pdf), prefs.newNotesAsPdf) { update(prefs.copy(newNotesAsPdf = it)) }
 
             HorizontalDivider(color = palette.border.toComposeColor())
             SectionTitle(stringResource(R.string.pref_page))

@@ -130,6 +130,11 @@ class SettingsTest {
         assertTrue(back.prefs.hidePageBorders)
     }
 
+    @Test fun newNotesAsPdfRoundTripsAndDefaultsOff() {
+        assertFalse(Settings.fromJson(Settings().toJson()).prefs.newNotesAsPdf)
+        assertTrue(Settings.fromJson(Settings(prefs = Preferences(newNotesAsPdf = true)).toJson()).prefs.newNotesAsPdf)
+    }
+
     @Test fun theSpeedPensSmoothingAndTopSpeedRoundTrip() {
         val speed = com.xnotes.core.tools.ToolDefaults.configFor(Tool.SPEED).copy(speedSmoothing = 0.6, speedTop = 0.9)
         val back = Settings.fromJson(Settings(tools = mapOf(Tool.SPEED to speed)).toJson()).configFor(Tool.SPEED)

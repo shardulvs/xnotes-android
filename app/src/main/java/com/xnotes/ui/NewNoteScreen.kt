@@ -44,6 +44,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -61,6 +62,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -238,6 +240,8 @@ internal fun NewNoteScreen(
         val covers = remember(all) { all.filter { it.template.kind == TemplateKind.COVER } }
         val coverOnly = coverEdit != null
         var coverOn by remember { mutableStateOf(coverOnly) }
+        // Saved as an xnotes PDF instead of a .xnote; starts as Preferences says.
+        var asPdf by remember { mutableStateOf(prefs.newNotesAsPdf) }
         var coverStyle by remember { mutableStateOf(coverEdit?.current ?: PageStyle(template = covers.firstOrNull()?.key)) }
         var face by remember { mutableStateOf(if (coverOnly) Face.COVER else Face.PAGES) }
         // Generate using AI takes the gallery's place; the note keeps showing the face it styles.
@@ -304,7 +308,7 @@ internal fun NewNoteScreen(
                 return
             }
             if (!canCreate) return
-            onCreate(name.text, Editor.NewNoteSetup(pageMm.first, pageMm.second, style, coverStyle.takeIf { hasCover }))
+            onCreate(name.text, Editor.NewNoteSetup(pageMm.first, pageMm.second, style, coverStyle.takeIf { hasCover }, asPdf))
         }
 
         fun setOrientation(o: Orientation) {
@@ -853,6 +857,21 @@ internal fun NewNoteScreen(
                             // The line under the name shows only while it is being edited.
                             Box(Modifier.widthIn(max = 480.dp).fillMaxWidth().height(2.dp).background(if (nameFocused) accent else Color.Transparent))
                             if (error != null) Text(error, color = palette.danger.toComposeColor(), fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                        }
+                        if (!coverOnly) {
+                            val pdfLabel = stringResource(R.string.save_as_pdf)
+                            Row(
+                                Modifier
+                                    .clip(MaterialTheme.shapes.small)
+                                    .toggleable(value = asPdf, enabled = !busy, role = Role.Switch) { asPdf = it }
+                                    .semantics(mergeDescendants = true) { contentDescription = pdfLabel }
+                                    .padding(horizontal = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(stringResource(if (wide) R.string.save_as_pdf else R.string.save_as_pdf_short), color = text, fontSize = 14.sp)
+                                Switch(checked = asPdf, onCheckedChange = null, enabled = !busy)
+                            }
                         }
                         Button(
                             onClick = { create() },

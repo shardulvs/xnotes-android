@@ -434,6 +434,9 @@
     <string name="no_notes_match">没有与“%1$s”匹配的笔记。</string>
     <string name="save">保存</string>
     <string name="create">创建</string>
+    <string name="save_as_pdf">保存为 PDF</string>
+    <string name="save_as_pdf_short">PDF</string>
+    <string name="pref_new_notes_as_pdf">新笔记创建为 PDF</string>
     <string name="err_save_that_note">无法保存该笔记。</string>
     <string name="err_pdf_password">该 PDF 受密码保护，xnotes 无法打开。</string>
     <string name="err_create_folder">无法创建该文件夹。</string>
