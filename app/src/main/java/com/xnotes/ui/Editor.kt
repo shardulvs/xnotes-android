@@ -5170,12 +5170,28 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return createNoteFile(treeUri, parentDocId, name) { codec.write(blank, it) }
     }
 
-    /** What the New note screen chose: the page size in mm, every page's style, and the cover's when there is one. */
-    class NewNoteSetup(val widthMm: Double, val heightMm: Double, val style: PageStyle, val cover: PageStyle?)
+    /** What the New note screen chose: the page size in mm, every page's style, the cover's when there is one,
+     *  and whether the note is saved as an xnotes PDF instead of a `.xnote`. */
+    class NewNoteSetup(
+        val widthMm: Double,
+        val heightMm: Double,
+        val style: PageStyle,
+        val cover: PageStyle?,
+        val asPdf: Boolean = false,
+    )
 
-    /** Creates a `.xnote` under [parentDocId] as [setup] describes, a cover first when it has one; returns its URI, or null. IO. */
+    /** Creates a note under [parentDocId] as [setup] describes: a `.xnote`, or with [NewNoteSetup.asPdf] an
+     *  xnotes PDF carrying it. Returns its URI, or null. IO. */
     fun createNoteFile(treeUri: String, parentDocId: String, rawName: String, setup: NewNoteSetup): String? {
-        val name = uniqueDocumentName(treeUri, parentDocId, rawName, com.xnotes.core.util.DocumentKind.NOTE)
+        val doc = newNoteDocument(setup)
+        val kind = if (setup.asPdf) DocumentKind.PDF else DocumentKind.NOTE
+        val name = uniqueDocumentName(treeUri, parentDocId, rawName, kind)
+        return if (setup.asPdf) createXnotesPdfFile(treeUri, parentDocId, name, doc)
+        else createNoteFile(treeUri, parentDocId, name) { codec.write(doc, it) }
+    }
+
+    /** The blank note [setup] describes, a cover first when it has one. Its templates are embedded; nothing is written. */
+    private fun newNoteDocument(setup: NewNoteSetup): Document {
         val dpi = PageSize.DEFAULT_DPI
         val w = PageSize.mmToPx(setup.widthMm, dpi)
         val h = PageSize.mmToPx(setup.heightMm, dpi)
@@ -5189,7 +5205,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             TemplateLibrary.embed(doc, style.template, imageDir)
             doc.pages.add(0, cover)
         }
-        return createNoteFile(treeUri, parentDocId, name) { codec.write(doc, it) }
+        return doc
     }
 
     /** Imports the PDF at [pdfFile] into a new `.xnote` under [parentDocId] (named after [rawName]);
@@ -6169,14 +6185,20 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** [forkNote] for an xnotes PDF. Its fork is one too, so it is written as an export with the note inside. */
     private fun forkPdf(root: String, parentId: String, doc: Document, title: String): Fork? {
         val name = forkName(root, parentId, title, DocumentKind.PDF)
-        val pdf = java.io.File.createTempFile("fork", ".pdf", saveTmpDir)
+        return createXnotesPdfFile(root, parentId, name, doc)?.let { Fork(it, name) }
+    }
+
+    /** Writes [doc] as a new xnotes PDF named [name] under [parentId]; returns its URI, or null with nothing left behind. IO. */
+    private fun createXnotesPdfFile(root: String, parentId: String, name: String, doc: Document): String? {
+        val pdf = java.io.File.createTempFile("new", ".pdf", saveTmpDir)
         try {
             if (!writeXnotesPdf(doc, name, pdf)) return null
-            val forked = createNoteFile(root, parentId, name, PDF_MIME) { out ->
+            val uri = createNoteFile(root, parentId, name, PDF_MIME) { out ->
                 java.io.FileInputStream(pdf).use { it.copyTo(out, copyBuffer) }
             } ?: return null
-            rememberStamp(forked)
-            return Fork(forked, name)
+            rememberStamp(uri)
+            com.xnotes.platform.PdfExports.fresh(uri) // its pages are level with its note from the start
+            return uri
         } finally {
             pdf.delete()
         }

@@ -640,6 +640,9 @@
     <string name="no_notes_match">No notes match “%1$s”.</string>
     <string name="save">Save</string>
     <string name="create">Create</string>
+    <string name="save_as_pdf">Save as PDF</string>
+    <string name="save_as_pdf_short">PDF</string>
+    <string name="pref_new_notes_as_pdf">Create new notes as PDFs</string>
     <string name="err_save_that_note">Couldn’t save that note.</string>
     <string name="err_pdf_password">That PDF is password-protected, which xnotes can’t open.</string>
     <string name="err_create_folder">Couldn’t create that folder.</string>
