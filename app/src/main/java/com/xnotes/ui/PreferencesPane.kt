@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -605,42 +606,6 @@ fun PreferencesPane(
 
             HorizontalDivider(color = palette.border.toComposeColor())
             SectionTitle(stringResource(R.string.pref_toolbar))
-            // The look, like the swatch count below, is one setting for both bars.
-            val look = prefs.toolbarLook
-            FieldLabel(stringResource(R.string.pref_toolbar_style))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Chip(stringResource(R.string.toolbar_docked), !look.floating) { updateHome(prefs.copy(toolbarLook = look.copy(floating = false))) }
-                Chip(stringResource(R.string.toolbar_floating), look.floating) { updateHome(prefs.copy(toolbarLook = look.copy(floating = true))) }
-            }
-            FieldLabel(stringResource(R.string.pref_toolbar_position))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((position, label) in listOf(
-                    ToolbarPosition.TOP to R.string.edge_top,
-                    ToolbarPosition.BOTTOM to R.string.edge_bottom,
-                    ToolbarPosition.LEFT to R.string.edge_left,
-                    ToolbarPosition.RIGHT to R.string.edge_right,
-                )) {
-                    Chip(stringResource(label), look.position == position) { updateHome(prefs.copy(toolbarLook = look.copy(position = position))) }
-                }
-            }
-            FieldLabel(stringResource(R.string.pref_toolbar_size))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for ((size, label) in listOf(
-                    ToolbarSize.COMPACT to R.string.toolbar_size_compact,
-                    ToolbarSize.REGULAR to R.string.toolbar_size_regular,
-                    ToolbarSize.COMFORTABLE to R.string.toolbar_size_comfortable,
-                )) {
-                    Chip(stringResource(label), look.size == size) { updateHome(prefs.copy(toolbarLook = look.copy(size = size))) }
-                }
-            }
-            FieldLabel(stringResource(R.string.pref_toolbar_colours_n, editor.toolbarColorCount))
-            Slider(
-                value = editor.toolbarColorCount.toFloat(),
-                onValueChange = { editor.applyToolbarColorCount(Math.round(it)) },
-                valueRange = 1f..InkPalette.MAX_SWATCHES.toFloat(),
-                steps = InkPalette.MAX_SWATCHES - 2,
-                modifier = Modifier.width(280.dp),
-            )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -653,6 +618,25 @@ fun PreferencesPane(
                         applyEdited(if (canvasTab) ToolbarLayout.CANVAS_DEFAULT else ToolbarLayout.DEFAULT)
                     },
                 ) { Text(stringResource(R.string.reset), fontSize = 13.sp) }
+            }
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                if (maxWidth >= 760.dp) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SectionTitle(stringResource(R.string.preview))
+                            ToolbarLayoutPreview(layout, prefs.toolbarLook, editor.toolbarColors.take(editor.toolbarColorCount))
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            ToolbarAppearance(editor, prefs, ::updateHome)
+                        }
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        SectionTitle(stringResource(R.string.preview))
+                        ToolbarLayoutPreview(layout, prefs.toolbarLook, editor.toolbarColors.take(editor.toolbarColorCount))
+                        ToolbarAppearance(editor, prefs, ::updateHome)
+                    }
+                }
             }
             Text(
                 stringResource(R.string.pref_toolbar_help),
@@ -767,6 +751,47 @@ fun PreferencesPane(
             delay(16L)
         }
     }
+}
+
+/** The position, style, size and swatch count are shared by both bars. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ToolbarAppearance(editor: Editor, prefs: Preferences, updateHome: (Preferences) -> Unit) {
+    val look = prefs.toolbarLook
+    FieldLabel(stringResource(R.string.pref_toolbar_style))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Chip(stringResource(R.string.toolbar_docked), !look.floating) { updateHome(prefs.copy(toolbarLook = look.copy(floating = false))) }
+        Chip(stringResource(R.string.toolbar_floating), look.floating) { updateHome(prefs.copy(toolbarLook = look.copy(floating = true))) }
+    }
+    FieldLabel(stringResource(R.string.pref_toolbar_position))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((position, label) in listOf(
+            ToolbarPosition.TOP to R.string.edge_top,
+            ToolbarPosition.BOTTOM to R.string.edge_bottom,
+            ToolbarPosition.LEFT to R.string.edge_left,
+            ToolbarPosition.RIGHT to R.string.edge_right,
+        )) {
+            Chip(stringResource(label), look.position == position) { updateHome(prefs.copy(toolbarLook = look.copy(position = position))) }
+        }
+    }
+    FieldLabel(stringResource(R.string.pref_toolbar_size))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((size, label) in listOf(
+            ToolbarSize.COMPACT to R.string.toolbar_size_compact,
+            ToolbarSize.REGULAR to R.string.toolbar_size_regular,
+            ToolbarSize.COMFORTABLE to R.string.toolbar_size_comfortable,
+        )) {
+            Chip(stringResource(label), look.size == size) { updateHome(prefs.copy(toolbarLook = look.copy(size = size))) }
+        }
+    }
+    FieldLabel(stringResource(R.string.pref_toolbar_colours_n, editor.toolbarColorCount))
+    Slider(
+        value = editor.toolbarColorCount.toFloat(),
+        onValueChange = { editor.applyToolbarColorCount(Math.round(it)) },
+        valueRange = 1f..InkPalette.MAX_SWATCHES.toFloat(),
+        steps = InkPalette.MAX_SWATCHES - 2,
+        modifier = Modifier.width(280.dp),
+    )
 }
 
 @Composable
