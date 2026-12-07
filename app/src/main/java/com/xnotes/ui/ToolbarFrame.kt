@@ -99,7 +99,7 @@ internal val LocalBar = staticCompositionLocalOf { barMetrics(ToolbarSize.REGULA
 internal val LocalMenuOffset = compositionLocalOf { DpOffset.Zero }
 
 /** How far a floating bar sits in from the canvas edge. */
-private val FLOAT_MARGIN = 8.dp
+internal val FLOAT_MARGIN = 8.dp
 
 /** What a floating bar covers of the canvas, for overlays that must stay out from under it. */
 internal val LocalToolbarCover = compositionLocalOf { PaddingValues(0.dp) }
@@ -328,7 +328,7 @@ private fun edgeCover(position: ToolbarPosition, depth: Dp, strip: Dp): PaddingV
 }
 
 /** Where a bar on [position] sits in its pane. */
-private fun edgeOf(position: ToolbarPosition): Alignment = when (position) {
+internal fun edgeOf(position: ToolbarPosition): Alignment = when (position) {
     ToolbarPosition.TOP -> Alignment.TopCenter
     ToolbarPosition.BOTTOM -> Alignment.BottomCenter
     ToolbarPosition.LEFT -> AbsoluteAlignment.CenterLeft

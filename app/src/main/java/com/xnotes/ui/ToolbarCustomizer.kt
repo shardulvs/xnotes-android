@@ -7,6 +7,8 @@ import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -14,15 +16,19 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -36,18 +42,80 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xnotes.R
+import com.xnotes.core.model.Rgba
 import com.xnotes.core.tools.ToolbarItem
 import com.xnotes.core.tools.ToolbarLayout
 import com.xnotes.core.tools.ToolbarSection
+import com.xnotes.settings.ToolbarLook
 import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
+
+/** A miniature pane, using the real toolbar frame and the chosen layout without arming tools. */
+@Composable
+internal fun ToolbarLayoutPreview(layout: ToolbarLayout, look: ToolbarLook, colours: List<Rgba>) {
+    val palette = LocalPalette.current
+    val shape = MaterialTheme.shapes.medium
+    val configuration = LocalConfiguration.current
+    val screenWidth = configuration.screenWidthDp.coerceAtLeast(1)
+    val screenHeight = configuration.screenHeightDp.coerceAtLeast(1)
+    val density = LocalDensity.current
+    BoxWithConstraints(
+        Modifier.widthIn(max = 560.dp).heightIn(max = 360.dp)
+            .aspectRatio(screenWidth.toFloat() / screenHeight).clip(shape)
+            .background(palette.paper.toComposeColor())
+            .border(1.dp, palette.border.toComposeColor(), shape),
+    ) {
+        // Scale the real bar along with the pane so the buttons do not become disproportionately large.
+        val scale = minOf(maxWidth.value / screenWidth, maxHeight.value / screenHeight, 1f)
+        if (scale <= 0f) return@BoxWithConstraints
+        CompositionLocalProvider(
+            LocalDensity provides Density(density.density * scale, density.fontScale),
+            LocalToolbarLook provides look,
+            LocalToolbarMove provides null,
+        ) {
+            Box(Modifier.align(edgeOf(look.position)).padding(if (look.floating) FLOAT_MARGIN else 0.dp)) {
+                ToolbarFrame {
+                    val bar = LocalBar.current
+                    layout.visibleSections.forEachIndexed { index, section ->
+                        if (index > 0) Separator()
+                        for (entry in section.visibleEntries) {
+                            if (entry.item == ToolbarItem.COLORS) {
+                                for (colour in colours) {
+                                    Box(Modifier.size(bar.button), contentAlignment = Alignment.Center) {
+                                        Box(Modifier.size(bar.swatch).background(colour.toComposeColor(), CircleShape))
+                                    }
+                                }
+                            } else {
+                                Box(Modifier.size(bar.button), contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        itemIcon(entry.item), stringResource(entry.item.labelRes),
+                                        tint = palette.textDim.toComposeColor(), modifier = Modifier.size(bar.icon),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (layout.visibleSections.isNotEmpty()) Separator()
+                    Box(Modifier.size(bar.button), contentAlignment = Alignment.Center) {
+                        Icon(
+                            XnotesIcons.settings, stringResource(R.string.settings),
+                            tint = palette.textDim.toComposeColor(), modifier = Modifier.size(bar.icon),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 /**
  * The toolbar customizer, rendered inline inside Preferences. Each section is a bordered card whose
