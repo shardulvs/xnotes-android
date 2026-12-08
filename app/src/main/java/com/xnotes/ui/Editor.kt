@@ -10624,12 +10624,15 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     // sends a Lenovo code per gesture (600-604), nearly always as a lone up.
     // Redmi Smart Pen sends its two buttons as the plain page keys, so 92/93 stay claimable by a
     // hardware keyboard: an unmapped button falls through and still pages the note. Its page down
-    // is the second button; every other code is the first.
-    private val penButtonTapKeycodes = setOf(333, 600, 601, 602, 603, 604, 92, 93)
+    // is the second button. HUAWEI M-Pencil Pro sends a squeeze as 791 and a press of its back
+    // button as 793, each one down and up together whatever the hold, from its "Mouse" device; the
+    // back button is the second button. Every other code is the first.
+    private val penButtonTapKeycodes = setOf(333, 600, 601, 602, 603, 604, 92, 93, 791, 793)
+    private val penButton2TapKeycodes = setOf(android.view.KeyEvent.KEYCODE_PAGE_DOWN, 793)
     private var penTapDownCode = 0
     private fun onPenButtonTapKey(e: android.view.KeyEvent): Boolean {
         val action =
-            if (e.keyCode == android.view.KeyEvent.KEYCODE_PAGE_DOWN) preferences.stylusButton2Tap else preferences.stylusButtonTap
+            if (e.keyCode in penButton2TapKeycodes) preferences.stylusButton2Tap else preferences.stylusButtonTap
         if (action == "none") return false
         when (e.action) {
             android.view.KeyEvent.ACTION_DOWN -> {
