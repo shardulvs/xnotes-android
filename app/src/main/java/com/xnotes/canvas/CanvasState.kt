@@ -768,85 +768,34 @@ class CanvasState(
      * Single = one page per row, Double = pairs (1-2, 3-4, …), Cover = the first page
      * alone, then pairs (2-3, 4-5, …) so facing pages line up like a book.
      */
-    fun rowRanges(): List<IntRange> {
-        val n = document.pages.size
-        if (n == 0) return emptyList()
-        return when (viewingMode) {
-            ViewingMode.SINGLE -> (0 until n).map { it..it }
-            ViewingMode.DOUBLE -> (0 until n step 2).map { it..min(it + 1, n - 1) }
-            ViewingMode.COVER -> buildList {
-                add(0..0)
-                var i = 1
-                while (i < n) {
-                    add(i..min(i + 1, n - 1))
-                    i += 2
-                }
-            }
-        }
-    }
+    fun rowRanges(): List<IntRange> = PageStripLayout.rowRanges(document.pages.size, viewingMode)
 
     /** The layout row containing [pageIndex]. */
-    fun rowOf(pageIndex: Int): IntRange {
-        val last = document.pages.lastIndex
-        val i = pageIndex.coerceIn(0, last)
-        return when (viewingMode) {
-            ViewingMode.SINGLE -> i..i
-            ViewingMode.DOUBLE -> (i - i % 2).let { it..min(it + 1, last) }
-            ViewingMode.COVER ->
-                if (i == 0) 0..0 else (if (i % 2 == 1) i else i - 1).let { it..min(it + 1, last) }
-        }
-    }
+    fun rowOf(pageIndex: Int): IntRange = PageStripLayout.rowOf(pageIndex, document.pages.size, viewingMode)
 
     fun relayout() {
         sharpGen++ // page layout / viewport size changed: the sharp viewport must re-render
         val pages = document.pages
+        val layout = PageStripLayout.compute(
+            pageCount = pages.size,
+            viewingMode = viewingMode,
+            verticalScroll = verticalScroll,
+            sideMargin = sideMargin,
+            vertMargin = vertMargin,
+            pageGap = pageGap,
+            widthAt = { displayW(pages[it]) },
+            heightAt = { displayH(pages[it]) },
+        )
+        pageRects = layout.pageRects
+        contentW = layout.contentW
+        contentH = layout.contentH
+        indexOfPage.clear()
         if (pages.isEmpty()) {
-            pageRects = emptyList()
-            indexOfPage.clear()
-            contentW = 2 * sideMargin
-            contentH = 2 * vertMargin
             currentRow = 0
             return
         }
-        // Rects hold the pages' display footprints — rotation swaps their width/height. A row's
-        // pages sit side by side, vertically centred within their row so facing pages align.
-        val rows = rowRanges()
-        val rowWidths = rows.map { r -> r.sumOf { displayW(pages[it]) } + (r.last - r.first) * pageGap }
-        val rowHeights = rows.map { r -> r.maxOf { displayH(pages[it]) } }
-        val rects = arrayOfNulls<Rect>(pages.size)
-        if (verticalScroll) {
-            // Rows stack top-down, centred against the widest row.
-            val maxW = rowWidths.max()
-            var y = vertMargin
-            for ((ri, row) in rows.withIndex()) {
-                var x = sideMargin + (maxW - rowWidths[ri]) / 2.0
-                for (i in row) {
-                    rects[i] = Rect(x, y + (rowHeights[ri] - displayH(pages[i])) / 2.0, displayW(pages[i]), displayH(pages[i]))
-                    x += displayW(pages[i]) + pageGap
-                }
-                y += rowHeights[ri] + pageGap
-            }
-            contentW = maxW + 2 * sideMargin
-            contentH = (y - pageGap) + vertMargin
-        } else {
-            // Paginated: rows run left-to-right in one strip, each top-aligned below the margin.
-            val maxH = rowHeights.max()
-            var x = sideMargin
-            for ((ri, row) in rows.withIndex()) {
-                var rx = x
-                for (i in row) {
-                    rects[i] = Rect(rx, vertMargin + (rowHeights[ri] - displayH(pages[i])) / 2.0, displayW(pages[i]), displayH(pages[i]))
-                    rx += displayW(pages[i]) + pageGap
-                }
-                x += rowWidths[ri] + pageGap
-            }
-            contentW = (x - pageGap) + sideMargin
-            contentH = maxH + 2 * vertMargin
-        }
-        pageRects = rects.map { it!! }
-        indexOfPage.clear()
         for (i in pages.indices) indexOfPage[pages[i]] = i
-        currentRow = currentRow.coerceIn(0, rows.lastIndex)
+        currentRow = currentRow.coerceIn(0, layout.rows.lastIndex)
         clampScroll()
     }
 
