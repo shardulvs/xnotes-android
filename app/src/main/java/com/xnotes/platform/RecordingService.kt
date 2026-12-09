@@ -31,13 +31,18 @@ class RecordingService : Service() {
             ACTION_RESUME -> com.xnotes.ui.AudioRecording.resume()
             ACTION_STOP -> com.xnotes.ui.AudioRecording.stop()
             else -> {
+                ensureChannel(this)
                 val state = com.xnotes.ui.AudioRecording.notice()
-                if (state == null) {
-                    stopSelf()
-                    return START_NOT_STICKY
-                }
                 val type = if (Build.VERSION.SDK_INT >= 30) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
-                ServiceCompat.startForeground(this, NOTIFICATION_ID, build(this, state), type)
+                // Once started via startForegroundService, startForeground must run even if recording
+                // already stopped before onStartCommand delivered, else Android throws an exception.
+                val shown = runCatching {
+                    ServiceCompat.startForeground(this, NOTIFICATION_ID, build(this, state ?: Notice("", 0L, paused = false)), type)
+                }.isSuccess
+                if (!shown || state == null) {
+                    if (shown) ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                }
             }
         }
         return START_NOT_STICKY
