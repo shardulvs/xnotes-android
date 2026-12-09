@@ -219,7 +219,7 @@ object PdfExports {
         tasks.incrementAndGet()
         worker.execute {
             try {
-                runCatching(task)
+                runCatching(task).onFailure { android.util.Log.e("xnotes.save", "pdf export worker failed", it) }
             } finally {
                 if (tasks.decrementAndGet() == 0) service?.finish()
             }
