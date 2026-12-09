@@ -23,6 +23,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.zip.ZipInputStream
 
 class FlowXmlTest {
@@ -357,5 +358,90 @@ class FlowXmlTest {
         assertEquals(null, back[3].quote)
         assertEquals(null, back[4].quote?.kind)
         assertNotNull(back[4].quote)
+    }
+
+    @Test
+    fun streamReadIntoFileAndWriteToMatchBytes() {
+        val flow = TextFlow().apply {
+            margins = FlowMargins(18.0, 20.0, 14.0, 22.0)
+            paragraphs.add(
+                Paragraph(
+                    mutableListOf(
+                        Run("Hello "),
+                        Run("world", CharStyle(bold = true, color = Rgba(0xAA, 0x22, 0x11))),
+                    ),
+                    align = ParaAlign.CENTER,
+                    list = ListKind.BULLET,
+                ),
+            )
+            paragraphs.add(Paragraph(mutableListOf(Run("code line")), codeLang = "kotlin"))
+        }
+        val tmp = File.createTempFile("flow-stream", ".xml")
+        try {
+            tmp.bufferedWriter(Charsets.UTF_8).use { FlowXml.writeTo(flow, it) }
+            val loaded = TextFlow()
+            FlowXml.readInto(loaded, tmp)
+            assertEquals(flow.margins, loaded.margins)
+            assertEquals(2, loaded.paragraphs.size)
+            assertEquals(ParaAlign.CENTER, loaded.paragraphs[0].align)
+            assertEquals(ListKind.BULLET, loaded.paragraphs[0].list)
+            assertEquals(listOf("Hello ", "world"), loaded.paragraphs[0].runs.map { it.text })
+            assertTrue(loaded.paragraphs[0].runs[1].style.bold)
+            assertEquals("kotlin", loaded.paragraphs[1].codeLang)
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    @Test
+    fun streamTwoPassResolvesStylesAfterBody() {
+        val xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <office:document-content
+             xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+             xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+             xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+             xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"
+             xmlns:xnotes="urn:xnotes:flow:1.0">
+             <office:body><office:text>
+              <text:p text:style-name="P1"><text:span text:style-name="T1">Hi</text:span></text:p>
+             </office:text></office:body>
+             <office:automatic-styles>
+              <style:style style:name="T1" style:family="text">
+               <style:text-properties fo:font-weight="bold"/>
+              </style:style>
+              <style:style style:name="P1" style:family="paragraph">
+               <style:paragraph-properties fo:text-align="end"/>
+              </style:style>
+             </office:automatic-styles>
+            </office:document-content>
+        """.trimIndent()
+        val loaded = TextFlow()
+        FlowXml.readInto(loaded, xml.toByteArray(Charsets.UTF_8))
+        val para = loaded.paragraphs.single()
+        assertEquals(ParaAlign.RIGHT, para.align)
+        assertTrue(para.runs.single().style.bold)
+        assertEquals("Hi", para.runs.single().text)
+    }
+
+    @Test
+    fun malformedStreamLeavesExistingFlowUntouchedAndCapsSpaceRun() {
+        val flow = TextFlow().apply {
+            paragraphs.add(Paragraph(mutableListOf(Run("keep me"))))
+        }
+        FlowXml.readInto(flow, "<office:document-content><unclosed".toByteArray(Charsets.UTF_8))
+        assertEquals(1, flow.paragraphs.size)
+        assertEquals("keep me", flow.paragraphs.single().runs.single().text)
+
+        val giantSpaces = """
+            <office:document-content
+             xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+             xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">
+             <office:body><office:text><text:p>a<text:s text:c="9999999"/>b</text:p></office:text></office:body>
+            </office:document-content>
+        """.trimIndent()
+        val capped = TextFlow()
+        FlowXml.readInto(capped, giantSpaces.toByteArray(Charsets.UTF_8))
+        assertEquals("a" + " ".repeat(4096) + "b", capped.paragraphs.single().runs.single().text)
     }
 }

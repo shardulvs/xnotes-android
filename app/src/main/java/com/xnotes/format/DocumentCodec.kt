@@ -211,7 +211,11 @@ class DocumentCodec(
         // The flow lives in its own ODF entry, written only when non-empty (or carrying
         // custom defaults) so untouched notes stay byte-identical to old readers.
         if (!doc.flow.isEmpty || !com.xnotes.core.text.FlowDefaults.of(doc.flow).isEmpty) {
-            zos.putDeflated(FlowXml.ENTRY_NAME, FlowXml.write(doc.flow))
+            zos.putNextEntry(ZipEntry(FlowXml.ENTRY_NAME).apply { method = ZipEntry.DEFLATED })
+            val fw = java.io.BufferedWriter(java.io.OutputStreamWriter(zos, Charsets.UTF_8), 32 * 1024)
+            FlowXml.writeTo(doc.flow, fw)
+            fw.flush()
+            zos.closeEntry()
         }
         // The templates the styles name ride along, so the note draws the same without them installed.
         for ((key, text) in usedTemplates(doc)) {
@@ -788,158 +792,167 @@ class DocumentCodec(
         timing: ReadTiming? = null,
     ): Document {
         var manifest: ParsedManifest? = null
-        var flowBytes: ByteArray? = null
+        var flowFile: File? = null
         var markupBytes: ByteArray? = null
         val templates = HashMap<String, String>()
         val packages = HashMap<String, File>()
         val imageFiles = HashMap<String, File>()
         val audioFiles = HashMap<String, File>()
         var pdfFile: File? = null
-        ZipInputStream(input).use { zis ->
-            var entry: ZipEntry? = zis.nextEntry
-            while (entry != null) {
-                if (!entry.isDirectory) {
-                    val name = entry.name
-                    if (name == "manifest.json") {
-                        // Parsed straight off the zip stream: a dense note's manifest is never
-                        // materialized as bytes, a String, or an org.json DOM (which held a boxed
-                        // wrapper per number and made big notes cost minutes and ~3x their heap).
-                        if (manifest == null) {
-                            val probe = InflateProbe(zis)
-                            val started = System.nanoTime()
-                            manifest = try {
-                                parseManifest(JsonPull(InputStreamReader(probe, Charsets.UTF_8)))
-                            } catch (_: JsonPullException) {
-                                throw XNoteFormatException(NOT_XNOTE)
+        try {
+            ZipInputStream(input).use { zis ->
+                var entry: ZipEntry? = zis.nextEntry
+                while (entry != null) {
+                    if (!entry.isDirectory) {
+                        val name = entry.name
+                        if (name == "manifest.json") {
+                            // Parsed straight off the zip stream: a dense note's manifest is never
+                            // materialized as bytes, a String, or an org.json DOM (which held a boxed
+                            // wrapper per number and made big notes cost minutes and ~3x their heap).
+                            if (manifest == null) {
+                                val probe = InflateProbe(zis)
+                                val started = System.nanoTime()
+                                manifest = try {
+                                    parseManifest(JsonPull(InputStreamReader(probe, Charsets.UTF_8)))
+                                } catch (_: JsonPullException) {
+                                    throw XNoteFormatException(NOT_XNOTE)
+                                }
+                                timing?.inflateMs = probe.nanos / 1_000_000L
+                                timing?.parseMs = (System.nanoTime() - started - probe.nanos) / 1_000_000L
                             }
-                            timing?.inflateMs = probe.nanos / 1_000_000L
-                            timing?.parseMs = (System.nanoTime() - started - probe.nanos) / 1_000_000L
+                        } else if (name == "assets/source.pdf") {
+                            // Never slurp the PDF into memory: stream it to disk (or skip it).
+                            if (pdfDir != null) {
+                                val started = System.nanoTime()
+                                val f = File.createTempFile("src", ".pdf", pdfDir)
+                                FileOutputStream(f).use { zis.copyTo(it) }
+                                pdfFile = f
+                                timing?.assetsMs += (System.nanoTime() - started) / 1_000_000L
+                            }
+                        } else if (name.startsWith("assets/image-")) {
+                            // Stream images to disk too (or skip): a note full of large images must never
+                            // load all their encoded bytes into the heap at once.
+                            if (imageDir != null) {
+                                val started = System.nanoTime()
+                                val f = File.createTempFile("img", null, imageDir)
+                                FileOutputStream(f).use { zis.copyTo(it) }
+                                imageFiles[name] = f
+                                timing?.assetsMs += (System.nanoTime() - started) / 1_000_000L
+                            }
+                        } else if (name.startsWith(AUDIO_ASSET)) {
+                            // A recording streams to disk beside the images; it is played from the file.
+                            if (imageDir != null) {
+                                val started = System.nanoTime()
+                                val f = File.createTempFile("aud", null, imageDir)
+                                FileOutputStream(f).use { zis.copyTo(it) }
+                                audioFiles[name] = f
+                                timing?.assetsMs += (System.nanoTime() - started) / 1_000_000L
+                            }
+                        } else if (name.startsWith(TEMPLATE_ASSET) && name.endsWith(TEMPLATE_EXT)) {
+                            // A packaged template goes to disk like an image, so its pictures never sit in the heap.
+                            val key = name.substring(TEMPLATE_ASSET.length, name.length - TEMPLATE_EXT.length)
+                            if (imageDir != null && TEMPLATE_KEY.matches(key)) {
+                                val f = File.createTempFile("tpl", TEMPLATE_EXT, imageDir)
+                                FileOutputStream(f).use { zis.copyTo(it) }
+                                packages[key] = f
+                            }
+                        } else if (name == FlowXml.ENTRY_NAME) {
+                            // Spool to a temp file and stream-parse so huge flows never keep raw bytes + DOM in RAM.
+                            if (flowFile == null) {
+                                val f = File.createTempFile("flow", ".xml", imageDir ?: pdfDir)
+                                FileOutputStream(f).use { zis.copyTo(it) }
+                                flowFile = f
+                            }
+                        } else if (name == MarkupsXfdf.ENTRY_NAME) {
+                            markupBytes = readAtMost(zis, MarkupsXfdf.MAX_BYTES)
+                        } else if (name.startsWith(TEMPLATE_DIR) && name.endsWith(TEMPLATE_EXT)) {
+                            val key = name.substring(TEMPLATE_DIR.length, name.length - TEMPLATE_EXT.length)
+                            val bytes = readAtMost(zis, TemplateReader.MAX_BYTES)
+                            if (TEMPLATE_KEY.matches(key) && bytes != null) templates[key] = String(bytes, Charsets.UTF_8)
                         }
-                    } else if (name == "assets/source.pdf") {
-                        // Never slurp the PDF into memory: stream it to disk (or skip it).
-                        if (pdfDir != null) {
-                            val started = System.nanoTime()
-                            val f = File.createTempFile("src", ".pdf", pdfDir)
-                            FileOutputStream(f).use { zis.copyTo(it) }
-                            pdfFile = f
-                            timing?.assetsMs += (System.nanoTime() - started) / 1_000_000L
-                        }
-                    } else if (name.startsWith("assets/image-")) {
-                        // Stream images to disk too (or skip): a note full of large images must never
-                        // load all their encoded bytes into the heap at once.
-                        if (imageDir != null) {
-                            val started = System.nanoTime()
-                            val f = File.createTempFile("img", null, imageDir)
-                            FileOutputStream(f).use { zis.copyTo(it) }
-                            imageFiles[name] = f
-                            timing?.assetsMs += (System.nanoTime() - started) / 1_000_000L
-                        }
-                    } else if (name.startsWith(AUDIO_ASSET)) {
-                        // A recording streams to disk beside the images; it is played from the file.
-                        if (imageDir != null) {
-                            val started = System.nanoTime()
-                            val f = File.createTempFile("aud", null, imageDir)
-                            FileOutputStream(f).use { zis.copyTo(it) }
-                            audioFiles[name] = f
-                            timing?.assetsMs += (System.nanoTime() - started) / 1_000_000L
-                        }
-                    } else if (name.startsWith(TEMPLATE_ASSET) && name.endsWith(TEMPLATE_EXT)) {
-                        // A packaged template goes to disk like an image, so its pictures never sit in the heap.
-                        val key = name.substring(TEMPLATE_ASSET.length, name.length - TEMPLATE_EXT.length)
-                        if (imageDir != null && TEMPLATE_KEY.matches(key)) {
-                            val f = File.createTempFile("tpl", TEMPLATE_EXT, imageDir)
-                            FileOutputStream(f).use { zis.copyTo(it) }
-                            packages[key] = f
-                        }
-                    } else if (name == FlowXml.ENTRY_NAME) {
-                        flowBytes = zis.readBytes()
-                    } else if (name == MarkupsXfdf.ENTRY_NAME) {
-                        markupBytes = readAtMost(zis, MarkupsXfdf.MAX_BYTES)
-                    } else if (name.startsWith(TEMPLATE_DIR) && name.endsWith(TEMPLATE_EXT)) {
-                        val key = name.substring(TEMPLATE_DIR.length, name.length - TEMPLATE_EXT.length)
-                        val bytes = readAtMost(zis, TemplateReader.MAX_BYTES)
-                        if (TEMPLATE_KEY.matches(key) && bytes != null) templates[key] = String(bytes, Charsets.UTF_8)
+                        // Anything else is an asset from a newer version: skipped, never buffered.
                     }
-                    // Anything else is an asset from a newer version: skipped, never buffered.
+                    zis.closeEntry()
+                    entry = zis.nextEntry
                 }
-                zis.closeEntry()
-                entry = zis.nextEntry
             }
-        }
 
-        val m = manifest ?: throw XNoteFormatException(NOT_XNOTE)
-        if (!m.formatOk) throw XNoteFormatException(NOT_XNOTE)
+            val m = manifest ?: throw XNoteFormatException(NOT_XNOTE)
+            if (!m.formatOk) throw XNoteFormatException(NOT_XNOTE)
 
-        val doc = Document(dpi = m.dpi)
-        doc.created = m.created
-        doc.templates = templates
-        doc.templatePackages = packages
-        doc.style = m.style
-        doc.margins = m.margins
-        doc.newPageSize = m.newPageSize
+            val doc = Document(dpi = m.dpi)
+            doc.created = m.created
+            doc.templates = templates
+            doc.templatePackages = packages
+            doc.style = m.style
+            doc.margins = m.margins
+            doc.newPageSize = m.newPageSize
 
-        if (m.hasPdf) {
-            doc.pdfFile = pdfFile
-        } else {
-            pdfFile?.delete() // a stray PDF with no manifest flag: don't leak the temp file
-        }
+            if (m.hasPdf) {
+                doc.pdfFile = pdfFile
+            } else {
+                pdfFile?.delete() // a stray PDF with no manifest flag: don't leak the temp file
+            }
 
-        doc.bookmarks.addAll(m.bookmarks)
-        flowBytes?.let { FlowXml.readInto(doc.flow, it) }
+            doc.bookmarks.addAll(m.bookmarks)
+            flowFile?.let { FlowXml.readInto(doc.flow, it) }
 
-        if (m.pages.isEmpty()) {
-            doc.pages.add(Page.blank(PageSize.A4, Orientation.PORTRAIT, m.dpi))
+            if (m.pages.isEmpty()) {
+                doc.pages.add(Page.blank(PageSize.A4, Orientation.PORTRAIT, m.dpi))
+                return doc
+            }
+            doc.pages.addAll(m.pages)
+            if (m.writer < OWN_TEMPLATE_SETTINGS_SINCE) doc.keepBorrowedTemplateSettings()
+            markupBytes?.let { MarkupsXfdf.readInto(doc.pages, it) }
+
+            // Image entries stream out of the zip after the manifest, so image items materialize only
+            // now that their files exist; the recorded index restores each one's z-order slot.
+            for ((page, specs, glue) in m.pageImages) {
+                var dropped = 0
+                for (spec in specs) {
+                    val item = when (spec) {
+                        is PendingImage -> materializeImage(spec, imageFiles)
+                        is PendingAudio -> materializeAudio(spec, audioFiles, m.dpi)
+                    }
+                    if (item == null) {
+                        dropped++
+                    } else {
+                        page.items.add(spec.index - dropped, item)
+                        if (spec is PendingImage) glue.named(item, spec.id)
+                    }
+                }
+            }
+            // A recording whose item did not survive leaves its file behind; nothing else will delete it.
+            val used = m.pageImages.flatMap { it.second }.filterIsInstance<PendingAudio>().map { it.asset }.toSet()
+            for ((name, f) in audioFiles) if (name !in used) f.delete()
+            // Every page's items are in, so connectors can glue to whatever their ends name.
+            for (glue in m.pageGlue) glue.resolve()
+
+            // Ink written before pen-up sample reduction shipped (writer < 43, or no writer field at
+            // all) carries far more samples than the ribbon needs; compact it once at load. In-memory
+            // only — the file shrinks whenever the user next edits and saves.
+            if (m.writer < SIMPLIFIED_SINCE && StrokeSimplify.enabled) {
+                val compactStart = System.nanoTime()
+                doc.compactedOnLoad = true
+                for (page in doc.pages) {
+                    for (item in page.items) {
+                        if (item !is Stroke || item.straight) continue
+                        val slim = StrokeSimplify.simplify(
+                            item.samples, item.geometry().halfWidths, StrokeSimplify.LEGACY_EPS,
+                            item.smoothScale, item.config.directionStrength,
+                        )
+                        if (slim.size != item.samples.size) {
+                            item.setSamples(slim)
+                        }
+                        item.invalidate() // also frees the geometry built for the width channel
+                    }
+                }
+                timing?.compactMs = (System.nanoTime() - compactStart) / 1_000_000L
+            }
             return doc
+        } finally {
+            flowFile?.delete()
         }
-        doc.pages.addAll(m.pages)
-        if (m.writer < OWN_TEMPLATE_SETTINGS_SINCE) doc.keepBorrowedTemplateSettings()
-        markupBytes?.let { MarkupsXfdf.readInto(doc.pages, it) }
-
-        // Image entries stream out of the zip after the manifest, so image items materialize only
-        // now that their files exist; the recorded index restores each one's z-order slot.
-        for ((page, specs, glue) in m.pageImages) {
-            var dropped = 0
-            for (spec in specs) {
-                val item = when (spec) {
-                    is PendingImage -> materializeImage(spec, imageFiles)
-                    is PendingAudio -> materializeAudio(spec, audioFiles, m.dpi)
-                }
-                if (item == null) {
-                    dropped++
-                } else {
-                    page.items.add(spec.index - dropped, item)
-                    if (spec is PendingImage) glue.named(item, spec.id)
-                }
-            }
-        }
-        // A recording whose item did not survive leaves its file behind; nothing else will delete it.
-        val used = m.pageImages.flatMap { it.second }.filterIsInstance<PendingAudio>().map { it.asset }.toSet()
-        for ((name, f) in audioFiles) if (name !in used) f.delete()
-        // Every page's items are in, so connectors can glue to whatever their ends name.
-        for (glue in m.pageGlue) glue.resolve()
-
-        // Ink written before pen-up sample reduction shipped (writer < 43, or no writer field at
-        // all) carries far more samples than the ribbon needs; compact it once at load. In-memory
-        // only — the file shrinks whenever the user next edits and saves.
-        if (m.writer < SIMPLIFIED_SINCE && StrokeSimplify.enabled) {
-            val compactStart = System.nanoTime()
-            doc.compactedOnLoad = true
-            for (page in doc.pages) {
-                for (item in page.items) {
-                    if (item !is Stroke || item.straight) continue
-                    val slim = StrokeSimplify.simplify(
-                        item.samples, item.geometry().halfWidths, StrokeSimplify.LEGACY_EPS,
-                        item.smoothScale, item.config.directionStrength,
-                    )
-                    if (slim.size != item.samples.size) {
-                        item.setSamples(slim)
-                    }
-                    item.invalidate() // also frees the geometry built for the width channel
-                }
-            }
-            timing?.compactMs = (System.nanoTime() - compactStart) / 1_000_000L
-        }
-        return doc
     }
 
     // --- streaming json -> model ---
