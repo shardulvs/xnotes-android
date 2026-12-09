@@ -6,6 +6,7 @@ import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The working session for an infinite canvas: the open document, including edits never written to
@@ -27,15 +28,19 @@ class CanvasSessionStore(private val dir: File, private val codec: CanvasCodec, 
     /** Whether a canvas session exists, so the host knows which editor to restore into. */
     fun exists(): Boolean = docFile.exists()
 
-    fun save(document: InfiniteDocument, writeDocument: Boolean) {
+    fun save(document: InfiniteDocument, writeDocument: Boolean) = locked(dir) {
         runCatching {
             dir.mkdirs()
             if (writeDocument || !docFile.exists()) {
-                val tmp = File(dir, "canvas.xcanvas.tmp")
-                FileOutputStream(tmp).use { codec.write(document, it) }
-                if (!tmp.renameTo(docFile)) {
-                    docFile.delete()
-                    tmp.renameTo(docFile)
+                val tmp = File.createTempFile("canvas", ".xcanvas.tmp", dir)
+                try {
+                    FileOutputStream(tmp).use { codec.write(document, it) }
+                    if (!tmp.renameTo(docFile)) {
+                        docFile.delete()
+                        if (!tmp.renameTo(docFile)) return@runCatching
+                    }
+                } finally {
+                    tmp.delete()
                 }
             }
             val json = JSONObject()
@@ -44,23 +49,38 @@ class CanvasSessionStore(private val dir: File, private val codec: CanvasCodec, 
             json.put("dirty", document.dirty)
             meta.write(json)
         }
+        Unit
     }
 
     /** The stored canvas, or null when there is none or it will not read. */
-    fun load(): InfiniteDocument? = runCatching {
-        if (!docFile.exists()) return null
-        val document = FileInputStream(docFile).use { codec.read(it, imageDir) }
-        val json = meta.read()
-        document.path = json.optString("path", "").ifEmpty { null }
-        document.displayName = json.optString("display_name", "").ifEmpty { null }
-        document.dirty = json.optBoolean("dirty", false)
-        document
-    }.getOrNull()
+    fun load(): InfiniteDocument? = locked(dir) {
+        runCatching {
+            if (!docFile.exists()) return@runCatching null
+            val document = FileInputStream(docFile).use { codec.read(it, imageDir) }
+            val json = meta.read()
+            document.path = json.optString("path", "").ifEmpty { null }
+            document.displayName = json.optString("display_name", "").ifEmpty { null }
+            document.dirty = json.optBoolean("dirty", false)
+            document
+        }.getOrNull()
+    }
 
-    fun clear() {
+    fun clear() = locked(dir) {
         runCatching {
             docFile.delete()
-            meta.write(JSONObject())
+            File(dir, "canvas-session.json").delete()
+        }
+        Unit
+    }
+
+    companion object {
+        private val locks = ConcurrentHashMap<String, Any>()
+
+        /** Serializes session writes, reads, clears and directory drops for [dir]. */
+        fun <T> locked(dir: File, block: () -> T): T {
+            val key = runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath)
+            val lock = locks.getOrPut(key) { Any() }
+            return synchronized(lock) { block() }
         }
     }
 }
