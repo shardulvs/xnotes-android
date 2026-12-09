@@ -6,6 +6,7 @@ import com.xnotes.core.model.PagePattern
 import com.xnotes.core.model.PageSize
 import com.xnotes.core.model.PageStyle
 import com.xnotes.core.model.Rgba
+import com.xnotes.core.model.snapshotAll
 import com.xnotes.core.util.Paths
 import java.util.IdentityHashMap
 
@@ -113,6 +114,17 @@ class InfiniteDocument(
     fun snapshotForWrite(): InfiniteDocument {
         val copy = InfiniteDocument(dpi, path, displayName, dirty, background, waypoints.toMutableList(), lastView, created)
         copy.backing.addAll(backing)
+        return copy
+    }
+
+    /**
+     * Thread-isolated snapshot for off-thread serialization: copies mutable item wrappers and
+     * re-glues connectors while sharing frozen stroke sample buffers, so main-thread item
+     * edits never race the background writer.
+     */
+    internal fun frozenSnapshotForWrite(): InfiniteDocument {
+        val copy = InfiniteDocument(dpi, path, displayName, dirty, background, waypoints.toMutableList(), lastView, created)
+        copy.backing.addAll(backing.snapshotAll())
         return copy
     }
 

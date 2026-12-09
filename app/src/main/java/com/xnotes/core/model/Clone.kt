@@ -8,10 +8,12 @@ import com.xnotes.core.pal.TextMeasurer
  * immutable. [measurer] is needed to lay out a copied text box. Used for copy/paste/duplicate of
  * both items and whole pages (see [Page.deepCopy]).
  */
-fun CanvasItem.deepCopy(measurer: TextMeasurer): CanvasItem = when (this) {
-    is Stroke -> Stroke(this)
+fun CanvasItem.deepCopy(measurer: TextMeasurer): CanvasItem = cloneItem(measurer, detachStrokes = true)
+
+private fun CanvasItem.cloneItem(measurer: TextMeasurer?, detachStrokes: Boolean): CanvasItem = when (this) {
+    is Stroke -> if (detachStrokes) Stroke(this) else shallowSnapshot()
     is ImageItem -> ImageItem(image, rect, orientation, angle, flip, part)
-    is AudioItem -> AudioItem(audio, rect, name, rid, measurer)
+    is AudioItem -> AudioItem(audio, rect, name, rid, measurer ?: this.measurer)
     // The shape is immutable, so the copy can share it; a copy starts covered.
     is TapeItem -> TapeItem(shape, rgba, pattern)
     is TextItem -> copy()
@@ -45,9 +47,17 @@ fun CanvasItem.deepCopy(measurer: TextMeasurer): CanvasItem = when (this) {
  * joins joins the copies, and an end glued to anything left behind goes loose where it was. A lone
  * [deepCopy] of a connector keeps its glue to the originals.
  */
-fun List<CanvasItem>.deepCopyAll(measurer: TextMeasurer): List<CanvasItem> {
+fun List<CanvasItem>.deepCopyAll(measurer: TextMeasurer): List<CanvasItem> = cloneAll(measurer, detachStrokes = true)
+
+/**
+ * Write-only snapshot of these items: copies mutable item wrappers and re-glues connectors while
+ * sharing frozen stroke sample buffers, so off-thread serialization sees consistent state with O(items) work.
+ */
+internal fun List<CanvasItem>.snapshotAll(): List<CanvasItem> = cloneAll(measurer = null, detachStrokes = false)
+
+private fun List<CanvasItem>.cloneAll(measurer: TextMeasurer?, detachStrokes: Boolean): List<CanvasItem> {
     val copies = java.util.IdentityHashMap<CanvasItem, CanvasItem>(size * 2)
-    val out = map { item -> item.deepCopy(measurer).also { copies[item] = it } }
+    val out = map { item -> item.cloneItem(measurer, detachStrokes).also { copies[item] = it } }
     fun regluedTo(e: ConnectorEnd): ConnectorEnd = e.target?.let { t -> copies[t]?.let { ConnectorEnd(e.at, it, e.point) } } ?: e.loose()
     for (c in out) {
         if (c !is ConnectorItem) continue

@@ -125,6 +125,19 @@ class Stroke(
         cuts = src.cuts
     }
 
+    /**
+     * Shallow snapshot for off-thread serialization: shares the immutable [Samples] tuple and
+     * copies mutable item metadata so main-thread moves/locks/groups never race the writer.
+     */
+    internal fun shallowSnapshot(): Stroke =
+        Stroke(tool, config, emptyList(), speedScale, straight, smoothScale).also {
+            it.pts = pts
+            it.cuts = cuts
+            it.locked = locked
+            it.group = group
+            it.sync = sync
+        }
+
     // --- sample access ---
 
     /** Number of raw samples. */
