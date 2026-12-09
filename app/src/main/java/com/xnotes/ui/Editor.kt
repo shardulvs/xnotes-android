@@ -68,13 +68,8 @@ import com.xnotes.core.pal.FontFace
 import com.xnotes.core.pal.Renderer
 import com.xnotes.core.pal.TextMeasurer
 import com.xnotes.core.pdf.MarkupPainter
-import com.xnotes.core.search.SearchCorpus
 import com.xnotes.core.search.SearchHit
-import com.xnotes.core.search.SearchQuery
 import com.xnotes.core.search.SearchResults
-import com.xnotes.core.search.SearchSession
-import com.xnotes.core.search.SearchText
-import com.xnotes.core.search.TypedText
 import com.xnotes.core.search.TypedTexts
 import com.xnotes.core.model.deepCopy
 import com.xnotes.core.model.snapshot
@@ -399,7 +394,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** A commit put a whole new file where this editor may be tracking one: what it knew of the old file is let go. */
     private val pdfReplaced = com.xnotes.platform.PdfExports.Listener { uri, name, before, after ->
         pdfTails.remove(uri)
-        if (knownStamps.containsKey(uri)) rememberStamp(uri) // the next save starts from the new file, not a fork
+        // PdfExports only replaces PDFs; avoid reading main-thread state.document from the export worker.
+        if (knownStamps.containsKey(uri)) rememberStamp(uri, knownPdf = true) // the next save starts from the new file, not a fork
         if (pane == Pane.PRIMARY) carryTile(uri, name, before, after)
     }
 
@@ -530,6 +526,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** App-tracked creation times for explorer ordering (SAF exposes only last-modified). */
     private val createdStore = com.xnotes.platform.CreationTimeStore(com.xnotes.platform.JsonStore.createdTimes(appContext))
     private val docMeta = com.xnotes.platform.DocMetaStore(com.xnotes.platform.JsonStore.docMeta(appContext))
+    val locks = LockController(appContext).apply {
+        safAncestorResolver = ::resolveAncestorsSync
+    }
     /** A single lowest-priority background thread renders explorer thumbnails one at a time, so a
      *  folder of many notes fills in gradually without ever competing with the UI/render threads. */
     private val thumbDispatcher = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
@@ -918,6 +917,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** The canvas siblings of [noteDebounceJob] / [noteWriteJob], for the same reasons. */
     private var canvasDebounceJob: kotlinx.coroutines.Job? = null
     private var canvasWriteJob: kotlinx.coroutines.Job? = null
+    private var canvasSessionJob: kotlinx.coroutines.Job? = null
 
     /**
      * Read the `.xcanvas` at [uri] and push its editor on top of backstage. IO, so call it off the
@@ -1014,10 +1014,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         title: String,
         onDone: (() -> Unit)? = null,
     ) {
-        val snapshot = doc.snapshotForWrite()
+        val snapshot = doc.frozenSnapshotForWrite()
         val wasDirty = doc.dirty
         doc.dirty = false // the snapshot holds these edits; see [startNoteWrite]
+        val previousWrite = canvasWriteJob
         canvasWriteJob = autosaveScope.launch {
+            previousWrite?.join()
             val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 saveCanvasGuarded(uri, snapshot, title, doc)
             }
@@ -1512,6 +1514,19 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private val searchTints = com.xnotes.canvas.SearchTints(
         state, pdfTexts, frame = { publishedFlow?.frame }, onViewChanged = { refreshView() }, requestRender = { onRender() },
     ).also { controller.searchTints = it }
+
+    private val editorSearch = EditorSearch(
+        worker = searchWorker,
+        tints = searchTints,
+        currentPageIndex = { state.currentPageIndex() },
+        flowStamp = { flowStamp() },
+        pages = { state.document.pages },
+        pdfSource = { pdfSource },
+        typedTexts = {
+            republishFlowIfStale()
+            TypedTexts.of(state.document.pages, state.document.flow, publishedFlow?.frame)
+        },
+    )
 
     private val markupOverlay = com.xnotes.canvas.MarkupOverlay(state) { pdfPageFilter() }.also {
         controller.markupOverlay = it
@@ -2300,10 +2315,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         republishFlow(invalidate = false)
         state.invalidateAllCaches()
         refreshToc()
-        if (search != null) {
-            closeSearchSession()
-            openSearchSession()
-        }
+        editorSearch.reopenIfActive()
     }
 
     /** Read the open PDF's outline off-thread, publishing it to the Contents tab when it lands. Clears
@@ -2701,13 +2713,83 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             message = appContext.getString(R.string.err_read_image)
             return
         }
+        // A photo stands the way its camera's EXIF data says, turned in place rather than re-encoded.
+        val turn = com.xnotes.platform.ImageDecoder.exifTurn(file.path)
+        commitStagedImage(file, size.width, size.height, turn, atContent)
+    }
+
+    /** Stream [uri] to disk and probe dimensions off the main thread before committing to the active note/canvas. */
+    fun insertImageUri(uri: android.net.Uri, atContent: com.xnotes.core.geometry.Pt? = null, toCanvas: Boolean = false) {
+        val targetDoc = state.document
+        val targetCanvas = infiniteOrNull?.document
+        autosaveScope.launch {
+            val staged = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                MediaStaging.stageImageFromUri(appContext, uri, imageDir, imageCodec)
+            }
+            if (staged == null) {
+                message = appContext.getString(R.string.err_read_image)
+                return@launch
+            }
+            if (toCanvas) {
+                val canvas = infiniteOrNull
+                if (canvas == null || canvas.document !== targetCanvas) {
+                    staged.file.delete()
+                    return@launch
+                }
+                canvas.commitStagedImage(staged.file, staged.width, staged.height, staged.turn, atContent)
+            } else {
+                if (state.document !== targetDoc) {
+                    staged.file.delete()
+                    return@launch
+                }
+                commitStagedImage(staged.file, staged.width, staged.height, staged.turn, atContent)
+            }
+        }
+    }
+
+    /** Move/copy [source] into note storage off the main thread and insert it into the active note/canvas. */
+    fun insertImageFile(
+        source: java.io.File,
+        deleteSource: Boolean = false,
+        atContent: com.xnotes.core.geometry.Pt? = null,
+        toCanvas: Boolean = false,
+    ) {
+        val targetDoc = state.document
+        val targetCanvas = infiniteOrNull?.document
+        autosaveScope.launch {
+            val staged = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                MediaStaging.stageImageFromFile(source, deleteSource, imageDir, imageCodec)
+            }
+            if (staged == null) return@launch
+            if (toCanvas) {
+                val canvas = infiniteOrNull
+                if (canvas == null || canvas.document !== targetCanvas) {
+                    staged.file.delete()
+                    return@launch
+                }
+                canvas.commitStagedImage(staged.file, staged.width, staged.height, staged.turn, atContent)
+            } else {
+                if (state.document !== targetDoc) {
+                    staged.file.delete()
+                    return@launch
+                }
+                commitStagedImage(staged.file, staged.width, staged.height, staged.turn, atContent)
+            }
+        }
+    }
+
+    private fun commitStagedImage(
+        file: java.io.File,
+        srcWidth: Int,
+        srcHeight: Int,
+        turn: Int,
+        atContent: com.xnotes.core.geometry.Pt?,
+    ) {
         val index = (atContent?.let { state.pageIndexAtContent(it) } ?: state.currentPageIndex())
             .coerceIn(0, state.document.pages.lastIndex)
         val page = state.document.pages[index]
         val pr = state.pageRects.getOrNull(index)
-        // A photo stands the way its camera's EXIF data says, turned in place rather than re-encoded.
-        val turn = com.xnotes.platform.ImageDecoder.exifTurn(file.path)
-        val (iw, ih) = if (turn % 180 != 0) size.height to size.width else size.width to size.height
+        val (iw, ih) = if (turn % 180 != 0) srcHeight to srcWidth else srcWidth to srcHeight
         val maxW = page.width * 0.6
         val maxH = page.height * 0.6
         val scale = minOf(1.0, maxW / iw, maxH / ih)
@@ -2724,7 +2806,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         } else {
             Rect((page.width - w) / 2.0, (page.height - h) / 2.0, w, h)
         }
-        val item = ImageItem(ImageData(file, size.width, size.height), rect, orientation = turn)
+        val item = ImageItem(ImageData(file, srcWidth, srcHeight), rect, orientation = turn)
         page.items.add(item)
         state.appendToCache(page, item)
         history.push(AddItem(page, item))
@@ -2816,6 +2898,26 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             return
         }
         refreshStickers()
+    }
+
+    /** Stream picked sticker [uris] into the sticker library sequentially off the main thread. */
+    fun addStickerUris(uris: List<android.net.Uri>) {
+        if (uris.isEmpty()) return
+        autosaveScope.launch {
+            var anyFailed = false
+            var anyAdded = false
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                for (uri in uris) {
+                    if (MediaStaging.stageStickerFromUri(appContext, uri, stickerDir, imageCodec) != null) {
+                        anyAdded = true
+                    } else {
+                        anyFailed = true
+                    }
+                }
+            }
+            if (anyAdded) refreshStickers()
+            if (anyFailed) message = appContext.getString(R.string.err_read_image)
+        }
     }
 
     fun removeSticker(file: java.io.File) {
@@ -3247,8 +3349,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         settingsRepo.save(settings)
         // The note + session writes are heavy for a big note; run them off the main thread so pressing
         // Home never freezes the UI. The process survives to finish them; the debounced autosave during
-        // editing bounds any loss on an immediate hard kill.
-        flushThen(showOverlay = false) {}
+        // editing bounds any loss on an immediate hard kill. Launch synchronously before retire() can complete the scope.
+        flushAutosave()
         flushCanvasAutosave()
         saveSession()
         saveCanvasSession()
@@ -3267,14 +3369,25 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         RetiredEditors.inProcess.add(background)
     }
 
-    /** Persist the open canvas, or clear the stored one when a canvas is not what is open. */
+    /** Persist the open canvas off the main thread, or clear the stored one when a canvas is not what is open. */
     private fun saveCanvasSession() {
+        if (!sessionLoaded) return
         val canvas = infiniteOrNull
+        val prev = canvasSessionJob
         if (!canvasOpen || canvas == null) {
-            canvasSession.clear()
+            canvasSessionJob = autosaveScope.launch {
+                prev?.join()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { canvasSession.clear() }
+            }
             return
         }
-        canvasSession.save(canvas.document, writeDocument = true)
+        val snapshot = canvas.document.frozenSnapshotForWrite()
+        canvasSessionJob = autosaveScope.launch {
+            prev?.join()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                canvasSession.save(snapshot, writeDocument = true)
+            }
+        }
     }
 
     /** Persist the working session (open document + zoom/scroll) so the next launch
@@ -3701,164 +3814,36 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     // --- search (the side panel's Search tab) ---
 
-    var searchQuery by mutableStateOf("")
-        private set
-    var searchMatchCase by mutableStateOf(false)
-        private set
-    var searchWholeWords by mutableStateOf(false)
-        private set
+    val searchQuery: String get() = editorSearch.query
+    val searchMatchCase: Boolean get() = editorSearch.matchCase
+    val searchWholeWords: Boolean get() = editorSearch.wholeWords
 
     /** The open search's matches so far; null while the tab is closed or the query empty. */
-    var searchResults by mutableStateOf<SearchResults?>(null)
-        private set
+    val searchResults: SearchResults? get() = editorSearch.results
 
     /** The match prev and next step from, tinted stronger on its page. */
-    var searchCurrent by mutableStateOf<SearchHit?>(null)
-        private set
-
-    private var search: SearchSession? = null
-
-    /** The page a scan started from, which its first match is picked after. */
-    private var searchFrom = 0
-
-    /** The match to stay on when a scan reruns because the note changed. */
-    private var searchKeep: SearchHit? = null
-    private var searchStampSeen = 0L
-
-    /** A fresh query's first match is brought into view once it is known (an edit's rerun stays put). */
-    private var searchReveal = false
-
-    private val searchUi = object : com.xnotes.core.search.UiThread {
-        private val handler = android.os.Handler(android.os.Looper.getMainLooper())
-
-        override fun post(r: Runnable) {
-            handler.post(r)
-        }
-
-        override fun postDelayed(r: Runnable, delayMs: Long) {
-            handler.postDelayed(r, delayMs)
-        }
-
-        override fun cancel(r: Runnable) {
-            handler.removeCallbacks(r)
-        }
-    }
-
-    /** What a search of this note reads: [src] for the PDF, the live model for the rest. */
-    private fun searchCorpus(src: com.xnotes.platform.PdfSource?) = object : SearchCorpus {
-        override fun pdfPages(): IntArray = state.document.pages.let { ps -> IntArray(ps.size) { ps[it].pdfKey ?: -1 } }
-
-        override fun typedTexts(): List<TypedText> {
-            republishFlowIfStale()
-            return TypedTexts.of(state.document.pages, state.document.flow, publishedFlow?.frame)
-        }
-
-        override fun pdfText(index: Int): SearchText? = src?.searchText(index)
-    }
+    val searchCurrent: SearchHit? get() = editorSearch.current
 
     /** The Search tab came into view: a session starts, looking for the query it last had. */
-    fun openSearchSession() {
-        if (search != null) return
-        search = SearchSession(searchCorpus(pdfSource), searchUi, searchWorker).also { it.onResults = ::onSearchResults }
-        searchStampSeen = searchStamp()
-        runSearch(now = true)
-    }
+    fun openSearchSession() = editorSearch.openSession()
 
     /** The Search tab went away: the session ends, letting go of the texts it read and its tints. */
-    fun closeSearchSession() {
-        search?.close()
-        search = null
-        searchResults = null
-        searchCurrent = null
-        searchKeep = null
-        searchTints.show(null, null)
-    }
+    fun closeSearchSession() = editorSearch.closeSession()
 
-    fun searchFor(text: String) {
-        if (text == searchQuery) return
-        searchQuery = text
-        runSearch(now = false)
-    }
+    fun searchFor(text: String) = editorSearch.searchFor(text)
 
-    fun toggleSearchMatchCase() {
-        searchMatchCase = !searchMatchCase
-        runSearch(now = true)
-    }
+    fun toggleSearchMatchCase() = editorSearch.toggleMatchCase()
 
-    fun toggleSearchWholeWords() {
-        searchWholeWords = !searchWholeWords
-        runSearch(now = true)
-    }
+    fun toggleSearchWholeWords() = editorSearch.toggleWholeWords()
 
     /** Steps to the next match, or back to the one before, round the ends. */
-    fun searchStep(forward: Boolean) {
-        val r = searchResults ?: return
-        if (r.count == 0) return
-        val i = searchCurrent?.let(r::indexOf)?.takeIf { it >= 0 }
-        val next = when {
-            i == null -> r.firstFrom(state.currentPageIndex())?.takeIf { it >= 0 } ?: 0
-            forward -> (i + 1) % r.count
-            else -> (i - 1 + r.count) % r.count
-        }
-        showSearchHit(r.hit(next))
-    }
+    fun searchStep(forward: Boolean) = editorSearch.step(forward)
 
     /** Makes [hit] the current match and brings it into view. */
-    fun showSearchHit(hit: SearchHit) {
-        searchCurrent = hit
-        searchReveal = false
-        searchTints.show(searchResults, hit)
-        searchTints.reveal(hit)
-    }
-
-    private fun runSearch(now: Boolean, keep: SearchHit? = null) {
-        val s = search ?: return
-        searchKeep = keep
-        searchReveal = keep == null
-        searchFrom = keep?.page ?: state.currentPageIndex()
-        s.search(SearchQuery(searchQuery, searchMatchCase, searchWholeWords), searchFrom, now)
-    }
-
-    private fun onSearchResults(r: SearchResults?) {
-        searchResults = r
-        val was = searchCurrent
-        if (r == null) {
-            searchCurrent = null
-        } else if (was == null || r.indexOf(was) < 0) {
-            val keep = searchKeep
-            val kept = keep?.let { k -> r.hitsOn(k.page).firstOrNull { it.target == k.target && it.sourceStart == k.sourceStart } }
-            val i = if (kept != null) r.indexOf(kept) else r.firstFrom(searchFrom)
-            searchCurrent = if (i != null && i >= 0) r.hit(i) else null
-            if (searchCurrent != null) searchKeep = null
-        }
-        val current = searchCurrent
-        searchTints.show(r, current)
-        if (searchReveal && current != null) {
-            searchReveal = false
-            searchTints.reveal(current)
-        }
-    }
-
-    /** Changes whenever what a search reads does: the flow, the page list, a text box. */
-    private fun searchStamp(): Long {
-        var stamp = flowStamp()
-        for (p in state.document.pages) {
-            stamp = stamp * 31 + System.identityHashCode(p) + (p.pdfKey ?: -1)
-            for (item in p.items) {
-                if (item is com.xnotes.core.model.TextItem) stamp = stamp * 31 + System.identityHashCode(item) + item.text.hashCode()
-            }
-        }
-        return stamp
-    }
+    fun showSearchHit(hit: SearchHit) = editorSearch.showHit(hit)
 
     /** Looks again when an edit changed what the open search reads, staying on the match it was on. */
-    private fun refreshSearch() {
-        if (search == null) return
-        val stamp = searchStamp()
-        if (stamp == searchStampSeen) return
-        searchStampSeen = stamp
-        runSearch(now = false, keep = searchCurrent)
-    }
+    private fun refreshSearch() = editorSearch.refreshIfDirty()
 
     /**
      * A page's display height/width ratio (rotation-aware). The side panel reserves each thumbnail
@@ -4241,6 +4226,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      */
     suspend fun keepOurPdf() {
         val conflict = pdfConflict ?: return
+        locks.resolveAncestors(conflict.uri)
+        if (locks.isLockedNow(conflict.uri)) {
+            conflict.staged?.delete()
+            return
+        }
         pdfConflict = null
         try {
             openFrom(conflict.uri, conflict.name, unsaved = true) { timing ->
@@ -4266,6 +4256,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      */
     suspend fun keepTheirPdf() {
         val conflict = pdfConflict ?: return
+        locks.resolveAncestors(conflict.uri)
+        if (locks.isLockedNow(conflict.uri)) {
+            conflict.staged?.delete()
+            return
+        }
         pdfConflict = null
         opening = true
         val plain = try {
@@ -4417,6 +4412,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      * service start.
      */
     fun leftApp() {
+        if (pane == Pane.PRIMARY) locks.onAppBackground()
         tabsOrNull?.foreground = false
         secondary?.leftApp()
         setAutoScroll(false)
@@ -4430,6 +4426,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     /** The app is back on screen, and with it the PDF open here: an export of it that is running is dropped. */
     fun returnedToApp() {
+        if (pane == Pane.PRIMARY) locks.onAppForeground()
         tabsOrNull?.foreground = true
         secondary?.returnedToApp()
         val uri = state.document.path ?: return
@@ -4835,7 +4832,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     }
 
     /** Drop a note's cached tile (memory + disk) so it re-renders with fresh content next time it's shown. */
-    private fun invalidateThumb(uri: String) {
+    internal fun invalidateThumb(uri: String) {
         synchronized(noteThumbs) { noteThumbs.remove(uri); noteThumbs.remove(pageThumbKey(uri)) }
         thumbCache.remove(uri)
         thumbCache.remove(pageThumbKey(uri))
@@ -5400,6 +5397,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      *  failure so the user can retry the name. IO — call off-thread. */
     suspend fun commitImport(treeUri: String, parentDocId: String, rawName: String, asPdf: Boolean = false): String? {
         val pending = pendingImport ?: return null
+        val destUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(android.net.Uri.parse(treeUri), parentDocId).toString()
+        locks.resolveAncestors(pending.uri)
+        locks.resolveAncestors(destUri)
+        if (locks.isLockedNow(pending.uri) || locks.isLockedNow(destUri)) return null
         importCancelled.set(false)
         val uri = if (pending.markdown) {
             lastImportError = null
@@ -5457,10 +5458,15 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         importProgress = ImportProgress(0, items.size)
         return try {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                val destUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(android.net.Uri.parse(treeUri), parentDocId).toString()
+                locks.resolveAncestors(destUri)
+                if (locks.isLockedNow(destUri)) return@withContext 0
                 var done = 0
                 val pick = VersionPick(several = items.size > 1)
                 for (item in items) {
                     if (importCancelled.get()) break
+                    locks.resolveAncestors(item.uri)
+                    if (locks.isLockedNow(item.uri)) continue
                     if (asPdf && isUnderTree(item.uri, treeUri)) {
                         done++ // already a PDF in the folder: there is nothing to copy
                     } else {
@@ -5631,16 +5637,88 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
+    /** Resolves ancestor document URIs (nearest-first) via SAF for folder-inherited lock lookups. IO. */
+    private fun resolveAncestorsSync(uri: String): List<String>? {
+        val parsed = android.net.Uri.parse(uri)
+        val tree = browseRoot?.takeIf { isUnderTree(uri, it) }?.let(android.net.Uri::parse)
+            ?: if (android.provider.DocumentsContract.isTreeUri(parsed)) {
+                runCatching {
+                    android.provider.DocumentsContract.buildTreeDocumentUri(
+                        parsed.authority,
+                        android.provider.DocumentsContract.getTreeDocumentId(parsed),
+                    )
+                }.getOrNull()
+            } else {
+                null
+            }
+            ?: return null
+        val path = runCatching {
+            android.provider.DocumentsContract.findDocumentPath(appContext.contentResolver, parsed)?.path
+        }.getOrNull() ?: return null
+        if (path.size <= 1) return emptyList()
+        return path.dropLast(1).asReversed().map { id ->
+            android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, id).toString()
+        }
+    }
+
+    /** Caches [uri]'s ancestor chain synchronously before move/copy/export checks. IO. */
+    fun primeAncestorsSync(uri: String) {
+        val parents = resolveAncestorsSync(uri) ?: return
+        LockRuntime.cacheAncestors(documentKey(uri), parents.map(::documentKey))
+    }
+
+    /** Collects [entries] plus all nested children unfiltered (fails closed to null if any query fails). IO. */
+    fun collectTreeUris(treeUri: String, entries: List<BrowseEntry>): List<String>? {
+        val tree = android.net.Uri.parse(treeUri)
+        val rootDocId = browseRootDocId(treeUri)
+        val rootUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, rootDocId).toString()
+        LockRuntime.cacheAncestors(documentKey(rootUri), emptyList())
+        val out = ArrayList<String>()
+        val seen = HashSet<String>()
+        val stack = ArrayDeque<Pair<String, Boolean>>()
+        for (e in entries) {
+            primeAncestorsSync(e.documentUri)
+            stack.addLast(e.documentUri to e.isDir)
+        }
+        while (stack.isNotEmpty()) {
+            val (uri, isDir) = stack.removeLast()
+            val key = documentKey(uri)
+            if (!seen.add(key)) continue
+            out.add(uri)
+            if (isDir) {
+                val docId = runCatching { browseDocId(uri) }.getOrNull() ?: return null
+                val children = childRowsStrict(tree, docId) ?: return null
+                val childUris = ArrayList<String>(children.size)
+                for ((childId, _, childIsDir) in children) {
+                    val childUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, childId).toString()
+                    childUris.add(childUri)
+                    stack.addLast(childUri to childIsDir)
+                }
+                locks.cacheFolderChildren(uri, childUris)
+            }
+        }
+        return out
+    }
+
     /** Carry everything keyed by a document's identity across a rename or move; [newName] is set for a rename. */
-    private fun onDocumentMoved(oldUri: String, newUri: String, newName: String? = null) {
+    private fun onDocumentMoved(oldUri: String, newUri: String, newName: String? = null, inherited: EffectiveProtection? = null): Boolean {
         val from = documentKey(oldUri)
         val to = documentKey(newUri)
-        tabsOrNull?.moved(oldUri, newUri, newName)
-        if (oldUri != newUri) repin(oldUri, newUri)
-        if (oldUri != newUri) {
+        val effective = inherited ?: locks.effectiveProtection(oldUri)
+        val lockSaved = if (oldUri != newUri) {
+            repin(oldUri, newUri)
             createdStore.rekeyTree(from, to)
             viewStates.rekeyTree(from, to)
             docMeta.rekeyTree(from, to)
+            val rekeyOk = locks.rekeyTree(oldUri, newUri)
+            primeAncestorsSync(newUri)
+            rekeyOk && locks.applyProtectionIfNeeded(newUri, effective)
+        } else {
+            primeAncestorsSync(newUri)
+            locks.applyProtectionIfNeeded(newUri, effective)
+        }
+        tabsOrNull?.moved(oldUri, newUri, newName)
+        if (oldUri != newUri) {
             knownStamps.remove(oldUri)?.let { knownStamps[newUri] = it }
             knownEntries.remove(oldUri)?.let { knownEntries[newUri] = it }
             knownEnds.remove(oldUri)?.let { knownEnds[newUri] = it }
@@ -5648,7 +5726,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             com.xnotes.platform.PdfExports.moved(oldUri, newUri, newName ?: queryDisplayName(android.net.Uri.parse(newUri)).orEmpty())
             invalidateThumb(oldUri)
         }
-        val tree = browseRoot?.let { android.net.Uri.parse(it) } ?: return
+        val tree = browseRoot?.let { android.net.Uri.parse(it) } ?: return lockSaved
         fun follow(uri: String): String? {
             val key = com.xnotes.core.util.DocKeys.moved(documentKey(uri), from, to) ?: return null
             return android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, key.substringAfter('|')).toString()
@@ -5669,6 +5747,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                 com.xnotes.settings.PinnedFolder(uri, if (key == to && newName != null) newName else pin.name)
             })
         }
+        return lockSaved
     }
 
     /** The created time for a file just read: its own when it records one, else the earliest clue; cached either way. IO. */
@@ -5736,6 +5815,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         // matched the same way as the view state, and drop its cached tile.
         createdStore.removeMatching { it == keyPrefix || it.startsWith("$keyPrefix/") }
         docMeta.removeMatching { com.xnotes.core.util.DocKeys.within(it, keyPrefix) }
+        locks.removeMatching { com.xnotes.core.util.DocKeys.within(it, keyPrefix) }
         invalidateThumb(docUri)
         dropPinsWithin(docUri)
         dropRecentsWithin(docUri)
@@ -5831,6 +5911,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val target = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, targetParentDocId)
         val src = android.net.Uri.parse(sourceUri)
         val srcName = queryDisplayName(src) ?: return@runCatching null
+        primeAncestorsSync(sourceUri)
+        val srcProtection = locks.effectiveProtection(sourceUri)
         // Native copy first: it succeeds outright when there's no name clash (e.g. a different folder).
         // Wrapped on its own, because providers *throw* (rather than return null) on a same-name clash —
         // we must catch that here so it falls through to making a renamed duplicate below instead of
@@ -5838,13 +5920,23 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val direct = runCatching {
             android.provider.DocumentsContract.copyDocument(appContext.contentResolver, src, target)
         }.getOrNull()
-        if (direct != null) return@runCatching queryDisplayName(direct) ?: srcName
-        // The clash case (usually pasting into the same folder): duplicate under a free "… copy" name.
         val isDir = appContext.contentResolver.getType(src) == android.provider.DocumentsContract.Document.MIME_TYPE_DIR
+        if (direct != null) {
+            val destUri = direct.toString()
+            primeAncestorsSync(destUri)
+            val lockOk = locks.applyProtectionIfNeeded(destUri, srcProtection) &&
+                (!isDir || copySubtreeProtection(treeUri, sourceUri, destUri))
+            if (!lockOk) {
+                runCatching { android.provider.DocumentsContract.deleteDocument(appContext.contentResolver, direct) }
+                return@runCatching null
+            }
+            return@runCatching queryDisplayName(direct) ?: srcName
+        }
+        // The clash case (usually pasting into the same folder): duplicate under a free "… copy" name.
         val taken = browseChildren(treeUri, targetParentDocId).mapTo(HashSet()) { it.name.lowercase() }
         val newName = uniqueCopyName(srcName, taken, splitExtension = !isDir)
         if (isDir) {
-            newName.takeIf { copyFolderAs(treeUri, src, target, newName) }
+            newName.takeIf { copyFolderAs(treeUri, src, target, newName, srcProtection) }
         } else {
             val newUri = android.provider.DocumentsContract.createDocument(
                 appContext.contentResolver, target, "application/octet-stream", newName,
@@ -5855,6 +5947,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                 } ?: false
             }.getOrDefault(false)
             if (!copied) { runCatching { android.provider.DocumentsContract.deleteDocument(appContext.contentResolver, newUri) }; return@runCatching null }
+            val destUri = newUri.toString()
+            primeAncestorsSync(destUri)
+            if (!locks.applyProtectionIfNeeded(destUri, srcProtection)) {
+                runCatching { android.provider.DocumentsContract.deleteDocument(appContext.contentResolver, newUri) }
+                return@runCatching null
+            }
             queryDisplayName(newUri) ?: newName
         }
     }.getOrNull()
@@ -5900,19 +5998,66 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      * each child copies in with no name clash and the provider's native copy recurses into subfolders.
      * Best-effort: returns false if any child failed (a partial copy is left in place). IO, call off-thread.
      */
-    private fun copyFolderAs(treeUri: String, srcFolder: android.net.Uri, targetParent: android.net.Uri, newName: String): Boolean {
+    private fun copyFolderAs(
+        treeUri: String,
+        srcFolder: android.net.Uri,
+        targetParent: android.net.Uri,
+        newName: String,
+        srcProtection: EffectiveProtection,
+    ): Boolean {
         val dest = android.provider.DocumentsContract.createDocument(
             appContext.contentResolver, targetParent, android.provider.DocumentsContract.Document.MIME_TYPE_DIR, newName,
         ) ?: return false
+        val destUri = dest.toString()
+        primeAncestorsSync(destUri)
+        if (!locks.applyProtectionIfNeeded(destUri, srcProtection)) {
+            runCatching { android.provider.DocumentsContract.deleteDocument(appContext.contentResolver, dest) }
+            return false
+        }
         val srcDocId = android.provider.DocumentsContract.getDocumentId(srcFolder)
         var ok = true
         for (child in childDocumentUris(treeUri, srcDocId)) {
             val copied = runCatching {
                 android.provider.DocumentsContract.copyDocument(appContext.contentResolver, child, dest)
             }.getOrNull()
-            if (copied == null) ok = false
+            if (copied == null) {
+                ok = false
+            } else {
+                val cSrc = child.toString()
+                val cDst = copied.toString()
+                primeAncestorsSync(cSrc)
+                primeAncestorsSync(cDst)
+                val cIsDir = appContext.contentResolver.getType(child) == android.provider.DocumentsContract.Document.MIME_TYPE_DIR
+                val lockOk = locks.applyProtectionIfNeeded(cDst, locks.effectiveProtection(cSrc)) &&
+                    (!cIsDir || copySubtreeProtection(treeUri, cSrc, cDst))
+                if (!lockOk) {
+                    runCatching { android.provider.DocumentsContract.deleteDocument(appContext.contentResolver, copied) }
+                    ok = false
+                }
+            }
         }
         return ok
+    }
+
+    /** Copies any direct/custom locks from [srcFolderUri]'s entire subtree onto matching names under [dstFolderUri]. IO. */
+    private fun copySubtreeProtection(treeUri: String, srcFolderUri: String, dstFolderUri: String): Boolean {
+        val tree = android.net.Uri.parse(treeUri)
+        val srcChildren = childRowsStrict(tree, browseDocId(srcFolderUri)) ?: return false
+        if (srcChildren.isEmpty()) return true
+        val dstChildren = childRowsStrict(tree, browseDocId(dstFolderUri)) ?: return false
+        val dstByName = HashMap<String, Pair<String, Boolean>>(dstChildren.size)
+        for ((id, name, isDir) in dstChildren) dstByName[name] = id to isDir
+        for ((srcId, name, srcIsDir) in srcChildren) {
+            val (dstId, dstIsDir) = dstByName[name] ?: continue
+            val srcChildUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, srcId).toString()
+            val dstChildUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, dstId).toString()
+            primeAncestorsSync(srcChildUri)
+            primeAncestorsSync(dstChildUri)
+            val prot = locks.effectiveProtection(srcChildUri)
+            if (prot.protected && !locks.applyProtectionIfNeeded(dstChildUri, prot)) return false
+            if (srcIsDir && dstIsDir && !copySubtreeProtection(treeUri, srcChildUri, dstChildUri)) return false
+        }
+        return true
     }
 
     /** Every child document URI under [folderDocId] in tree [treeUri] (all kinds, not just notes/folders). */
@@ -5961,6 +6106,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         treeUri: String, sourceUri: String, name: String, isDir: Boolean, sourceParentDocId: String, targetParentDocId: String,
     ): String? = runCatching {
         if (sourceParentDocId == targetParentDocId) return@runCatching name
+        primeAncestorsSync(sourceUri)
+        val inherited = locks.effectiveProtection(sourceUri)
         val tree = android.net.Uri.parse(treeUri)
         val resolver = appContext.contentResolver
         val sourceParent = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, sourceParentDocId)
@@ -5986,7 +6133,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             if (autosaveUri == sourceUri) autosaveUri = newUri.toString()
             if (landed != name) { state.document.displayName = landed; title = state.document.title }
         }
-        onDocumentMoved(sourceUri, newUri.toString(), landed.takeIf { it != name })
+        if (!onDocumentMoved(sourceUri, newUri.toString(), landed.takeIf { it != name }, inherited)) {
+            runCatching { android.provider.DocumentsContract.moveDocument(resolver, newUri, target, sourceParent) }
+            return@runCatching null
+        }
         landed
     }.getOrNull()
 
@@ -6066,8 +6216,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      * its zip directory, which is [entries] when the caller has just written the file and is read
      * back from it otherwise. Forgets both when the provider reports no stamp.
      */
-    private fun rememberStamp(uri: String, entries: com.xnotes.format.ZipTail.Directory? = null) {
-        if (isPdfFile(uri)) {
+    private fun rememberStamp(uri: String, entries: com.xnotes.format.ZipTail.Directory? = null, knownPdf: Boolean? = null) {
+        if (knownPdf ?: isPdfFile(uri)) {
             // A PDF is no zip to read a directory from: its last bytes stand in, and move with every save.
             val end = endOfPdf(uri)
             val stamp = stampOf(uri)
@@ -6158,6 +6308,16 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private fun forkName(root: String, parentId: String, title: String, kind: com.xnotes.core.util.DocumentKind): String =
         uniqueDocumentName(root, parentId, com.xnotes.core.util.DocumentKind.stripSuffix(title), kind)
 
+    private fun copyForkProtection(sourceUri: String, forkedUri: String): Boolean {
+        primeAncestorsSync(sourceUri)
+        primeAncestorsSync(forkedUri)
+        val prot = locks.effectiveProtection(sourceUri)
+        if (!prot.protected) return true
+        if (locks.applyProtectionIfNeeded(forkedUri, prot)) return true
+        runCatching { android.provider.DocumentsContract.deleteDocument(appContext.contentResolver, android.net.Uri.parse(forkedUri)) }
+        return false
+    }
+
     /**
      * Write [doc] to a new sibling of [uri], leaving the file that changed underneath us untouched.
      * Both versions survive and both sync onward; nothing is merged and nothing is overwritten.
@@ -6165,15 +6325,16 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private fun forkNote(uri: String, doc: Document, title: String): Fork? {
         val root = browseRoot ?: return null
         val parentId = parentDocIdOf(uri) ?: return null
-        if (isPdfFile(uri)) return forkPdf(root, parentId, doc, title)
+        if (isPdfFile(uri)) return forkPdf(root, parentId, doc, title, uri)
         val name = forkName(root, parentId, title, com.xnotes.core.util.DocumentKind.NOTE)
         val forked = createNoteFile(root, parentId, name) { codec.write(doc, it) } ?: return null
+        if (!copyForkProtection(uri, forked)) return null
         rememberStamp(forked)
         return Fork(forked, name)
     }
 
     /** [forkNote] for an xnotes PDF. Its fork is one too, so it is written as an export with the note inside. */
-    private fun forkPdf(root: String, parentId: String, doc: Document, title: String): Fork? {
+    private fun forkPdf(root: String, parentId: String, doc: Document, title: String, sourceUri: String): Fork? {
         val name = forkName(root, parentId, title, DocumentKind.PDF)
         val pdf = java.io.File.createTempFile("fork", ".pdf", saveTmpDir)
         try {
@@ -6181,6 +6342,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             val forked = createNoteFile(root, parentId, name, PDF_MIME) { out ->
                 java.io.FileInputStream(pdf).use { it.copyTo(out, copyBuffer) }
             } ?: return null
+            if (!copyForkProtection(sourceUri, forked)) return null
             rememberStamp(forked)
             return Fork(forked, name)
         } finally {
@@ -6194,6 +6356,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val parentId = parentDocIdOf(uri) ?: return null
         val name = forkName(root, parentId, title, com.xnotes.core.util.DocumentKind.CANVAS)
         val forked = createNoteFile(root, parentId, name) { canvasCodec.write(doc, it) } ?: return null
+        if (!copyForkProtection(uri, forked)) return null
         rememberStamp(forked)
         return Fork(forked, name)
     }
@@ -6637,7 +6800,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         doc.dirty = false
         dirty = false
         state.autosaveStatus = "in progress"
+        val previousWrite = noteWriteJob
         noteWriteJob = autosaveScope.launch {
+            previousWrite?.join()
             val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 saveNoteGuarded(uri, snapshot, title, doc)
             }
@@ -6960,6 +7125,13 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
         val result = withCreated.sortedWith(explorerComparator(explorerView.sortKey, explorerView.descending) { it.created })
         browseCache["$treeUri|$parentDocId"] = result
+        val parentUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, parentDocId).toString()
+        if (parentDocId == browseRootDocId(treeUri)) {
+            LockRuntime.cacheAncestors(documentKey(parentUri), emptyList())
+        } else if (!LockRuntime.hasKnownAncestors(documentKey(parentUri))) {
+            primeAncestorsSync(parentUri)
+        }
+        locks.cacheFolderChildren(parentUri, result.map { it.documentUri })
         return result
     }
 
@@ -7362,27 +7534,30 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return folderChain(treeUri, uri)?.map { it.second }
     }
 
-    /** (id, name, is a folder) for each child of [docId]. */
-    private fun childRows(tree: android.net.Uri, docId: String): List<Triple<String, String, Boolean>> {
+    /** (id, name, is a folder) for each child of [docId], returning null if the query fails. */
+    private fun childRowsStrict(tree: android.net.Uri, docId: String): List<Triple<String, String, Boolean>>? = runCatching {
         val out = ArrayList<Triple<String, String, Boolean>>()
-        runCatching {
-            appContext.contentResolver.query(
-                android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId),
-                arrayOf(
-                    android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                    android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                    android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
-                ),
-                null, null, null,
-            )?.use { c ->
-                while (c.moveToNext()) {
-                    val id = c.getString(0) ?: continue
-                    out.add(Triple(id, c.getString(1) ?: continue, c.getString(2) == android.provider.DocumentsContract.Document.MIME_TYPE_DIR))
-                }
+        val cursor = appContext.contentResolver.query(
+            android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId),
+            arrayOf(
+                android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE,
+            ),
+            null, null, null,
+        ) ?: return@runCatching null
+        cursor.use { c ->
+            while (c.moveToNext()) {
+                val id = c.getString(0) ?: continue
+                out.add(Triple(id, c.getString(1) ?: continue, c.getString(2) == android.provider.DocumentsContract.Document.MIME_TYPE_DIR))
             }
         }
-        return out
-    }
+        out
+    }.getOrNull()
+
+    /** (id, name, is a folder) for each child of [docId]. */
+    private fun childRows(tree: android.net.Uri, docId: String): List<Triple<String, String, Boolean>> =
+        childRowsStrict(tree, docId).orEmpty()
 
     /**
      * Moves [entries] into Trash, each into a folder of its own with a note of where it was, when and in what
@@ -7411,6 +7586,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                     .put("deleted", java.time.Instant.ofEpochMilli(now).toString())
                     .apply { e.color?.let { put("colour", Rgba.toHex(it)) } }
                 val moved = if (writeSidecarJson(tree, wrapperId, TRASH_INFO, info)) {
+                    primeAncestorsSync(e.documentUri)
                     runCatching {
                         android.provider.DocumentsContract.moveDocument(
                             resolver, android.net.Uri.parse(e.documentUri),
@@ -7423,8 +7599,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                     return@runCatching null
                 }
                 // The open note stops writing to where it was; what's keyed by its identity follows it in.
+                val srcProt = locks.effectiveProtection(e.documentUri)
                 detachIfOpen(e.documentUri)
-                onDocumentMoved(e.documentUri, moved.toString())
+                onDocumentMoved(e.documentUri, moved.toString(), inherited = srcProt)
                 dropPinsWithin(moved.toString())
                 dropRecentsWithin(moved.toString())
                 TrashItem(wrapperId, e.copy(documentUri = moved.toString(), parentDocId = wrapperId), path, now)
@@ -7502,7 +7679,16 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             resolver, uri, android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, item.wrapperDocId),
             android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, dest),
         ) ?: return@runCatching false
-        onDocumentMoved(item.entry.documentUri, moved.toString(), name.takeIf { it != item.entry.name })
+        if (!onDocumentMoved(item.entry.documentUri, moved.toString(), name.takeIf { it != item.entry.name })) {
+            runCatching {
+                android.provider.DocumentsContract.moveDocument(
+                    resolver, moved,
+                    android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, dest),
+                    android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, item.wrapperDocId),
+                )
+            }
+            return@runCatching false
+        }
         item.entry.color?.let { setItemColor(treeUri, dest, name, it) }
         runCatching { android.provider.DocumentsContract.deleteDocument(resolver, android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, item.wrapperDocId)) }
         refreshTrashCount(treeUri)
@@ -7537,12 +7723,15 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         ok
     }.getOrDefault(false)
 
-    /** Deletes everything in Trash for good; returns how many items went. IO. */
-    fun emptyTrash(treeUri: String): Int {
-        val gone = listTrash(treeUri).count { deleteTrash(treeUri, it, recount = false) }
+    /** Deletes the exact [items] snapshot from Trash for good; returns how many items went. IO. */
+    fun emptyTrashItems(treeUri: String, items: List<TrashItem>): Int {
+        val gone = items.count { deleteTrash(treeUri, it, recount = false) }
         refreshTrashCount(treeUri)
         return gone
     }
+
+    /** Deletes everything in Trash for good; returns how many items went. IO. */
+    fun emptyTrash(treeUri: String): Int = emptyTrashItems(treeUri, listTrash(treeUri))
 
     /** Deletes for good whatever has waited in Trash longer than [days]; nothing when Trash keeps things until emptied. IO. */
     fun purgeExpiredTrash(treeUri: String, days: Int) {
@@ -7578,6 +7767,20 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** Whether two uris name the same document, however each was reached. */
     fun isSameDocument(a: String, b: String): Boolean = documentKey(a) == documentKey(b)
 
+    /** Resolves SAF ancestors for cold-start Recent/Pinned entries and refreshes UI badges once resolved. */
+    fun primeEntriesAncestors(uris: Iterable<String>) {
+        var resolvedAny = false
+        for (u in uris) {
+            if (!LockRuntime.hasKnownAncestors(documentKey(u))) {
+                primeAncestorsSync(u)
+                resolvedAny = true
+            }
+        }
+        if (resolvedAny) {
+            autosaveScope.launch { locks.notifyChanged() }
+        }
+    }
+
     /** Warm the backstage caches off-thread (after launch) so its first open paints instantly. */
     fun prewarmBackstage() {
         autosaveScope.launch {
@@ -7587,6 +7790,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                         browseRootName(root)
                         browseChildren(root, browseRootDocId(root))
                     }
+                    primeEntriesAncestors(recentDocs.map { it.uri } + pinnedFolders.map { it.uri })
                 }
             }
         }
@@ -7688,9 +7892,18 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                     val target = exportDestination(dest)
                     val lone = lonePdf(picked)
                     if (lone != null) {
-                        batch.single(lone.documentUri, lone.name, target)
+                        primeAncestorsSync(lone.documentUri)
+                        if (locks.isLockedNow(lone.documentUri)) {
+                            com.xnotes.platform.PdfBatch.Result(1, 0, cancelled = true, kept = false)
+                        } else {
+                            batch.single(lone.documentUri, lone.name, target)
+                        }
                     } else {
-                        batch.zip(com.xnotes.core.util.ExportZip.plan(picked.map { exportNode(treeUri, it, stop) }), target)
+                        try {
+                            batch.zip(com.xnotes.core.util.ExportZip.plan(picked.map { exportNode(treeUri, it, stop) }), target)
+                        } catch (_: SecurityException) {
+                            com.xnotes.platform.PdfBatch.Result(picked.size, 0, cancelled = true, kept = false)
+                        }
                     }
                 }
             }
@@ -7713,6 +7926,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     /** [e] as a batch export sees it: a folder carries everything under it, as the explorer lists it. IO. */
     private fun exportNode(treeUri: String, e: BrowseEntry, stop: () -> Boolean, seen: MutableSet<String> = HashSet()): com.xnotes.core.util.ExportZip.Node {
+        primeAncestorsSync(e.documentUri)
+        if (locks.isLockedNow(e.documentUri)) throw SecurityException("Locked document cannot be exported")
         val key = documentKey(e.documentUri)
         val children = if (e.isDir && seen.add(key) && !stop()) {
             runCatching { browseChildren(treeUri, browseDocId(e.documentUri)) }.getOrDefault(emptyList())
@@ -8267,7 +8482,14 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         importCancelled.set(false)
         importing = true
         val joined = try {
-            withContext(Dispatchers.IO) { joinPdf(uri, base, baseSource) }
+            withContext(Dispatchers.IO) {
+                locks.resolveAncestors(uri)
+                autosaveUri?.let { locks.resolveAncestors(it) }
+                if (locks.isLockedNow(uri) || autosaveUri?.let { locks.isLockedNow(it) } == true) {
+                    return@withContext null
+                }
+                joinPdf(uri, base, baseSource)
+            }
         } finally {
             importing = false
         }
@@ -9862,6 +10084,20 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     val hasCustomCodeTheme: Boolean get() = customCodeTheme != null
 
     /** Adopt a Helix theme file for code colours; reports via [message]. */
+    /** Stream and import a Helix code theme (.toml) off the main thread. */
+    fun importCodeThemeUri(uri: android.net.Uri, sourceName: String? = null) {
+        autosaveScope.launch {
+            val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                MediaStaging.readBytesCapped(appContext, uri, MediaStaging.MAX_THEME_BYTES)
+            }
+            if (bytes == null) {
+                message = appContext.getString(R.string.err_read_file)
+                return@launch
+            }
+            importCodeTheme(bytes, sourceName)
+        }
+    }
+
     fun importCodeTheme(bytes: ByteArray, sourceName: String? = null) {
         val parsed = com.xnotes.format.HelixTheme.parse(String(bytes, Charsets.UTF_8))
         if (parsed == null) {
@@ -9929,8 +10165,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             while (true) {
                 val entry = zis.nextEntry ?: break
                 val name = entry.name
+                val fontName = if (name.startsWith("fonts/")) name.removePrefix("fonts/") else null
                 val wanted = name == "settings.json" || name == "code-theme.toml" ||
-                    (name.startsWith("fonts/") && name.count { it == '/' } == 1 && name.length > 6)
+                    (fontName != null && fontName.isNotEmpty() && '/' !in fontName && fontName != "." && fontName != "..")
                 if (!wanted || entry.isDirectory) continue
                 val bytes = readAtMost(zis, SETTINGS_ENTRY_MAX) ?: return@runCatching null
                 when {
@@ -10015,6 +10252,26 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     }
 
     /** Adopt a font file for the pickers; reports via [message]. */
+    /** Stream and import a user font (.ttf/.otf) off the main thread. */
+    fun importFontUri(uri: android.net.Uri, sourceName: String?) {
+        autosaveScope.launch {
+            val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                MediaStaging.readBytesCapped(appContext, uri, MediaStaging.MAX_FONT_BYTES)
+            }
+            if (bytes == null) {
+                message = appContext.getString(R.string.err_read_file)
+                return@launch
+            }
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.xnotes.platform.FontCatalog.importFont(appContext, bytes, sourceName)
+            }
+            result
+                .onSuccess { message = appContext.getString(R.string.font_imported, it.id) }
+                .onFailure { message = it.message ?: appContext.getString(R.string.err_import_font) }
+            fontsChanged()
+        }
+    }
+
     fun importFont(bytes: ByteArray, sourceName: String?) {
         com.xnotes.platform.FontCatalog.importFont(appContext, bytes, sourceName)
             .onSuccess { message = appContext.getString(R.string.font_imported, it.id) }
@@ -11015,11 +11272,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                 ({ com.xnotes.platform.SessionStore(dir, codec, pdfDir, imageDir).save(doc, parked.zoom, parked.scrollX, parked.scrollY, parked.zoomLocked, parked.overrides, writeDocument = true) })
             }
             parked is ParkedCanvas -> {
-                val doc = parked.document
+                val doc = parked.document.frozenSnapshotForWrite()
                 ({ com.xnotes.platform.CanvasSessionStore(dir, canvasCodec, imageDir).save(doc, writeDocument = true) })
             }
             canvasOpen -> {
-                val doc = infinite.document
+                val doc = infinite.document.frozenSnapshotForWrite()
                 ({ com.xnotes.platform.CanvasSessionStore(dir, canvasCodec, imageDir).save(doc, writeDocument = true) })
             }
             else -> {
@@ -11038,7 +11295,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** Lets tab [id]'s session go, its edits saved or its tab closed. */
     fun dropTabSession(id: Long) {
         val dir = tabSessionDir(id)
-        autosaveScope.launch { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { dir.deleteRecursively() } }
+        autosaveScope.launch {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                com.xnotes.platform.CanvasSessionStore.locked(dir) { dir.deleteRecursively() }
+            }
+        }
     }
 
     /** Shows tab [id]'s session in this pane, its unsaved edits and its view as they were; false when there is none to read. */

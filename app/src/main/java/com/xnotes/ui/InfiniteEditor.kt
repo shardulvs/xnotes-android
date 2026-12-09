@@ -1722,7 +1722,17 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         // Land it at a comfortable size for the current view rather than at its pixel size, which
         // on an unbounded canvas would be arbitrary.
         val turn = com.xnotes.platform.ImageDecoder.exifTurn(file.path)
-        val (iw, ih) = if (turn % 180 != 0) size.height to size.width else size.width to size.height
+        return commitStagedImage(file, size.width, size.height, turn, atContent)
+    }
+
+    internal fun commitStagedImage(
+        file: java.io.File,
+        srcWidth: Int,
+        srcHeight: Int,
+        turn: Int,
+        atContent: com.xnotes.core.geometry.Pt? = null,
+    ): Boolean {
+        val (iw, ih) = if (turn % 180 != 0) srcHeight to srcWidth else srcWidth to srcHeight
         val visible = viewport.visibleContentRect()
         val maxW = visible.w * 0.6
         val maxH = visible.h * 0.6
@@ -1731,7 +1741,7 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         val h = ih * scale
         val centre = atContent ?: viewport.centerContent
         val rect = Rect(centre.x - w / 2.0, centre.y - h / 2.0, w, h)
-        commitItem(ImageItem(ImageData(file, size.width, size.height), rect, orientation = turn))
+        commitItem(ImageItem(ImageData(file, srcWidth, srcHeight), rect, orientation = turn))
         return true
     }
 

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Allowlist only non-sensitive app configuration so notes, PDFs, images, sessions, and caches are never backed up without noBackupFilesDir locks.json. -->
+    <include domain="file" path="config/settings.json" />
+    <include domain="file" path="fonts" />
+    <include domain="file" path="templates" />
+    <include domain="file" path="theme" />
+    <exclude domain="external" path="." />
+</full-backup-content>

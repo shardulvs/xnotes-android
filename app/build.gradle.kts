@@ -27,6 +27,7 @@ android {
         targetSdk = 36
         versionCode = 73
         versionName = "0.9.12"
+        manifestPlaceholders["appName"] = providers.gradleProperty("xnotesAppLabel").orNull ?: "@string/app_name"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
@@ -71,8 +72,8 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
+            applicationIdSuffix = providers.gradleProperty("xnotesDebugIdSuffix").orNull ?: ".debug"
+            versionNameSuffix = providers.gradleProperty("xnotesDebugVersionSuffix").orNull ?: "-debug"
         }
         release {
             if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
@@ -123,6 +124,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.fragment)
+    implementation(libs.androidx.biometric)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
     implementation(libs.androidx.ui.graphics)

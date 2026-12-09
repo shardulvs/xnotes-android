@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="config/settings.json" />
+        <include domain="file" path="fonts" />
+        <include domain="file" path="templates" />
+        <include domain="file" path="theme" />
+        <exclude domain="external" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="config/settings.json" />
+        <include domain="file" path="fonts" />
+        <include domain="file" path="templates" />
+        <include domain="file" path="theme" />
+        <exclude domain="external" path="." />
+    </device-transfer>
+</data-extraction-rules>

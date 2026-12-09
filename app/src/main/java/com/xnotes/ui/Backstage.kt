@@ -288,12 +288,18 @@ private fun BackstageContent(
     val link = remember(explorerNav) {
         ExplorerLink(explorerNav, { explorerNav = null }) { folder, color, recent -> explorerFolder = folder; explorerColor = color; explorerRecent = recent }
     }
+    val context = LocalContext.current
+    val lockHostContent = rememberUpdatedState(LocalLockHost.current)
     // A tab's Show in folder lands on the folder its file is in.
     LaunchedEffect(editor.tabs.revealFolder) {
         val folder = editor.tabs.revealFolder ?: return@LaunchedEffect
         editor.tabs.revealFolder = null
-        onSelectView(BackstageView.HOME)
-        explorerNav = ExplorerNav(folder)
+        val lh = lockHostContent.value
+        val open = {
+            onSelectView(BackstageView.HOME)
+            explorerNav = ExplorerNav(folder)
+        }
+        if (lh != null) lh.guard(listOf(folder), context.getString(R.string.folder), open) else open()
     }
     val scope = rememberCoroutineScope()
     var renamingColor by remember { mutableStateOf<Rgba?>(null) }
@@ -332,7 +338,11 @@ private fun BackstageContent(
             onOpenColor = { selectView(BackstageView.HOME); explorerNav = ExplorerNav(null, it) },
             onRenameColor = { renamingColor = it },
             onForgetColor = { c -> scope.launch { withContext(Dispatchers.IO) { editor.setColorName(c, null) } } },
-            onOpenPin = { selectView(BackstageView.HOME); explorerNav = ExplorerNav(it.uri) },
+            onOpenPin = { pin ->
+                val lh = lockHostContent.value
+                val open = { selectView(BackstageView.HOME); explorerNav = ExplorerNav(pin.uri) }
+                if (lh != null) lh.guard(listOf(pin.uri), pin.name, open) else open()
+            },
             onUnpin = { editor.unpinFolder(it.uri) },
         )
     }
@@ -1021,9 +1031,37 @@ private fun ExplorerSection(
     LaunchedEffect(root) {
         val last = editor.lastFolder
         if (prefs.homeOpensTo == "last" && nav == null && last != null && stack.isEmpty()) {
-            withContext(Dispatchers.IO) { editor.folderChain(root, last) }?.let { chain -> if (stack.isEmpty()) stack.addAll(chain) }
+            val chain = withContext(Dispatchers.IO) {
+                editor.locks.resolveAncestors(last)
+                if (editor.locks.isLockedNow(last)) null else editor.folderChain(root, last)
+            }
+            if (chain != null && stack.isEmpty()) {
+                val tree = android.net.Uri.parse(root)
+                val anyLocked = withContext(Dispatchers.IO) {
+                    chain.any { (id, _) ->
+                        val u = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, id).toString()
+                        editor.locks.resolveAncestors(u)
+                        editor.locks.isLockedNow(u)
+                    }
+                }
+                if (!anyLocked) stack.addAll(chain)
+            }
         }
         settled = true
+    }
+    LaunchedEffect(root, editor.locks.version, stack.size) {
+        val tree = android.net.Uri.parse(root)
+        val lockedIdx = stack.indexOfFirst { (id, _) ->
+            editor.locks.isLockedNow(android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, id).toString())
+        }
+        if (lockedIdx >= 0) {
+            stack.subList(lockedIdx, stack.size).clear()
+            clearUp()
+            previewing = null
+        }
+        if (previewing?.let { editor.locks.isLockedNow(it.documentUri) } == true) previewing = null
+        if (columnsPick?.let { editor.locks.isLockedNow(it.documentUri) } == true) columnsPick = null
+        if (clipboard?.entries?.any { editor.locks.isLockedNow(it.documentUri) } == true) clipboard = null
     }
     LaunchedEffect(currentDocId, settled) {
         if (settled) editor.setLastFolder(if (stack.isEmpty()) null else android.provider.DocumentsContract.buildDocumentUriUsingTree(android.net.Uri.parse(root), currentDocId).toString())
@@ -1134,6 +1172,12 @@ private fun ExplorerSection(
         }
     }
     val pinned = remember(pinnedRaw, arrange, showPinned) { if (showPinned) arrange(pinnedRaw).filterNot { it.isDir } else emptyList() }
+    LaunchedEffect(recents, pinned) {
+        val uris = recents.orEmpty().map { it.entry.documentUri } + pinned.map { it.documentUri }
+        if (uris.isNotEmpty() && editor.locks.isConfigured) {
+            withContext(Dispatchers.IO) { editor.primeEntriesAncestors(uris) }
+        }
+    }
     val now = remember(arranged) { System.currentTimeMillis() }
     val folderRow = remember(arranged, view.folders, layout) {
         if (view.folders == FolderPlacement.TOP && layout != ExplorerLayout.TIMELINE) arranged.orEmpty().filter { it.isDir } else emptyList()
@@ -1210,43 +1254,62 @@ private fun ExplorerSection(
 
     val callsNow = rememberUpdatedState(calls)
     val prefsNow = rememberUpdatedState(prefs)
+    val lockHostNow = rememberUpdatedState(LocalLockHost.current)
+    fun guardEntries(entries: List<BrowseEntry>, onUnlocked: () -> Unit) {
+        val lh = lockHostNow.value
+        if (lh == null) { onUnlocked(); return }
+        val label = entries.firstOrNull()?.name ?: context.getString(R.string.folder)
+        if (entries.any { it.isDir }) lh.guardTree(root, entries, label, onUnlocked)
+        else lh.guard(entries.map { it.documentUri }, label, onUnlocked)
+    }
     val rootName by produceState(editor.cachedRootName(root), root) { value = withContext(Dispatchers.IO) { editor.browseRootName(root) } }
-    fun openChain(folderUri: String) {
-        scope.launch {
-            val chain = withContext(Dispatchers.IO) { editor.folderChain(root, folderUri) }
-            if (chain == null) opError = context.getString(R.string.err_open_folder) else {
-                stack.clear()
-                stack.addAll(chain)
-                colorFilter = null
-                showRecent = false
-                query = ""
-                clearUp()
+    fun openChain(folderUri: String, folderName: String = context.getString(R.string.folder)) {
+        val run = {
+            scope.launch {
+                val chain = withContext(Dispatchers.IO) { editor.folderChain(root, folderUri) }
+                if (chain == null) opError = context.getString(R.string.err_open_folder) else {
+                    stack.clear()
+                    stack.addAll(chain)
+                    colorFilter = null
+                    showRecent = false
+                    query = ""
+                    clearUp()
+                }
             }
+            Unit
         }
+        val lh = lockHostNow.value
+        if (lh != null) lh.guard(listOf(folderUri), folderName, run) else run()
     }
     fun openFolder(e: BrowseEntry) {
         opError = null
         // Read afresh: the tile callbacks outlive the composition this was built in.
-        if (query.isNotBlank() || colorFilter != null || showRecent) openChain(e.documentUri) else {
-            stack.add(editor.browseDocId(e.documentUri) to e.name)
-            columnsPick = null
+        if (query.isNotBlank() || colorFilter != null || showRecent) openChain(e.documentUri, e.name) else {
+            val lh = lockHostNow.value
+            val enter = {
+                stack.add(editor.browseDocId(e.documentUri) to e.name)
+                columnsPick = null
+            }
+            if (lh != null) lh.guard(listOf(e.documentUri), e.name, enter) else enter()
         }
     }
     // Into Trash with an Undo, or through the delete-for-good dialog when Trash is off or can't take an item.
     fun remove(items: List<BrowseEntry>) {
         if (items.isEmpty()) return
-        if (prefsNow.value.trashDays == 0) { pendingDelete = items; return }
-        selection.clear(); opError = null
-        scope.launch {
-            val (trashed, failed) = withContext(Dispatchers.IO) { editor.trashEntries(root, items) }
-            refreshKey++
-            if (trashed.isNotEmpty()) {
-                val what = if (trashed.size == 1) context.getString(R.string.moved_one_to_trash, entryLabel(trashed.first().entry)) else context.resources.getQuantityString(R.plurals.moved_items_to_trash, trashed.size, trashed.size)
-                editor.say(what, context.getString(R.string.undo) to { editor.undoTrash(root, trashed) })
-            }
-            if (failed.isNotEmpty()) {
-                opError = context.resources.getQuantityString(R.plurals.err_move_items_to_trash, failed.size, failed.size)
-                pendingDelete = failed
+        guardEntries(items) {
+            if (prefsNow.value.trashDays == 0) { pendingDelete = items; return@guardEntries }
+            selection.clear(); opError = null
+            scope.launch {
+                val (trashed, failed) = withContext(Dispatchers.IO) { editor.trashEntries(root, items) }
+                refreshKey++
+                if (trashed.isNotEmpty()) {
+                    val what = if (trashed.size == 1) context.getString(R.string.moved_one_to_trash, entryLabel(trashed.first().entry)) else context.resources.getQuantityString(R.plurals.moved_items_to_trash, trashed.size, trashed.size)
+                    editor.say(what, context.getString(R.string.undo) to { editor.undoTrash(root, trashed) })
+                }
+                if (failed.isNotEmpty()) {
+                    opError = context.resources.getQuantityString(R.plurals.err_move_items_to_trash, failed.size, failed.size)
+                    pendingDelete = failed
+                }
             }
         }
     }
@@ -1273,7 +1336,7 @@ private fun ExplorerSection(
                 when {
                     selection.isNotEmpty() -> toggleSelect(e)
                     e.isDir -> openFolder(e)
-                    prefsNow.value.tapPreviews -> previewing = e
+                    prefsNow.value.tapPreviews -> guardEntries(listOf(e)) { previewing = e }
                     else -> callsNow.value.openFile(e.documentUri)
                 }
             },
@@ -1286,10 +1349,10 @@ private fun ExplorerSection(
                 if (c == null) spots.remove(e.documentUri) else spots[e.documentUri] = c
             },
             menu = EntryActions(
-                rename = { renaming = it },
-                copy = { clipboard = ClipItem(listOf(it), false) },
-                cut = { clipboard = ClipItem(listOf(it), true) },
-                moveTo = { moving = listOf(it) },
+                rename = { e -> guardEntries(listOf(e)) { renaming = e } },
+                copy = { e -> guardEntries(listOf(e)) { clipboard = ClipItem(listOf(e), false) } },
+                cut = { e -> guardEntries(listOf(e)) { clipboard = ClipItem(listOf(e), true) } },
+                moveTo = { e -> guardEntries(listOf(e)) { moving = listOf(e) } },
                 delete = { remove(listOf(it)) },
                 color = { e, c -> recolor(listOf(e), c) },
                 nameColor = { namingColor = it },
@@ -1304,8 +1367,9 @@ private fun ExplorerSection(
                 share = { callsNow.value.shareFile(it.documentUri) },
                 saveCopy = { callsNow.value.saveCopyFile(it.documentUri) },
                 exportPdf = { callsNow.value.exportFilePdf(it.documentUri) },
-                convert = { e -> editor.convertDocument(e.documentUri) { refreshKey++ } },
-                preview = { previewing = it },
+                convert = { e -> guardEntries(listOf(e)) { editor.convertDocument(e.documentUri) { refreshKey++ } } },
+                preview = { e -> guardEntries(listOf(e)) { previewing = e } },
+                lockAction = { e -> lockHostNow.value?.openItemLockAction(e.documentUri, e.name) { refreshKey++ } },
             ),
         )
     }
@@ -1315,7 +1379,7 @@ private fun ExplorerSection(
     val restLabel = stringResource(R.string.in_folder, rootName ?: stringResource(R.string.folder))
     // Files open in a tab carry a mark; tapping one goes back to its tab.
     val openKeys = remember(editor.tabs.strip.order, editor.tabs.homeEpoch) { editor.tabs.openKeys() }
-    val body = remember(view, folderRow, groups, metas, counts, now, clock24, prefs, host, showRecent, recentByUri, folderNames, layout, words, pinned, restLabel, shelves, rootDocId, openKeys) { ExplorerBody(
+    val body = remember(view, folderRow, groups, metas, counts, now, clock24, prefs, host, showRecent, recentByUri, folderNames, layout, words, pinned, restLabel, shelves, rootDocId, openKeys, editor.locks.version) { ExplorerBody(
         editor = editor,
         openKeys = openKeys,
         view = view,
@@ -1357,16 +1421,24 @@ private fun ExplorerSection(
     )
 
     fun paste(clip: ClipItem) {
-        opError = null
-        scope.launch {
-            val allOk = withContext(Dispatchers.IO) {
-                val done = if (clip.isCut) editor.moveEntriesInto(root, clip.entries, currentDocId)
-                else editor.copyEntriesInto(root, clip.entries, currentDocId)
-                done == clip.entries.size
+        val destUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(android.net.Uri.parse(root), currentDocId).toString()
+        val destEntry = BrowseEntry(name = stack.lastOrNull()?.second ?: context.getString(R.string.folder), documentUri = destUri, isDir = true, parentDocId = currentDocId)
+        val lh = lockHostNow.value
+        val run = {
+            opError = null
+            scope.launch {
+                val allOk = withContext(Dispatchers.IO) {
+                    val done = if (clip.isCut) editor.moveEntriesInto(root, clip.entries, currentDocId)
+                    else editor.copyEntriesInto(root, clip.entries, currentDocId)
+                    done == clip.entries.size
+                }
+                refreshKey++
+                if (allOk) clipboard = null else opError = context.getString(R.string.err_paste_some)
             }
-            refreshKey++
-            if (allOk) clipboard = null else opError = context.getString(R.string.err_paste_some)
+            Unit
         }
+        if (lh != null) lh.guardTree(root, clip.entries + destEntry, clip.entries.firstOrNull()?.name ?: context.getString(R.string.folder), run)
+        else run()
     }
 
     // A failed operation shows in the app's snackbar, which stays in view however far the files are scrolled.
@@ -1558,7 +1630,7 @@ private fun ExplorerSection(
                         }
                         // Second long-press on a selected tile: pick the whole selection up and drag it.
                         // Dragging moves files only; if any folder is selected, claim the gesture but don't drag.
-                        if (selection.any { it.isDir }) {
+                        if (selection.any { it.isDir || editor.locks.isLockedNow(it.documentUri) }) {
                             do {
                                 val e = awaitPointerEvent(PointerEventPass.Initial)
                                 e.changes.forEach { it.consume() }
@@ -1588,14 +1660,24 @@ private fun ExplorerSection(
                         dragPos = null; dropTargetUri = null; dragItems = emptyList()
                         if (target != null) {
                             val targetDocId = editor.browseDocId(target)
-                            pulseUri = target; opError = null
-                            scope.launch {
-                                val ok = withContext(Dispatchers.IO) {
-                                    val carried = items.filter { it.documentUri != target }
-                                    editor.moveEntriesInto(root, carried, targetDocId) == carried.size
+                            val carried = items.filter { it.documentUri != target }
+                            val lh = lockHostNow.value
+                            val runMove = {
+                                pulseUri = target; opError = null
+                                scope.launch {
+                                    val ok = withContext(Dispatchers.IO) {
+                                        editor.moveEntriesInto(root, carried, targetDocId) == carried.size
+                                    }
+                                    selection.clear(); refreshKey++
+                                    if (!ok) opError = context.getString(R.string.err_move_some)
                                 }
-                                selection.clear(); refreshKey++
-                                if (!ok) opError = context.getString(R.string.err_move_some)
+                                Unit
+                            }
+                            if (lh != null) {
+                                val targetEntry = BrowseEntry(name = context.getString(R.string.folder), documentUri = target, isDir = true, parentDocId = targetDocId)
+                                lh.guardTree(root, carried + targetEntry, carried.firstOrNull()?.name ?: context.getString(R.string.folder), runMove)
+                            } else {
+                                runMove()
                             }
                         }
                     }
@@ -1612,7 +1694,7 @@ private fun ExplorerSection(
                     counts = countsLabel(words, arranged.orEmpty().count { it.isDir }, arranged.orEmpty().count { !it.isDir }),
                     onSeeAll = { showRecent = true; selection.clear() },
                     onOpenRecent = { host.onClick(it) },
-                    onOpenPin = { openChain(it.uri) },
+                    onOpenPin = { openChain(it.uri, it.name) },
                 )
             })
             val gridTop: (LazyGridScope.() -> Unit)? = shelfBlock?.let { c -> { item(key = "shelves", span = { GridItemSpan(maxLineSpan) }, contentType = "shelves") { c() } } }
@@ -1649,14 +1731,20 @@ private fun ExplorerSection(
                         picked = columnsPick,
                         onOpenFolder = { level, e ->
                             if (selection.isNotEmpty()) { toggleSelect(e); return@ColumnsBody }
-                            while (stack.size > level) stack.removeAt(stack.lastIndex)
-                            stack.add(editor.browseDocId(e.documentUri) to e.name)
-                            columnsPick = null
+                            val lh = lockHostNow.value
+                            val enter = {
+                                while (stack.size > level) stack.removeAt(stack.lastIndex)
+                                stack.add(editor.browseDocId(e.documentUri) to e.name)
+                                columnsPick = null
+                            }
+                            if (lh != null) lh.guard(listOf(e.documentUri), e.name, enter) else enter()
                         },
                         onPickFile = { level, e ->
                             if (selection.isNotEmpty()) { toggleSelect(e); return@ColumnsBody }
-                            while (stack.size > level) stack.removeAt(stack.lastIndex)
-                            columnsPick = e
+                            guardEntries(listOf(e)) {
+                                while (stack.size > level) stack.removeAt(stack.lastIndex)
+                                columnsPick = e
+                            }
                         },
                         preview = { e -> FilePreview(body, e, pathText, previewActions(e), Modifier.fillMaxSize()) },
                         modifier = Modifier.fillMaxSize(),
@@ -1782,11 +1870,22 @@ private fun ExplorerSection(
                 SelectionBar(selection.size, onClear = { selection.clear() }, onSelectAll = { selection.clear(); selection.addAll(arranged.orEmpty()) }) {
                     val files = selection.filterNot { it.isDir }
                     val fg = palette.selectionForeground.toComposeColor()
-                    if (selection.size == 1) ExplorerIcon(XnotesIcons.edit, stringResource(R.string.rename), fg) { renaming = selection.first(); selection.clear() }
+                    if (selection.size == 1) ExplorerIcon(XnotesIcons.edit, stringResource(R.string.rename), fg) {
+                        val target = selection.first()
+                        selection.clear()
+                        guardEntries(listOf(target)) { renaming = target }
+                    }
                     val pair = files.map { it.documentUri }.distinct().takeIf { it.size == 2 && files.size == selection.size }
                     if (pair != null) ExplorerIcon(XnotesIcons.split, stringResource(R.string.open_side_by_side), fg) { selection.clear(); calls.openSplit(pair[0], pair[1]) }
-                    ExplorerIcon(XnotesIcons.moveToFolder, stringResource(R.string.move_to_folder), fg) { moving = selection.toList() }
-                    ExplorerIcon(XnotesIcons.copy, stringResource(R.string.copy), fg) { clipboard = ClipItem(selection.toList(), false); selection.clear() }
+                    ExplorerIcon(XnotesIcons.moveToFolder, stringResource(R.string.move_to_folder), fg) {
+                        val picked = selection.toList()
+                        guardEntries(picked) { moving = picked }
+                    }
+                    ExplorerIcon(XnotesIcons.copy, stringResource(R.string.copy), fg) {
+                        val picked = selection.toList()
+                        selection.clear()
+                        guardEntries(picked) { clipboard = ClipItem(picked, false) }
+                    }
                     SelectionDivider()
                     ExplorerIcon(XnotesIcons.trash, if (prefs.trashDays == 0) stringResource(R.string.delete) else stringResource(R.string.move_to_trash), fg) { remove(selection.toList()) }
                     // The rest wait in a menu, so the bar stays short enough to read at a glance.
@@ -1802,12 +1901,15 @@ private fun ExplorerSection(
                                 // A lone item gets the rest of its own ⋮ here too, since the gallery, timeline and columns draw none.
                                 val one = selection.singleOrNull()
                                 if (one != null && !one.isDir) {
-                                    MenuItem(stringResource(R.string.preview), XnotesIcons.eye, onClick = { moreOpen = false; selection.clear(); previewing = one })
+                                    MenuItem(stringResource(R.string.preview), XnotesIcons.eye, onClick = {
+                                        moreOpen = false; selection.clear(); guardEntries(listOf(one)) { previewing = one }
+                                    })
                                 }
                                 MenuItem(stringResource(R.string.cut), XnotesIcons.cut, onClick = {
                                     moreOpen = false
-                                    clipboard = ClipItem(selection.toList(), true)
+                                    val picked = selection.toList()
                                     selection.clear()
+                                    guardEntries(picked) { clipboard = ClipItem(picked, true) }
                                 })
                                 MenuItem(stringResource(R.string.colour_code), XnotesIcons.palette, more = true, onClick = { colours = true })
                                 if (one != null) {
@@ -1835,20 +1937,30 @@ private fun ExplorerSection(
                                 if (one != null && !one.isDir) {
                                     MenuItem(stringResource(R.string.save_copy_ellipsis), XnotesIcons.save, onClick = { moreOpen = false; selection.clear(); calls.saveCopyFile(one.documentUri) })
                                     MenuItem(stringResource(R.string.export_pdf), XnotesIcons.pdfFile, onClick = { moreOpen = false; selection.clear(); calls.exportFilePdf(one.documentUri) })
-                                    convertLabel(one)?.let { label ->
+                                        convertLabel(one)?.let { label ->
                                         MenuItem(stringResource(label), XnotesIcons.exportDoc, onClick = {
                                             moreOpen = false
                                             selection.clear()
-                                            editor.convertDocument(one.documentUri) { refreshKey++ }
+                                            guardEntries(listOf(one)) { editor.convertDocument(one.documentUri) { refreshKey++ } }
                                         })
                                     }
+                                    val lockMenuLabel = when {
+                                        !editor.locks.isDirectProtected(one.documentUri) -> stringResource(R.string.lock_action_lock)
+                                        editor.locks.mode == com.xnotes.core.lock.LockPolicyMode.PER_ITEM_CUSTOM -> stringResource(R.string.lock_action_options)
+                                        else -> stringResource(R.string.lock_action_unlock)
+                                    }
+                                    MenuItem(lockMenuLabel, XnotesIcons.lock, onClick = {
+                                        moreOpen = false
+                                        selection.clear()
+                                        host.menu.lockAction(one)
+                                    })
                                 }
                                 // Notes and PDFs merge: a canvas has no pages, a folder no one order.
                                 val notes = selection.filter { !it.isDir && com.xnotes.core.util.DocumentKind.ofName(it.name).let { k -> k == com.xnotes.core.util.DocumentKind.NOTE || k == com.xnotes.core.util.DocumentKind.PDF } }
                                 if (notes.size >= 2 && notes.size == selection.size) {
                                     MenuItem(stringResource(R.string.merge_ellipsis), XnotesIcons.layers, onClick = {
                                         moreOpen = false
-                                        merging = notes.toList()
+                                        guardEntries(notes.toList()) { merging = notes.toList() }
                                     })
                                 }
                             }
@@ -2047,11 +2159,13 @@ private fun ExplorerSection(
             start = stack.toList(),
             blocked = { id -> movingFolders.any { com.xnotes.core.util.DocKeys.within(id, it) } },
             onPick = { target ->
-                moving = null
-                scope.launch {
-                    val moved = withContext(Dispatchers.IO) { editor.moveEntriesInto(root, items, target) }
-                    selection.clear(); refreshKey++
-                    opError = if (moved < items.size) context.getString(R.string.err_move_some) else null
+                guardEntries(items) {
+                    moving = null
+                    scope.launch {
+                        val moved = withContext(Dispatchers.IO) { editor.moveEntriesInto(root, items, target) }
+                        selection.clear(); refreshKey++
+                        opError = if (moved < items.size) context.getString(R.string.err_move_some) else null
+                    }
                 }
             },
             onDismiss = { moving = null },
@@ -2069,23 +2183,25 @@ private fun ExplorerSection(
             foot = {
                 ConfirmButtons(stringResource(R.string.delete), { pendingDelete = null }, ButtonKind.DESTROY) {
                     val items = targets.toList()
-                    pendingDelete = null; selection.clear(); opError = null
-                    scope.launch {
-                        val allOk = withContext(Dispatchers.IO) {
-                            var ok = true
-                            items.forEach { e ->
-                                if (editor.deleteDocument(e.documentUri)) {
-                                    // Drop its colour entry from the parent sidecar (a deleted folder's
-                                    // own sidecar goes with it).
-                                    if (e.color != null) editor.setItemColor(root, e.parentDocId, e.name, null)
-                                } else {
-                                    ok = false
+                    guardEntries(items) {
+                        pendingDelete = null; selection.clear(); opError = null
+                        scope.launch {
+                            val allOk = withContext(Dispatchers.IO) {
+                                var ok = true
+                                items.forEach { e ->
+                                    if (editor.deleteDocument(e.documentUri)) {
+                                        // Drop its colour entry from the parent sidecar (a deleted folder's
+                                        // own sidecar goes with it).
+                                        if (e.color != null) editor.setItemColor(root, e.parentDocId, e.name, null)
+                                    } else {
+                                        ok = false
+                                    }
                                 }
+                                ok
                             }
-                            ok
+                            refreshKey++
+                            if (!allOk) opError = context.getString(R.string.err_delete_some)
                         }
-                        refreshKey++
-                        if (!allOk) opError = context.getString(R.string.err_delete_some)
                     }
                 }
             },
@@ -2224,6 +2340,9 @@ internal fun EntryMenu(
     onMoveTo: (() -> Unit)? = null,
     onPreview: (() -> Unit)? = null,
     deleteLabel: String = stringResource(R.string.delete),
+    lockLabel: String? = null,
+    lockedDirect: Boolean = false,
+    onToggleLock: (() -> Unit)? = null,
 ) {
     val palette = LocalPalette.current
     // "Colour code" swaps the menu's contents for the swatch picker until a colour (or None) is chosen;
@@ -2246,6 +2365,9 @@ internal fun EntryMenu(
             }
             if (onToggleNotePin != null) {
                 MenuItem(if (notePinned) stringResource(R.string.unpin_from_top) else stringResource(R.string.pin_to_top), XnotesIcons.pin, onClick = { onDismiss(); onToggleNotePin() })
+            }
+            if (onToggleLock != null && lockLabel != null) {
+                MenuItem(lockLabel, if (lockedDirect) XnotesIcons.unlock else XnotesIcons.lock, onClick = { onDismiss(); onToggleLock() })
             }
             MenuItem(deleteLabel, XnotesIcons.trash, danger = true, onClick = { onDismiss(); onDelete?.invoke() })
             if (onShare != null) {

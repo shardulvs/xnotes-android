@@ -157,6 +157,7 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
     val measurer = rememberTextMeasurer()
+    val lockHostNow = rememberUpdatedState(LocalLockHost.current)
     var renaming by remember { mutableStateOf<Editor?>(null) }
     var scroll by remember { mutableStateOf(0f) }
     val panel = palette.panel.toComposeColor()
@@ -273,7 +274,20 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                         }
                         when (outcome) {
                             PRESS_UP -> if (!longed) {
-                                if (onCross) onClose(listOf(hit.id)) else tabs.select(hit.id)
+                                if (onCross) {
+                                    onClose(listOf(hit.id))
+                                } else {
+                                    val targetUris = listOfNotNull(
+                                        tabs.uriOf(hit.id),
+                                        f.strip.mateOf(hit.id)?.let(tabs::uriOf),
+                                    )
+                                    val lh = lockHostNow.value
+                                    if (lh != null && targetUris.isNotEmpty()) {
+                                        lh.guard(targetUris, tabs.titleOf(hit.id)) { tabs.select(hit.id) }
+                                    } else {
+                                        tabs.select(hit.id)
+                                    }
+                                }
                             }
                             PRESS_MOVED -> {
                                 bar.menuFor = null

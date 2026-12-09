@@ -70,9 +70,10 @@ internal fun TrashPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () -
     val root = editor.browseRoot
     val prefs = remember(editor.prefsVersion) { editor.preferences }
     val scope = rememberCoroutineScope()
+    val lockHost = LocalLockHost.current
     var refresh by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
-    var confirmEmpty by remember { mutableStateOf(false) }
+    var confirmEmpty by remember { mutableStateOf<List<TrashItem>?>(null) }
     var confirmDelete by remember { mutableStateOf<TrashItem?>(null) }
     var busy by remember { mutableStateOf(false) }
     val items by produceState<List<TrashItem>?>(null, root, refresh) {
@@ -111,7 +112,16 @@ internal fun TrashPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () -
                 Row(
                     Modifier.onSizeChanged { emptyWidth = with(density) { it.width.toDp() } }
                         .height(40.dp).clip(shape).border(1.dp, palette.border.toComposeColor(), shape)
-                        .clickable(enabled = enabled) { confirmEmpty = true }.padding(horizontal = 16.dp),
+                        .clickable(enabled = enabled) {
+                            val snapshot = items.orEmpty().toList()
+                            val entries = snapshot.map { it.entry }
+                            val title = context.getString(R.string.trash)
+                            when {
+                                lockHost == null -> confirmEmpty = snapshot
+                                root != null -> lockHost.guardTree(root, entries, title) { confirmEmpty = snapshot }
+                                else -> lockHost.guard(entries.map { it.documentUri }, title) { confirmEmpty = snapshot }
+                            }
+                        }.padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -170,15 +180,30 @@ internal fun TrashPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () -
                             TrashRow(
                                 editor, item, wide, rootName ?: stringResource(R.string.the_top_folder), now, clock24, zone, prefs.trashDays,
                                 onRestore = {
-                                    busy = true
-                                    scope.launch {
-                                        val ok = withContext(Dispatchers.IO) { editor.restoreTrash(root, item) }
-                                        busy = false
-                                        refresh++
-                                        editor.say(if (ok) context.getString(R.string.restored_item, label(item)) else context.getString(R.string.err_restore_item, label(item)))
+                                    val run = {
+                                        busy = true
+                                        scope.launch {
+                                            val ok = withContext(Dispatchers.IO) { editor.restoreTrash(root, item) }
+                                            busy = false
+                                            refresh++
+                                            editor.say(if (ok) context.getString(R.string.restored_item, label(item)) else context.getString(R.string.err_restore_item, label(item)))
+                                        }
+                                        Unit
+                                    }
+                                    when {
+                                        lockHost == null -> run()
+                                        item.entry.isDir -> lockHost.guardTree(root, listOf(item.entry), label(item), run)
+                                        else -> lockHost.guard(listOf(item.entry.documentUri), label(item), run)
                                     }
                                 },
-                                onDelete = { confirmDelete = item },
+                                onDelete = {
+                                    val run = { confirmDelete = item }
+                                    when {
+                                        lockHost == null -> run()
+                                        item.entry.isDir -> lockHost.guardTree(root, listOf(item.entry), label(item), run)
+                                        else -> lockHost.guard(listOf(item.entry.documentUri), label(item), run)
+                                    }
+                                },
                             )
                             Hairline()
                         }
@@ -192,20 +217,27 @@ internal fun TrashPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () -
         }
     }
 
-    if (confirmEmpty && root != null) {
+    confirmEmpty?.let { exactItems ->
+        if (root == null) return@let
         SheetDialog(
             title = stringResource(R.string.empty_trash_confirm),
-            onDismiss = { confirmEmpty = false },
+            onDismiss = { confirmEmpty = null },
             text = stringResource(R.string.empty_trash_body),
             foot = {
-                ConfirmButtons(stringResource(R.string.empty_trash), { confirmEmpty = false }, ButtonKind.DESTROY) {
-                    confirmEmpty = false
-                    busy = true
-                    scope.launch {
-                        withContext(Dispatchers.IO) { editor.emptyTrash(root) }
-                        busy = false
-                        refresh++
+                ConfirmButtons(stringResource(R.string.empty_trash), { confirmEmpty = null }, ButtonKind.DESTROY) {
+                    val title = context.getString(R.string.trash)
+                    val run = {
+                        confirmEmpty = null
+                        busy = true
+                        scope.launch {
+                            withContext(Dispatchers.IO) { editor.emptyTrashItems(root, exactItems) }
+                            busy = false
+                            refresh++
+                        }
+                        Unit
                     }
+                    if (lockHost != null) lockHost.guardTree(root, exactItems.map { it.entry }, title, onUnlocked = run)
+                    else run()
                 }
             },
         )
@@ -218,10 +250,18 @@ internal fun TrashPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () -
             text = stringResource(R.string.delete_permanently_body, label(item)),
             foot = {
                 ConfirmButtons(stringResource(R.string.delete), { confirmDelete = null }, ButtonKind.DESTROY) {
-                    confirmDelete = null
-                    scope.launch {
-                        withContext(Dispatchers.IO) { editor.deleteTrash(root, item) }
-                        refresh++
+                    val run = {
+                        confirmDelete = null
+                        scope.launch {
+                            withContext(Dispatchers.IO) { editor.deleteTrash(root, item) }
+                            refresh++
+                        }
+                        Unit
+                    }
+                    when {
+                        lockHost == null -> run()
+                        item.entry.isDir -> lockHost.guardTree(root, listOf(item.entry), label(item), onUnlocked = run)
+                        else -> lockHost.guard(listOf(item.entry.documentUri), label(item), onUnlocked = run)
                     }
                 }
             },

@@ -72,13 +72,14 @@ internal class PreviewActions(
 internal fun FilePreview(b: ExplorerBody, e: BrowseEntry, where: String?, actions: PreviewActions, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
     val kind = b.kind(e)
-    val pages = b.pages(e)
+    val locked = b.isLockedNow(e)
+    val pages = if (locked) 0 else b.pages(e)
     val landscape = kind == EntryKind.CANVAS
     Column(modifier.verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val stacked = maxWidth < 440.dp
             // The first page in its own shape, within an upright or landscape frame to match.
-            val img = rememberThumb(b.editor, e, whole = true)
+            val img = if (locked) null else rememberThumb(b.editor, e, whole = true)
             val ratio = pageRatio(img, if (landscape) CANVAS_RATIO else A4_RATIO)
             val (pageW, pageH) = pageFit(ratio, if (ratio > 1f) 293.dp else 208.dp, if (ratio > 1f) 208.dp else 293.dp)
             val details: @Composable () -> Unit = {
@@ -116,7 +117,18 @@ internal fun FilePreview(b: ExplorerBody, e: BrowseEntry, where: String?, action
             }
             val page: @Composable () -> Unit = {
                 val shape = RoundedCornerShape(3.dp)
-                ThumbImage(img, whole = true, Modifier.size(pageW, pageH).clip(shape).border(1.dp, palette.paperBorder.toComposeColor(), shape))
+                if (locked) {
+                    Box(
+                        Modifier.size(pageW, pageH).clip(shape)
+                            .background(palette.surface.toComposeColor())
+                            .border(1.dp, palette.paperBorder.toComposeColor(), shape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(XnotesIcons.lock, stringResource(R.string.lock_protected_desc), tint = palette.textDim.toComposeColor(), modifier = Modifier.size(36.dp))
+                    }
+                } else {
+                    ThumbImage(img, whole = true, Modifier.size(pageW, pageH).clip(shape).border(1.dp, palette.paperBorder.toComposeColor(), shape))
+                }
             }
             if (stacked) {
                 Column(verticalArrangement = Arrangement.spacedBy(20.dp)) { page(); details() }
@@ -124,7 +136,7 @@ internal fun FilePreview(b: ExplorerBody, e: BrowseEntry, where: String?, action
                 Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) { page(); Box(Modifier.weight(1f)) { details() } }
             }
         }
-        if (!landscape && pages > 1) {
+        if (!locked && !landscape && pages > 1) {
             val stripPx = with(LocalDensity.current) { 87.dp.roundToPx() }
             val strip by key(b.editor.thumbnailVersion) {
                 produceState<List<ImageBitmap>?>(null, e.documentUri, e.modified) {

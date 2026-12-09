@@ -112,6 +112,7 @@ internal class EntryActions(
     val exportPdf: (BrowseEntry) -> Unit,
     val convert: (BrowseEntry) -> Unit,
     val preview: (BrowseEntry) -> Unit,
+    val lockAction: (BrowseEntry) -> Unit = {},
 )
 
 /** Everything an explorer layout draws from: the view, what's in it, and how to describe each item. */
@@ -156,11 +157,15 @@ internal class ExplorerBody(
     /** Whether [e] is a file open in a tab. */
     fun isOpen(e: BrowseEntry): Boolean = !e.isDir && openKeys.isNotEmpty() && com.xnotes.platform.PdfExports.keyOf(e.documentUri) in openKeys
 
+    fun isProtected(e: BrowseEntry): Boolean = editor.locks.isProtected(e.documentUri)
+
+    fun isLockedNow(e: BrowseEntry): Boolean = editor.locks.isLockedNow(e.documentUri)
+
     fun meta(e: BrowseEntry): DocMetaStore.Meta? = metas[e.documentUri]
 
     fun kind(e: BrowseEntry): EntryKind = entryKind(e)
 
-    fun pages(e: BrowseEntry): Int = meta(e)?.pages ?: 0
+    fun pages(e: BrowseEntry): Int = if (isLockedNow(e)) 0 else (meta(e)?.pages ?: 0)
 
     fun whenText(e: BrowseEntry, withTime: Boolean = view.showTime): String =
         formatWhen(words, if (view.sortKey == ExplorerSortKey.CREATED) e.created else e.modified, now, dateStyle, withTime, clock24, zone)
@@ -203,6 +208,13 @@ internal fun kindLabel(k: EntryKind): String = when (k) {
 /** A document's first page: the top cropped to fill [shape]'s square, or the whole page fitted in. */
 @Composable
 internal fun EntryThumb(editor: Editor, entry: BrowseEntry, shape: ThumbShape, modifier: Modifier = Modifier) {
+    if (editor.locks.isLockedNow(entry.documentUri)) {
+        val palette = LocalPalette.current
+        Box(modifier.background(palette.surface.toComposeColor()), contentAlignment = Alignment.Center) {
+            Icon(XnotesIcons.lock, stringResource(R.string.lock_protected_desc), tint = palette.textDim.toComposeColor(), modifier = Modifier.size(28.dp))
+        }
+        return
+    }
     val whole = shape == ThumbShape.PAGE
     ThumbImage(rememberThumb(editor, entry, whole), whole, modifier)
 }
@@ -255,14 +267,18 @@ internal fun ThumbImage(img: ImageBitmap?, whole: Boolean, modifier: Modifier = 
 /** The kind and page-count badges a thumbnail carries, as far as the view shows them. */
 @Composable
 internal fun ThumbBadges(b: ExplorerBody, e: BrowseEntry, inset: Dp = 8.dp) {
+    val locked = b.isLockedNow(e)
     Box(Modifier.fillMaxSize().padding(inset)) {
         val kind = b.kind(e)
+        if (b.isProtected(e)) {
+            TileBadge(XnotesIcons.lock, stringResource(R.string.lock_protected_desc), Modifier.align(Alignment.TopStart))
+        }
         if (b.view.showKind && (kind == EntryKind.PDF || kind == EntryKind.CANVAS)) {
             TileBadge(kindIcon(kind), if (kind == EntryKind.PDF) "PDF" else stringResource(R.string.kind_canvas), Modifier.align(Alignment.BottomStart))
         }
         val pages = b.pages(e)
-        if (b.view.showPages && pages > 1) TileBadge(XnotesIcons.pages, "$pages", Modifier.align(Alignment.BottomEnd))
-        ExportRing(e, Modifier.align(Alignment.TopEnd))
+        if (!locked && b.view.showPages && pages > 1) TileBadge(XnotesIcons.pages, "$pages", Modifier.align(Alignment.BottomEnd))
+        if (!locked) ExportRing(e, Modifier.align(Alignment.TopEnd))
     }
 }
 
@@ -337,6 +353,13 @@ internal fun EntryMenuFor(b: ExplorerBody, e: BrowseEntry, expanded: Boolean, on
         onMoveTo = { m.moveTo(e) },
         onPreview = if (e.isDir) null else ({ m.preview(e) }),
         deleteLabel = b.deleteLabel,
+        lockLabel = when {
+            !b.editor.locks.isDirectProtected(e.documentUri) -> stringResource(R.string.lock_action_lock)
+            b.editor.locks.mode == com.xnotes.core.lock.LockPolicyMode.PER_ITEM_CUSTOM -> stringResource(R.string.lock_action_options)
+            else -> stringResource(R.string.lock_action_unlock)
+        },
+        lockedDirect = b.editor.locks.isDirectProtected(e.documentUri),
+        onToggleLock = { m.lockAction(e) },
     )
 }
 
@@ -459,6 +482,7 @@ internal fun FolderChipTile(b: ExplorerBody, e: BrowseEntry, height: Dp = 60.dp)
             val meta = b.metaOverride?.invoke(e) ?: b.counts[e.documentUri]?.let { itemsLabel(b.words, it) }
             if (meta != null) Text(meta, color = if (active) onAccent else palette.textDim.toComposeColor(), fontSize = 11.5.sp, maxLines = 1)
         }
+        if (b.isProtected(e)) Icon(XnotesIcons.lock, stringResource(R.string.lock_protected_desc), tint = if (active) onAccent else palette.textDim.toComposeColor(), modifier = Modifier.size(14.dp).padding(end = 2.dp))
         if (b.host.isPinned(e)) Icon(XnotesIcons.pin, stringResource(R.string.pinned_to_sidebar), tint = if (active) onAccent else palette.textDim.toComposeColor(), modifier = Modifier.size(14.dp))
         // Kept in select mode so the chip never changes width; there it only ends the selection.
         if (selecting) {
@@ -499,6 +523,7 @@ internal fun FolderCardTile(b: ExplorerBody, e: BrowseEntry) {
             contentAlignment = Alignment.Center,
         ) {
             Icon(XnotesIcons.folder, null, tint = code ?: palette.textDim.toComposeColor(), modifier = Modifier.size(44.dp))
+            if (b.isProtected(e)) TileBadge(XnotesIcons.lock, stringResource(R.string.lock_protected_desc), Modifier.align(Alignment.TopEnd).padding(8.dp))
             if (selecting) CheckRing(b.host.isSelected(e), Modifier.align(Alignment.TopStart).padding(8.dp))
         }
         Row(
@@ -569,6 +594,7 @@ internal fun ListRow(b: ExplorerBody, e: BrowseEntry, wide: Boolean) {
                 else if (where != null && !compact) Text(where, color = dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (code != null && !e.isDir) Box(Modifier.size(8.dp).clip(CircleShape).background(code))
+            if (b.isProtected(e)) Icon(XnotesIcons.lock, stringResource(R.string.lock_protected_desc), tint = dim, modifier = Modifier.size(14.dp))
             if (b.host.isPinned(e)) Icon(XnotesIcons.pin, stringResource(R.string.pinned_to_sidebar), tint = dim, modifier = Modifier.size(14.dp))
         }
         if (wide) {
@@ -600,11 +626,12 @@ internal fun GalleryItem(b: ExplorerBody, e: BrowseEntry, shelf: Dp) {
     val selecting = b.host.selecting()
     val selected = b.host.isSelected(e)
     val kind = b.kind(e)
-    val img = rememberThumb(b.editor, e, whole = true)
+    val locked = b.isLockedNow(e)
+    val img = if (locked) null else rememberThumb(b.editor, e, whole = true)
     val ratio = pageRatio(img, if (kind == EntryKind.CANVAS) CANVAS_RATIO else A4_RATIO)
     val code = b.colorOf(e)?.let { codeTint(it, palette) }
     val edge = if (selected) palette.accent.toComposeColor() else (code ?: palette.paperBorder.toComposeColor())
-    val pages = b.pages(e)
+    val pages = if (locked) 0 else b.pages(e)
     Column(
         Modifier
             .fillMaxWidth()
@@ -621,7 +648,13 @@ internal fun GalleryItem(b: ExplorerBody, e: BrowseEntry, shelf: Dp) {
                 if (pages > 8) Box(Modifier.offset(8.dp, 0.dp).size(pageW, pageH).clip(sheet).background(palette.paper.toComposeColor()).border(1.dp, edge, sheet))
                 if (pages > 1) Box(Modifier.offset(4.dp, 4.dp).size(pageW, pageH).clip(sheet).background(palette.paper.toComposeColor()).border(1.dp, edge, sheet))
                 Box(Modifier.offset(0.dp, 8.dp).size(pageW, pageH).clip(sheet).border(if (selected) 2.dp else 1.dp, edge, sheet)) {
-                    ThumbImage(img, whole = true, Modifier.fillMaxSize())
+                    if (locked) {
+                        Box(Modifier.fillMaxSize().background(palette.surface.toComposeColor()), contentAlignment = Alignment.Center) {
+                            Icon(XnotesIcons.lock, stringResource(R.string.lock_protected_desc), tint = palette.textDim.toComposeColor(), modifier = Modifier.size(28.dp))
+                        }
+                    } else {
+                        ThumbImage(img, whole = true, Modifier.fillMaxSize())
+                    }
                     if (selected) Box(Modifier.fillMaxSize().background(palette.selectionBackground.withAlpha(77).toComposeColor()))
                     if (selecting) CheckRing(selected, Modifier.align(Alignment.TopStart).padding(6.dp))
                     ExportRing(e, Modifier.align(Alignment.TopEnd).padding(6.dp))
@@ -845,12 +878,19 @@ internal fun PinnedCard(b: ExplorerBody, e: BrowseEntry, whole: Boolean) {
     ) {
         if (whole) {
             // Every card keeps an upright page's height, so the names line up whatever shape stands on it.
-            val img = rememberThumb(b.editor, e, whole = true)
+            val locked = b.isLockedNow(e)
+            val img = if (locked) null else rememberThumb(b.editor, e, whole = true)
             val (pageW, pageH) = pageFit(pageRatio(img, if (b.kind(e) == EntryKind.CANVAS) CANVAS_RATIO else A4_RATIO), width, width / A4_RATIO)
             val sheet = RoundedCornerShape(3.dp)
             Box(Modifier.size(width, width / A4_RATIO), contentAlignment = Alignment.BottomStart) {
                 Box(Modifier.size(pageW, pageH).clip(sheet).border(if (selected) 2.dp else 1.dp, if (selected) palette.accent.toComposeColor() else (code ?: palette.paperBorder.toComposeColor()), sheet)) {
-                    ThumbImage(img, whole = true, Modifier.fillMaxSize())
+                    if (locked) {
+                        Box(Modifier.fillMaxSize().background(palette.surface.toComposeColor()), contentAlignment = Alignment.Center) {
+                            Icon(XnotesIcons.lock, stringResource(R.string.lock_protected_desc), tint = palette.textDim.toComposeColor(), modifier = Modifier.size(28.dp))
+                        }
+                    } else {
+                        ThumbImage(img, whole = true, Modifier.fillMaxSize())
+                    }
                     if (selected) Box(Modifier.fillMaxSize().background(palette.selectionBackground.withAlpha(77).toComposeColor()))
                     ThumbBadges(b, e, 6.dp)
                     if (selecting) CheckRing(selected, Modifier.align(Alignment.TopStart).padding(6.dp))

@@ -57,6 +57,8 @@ class OpenTabs internal constructor(private val app: Editor) {
 
     operator fun get(id: Long): Tab? = tabs[id]
 
+    fun uriOf(id: Long): String? = tabs[id]?.uri
+
     /** Home is up, over whatever tabs are open. */
     var home by mutableStateOf(true)
         private set
@@ -290,6 +292,8 @@ class OpenTabs internal constructor(private val app: Editor) {
         open(uri, name)
     }
 
+    fun peekClosed(): Pair<String, String>? = closed.lastOrNull()
+
     private fun remember(uri: String, name: String) {
         closed.removeAll { app.isSameDocument(it.first, uri) }
         closed.addLast(uri to name)
@@ -431,6 +435,14 @@ class OpenTabs internal constructor(private val app: Editor) {
     private suspend fun bring(pane: Editor, id: Long): Boolean? {
         if (inPane[pane.pane] == id) return true
         val tab = tabs[id] ?: return false
+        val tabUri = tab.uri
+        if (tabUri != null) {
+            pane.locks.resolveAncestors(tabUri)
+            if (pane.locks.isLockedNow(tabUri)) {
+                showHome()
+                return null
+            }
+        }
         expecting[pane.pane] = id
         val parked = tab.parked
         if (parked != null) {

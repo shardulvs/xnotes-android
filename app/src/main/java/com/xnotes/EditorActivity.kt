@@ -14,11 +14,11 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewTreeObserver
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -65,6 +65,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -151,12 +152,15 @@ private fun standardPenAction(action: Int): Int = when (action) {
     else -> -1
 }
 
-class EditorActivity : ComponentActivity() {
+class EditorActivity : FragmentActivity() {
 
     // The editor owns the fullscreen state (persisted preference, default depends on the display
     // cutout); this activity just applies it to the window. Fullscreen draws edge to edge and lets
     // the swipe-in transient bars overlay (no resize), non-fullscreen insets under the bars.
     private var editor: Editor? = null
+    private var biometricPrompt: com.xnotes.platform.ActivityBiometricPrompt? = null
+    private var onReopenClosed: (() -> Unit)? = null
+    private var isShieldActive: Boolean = false
     // A PDF or markdown file handed to us by another app ("Open with" / Share); consumed once the editor is ready.
     private var pendingImport by mutableStateOf<Uri?>(null)
     // Whether the editor has composed; the first frame, and with it the system splash, waits for it.
@@ -164,6 +168,7 @@ class EditorActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        biometricPrompt = com.xnotes.platform.ActivityBiometricPrompt(this)
         com.xnotes.platform.FontCatalog.init(this)
         com.xnotes.platform.TemplateLibrary.init(this)
         com.xnotes.ui.AudioPlayback.init(this)
@@ -219,6 +224,9 @@ class EditorActivity : ComponentActivity() {
                                 ed,
                                 fullscreen = ed.fullscreen,
                                 onToggleFullscreen = ed::toggleFullscreen,
+                                biometricPrompt = biometricPrompt,
+                                onBindReopenClosed = { onReopenClosed = it },
+                                onBindShieldActive = { isShieldActive = it },
                                 importUri = pendingImport,
                                 onImportConsumed = { pendingImport = null },
                             )
@@ -244,14 +252,25 @@ class EditorActivity : ComponentActivity() {
     // before Compose focus routing, so the controller sees both press and release regardless of
     // which view holds focus. Other keys fall through to the normal dispatch.
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        // The pen writes in whichever pane has the focus, so its button keys go to that pane too.
-        if (editor?.active?.onStylusButtonKey(event) == true) return true
-        if (editor?.active?.onVolumeKey(event) == true) return true
-        // Ctrl+Shift+T brings back the tab closed last, wherever the keyboard is.
-        val tabs = editor?.tabs
-        if (tabs != null && tabs.enabled && event.keyCode == KeyEvent.KEYCODE_T && event.isCtrlPressed && event.isShiftPressed) {
-            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) tabs.reopenClosed()
-            return true
+        if (isShieldActive) {
+            if (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_ESCAPE) {
+                return super.dispatchKeyEvent(event)
+            }
+            if (event.keyCode == KeyEvent.KEYCODE_Z || event.keyCode == KeyEvent.KEYCODE_Y || event.keyCode == KeyEvent.KEYCODE_T) {
+                if (event.isCtrlPressed) return true
+            }
+        } else {
+            // The pen writes in whichever pane has the focus, so its button keys go to that pane too.
+            if (editor?.active?.onStylusButtonKey(event) == true) return true
+            if (editor?.active?.onVolumeKey(event) == true) return true
+            // Ctrl+Shift+T brings back the tab closed last, wherever the keyboard is.
+            val tabs = editor?.tabs
+            if (tabs != null && tabs.enabled && event.keyCode == KeyEvent.KEYCODE_T && event.isCtrlPressed && event.isShiftPressed) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    onReopenClosed?.invoke() ?: tabs.reopenClosed()
+                }
+                return true
+            }
         }
         return super.dispatchKeyEvent(event)
     }
@@ -264,6 +283,10 @@ class EditorActivity : ComponentActivity() {
     // so the view tree never opens a touch target and the whole stroke is dropped. Rewrite them
     // here, the last point they are intact, and dispatch normally. A no-op on every other device.
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (isShieldActive) {
+            StylusButtonLatch.releaseKey()
+            return super.dispatchTouchEvent(ev)
+        }
         StylusButtonLatch.clicks.onTouch(ev) // a side-button press with the pen tip down is a hold, never a click
         val standard = standardPenAction(ev.actionMasked)
         if (standard < 0 || ev.getToolType(0) != MotionEvent.TOOL_TYPE_STYLUS) {
@@ -376,6 +399,9 @@ private fun EditorScreen(
     editor: Editor,
     fullscreen: Boolean,
     onToggleFullscreen: () -> Unit,
+    biometricPrompt: com.xnotes.platform.ActivityBiometricPrompt? = null,
+    onBindReopenClosed: ((() -> Unit)?) -> Unit = {},
+    onBindShieldActive: (Boolean) -> Unit = {},
     importUri: Uri? = null,
     onImportConsumed: () -> Unit = {},
 ) {
@@ -420,6 +446,7 @@ private fun EditorScreen(
     // The pane whose page indices await a SAF "Save as" destination (side-panel page export).
     var pendingExportPages by remember { mutableStateOf<PendingPages?>(null) }
     val scope = rememberCoroutineScope()
+    val lockHostRef = remember { object { var value: com.xnotes.ui.LockUiHost? = null } }
     val resolver = context.contentResolver
     val rwFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
 
@@ -457,15 +484,17 @@ private fun EditorScreen(
     // them one at a time, so the picked list never becomes a list of open PDFs.
     val importPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         fun stemOf(u: android.net.Uri) = com.xnotes.core.util.Paths.stem(displayNameOf(resolver, u) ?: "Document")
-        when {
-            uris.isEmpty() -> Unit
-            uris.size == 1 -> editor.requestImport(stemOf(uris[0]), uris[0].toString())
-            else -> editor.requestImports(uris.map { com.xnotes.ui.PendingImport(stemOf(it), it.toString()) })
-        }
-        if (uris.isNotEmpty()) {
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        val doImport = {
+            when {
+                uris.size == 1 -> editor.requestImport(stemOf(uris[0]), uris[0].toString())
+                else -> editor.requestImports(uris.map { com.xnotes.ui.PendingImport(stemOf(it), it.toString()) })
+            }
             backstageView = com.xnotes.ui.BackstageView.HOME
             editor.tabs.showHome() // land on backstage to name the single pick, or to run the batch
         }
+        val lh = lockHostRef.value
+        if (lh != null) lh.guard(uris.map { it.toString() }, stemOf(uris[0]), doImport) else doImport()
     }
     // A PDF "Save as" destination. The note is already rendered into [pendingExportTemp]
     // (off-thread, behind the progress dialog), so the picker just chooses where to copy it —
@@ -489,18 +518,24 @@ private fun EditorScreen(
         val pending = pendingPdfs; pendingPdfs = null
         val root = editor.browseRoot
         if (uri == null || pending == null || root == null) return
-        pending.onStarted()
-        scope.launch {
-            val r = editor.exportPdfsAsync(root, pending.picked, uri.toString())
-            when {
-                r.cancelled -> null
-                r.found == 0 -> context.getString(R.string.no_notes_to_export)
-                !r.kept -> context.getString(R.string.err_export_pdf)
-                com.xnotes.ui.lonePdf(pending.picked) != null -> context.getString(R.string.exported_pdf)
-                r.written < r.found -> context.getString(R.string.exported_some_pdfs, r.written, r.found)
-                else -> context.resources.getQuantityString(R.plurals.exported_pdfs, r.written, r.written)
-            }?.let { editor.message = it }
+        val runExport = {
+            pending.onStarted()
+            scope.launch {
+                val r = editor.exportPdfsAsync(root, pending.picked, uri.toString())
+                when {
+                    r.cancelled -> null
+                    r.found == 0 -> context.getString(R.string.no_notes_to_export)
+                    !r.kept -> context.getString(R.string.err_export_pdf)
+                    com.xnotes.ui.lonePdf(pending.picked) != null -> context.getString(R.string.exported_pdf)
+                    r.written < r.found -> context.getString(R.string.exported_some_pdfs, r.written, r.found)
+                    else -> context.resources.getQuantityString(R.plurals.exported_pdfs, r.written, r.written)
+                }?.let { editor.message = it }
+            }
+            Unit
         }
+        val lh = lockHostRef.value
+        val label = pending.picked.firstOrNull()?.name ?: context.getString(R.string.folder)
+        if (lh != null) lh.guardTree(root, pending.picked, label, onUnlocked = runExport) else runExport()
     }
     val exportPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { exportPicked(it) }
     val exportZipLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { exportPicked(it) }
@@ -511,8 +546,14 @@ private fun EditorScreen(
     ) { uri ->
         val src = pendingSaveCopyUri; pendingSaveCopyUri = null
         if (uri != null && src != null) {
-            runCatching { resolver.openOutputStream(uri)?.use { o -> editor.copyFileTo(src, o) } }
-                .onFailure { editor.message = context.getString(R.string.err_save_copy) }
+            val runCopy = {
+                runCatching { resolver.openOutputStream(uri)?.use { o -> editor.copyFileTo(src, o) } }
+                    .onFailure { editor.message = context.getString(R.string.err_save_copy) }
+                Unit
+            }
+            val lh = lockHostRef.value
+            val label = com.xnotes.core.util.Paths.stem(displayNameOf(resolver, android.net.Uri.parse(src)) ?: "Note")
+            if (lh != null) lh.guard(listOf(src), label, runCopy) else if (!editor.locks.isLockedNow(src)) runCopy()
         }
     }
 
@@ -562,11 +603,7 @@ private fun EditorScreen(
 
     val insertImageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val pending = pendingInsert; pendingInsert = null
-        if (uri != null && pending != null) {
-            runCatching {
-                resolver.openInputStream(uri)?.use { s -> pending.editor.insertImageAt(s.readBytes(), pending.at) }
-            }.onFailure { editor.message = context.getString(R.string.err_read_image) }
-        }
+        if (uri != null && pending != null) pending.editor.insertImageUri(uri, pending.at, toCanvas = false)
     }
 
     // Recording asks for the microphone the first time, and on Android 13 and later for notifications
@@ -635,25 +672,26 @@ private fun EditorScreen(
     // A PDF picked from a page's menu in the side panel; its pages go in right after that page.
     val insertPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val pending = pendingPdfInsert; pendingPdfInsert = null
-        if (uri != null && pending != null) scope.launch { pending.editor.insertPdfAfter(pending.after, uri.toString()) }
+        if (uri != null && pending != null) {
+            val pdfUri = uri.toString()
+            val label = com.xnotes.core.util.Paths.stem(displayNameOf(resolver, uri) ?: "PDF")
+            val run = {
+                scope.launch { pending.editor.insertPdfAfter(pending.after, pdfUri) }
+                Unit
+            }
+            val lh = lockHostRef.value
+            if (lh != null) lh.guard(listOf(pdfUri), label, onUnlocked = run) else run()
+        }
     }
 
-    // Images picked for the sticker library (multi-select), stored on disk by the editor.
+    // Images picked for the sticker library (multi-select), streamed on IO by the editor.
     val addStickersLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        uris.forEach { uri ->
-            runCatching { resolver.openInputStream(uri)?.use { s -> editor.addSticker(s.readBytes()) } }
-                .onFailure { editor.message = context.getString(R.string.err_read_image) }
-        }
+        editor.addStickerUris(uris)
     }
 
     // A user Helix code theme (.toml), parsed + stored by the editor.
     val importCodeThemeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }
-                .getOrNull()
-                ?.let { editor.importCodeTheme(it, displayNameOf(resolver, uri)) }
-                ?: run { editor.message = context.getString(R.string.err_read_file) }
-        }
+        if (uri != null) editor.importCodeThemeUri(uri, displayNameOf(resolver, uri))
     }
 
     // A user page template (.xtemplate, plain or packaged), checked and stored in the template library.
@@ -667,14 +705,9 @@ private fun EditorScreen(
         if (uri != null) editor.templateFromImage(uri, pendingTemplateKind)
     }
 
-    // A user font (.ttf/.otf), stored + registered by the editor.
+    // A user font (.ttf/.otf), streamed + registered by the editor.
     val importFontLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }
-                .getOrNull()
-                ?.let { editor.importFont(it, displayNameOf(resolver, uri)) }
-                ?: run { editor.message = context.getString(R.string.err_read_file) }
-        }
+        if (uri != null) editor.importFontUri(uri, displayNameOf(resolver, uri))
     }
 
     // Grant a folder for the in-app explorer (a one-time system folder picker).
@@ -746,13 +779,11 @@ private fun EditorScreen(
     val takePhotoLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
         val (pane, file) = pendingPhoto ?: return@rememberLauncherForActivityResult
         pendingPhoto = null
-        scope.launch {
-            val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                (if (taken) runCatching { file.readBytes() }.getOrNull() else null).also { file.delete() }
-            }
-            if (bytes == null || bytes.isEmpty()) return@launch
-            if (pane.canvasOpen) pane.infinite.insertImage(bytes) else pane.insertImageAt(bytes, null)
+        if (!taken) {
+            file.delete()
+            return@rememberLauncherForActivityResult
         }
+        pane.insertImageFile(file, deleteSource = true, toCanvas = pane.canvasOpen)
     }
 
     fun takePhoto(pane: Editor) {
@@ -770,46 +801,77 @@ private fun EditorScreen(
         }
     }
 
-    // An image picked for the infinite canvas: read the bytes and hand them straight over.
+    // An image picked for the infinite canvas: streamed straight to storage on IO.
     val insertCanvasImageLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         val pending = pendingCanvasInsert; pendingCanvasInsert = null
-        if (uri == null || pending == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { resolver.openInputStream(uri)?.use { input -> input.readBytes() } }.getOrNull()
-            }
-            if (bytes != null) pending.editor.infinite.insertImage(bytes, pending.at)
-        }
+        if (uri != null && pending != null) pending.editor.insertImageUri(uri, pending.at, toCanvas = true)
     }
 
     val tabs = editor.tabs
-
-    /** Open a stored file in a tab; with tabs off it takes the place of what was open, asked about first. */
-    fun openTreeFile(uriStr: String) {
-        if (tabs.enabled) tabs.open(uriStr) else guardedAll { tabs.openOnly(uriStr) }
+    val lockProtectedLabel = stringResource(R.string.lock_protected_desc)
+    val lockCorruptLabel = stringResource(R.string.lock_store_corrupt_err)
+    val lockSaveFailedLabel = stringResource(R.string.lock_save_failed_err)
+    val treeErrorLabel = stringResource(R.string.err_open_folder)
+    val lockHost = remember(editor, scope, lockProtectedLabel, lockCorruptLabel, lockSaveFailedLabel, treeErrorLabel) {
+        com.xnotes.ui.LockUiHost(
+            editor = editor,
+            locks = editor.locks,
+            scope = scope,
+            notify = { msg -> editor.say(msg) },
+            invalidateThumb = { uri -> editor.invalidateThumb(uri) },
+            lockDoneString = lockProtectedLabel,
+            corruptStoreString = lockCorruptLabel,
+            saveFailedString = lockSaveFailedLabel,
+            treeErrorString = treeErrorLabel,
+        )
+    }
+    lockHostRef.value = lockHost
+    DisposableEffect(tabs, lockHost) {
+        onBindReopenClosed {
+            val top = tabs.peekClosed()
+            if (top != null) {
+                lockHost.guard(listOf(top.first), com.xnotes.core.util.DocumentKind.stripSuffix(top.second)) {
+                    tabs.reopenClosed()
+                }
+            } else {
+                tabs.reopenClosed()
+            }
+        }
+        onDispose { onBindReopenClosed(null) }
     }
 
-    /** Open two picked files together as a split pair, focused on the first. */
-    fun openSplit(firstUri: String, secondUri: String) {
-        editor.splitRatio = 0.5f
-        if (tabs.enabled) tabs.openPair(firstUri, secondUri) else guardedAll { tabs.openPair(firstUri, secondUri, only = true) }
+    val shieldUris = buildList {
+        if (!tabs.home) {
+            if (editor.noteOpen) editor.shownUri?.let(::add)
+            editor.secondary?.takeIf { it.noteOpen }?.shownUri?.let(::add)
+        }
     }
-
-    /** Closes the tabs [ids], asking about each that would lose edits, shown first so the user sees what is asked about. */
-    fun closeTabs(ids: List<Long>) {
-        val ask = ids.filter { tabs.needsSaving(it) }
-        tabs.close(ids - ask.toSet())
-        val first = ask.firstOrNull() ?: return
-        tabs.reveal(first) { pane -> guarded(pane) { tabs.close(listOf(first)); closeTabs(ask.drop(1)) } }
+    val shieldSyncBlocked = editor.locks.isCorrupt || shieldUris.any { editor.locks.isLockedNow(it) }
+    val activeShieldReq by produceState(editor.locks.anyRequiredFor(shieldUris)?.second, shieldUris, editor.locks.version) {
+        value = editor.locks.anyRequiredForResolved(shieldUris)?.second
     }
-
-    val tabBar = remember { com.xnotes.ui.TabBarState() }
-
-    /** Home: over the tabs, or with tabs off in place of what was open, asked about first. */
-    fun goHome() {
-        if (tabs.enabled) tabs.showHome() else guardedAll { tabs.closeAll() }
+    SideEffect {
+        onBindShieldActive(shieldSyncBlocked || activeShieldReq != null || lockHost.pendingUnlock != null || lockHost.activeSetup != null)
+    }
+    val shouldSecureWindow = editor.locks.hideInRecents && (
+        shieldSyncBlocked ||
+            activeShieldReq != null ||
+            lockHost.pendingUnlock != null ||
+            lockHost.activeSetup != null ||
+            (!tabs.home && shieldUris.any { editor.locks.isProtected(it) }) ||
+            (tabs.home && editor.locks.isConfigured && editor.locks.hasAnyUnlocked())
+        )
+    val hostActivity = context as? android.app.Activity
+    DisposableEffect(hostActivity, shouldSecureWindow) {
+        val win = hostActivity?.window
+        if (win != null && shouldSecureWindow) {
+            win.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            win?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        onDispose { win?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
 
     fun stemOf(uriStr: String): String =
@@ -826,6 +888,36 @@ private fun EditorScreen(
 
     /** What the export dialog counts for the stored document at [uriStr]: a note's pages, a canvas's items. */
     fun countingOf(uriStr: String): String = ExportProgress.countingFor(kindOf(uriStr))
+
+    /** Open a stored file in a tab; with tabs off it takes the place of what was open, asked about first. */
+    fun openTreeFile(uriStr: String) {
+        lockHost.guard(listOf(uriStr), stemOf(uriStr)) {
+            if (tabs.enabled) tabs.open(uriStr) else guardedAll { tabs.openOnly(uriStr) }
+        }
+    }
+
+    /** Open two picked files together as a split pair, focused on the first. */
+    fun openSplit(firstUri: String, secondUri: String) {
+        lockHost.guard(listOf(firstUri, secondUri), "${stemOf(firstUri)} & ${stemOf(secondUri)}") {
+            editor.splitRatio = 0.5f
+            if (tabs.enabled) tabs.openPair(firstUri, secondUri) else guardedAll { tabs.openPair(firstUri, secondUri, only = true) }
+        }
+    }
+
+    /** Closes the tabs [ids], asking about each that would lose edits, shown first so the user sees what is asked about. */
+    fun closeTabs(ids: List<Long>) {
+        val ask = ids.filter { tabs.needsSaving(it) }
+        tabs.close(ids - ask.toSet())
+        val first = ask.firstOrNull() ?: return
+        tabs.reveal(first) { pane -> guarded(pane) { tabs.close(listOf(first)); closeTabs(ask.drop(1)) } }
+    }
+
+    val tabBar = remember { com.xnotes.ui.TabBarState() }
+
+    /** Home: over the tabs, or with tabs off in place of what was open, asked about first. */
+    fun goHome() {
+        if (tabs.enabled) tabs.showHome() else guardedAll { tabs.closeAll() }
+    }
 
     // Render a PDF off the main thread into a temp file behind a cancellable progress dialog;
     // only once it finishes does [onReady] run — opening the SAF picker or a share sheet.
@@ -915,72 +1007,76 @@ private fun EditorScreen(
 
     fun shareFile(uriStr: String, asPdf: Boolean) {
         val stem = stemOf(uriStr)
-        // A PDF goes out as the file it is, its pages drawn again first when they are behind its note.
-        if (kindOf(uriStr) == com.xnotes.core.util.DocumentKind.PDF) {
-            freshenThen(listOf(uriStr)) {
-                val file = runCatching {
-                    val dir = java.io.File(context.cacheDir, "share").apply { mkdirs() }
-                    dir.listFiles()?.forEach { it.delete() }
-                    java.io.File(dir, "$stem.pdf").also { f -> java.io.FileOutputStream(f).use { o -> editor.copyFileTo(uriStr, o) } }
-                }.getOrNull()
-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                    if (file == null || runCatching { launchShare(file, stem, "application/pdf") }.isFailure) {
-                        editor.message = context.getString(R.string.err_share_note)
+        lockHost.guard(listOf(uriStr), stem) {
+            // A PDF goes out as the file it is, its pages drawn again first when they are behind its note.
+            if (kindOf(uriStr) == com.xnotes.core.util.DocumentKind.PDF) {
+                freshenThen(listOf(uriStr)) {
+                    val file = runCatching {
+                        val dir = java.io.File(context.cacheDir, "share").apply { mkdirs() }
+                        dir.listFiles()?.forEach { it.delete() }
+                        java.io.File(dir, "$stem.pdf").also { f -> java.io.FileOutputStream(f).use { o -> editor.copyFileTo(uriStr, o) } }
+                    }.getOrNull()
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        if (file == null || runCatching { launchShare(file, stem, "application/pdf") }.isFailure) {
+                            editor.message = context.getString(R.string.err_share_note)
+                        }
                     }
                 }
+                return@guard
             }
-            return
-        }
-        if (asPdf) {
-            // Render with progress, then share the finished PDF (writes into cache/share for FileProvider).
-            runPdfExport(stem, shareDir = true, counting = countingOf(uriStr),
-                render = { o, prog, cancel -> editor.exportFileToPdf(uriStr, o, prog, cancel) },
-                onReady = { temp -> runCatching { launchShare(temp, stem, "application/pdf") }.onFailure { editor.message = context.getString(R.string.err_share_note) } })
-        } else {
-            // Sharing the bundle itself is just a fast byte copy — no render, no dialog needed. It
-            // keeps the source's own extension, so a canvas is shared as a canvas.
-            runCatching {
-                val dir = java.io.File(context.cacheDir, "share").apply { mkdirs() }
-                dir.listFiles()?.forEach { it.delete() } // keep only the file we're about to share
-                val file = java.io.File(dir, "$stem${kindOf(uriStr).suffix}")
-                java.io.FileOutputStream(file).use { o -> editor.copyFileTo(uriStr, o) }
-                launchShare(file, stem, "application/octet-stream")
-            }.onFailure { editor.message = context.getString(R.string.err_share_note) }
+            if (asPdf) {
+                // Render with progress, then share the finished PDF (writes into cache/share for FileProvider).
+                runPdfExport(stem, shareDir = true, counting = countingOf(uriStr),
+                    render = { o, prog, cancel -> editor.exportFileToPdf(uriStr, o, prog, cancel) },
+                    onReady = { temp -> runCatching { launchShare(temp, stem, "application/pdf") }.onFailure { editor.message = context.getString(R.string.err_share_note) } })
+            } else {
+                // Sharing the bundle itself is just a fast byte copy — no render, no dialog needed. It
+                // keeps the source's own extension, so a canvas is shared as a canvas.
+                runCatching {
+                    val dir = java.io.File(context.cacheDir, "share").apply { mkdirs() }
+                    dir.listFiles()?.forEach { it.delete() } // keep only the file we're about to share
+                    val file = java.io.File(dir, "$stem${kindOf(uriStr).suffix}")
+                    java.io.FileOutputStream(file).use { o -> editor.copyFileTo(uriStr, o) }
+                    launchShare(file, stem, "application/octet-stream")
+                }.onFailure { editor.message = context.getString(R.string.err_share_note) }
+            }
         }
     }
 
     // Share several stored files at once, each as the bundle it is (no PDF render for a batch).
     fun shareFiles(uris: List<String>) {
         if (uris.isEmpty()) return
-        // The PDFs among them have their pages drawn again first, where they are behind.
-        freshenThen(uris) {
-            val intent = runCatching {
-                val dir = java.io.File(context.cacheDir, "share").apply { mkdirs() }
-                dir.listFiles()?.forEach { it.delete() }
-                val auth = "${context.packageName}.fileprovider"
-                val taken = HashSet<String>()
-                val out = ArrayList<Uri>()
-                var allPdf = true
-                for (u in uris) {
-                    val stem = stemOf(u)
-                    val kind = kindOf(u)
-                    if (kind != com.xnotes.core.util.DocumentKind.PDF) allPdf = false
-                    val suffix = kind.suffix
-                    var name = "$stem$suffix"
-                    var n = 2
-                    while (!taken.add(name.lowercase())) name = "$stem (${n++})$suffix"
-                    val file = java.io.File(dir, name)
-                    java.io.FileOutputStream(file).use { o -> editor.copyFileTo(u, o) }
-                    out.add(androidx.core.content.FileProvider.getUriForFile(context, auth, file))
+        lockHost.guard(uris, stemOf(uris.first())) {
+            // The PDFs among them have their pages drawn again first, where they are behind.
+            freshenThen(uris) {
+                val intent = runCatching {
+                    val dir = java.io.File(context.cacheDir, "share").apply { mkdirs() }
+                    dir.listFiles()?.forEach { it.delete() }
+                    val auth = "${context.packageName}.fileprovider"
+                    val taken = HashSet<String>()
+                    val out = ArrayList<Uri>()
+                    var allPdf = true
+                    for (u in uris) {
+                        val stem = stemOf(u)
+                        val kind = kindOf(u)
+                        if (kind != com.xnotes.core.util.DocumentKind.PDF) allPdf = false
+                        val suffix = kind.suffix
+                        var name = "$stem$suffix"
+                        var n = 2
+                        while (!taken.add(name.lowercase())) name = "$stem (${n++})$suffix"
+                        val file = java.io.File(dir, name)
+                        java.io.FileOutputStream(file).use { o -> editor.copyFileTo(u, o) }
+                        out.add(androidx.core.content.FileProvider.getUriForFile(context, auth, file))
+                    }
+                    Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                        type = if (allPdf) "application/pdf" else "application/octet-stream"
+                        putParcelableArrayListExtra(Intent.EXTRA_STREAM, out)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                }.getOrNull()
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    if (intent != null) context.startActivity(Intent.createChooser(intent, context.resources.getQuantityString(R.plurals.share_n_notes, uris.size, uris.size))) else editor.message = context.getString(R.string.err_share_notes)
                 }
-                Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-                    type = if (allPdf) "application/pdf" else "application/octet-stream"
-                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, out)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
-            }.getOrNull()
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
-                if (intent != null) context.startActivity(Intent.createChooser(intent, context.resources.getQuantityString(R.plurals.share_n_notes, uris.size, uris.size))) else editor.message = context.getString(R.string.err_share_notes)
             }
         }
     }
@@ -1078,9 +1174,11 @@ private fun EditorScreen(
             name?.substringAfterLast('.', "")?.lowercase() in MARKDOWN_EXTENSIONS
         val stem = com.xnotes.core.util.Paths.stem(name ?: "Document")
         if (editor.browseRoot == null) editor.useInternalStorage()
-        editor.requestImport(stem, src.toString(), markdown)
-        backstageView = com.xnotes.ui.BackstageView.HOME
-        goHome()
+        lockHost.guard(listOf(src.toString()), stem) {
+            editor.requestImport(stem, src.toString(), markdown)
+            backstageView = com.xnotes.ui.BackstageView.HOME
+            goHome()
+        }
     }
 
     // In fullscreen the window runs edge to edge and the swipe-in system bars are transient, so
@@ -1090,6 +1188,7 @@ private fun EditorScreen(
     // the snackbar; Home stays put and the keyboard slides over it. A floating keyboard reports no
     // inset. Insets are consumed below so inner imePadding only adds what the bars don't cover.
     val contentInsets = if (fullscreen) WindowInsets(0, 0, 0, 0) else WindowInsets.systemBars
+    CompositionLocalProvider(com.xnotes.ui.LocalLockHost provides lockHost) {
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar, Modifier.windowInsetsPadding(WindowInsets.ime.exclude(contentInsets))) },
         contentWindowInsets = contentInsets,
@@ -1112,18 +1211,32 @@ private fun EditorScreen(
                 onPickRoot = { pickRootLauncher.launch(null) },
                 // A PDF is shared as the file it is; only a note or a canvas has a second form to offer.
                 onShareFile = { uri ->
-                    if (kindOf(uri) == com.xnotes.core.util.DocumentKind.PDF) {
-                        shareFile(uri, asPdf = false)
-                    } else {
-                        pendingShareUri = uri
-                        showShareChooser = true
+                    lockHost.guard(listOf(uri), stemOf(uri)) {
+                        if (kindOf(uri) == com.xnotes.core.util.DocumentKind.PDF) {
+                            shareFile(uri, asPdf = false)
+                        } else {
+                            pendingShareUri = uri
+                            showShareChooser = true
+                        }
                     }
                 },
-                onSaveCopyFile = { uri -> pendingSaveCopyUri = uri; saveCopyLauncher.launch("${stemOf(uri)}${kindOf(uri).suffix}") },
+                onSaveCopyFile = { uri ->
+                    val runSaveCopy = {
+                        pendingSaveCopyUri = uri
+                        saveCopyLauncher.launch("${stemOf(uri)}${kindOf(uri).suffix}")
+                    }
+                    if (editor.locks.isProtected(uri)) {
+                        lockHost.guardFresh(listOf(uri), stemOf(uri), runSaveCopy)
+                    } else {
+                        lockHost.guard(listOf(uri), stemOf(uri), runSaveCopy)
+                    }
+                },
                 onExportFilePdf = { uri ->
-                    runPdfExport(stemOf(uri), shareDir = false, counting = countingOf(uri),
-                        render = { o, prog, cancel -> editor.exportFileToPdf(uri, o, prog, cancel) },
-                        onReady = { temp -> pendingExportTemp = temp; savePdfLauncher.launch("${stemOf(uri)}.pdf") })
+                    lockHost.guard(listOf(uri), stemOf(uri)) {
+                        runPdfExport(stemOf(uri), shareDir = false, counting = countingOf(uri),
+                            render = { o, prog, cancel -> editor.exportFileToPdf(uri, o, prog, cancel) },
+                            onReady = { temp -> pendingExportTemp = temp; savePdfLauncher.launch("${stemOf(uri)}.pdf") })
+                    }
                 },
                 onOpenSplit = { first, second -> guardedAll { openSplit(first, second) } },
                 onShareFiles = { uris -> shareFiles(uris) },
@@ -1131,15 +1244,20 @@ private fun EditorScreen(
                     val first = tabs.strip.current?.let { tabs[it]?.uri }
                     when {
                         first == null || editor.isSameDocument(first, uri) -> null
-                        tabs.enabled -> { { tabs.openBeside(uri) } }
+                        tabs.enabled -> { { lockHost.guard(listOf(uri), stemOf(uri)) { tabs.openBeside(uri) } } }
                         else -> { { openSplit(first, uri) } }
                     }
                 },
                 onExportPdfs = { picked, name, onStarted ->
-                    pendingPdfs = PendingPdfs(picked, onStarted)
-                    val lone = com.xnotes.ui.lonePdf(picked)
-                    if (lone != null) exportPdfLauncher.launch("${com.xnotes.core.util.DocumentKind.stripSuffix(lone.name)}.pdf")
-                    else exportZipLauncher.launch("$name.zip")
+                    val root = editor.browseRoot
+                    val startExport = {
+                        pendingPdfs = PendingPdfs(picked, onStarted)
+                        val lone = com.xnotes.ui.lonePdf(picked)
+                        if (lone != null) exportPdfLauncher.launch("${com.xnotes.core.util.DocumentKind.stripSuffix(lone.name)}.pdf")
+                        else exportZipLauncher.launch("$name.zip")
+                    }
+                    if (root != null) lockHost.guardTree(root, picked, name, startExport)
+                    else lockHost.guard(picked.map { it.documentUri }, name, startExport)
                 },
                 onImportTemplate = { importTemplateLauncher.launch(arrayOf("*/*")) },
                 onTemplateFromImage = { kind ->
@@ -1246,7 +1364,7 @@ private fun EditorScreen(
                     insertPdfLauncher.launch(arrayOf("application/pdf"))
                 },
             )
-            if (!tabs.home && (editor.noteOpen || editor.secondary?.noteOpen == true)) {
+            if (!tabs.home && !shieldSyncBlocked && activeShieldReq == null && (editor.noteOpen || editor.secondary?.noteOpen == true)) {
                 val keepAwake = remember(editor.prefsVersion) { editor.preferences.keepScreenOn }
                 val window = androidx.compose.ui.platform.LocalView.current
                 DisposableEffect(keepAwake) {
@@ -1268,39 +1386,45 @@ private fun EditorScreen(
         }
     }
     // A PDF another app has written to since xnotes last did: which version it opens as is asked first.
-    listOfNotNull(editor, editor.secondary).forEach { pane ->
-        if (pane.pdfConflict != null) {
-            com.xnotes.ui.SheetDialog(
-                title = stringResource(R.string.pdf_changed_title),
-                onDismiss = { pane.leavePdfConflict() },
-                width = 360.dp,
-                text = stringResource(R.string.pdf_changed_body),
-                gap = 8.dp,
-                foot = { com.xnotes.ui.SheetButton(stringResource(R.string.cancel), Modifier.fillMaxWidth()) { pane.leavePdfConflict() } },
-            ) {
-                com.xnotes.ui.DialogChoice(stringResource(R.string.pdf_changed_keep_theirs), stringResource(R.string.pdf_changed_keep_theirs_detail)) {
-                    scope.launch { pane.keepTheirPdf() }
-                }
-                com.xnotes.ui.DialogChoice(stringResource(R.string.pdf_changed_keep_ours), stringResource(R.string.pdf_changed_keep_ours_detail)) {
-                    scope.launch { pane.keepOurPdf() }
+    if (!shieldSyncBlocked && activeShieldReq == null) {
+        listOfNotNull(editor, editor.secondary).forEach { pane ->
+            pane.pdfConflict?.let { conflict ->
+                com.xnotes.ui.SheetDialog(
+                    title = stringResource(R.string.pdf_changed_title),
+                    onDismiss = { pane.leavePdfConflict() },
+                    width = 360.dp,
+                    text = stringResource(R.string.pdf_changed_body),
+                    gap = 8.dp,
+                    foot = { com.xnotes.ui.SheetButton(stringResource(R.string.cancel), Modifier.fillMaxWidth()) { pane.leavePdfConflict() } },
+                ) {
+                    com.xnotes.ui.DialogChoice(stringResource(R.string.pdf_changed_keep_theirs), stringResource(R.string.pdf_changed_keep_theirs_detail)) {
+                        lockHost.guard(listOf(conflict.uri), stemOf(conflict.uri)) {
+                            scope.launch { pane.keepTheirPdf() }
+                        }
+                    }
+                    com.xnotes.ui.DialogChoice(stringResource(R.string.pdf_changed_keep_ours), stringResource(R.string.pdf_changed_keep_ours_detail)) {
+                        lockHost.guard(listOf(conflict.uri), stemOf(conflict.uri)) {
+                            scope.launch { pane.keepOurPdf() }
+                        }
+                    }
                 }
             }
-        }
-        // The same of a PDF being made into a note: which version the note is made from.
-        pane.pdfVersionQuestion?.let { asked ->
-            com.xnotes.ui.SheetDialog(
-                title = stringResource(if (asked.several) R.string.pdf_changed_some_title else R.string.pdf_changed_title),
-                onDismiss = { pane.answerPdfVersion(null) },
-                width = 360.dp,
-                text = stringResource(if (asked.several) R.string.pdf_changed_notes_body else R.string.pdf_changed_note_body),
-                gap = 8.dp,
-                foot = { com.xnotes.ui.SheetButton(stringResource(R.string.cancel), Modifier.fillMaxWidth()) { pane.answerPdfVersion(null) } },
-            ) {
-                com.xnotes.ui.DialogChoice(stringResource(R.string.pdf_changed_keep_theirs), stringResource(R.string.pdf_changed_keep_theirs_detail)) {
-                    pane.answerPdfVersion(com.xnotes.ui.PdfVersion.THEIRS)
-                }
-                com.xnotes.ui.DialogChoice(stringResource(R.string.pdf_changed_note_ours), stringResource(R.string.pdf_changed_note_ours_detail)) {
-                    pane.answerPdfVersion(com.xnotes.ui.PdfVersion.OURS)
+            // The same of a PDF being made into a note: which version the note is made from.
+            pane.pdfVersionQuestion?.let { asked ->
+                com.xnotes.ui.SheetDialog(
+                    title = stringResource(if (asked.several) R.string.pdf_changed_some_title else R.string.pdf_changed_title),
+                    onDismiss = { pane.answerPdfVersion(null) },
+                    width = 360.dp,
+                    text = stringResource(if (asked.several) R.string.pdf_changed_notes_body else R.string.pdf_changed_note_body),
+                    gap = 8.dp,
+                    foot = { com.xnotes.ui.SheetButton(stringResource(R.string.cancel), Modifier.fillMaxWidth()) { pane.answerPdfVersion(null) } },
+                ) {
+                    com.xnotes.ui.DialogChoice(stringResource(R.string.pdf_changed_keep_theirs), stringResource(R.string.pdf_changed_keep_theirs_detail)) {
+                        pane.answerPdfVersion(com.xnotes.ui.PdfVersion.THEIRS)
+                    }
+                    com.xnotes.ui.DialogChoice(stringResource(R.string.pdf_changed_note_ours), stringResource(R.string.pdf_changed_note_ours_detail)) {
+                        pane.answerPdfVersion(com.xnotes.ui.PdfVersion.OURS)
+                    }
                 }
             }
         }
@@ -1423,6 +1547,16 @@ private fun EditorScreen(
         if (saving) { delay(160); showSaving = saving } else showSaving = false
     }
     if (showSaving && saving) SavingDialog()
+    com.xnotes.ui.LockHostLayer(
+        editor = editor,
+        host = lockHost,
+        shieldUris = shieldUris,
+        shieldReq = activeShieldReq,
+        shieldBlocked = shieldSyncBlocked,
+        biometricPrompt = biometricPrompt,
+        onBackHomeFromShield = ::goHome,
+    )
+    }
 }
 
 /** A pending "unsaved changes" prompt: the pane it asks about, and what to run once it's settled. */
