@@ -175,14 +175,8 @@ object FontCatalog {
         return true
     }
 
-    /** Path-hostile characters stripped; null when nothing usable remains. */
-    private fun sanitizeFamily(raw: String?): String? {
-        val cleaned = raw.orEmpty()
-            .replace(Regex("[/\\\\\\x00-\\x1f]"), " ")
-            .replace(Regex("\\s+"), " ")
-            .trim()
-        return cleaned.take(64).trim().ifEmpty { null }
-    }
+    /** Path-hostile characters and leading dots stripped; null when nothing usable remains. */
+    internal fun sanitizeFamily(raw: String?): String? = sanitizeFontFamily(raw)
 
     private fun looksMonospace(tf: Typeface): Boolean {
         val paint = Paint().apply { typeface = tf; textSize = 100f }
@@ -275,4 +269,14 @@ object FontCatalog {
         }
         return Resolved(Typeface.createFromAsset(am, "$dir/$name.ttf"), false, fakeItalic = slantFake)
     }
+}
+
+/** Path-hostile characters and leading dots stripped; kept top-level so JVM tests avoid Typeface `<clinit>`. */
+internal fun sanitizeFontFamily(raw: String?): String? {
+    val cleaned = raw.orEmpty()
+        .replace(Regex("[/\\\\\\x00-\\x1f]"), " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+        .trimStart('.', ' ')
+    return cleaned.take(64).trim().ifEmpty { null }
 }
