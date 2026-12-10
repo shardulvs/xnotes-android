@@ -95,6 +95,8 @@ android {
 
     buildFeatures {
         compose = true
+        // The local declaration of HyperOS's Pencil Engine Binder interface (XiaomiPencilEngine).
+        aidl = true
     }
 
     // Lists every values-* translation in the manifest so Android 13+ offers a per-app language.

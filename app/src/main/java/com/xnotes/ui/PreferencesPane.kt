@@ -109,6 +109,8 @@ private val tapGestureOptions = listOf(
     "toggle_lasso" to R.string.toggle_lasso,
     "toggle_previous" to R.string.toggle_previous,
     "hide_tabs" to R.string.hide_tabs,
+    "width_up" to R.string.width_up,
+    "width_down" to R.string.width_down,
     "debug" to R.string.show_debug_menu,
 )
 
@@ -307,6 +309,12 @@ fun PreferencesPane(
             }
             FieldLabel(stringResource(R.string.pref_stylus_double_tap))
             OptionDropdown(tapOptions, prefs.stylusDoubleTap) { update(prefs.copy(stylusDoubleTap = it)) }
+            FieldLabel(stringResource(R.string.pref_focus_pen_double_press))
+            OptionDropdown(tapOptions, prefs.focusPenDoublePress) { update(prefs.copy(focusPenDoublePress = it)) }
+            FieldLabel(stringResource(R.string.pref_focus_pen_slide_up))
+            OptionDropdown(tapOptions, prefs.focusPenSlideUp) { update(prefs.copy(focusPenSlideUp = it)) }
+            FieldLabel(stringResource(R.string.pref_focus_pen_slide_down))
+            OptionDropdown(tapOptions, prefs.focusPenSlideDown) { update(prefs.copy(focusPenSlideDown = it)) }
             FieldLabel(stringResource(R.string.pref_two_finger_tap))
             OptionDropdown(tapOptions, prefs.twoFingerTap) { update(prefs.copy(twoFingerTap = it)) }
             FieldLabel(stringResource(R.string.pref_three_finger_tap))

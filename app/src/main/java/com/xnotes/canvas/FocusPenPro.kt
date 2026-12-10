@@ -1,0 +1,70 @@
+package com.xnotes.canvas
+
+import android.view.KeyEvent
+import com.xnotes.core.tools.Tool
+import com.xnotes.core.tools.ToolConversions
+
+/**
+ * The Xiaomi Focus Pen Pro's barrel gestures beyond the pinch.
+ *
+ * The pinch already rides the ordinary side-button routes
+ * ([InteractionController.FOCUS_PEN_PRO_PINCH_KEYCODE], 194, through
+ * [StylusButtonLatch] and [ButtonClick]). Double-press and the two slides are
+ * different: HyperOS only delivers them to a package that has asked the
+ * on-device Pencil Engine to enable barrel gestures (see
+ * `com.xnotes.platform.XiaomiPencilEngine`), and then each arrives at the
+ * focused window as one momentary key press — a down with no repeats and an
+ * up a few milliseconds later, measured on engine 0.3.2 in upstream #378.
+ *
+ * The codes are Android's generic gamepad buttons 8-10, so a gamepad can send
+ * them too. A gesture is therefore only claimed when it plausibly came from
+ * the pen: either the input device names itself as the Focus Pen (the barrel
+ * showed up as "Xiaomi Focus Pen Pro Mouse" in the #378 report), or this app
+ * currently holds an enabled Pencil Engine session, which is the state in
+ * which HyperOS delivers the keys at all. The device name alone is not
+ * required, because it is only verified on one tablet and may differ on
+ * another HyperOS build.
+ */
+object FocusPenPro {
+
+    enum class Gesture { DOUBLE_PRESS, SLIDE_UP, SLIDE_DOWN }
+
+    const val DOUBLE_PRESS_KEYCODE = KeyEvent.KEYCODE_BUTTON_8 // 195
+    const val SLIDE_UP_KEYCODE = KeyEvent.KEYCODE_BUTTON_9 // 196
+    const val SLIDE_DOWN_KEYCODE = KeyEvent.KEYCODE_BUTTON_10 // 197
+
+    /** The barrel gesture [keyCode] carries, or null for every other key (the pinch included). */
+    fun gestureFor(keyCode: Int): Gesture? = when (keyCode) {
+        DOUBLE_PRESS_KEYCODE -> Gesture.DOUBLE_PRESS
+        SLIDE_UP_KEYCODE -> Gesture.SLIDE_UP
+        SLIDE_DOWN_KEYCODE -> Gesture.SLIDE_DOWN
+        else -> null
+    }
+
+    /** Whether an input device name is the Focus Pen's barrel, as far as one report can say. */
+    fun isPenDevice(deviceName: String?): Boolean =
+        deviceName != null && deviceName.contains("Focus Pen", ignoreCase = true)
+
+    /**
+     * Whether [keyCode] should be taken as a barrel gesture rather than left to
+     * fall through as an ordinary (possibly gamepad) key.
+     */
+    fun shouldClaim(keyCode: Int, deviceName: String?, engineSessionActive: Boolean): Boolean =
+        gestureFor(keyCode) != null && (engineSessionActive || isPenDevice(deviceName))
+
+    /**
+     * The tool a width step tunes: the armed one when it has a width worth
+     * stepping, otherwise the pen, so a slide while panning still sets up the
+     * next stroke instead of doing nothing.
+     */
+    fun widthTool(armed: Tool): Tool =
+        if (armed.isStroke || armed == Tool.ERASER || armed == Tool.TAPE) armed else Tool.PEN
+
+    /**
+     * [current] moved one slider step in [direction] (+1 thicker, -1 thinner),
+     * on the same grid and inside the same range as the tool's width slider, so
+     * the width a slide lands on is one the popup can show.
+     */
+    fun steppedWidth(tool: Tool, current: Double, direction: Int): Double =
+        ToolConversions.snapWidth(tool, current + direction.coerceIn(-1, 1) * ToolConversions.WIDTH_STEP)
+}

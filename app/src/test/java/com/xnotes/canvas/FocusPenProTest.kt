@@ -1,0 +1,66 @@
+package com.xnotes.canvas
+
+import android.view.KeyEvent
+import com.xnotes.core.tools.Tool
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The Focus Pen Pro barrel keys as measured on Pencil Engine 0.3.2 (upstream #378). */
+class FocusPenProTest {
+
+    @Test
+    fun theThreeBarrelCodesAreTheirGestures() {
+        assertEquals(195, FocusPenPro.DOUBLE_PRESS_KEYCODE)
+        assertEquals(196, FocusPenPro.SLIDE_UP_KEYCODE)
+        assertEquals(197, FocusPenPro.SLIDE_DOWN_KEYCODE)
+        assertEquals(FocusPenPro.Gesture.DOUBLE_PRESS, FocusPenPro.gestureFor(195))
+        assertEquals(FocusPenPro.Gesture.SLIDE_UP, FocusPenPro.gestureFor(196))
+        assertEquals(FocusPenPro.Gesture.SLIDE_DOWN, FocusPenPro.gestureFor(197))
+    }
+
+    @Test
+    fun thePinchAndOrdinaryKeysAreNotBarrelGestures() {
+        // 194 stays with the side-button latch and click; nothing else is taken either.
+        assertNull(FocusPenPro.gestureFor(InteractionController.FOCUS_PEN_PRO_PINCH_KEYCODE))
+        for (code in listOf(KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_PAGE_UP, 333, 718, KeyEvent.KEYCODE_BUTTON_A)) {
+            assertNull("$code", FocusPenPro.gestureFor(code))
+            assertFalse("$code", FocusPenPro.shouldClaim(code, "Xiaomi Focus Pen Pro Mouse", engineSessionActive = true))
+        }
+    }
+
+    @Test
+    fun aGenericButtonCodeIsClaimedOnlyForThePen() {
+        // 195-197 are gamepad buttons 8-10: no session and no pen name, no claim.
+        assertFalse(FocusPenPro.shouldClaim(195, "Xbox Wireless Controller", engineSessionActive = false))
+        assertFalse(FocusPenPro.shouldClaim(196, null, engineSessionActive = false))
+        // The barrel as the #378 tablet named it, and a session whose tablet names it otherwise.
+        assertTrue(FocusPenPro.shouldClaim(195, "Xiaomi Focus Pen Pro Mouse", engineSessionActive = false))
+        assertTrue(FocusPenPro.shouldClaim(197, "something else entirely", engineSessionActive = true))
+        assertTrue(FocusPenPro.shouldClaim(196, null, engineSessionActive = true))
+    }
+
+    @Test
+    fun aSlideStepsTheArmedToolsWidthOnItsSliderGrid() {
+        assertEquals(4.0, FocusPenPro.steppedWidth(Tool.PEN, 3.0, 1), 0.0)
+        assertEquals(2.0, FocusPenPro.steppedWidth(Tool.PEN, 3.0, -1), 0.0)
+        // The ends of each tool's own range hold, however often the barrel is slid.
+        assertEquals(20.0, FocusPenPro.steppedWidth(Tool.PEN, 20.0, 1), 0.0)
+        assertEquals(1.0, FocusPenPro.steppedWidth(Tool.PEN, 1.0, -1), 0.0)
+        assertEquals(120.0, FocusPenPro.steppedWidth(Tool.HIGHLIGHTER, 120.0, 1), 0.0)
+        assertEquals(25.0, FocusPenPro.steppedWidth(Tool.ERASER, 24.0, 1), 0.0)
+    }
+
+    @Test
+    fun aToolWithNoWidthHandsTheSlideToThePen() {
+        assertEquals(Tool.PEN, FocusPenPro.widthTool(Tool.PEN))
+        assertEquals(Tool.HIGHLIGHTER, FocusPenPro.widthTool(Tool.HIGHLIGHTER))
+        assertEquals(Tool.ERASER, FocusPenPro.widthTool(Tool.ERASER))
+        assertEquals(Tool.TAPE, FocusPenPro.widthTool(Tool.TAPE))
+        for (tool in listOf(Tool.PAN, Tool.SELECT, Tool.LASSO, Tool.TEXT, Tool.SHAPE)) {
+            assertEquals("$tool", Tool.PEN, FocusPenPro.widthTool(tool))
+        }
+    }
+}

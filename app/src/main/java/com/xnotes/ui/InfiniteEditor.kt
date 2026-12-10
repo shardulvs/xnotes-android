@@ -467,7 +467,16 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
             "toggle_eraser" -> toggleTool(Tool.ERASER)
             "toggle_lasso" -> toggleTool(Tool.LASSO)
             "toggle_previous" -> previousTool?.let { armTool(it) }
+            "width_up" -> stepToolWidth(1)
+            "width_down" -> stepToolWidth(-1)
         }
+    }
+
+    /** One width-slider step thicker or thinner, for a pen barrel slide (see FocusPenPro). */
+    private fun stepToolWidth(direction: Int) {
+        val target = com.xnotes.canvas.FocusPenPro.widthTool(tool)
+        val config = toolConfig(target)
+        updateToolConfig(target, config.copy(baseWidth = com.xnotes.canvas.FocusPenPro.steppedWidth(target, config.baseWidth, direction)))
     }
 
     /** Arm [target], or if it is already armed, return to the previous tool. */

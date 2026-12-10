@@ -7795,6 +7795,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         action == "toggle_eraser" -> toggleTool(Tool.ERASER)
         action == "toggle_lasso" -> toggleTool(Tool.LASSO)
         action == "toggle_previous" -> toggleToPreviousTool()
+        action == "width_up" -> stepToolWidth(1)
+        action == "width_down" -> stepToolWidth(-1)
         else -> Unit
     }
 
@@ -7802,6 +7804,13 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private fun toggleTool(target: Tool) {
         if (controller.tool == target) controller.previousTool?.let { selectTool(it) }
         else selectTool(target)
+    }
+
+    /** One width-slider step thicker or thinner, for a pen barrel slide (see FocusPenPro). */
+    private fun stepToolWidth(direction: Int) {
+        val target = com.xnotes.canvas.FocusPenPro.widthTool(controller.tool)
+        val config = controller.configFor(target)
+        updateToolConfig(target, config.copy(baseWidth = com.xnotes.canvas.FocusPenPro.steppedWidth(target, config.baseWidth, direction)))
     }
 
     /** Switch to the single previous tool; no-op on a fresh launch with no previous tool. */
@@ -10584,6 +10593,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      *  a held key that can also be clicked goes to both. Returns true when consumed, so the host
      *  swallows the key. */
     fun onStylusButtonKey(e: android.view.KeyEvent): Boolean {
+        if (com.xnotes.canvas.FocusPenPro.gestureFor(e.keyCode) != null) return onFocusPenGestureKey(e)
         if (e.keyCode == penDoubleTapKeycode) return onPenDoubleTapKey(e)
         if (e.keyCode in penButtonTapKeycodes) return onPenButtonTapKey(e)
         val down = when (e.action) {
@@ -10596,6 +10606,27 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val held = if (canvasOpen) infinite.onStylusButtonKey(e.keyCode, down) else controller.onStylusButtonKey(e.keyCode, down)
         if (held && e.keyCode in penButtonClickKeycodes) onPenButtonClick(e)
         return held
+    }
+
+    // The Xiaomi Focus Pen Pro's double-press and slides (195-197), delivered only while
+    // XiaomiPencilEngine holds a session; see FocusPenPro for why a generic gamepad code is
+    // claimed only then, or when the device names itself as the pen. Each gesture is one
+    // momentary press, so it fires once on the first down and the up is swallowed with it.
+    // An unmapped gesture falls through untouched.
+    private fun onFocusPenGestureKey(e: android.view.KeyEvent): Boolean {
+        val deviceName = android.view.InputDevice.getDevice(e.deviceId)?.name
+        if (!com.xnotes.canvas.FocusPenPro.shouldClaim(e.keyCode, deviceName, com.xnotes.platform.XiaomiPencilEngine.sessionActive)) return false
+        val action = when (com.xnotes.canvas.FocusPenPro.gestureFor(e.keyCode)) {
+            com.xnotes.canvas.FocusPenPro.Gesture.DOUBLE_PRESS -> preferences.focusPenDoublePress
+            com.xnotes.canvas.FocusPenPro.Gesture.SLIDE_UP -> preferences.focusPenSlideUp
+            com.xnotes.canvas.FocusPenPro.Gesture.SLIDE_DOWN -> preferences.focusPenSlideDown
+            null -> return false
+        }
+        if (action == "none") return false
+        if (e.action == android.view.KeyEvent.ACTION_DOWN && e.repeatCount == 0 && !e.isCanceled) {
+            dispatchTapGesture(action)
+        }
+        return e.action == android.view.KeyEvent.ACTION_DOWN || e.action == android.view.KeyEvent.ACTION_UP
     }
 
     // Pens with no side button (e.g. Huawei M-Pencil) report a barrel double-tap as a vendor key

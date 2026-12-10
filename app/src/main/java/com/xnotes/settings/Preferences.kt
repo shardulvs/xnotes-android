@@ -64,6 +64,13 @@ data class Preferences(
     val stylusButtonTap: String = "none",
     /** Action mapped to a click of the second side button (Redmi's page down); "none" disables it. */
     val stylusButton2Tap: String = "none",
+    /** Action mapped to a Xiaomi Focus Pen Pro barrel double-press (195, delivered only while a
+     *  Pencil Engine session is held); the eraser unless changed, "none" disables it. */
+    val focusPenDoublePress: String = "toggle_eraser",
+    /** Action mapped to a Focus Pen Pro slide up the barrel (196); one width step thicker unless changed. */
+    val focusPenSlideUp: String = "width_up",
+    /** Action mapped to a Focus Pen Pro slide down the barrel (197); one width step thinner unless changed. */
+    val focusPenSlideDown: String = "width_down",
     /** Whether the volume keys turn pages in a note (up for the previous page, down for the next). */
     val volumeKeysTurnPages: Boolean = false,
     /** Horizontal margin (px) on each side of the page column; 0 ⇒ fit-width fills the screen. */
@@ -165,6 +172,9 @@ data class Preferences(
         .put("stylus_double_tap", stylusDoubleTap)
         .put("stylus_button_tap", stylusButtonTap)
         .put("stylus_button_2_tap", stylusButton2Tap)
+        .put("focus_pen_double_press", focusPenDoublePress)
+        .put("focus_pen_slide_up", focusPenSlideUp)
+        .put("focus_pen_slide_down", focusPenSlideDown)
         .put("volume_keys_turn_pages", volumeKeysTurnPages)
         .put("side_margin", sideMargin)
         .put("hide_page_borders", hidePageBorders)
@@ -258,7 +268,7 @@ data class Preferences(
                 .let { if (it == "dark" || it == "light" || it == "oled") it else "system" }
             val template = o.optString("default_template", "color").let { if (it == "pdf") "pdf" else "color" }
             val zoomLockPan = o.optString("zoom_lock_pan", "single").let { if (it == "double" || it == "none") it else "single" }
-            val tapActions = setOf("none", "undo", "redo", "toggle_pan", "toggle_eraser", "toggle_lasso", "toggle_previous", "hide_tabs", "debug")
+            val tapActions = setOf("none", "undo", "redo", "toggle_pan", "toggle_eraser", "toggle_lasso", "toggle_previous", "hide_tabs", "debug", "width_up", "width_down")
             fun tapAction(key: String, default: String = "none") = o.optString(key, default).let { if (it in tapActions) it else default }
             val legacySeed = Rgba.fromHex(o.optString("material_seed"))
             val legacyDual = o.optBoolean("material_dual_tone", false)
@@ -321,6 +331,9 @@ data class Preferences(
                 // Redmi's first button had its own setting before it became the first button's tap.
                 stylusButtonTap = tapAction("stylus_button_tap").takeIf { it != "none" } ?: tapAction("stylus_button_1_tap"),
                 stylusButton2Tap = tapAction("stylus_button_2_tap"),
+                focusPenDoublePress = tapAction("focus_pen_double_press", "toggle_eraser"),
+                focusPenSlideUp = tapAction("focus_pen_slide_up", "width_up"),
+                focusPenSlideDown = tapAction("focus_pen_slide_down", "width_down"),
                 volumeKeysTurnPages = o.optBoolean("volume_keys_turn_pages", false),
                 sideMargin = o.optDouble("side_margin", 16.0).coerceIn(0.0, 80.0),
                 hidePageBorders = o.optBoolean("hide_page_borders", false),

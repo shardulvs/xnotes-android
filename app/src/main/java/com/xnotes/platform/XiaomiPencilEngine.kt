@@ -1,0 +1,145 @@
+package com.xnotes.platform
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.Build
+import android.os.IBinder
+import android.provider.Settings
+import android.util.Log
+import com.xiaomi.touchservice.pencilengine.IPencilEngine
+import com.xiaomi.touchservice.pencilengine.IPencilEngineCallback
+
+/**
+ * A session with HyperOS's on-device Pencil Engine, held only so the Xiaomi
+ * Focus Pen Pro's double-press and barrel slides are delivered at all.
+ *
+ * Without this, ordinary Android input carries the pinch (194) and nothing
+ * else: HyperOS keeps a list of packages that enabled barrel gestures and
+ * checks which package has focus before dispatching double-tap (195) or
+ * slides (196/197), vibration included. Binding the engine service under our
+ * own package name, registering a callback and sending the enable command is
+ * what puts this app on that list. The keys themselves then arrive at the
+ * focused Activity like any other key; the callback is part of the session
+ * and its events are not used.
+ *
+ * Verified by a device report in upstream #378 (Xiaomi Pad 9 Pro Max,
+ * HyperOS 4.0.16.0, Android 17, engine 0.3.2): no root, no Xiaomi AAR, no SDK
+ * authentication and no internet permission, and the only things sent are
+ * this app's package name and an enable/disable request — never note or
+ * stroke data. It is a vendor interface, so every step here fails soft: a
+ * non-Xiaomi device, a missing service, a refused bind or a dead binder all
+ * leave ordinary pen input, pinch included, exactly as it was.
+ *
+ * One session per activity. [start] and [stop] are idempotent, and binding
+ * and registration are tracked apart so a half-open session still cleans up.
+ */
+class XiaomiPencilEngine(private val context: Context) {
+
+    private var engine: IPencilEngine? = null
+    private var bound = false
+    private var registered = false
+    private var wanted = false
+
+    private val callback = object : IPencilEngineCallback.Stub() {
+        // Barrel keys arrive at the window; nothing here is needed to act on them.
+        override fun onEvent(type: Int, arg1: Int, arg2: Int) = Unit
+    }
+
+    private val connection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            val service = runCatching { IPencilEngine.Stub.asInterface(binder) }.getOrNull()
+            if (service == null || !wanted) {
+                // Stopped while the bind was in flight, or not the interface we declared.
+                release()
+                return
+            }
+            engine = service
+            val enabled = runCatching {
+                service.registerCallbackWithPackage(callback, context.packageName)
+                registered = true
+                service.sendCommand(COMMAND_BARREL_GESTURES, ENABLE)
+            }
+            enabled.onSuccess { result ->
+                sessionActive = true
+                Log.i(TAG, "barrel gestures enabled (engine ${engineVersion()}, result $result)")
+            }.onFailure {
+                Log.i(TAG, "Pencil Engine refused the session; pen keys stay as they were", it)
+                release()
+            }
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            // The service died; Android keeps the binding and may reconnect us.
+            engine = null
+            registered = false
+            sessionActive = false
+        }
+
+        override fun onBindingDied(name: ComponentName?) = release()
+    }
+
+    /** Ask HyperOS for barrel gestures while the editor is on screen. Xiaomi devices only. */
+    fun start() {
+        if (wanted || !isXiaomi()) return
+        wanted = true
+        val intent = Intent().setClassName(SERVICE_PACKAGE, SERVICE_CLASS)
+        // A service that is not there (or not visible to us) is the normal case
+        // on anything but a HyperOS tablet, not an error worth surfacing.
+        bound = runCatching { context.bindService(intent, connection, Context.BIND_AUTO_CREATE) }
+            .getOrDefault(false)
+        if (!bound) {
+            wanted = false
+            Log.i(TAG, "no Pencil Engine service to bind; pen keys stay as they were")
+        }
+    }
+
+    /** Give the gestures back: disable, unregister, unbind, in that order. */
+    fun stop() {
+        wanted = false
+        release()
+    }
+
+    private fun release() {
+        sessionActive = false
+        val service = engine
+        engine = null
+        if (service != null && registered) {
+            runCatching { service.sendCommand(COMMAND_BARREL_GESTURES, DISABLE) }
+            runCatching { service.unregisterCallback() }
+        }
+        registered = false
+        if (bound) {
+            bound = false
+            runCatching { context.unbindService(connection) }
+        }
+    }
+
+    private fun engineVersion(): String =
+        runCatching { Settings.System.getString(context.contentResolver, "stylus_pencil_engine_version") }
+            .getOrNull() ?: "unknown"
+
+    companion object {
+        private const val TAG = "XiaomiPencilEngine"
+        private const val SERVICE_PACKAGE = "com.xiaomi.touchservice"
+        private const val SERVICE_CLASS = "com.xiaomi.touchservice.pencilengine.PencilEngineManagerService"
+
+        /** `sendCommand` operation for the barrel gestures, on engine 0.3.2. */
+        private const val COMMAND_BARREL_GESTURES = 2
+        private const val ENABLE = 1
+        private const val DISABLE = 0
+
+        /**
+         * Whether this app currently holds an enabled session. Read by the key
+         * handler to tell the pen's generic button codes from a gamepad's; one
+         * activity holds at most one session, so one flag is the whole state.
+         */
+        @Volatile
+        var sessionActive: Boolean = false
+            private set
+
+        internal fun isXiaomi(manufacturer: String = Build.MANUFACTURER, brand: String = Build.BRAND): Boolean =
+            manufacturer.equals("Xiaomi", ignoreCase = true) || brand.equals("Xiaomi", ignoreCase = true)
+    }
+}

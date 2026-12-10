@@ -157,6 +157,9 @@ class EditorActivity : ComponentActivity() {
     // cutout); this activity just applies it to the window. Fullscreen draws edge to edge and lets
     // the swipe-in transient bars overlay (no resize), non-fullscreen insets under the bars.
     private var editor: Editor? = null
+    // Held while the editor is on screen so HyperOS delivers the Focus Pen Pro's
+    // double-press and slides; a no-op on anything but a Xiaomi tablet.
+    private val pencilEngine by lazy { com.xnotes.platform.XiaomiPencilEngine(this) }
     // A PDF or markdown file handed to us by another app ("Open with" / Share); consumed once the editor is ready.
     private var pendingImport by mutableStateOf<Uri?>(null)
     // Whether the editor has composed; the first frame, and with it the system splash, waits for it.
@@ -322,10 +325,12 @@ class EditorActivity : ComponentActivity() {
     // Playback never goes on with xnotes off screen; a split window that only lost focus is still on it.
     override fun onStart() {
         super.onStart()
+        pencilEngine.start()
         editor?.returnedToApp()
     }
 
     override fun onStop() {
+        pencilEngine.stop() // the barrel gestures go back to HyperOS with the editor off screen
         super.onStop()
         com.xnotes.ui.AudioPlayback.pause()
         // The last moment Android lets a foreground service start, which a PDF's export runs under.

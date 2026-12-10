@@ -458,6 +458,9 @@
     <string name="pref_three_finger_tap">Three-finger tap</string>
     <string name="pref_four_finger_tap">Four-finger tap</string>
     <string name="pref_stylus_double_tap">Stylus double-tap</string>
+    <string name="pref_focus_pen_double_press">Xiaomi Focus Pen Pro double-press</string>
+    <string name="pref_focus_pen_slide_up">Xiaomi Focus Pen Pro slide up</string>
+    <string name="pref_focus_pen_slide_down">Xiaomi Focus Pen Pro slide down</string>
     <string name="pref_new_notes">New notes</string>
     <string name="pref_filename_template">Filename template</string>
     <string name="pref_page">Page</string>
@@ -496,6 +499,8 @@
     <string name="toggle_lasso">Toggle lasso</string>
     <string name="toggle_previous">Toggle previous tool</string>
     <string name="hide_tabs">Hide tabs</string>
+    <string name="width_up">Thicker</string>
+    <string name="width_down">Thinner</string>
     <string name="tray_add">Add to the bar</string>
     <string name="tray_timer">Timer</string>
     <string name="tray_pomodoro">Pomodoro</string>
