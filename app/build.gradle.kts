@@ -16,13 +16,25 @@ val keystoreProperties = Properties().apply {
 }
 
 android {
+    // The code keeps upstream's namespace, so following upstream stays a merge rather than a
+    // rename; only the application id below is this fork's own.
     namespace = "com.xnotes"
     compileSdk = 36
     // Pinned toolchain for the vendored native builds (F-Droid reproducibility).
     ndkVersion = "27.0.12077973"
 
     defaultConfig {
-        applicationId = "com.xnotes"
+        // This fork's own id (debug adds ".debug"), so it installs beside the official xnotes
+        // instead of over it: the two are signed with different keys, and one id would make
+        // every install a choice between them. It is also the package the Drive sync OAuth
+        // clients are registered for, which is why the change lands with that work and before
+        // any of it runs — an id changed later would orphan the OAuth clients and the Drive
+        // files they can see. Provider authorities in the manifest are already written as
+        // ${applicationId}, and the launcher aliases name classes in the namespace above, so
+        // nothing else has to move. A device that ran this fork under the old id gets a new
+        // app, not an update, and picks its notes folder again; the notes themselves are
+        // files in that folder and are untouched.
+        applicationId = "io.github.yuki771555.xnotes"
         minSdk = 26
         targetSdk = 36
         versionCode = 74
