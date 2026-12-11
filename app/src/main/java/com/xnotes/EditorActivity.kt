@@ -2182,10 +2182,11 @@ internal fun SplitHost(editor: Editor, actions: PaneActions, homes: Set<com.xnot
     val active = editor.active
     // A read-only note shows its islands instead; the tray's Hide toolbar puts the bar away too.
     val barShown = sharedBar && !(active.readOnly && !active.canvasOpen) && !com.xnotes.ui.toolbarAway(editor)
+    val sharedGlide = remember { com.xnotes.ui.BarGlide() }
     @Composable fun sharedToolbar() {
         if (barShown) CompositionLocalProvider(com.xnotes.ui.LocalToolbarLook provides look.copy(
             position = if (barAtBottom) com.xnotes.settings.ToolbarPosition.BOTTOM else com.xnotes.settings.ToolbarPosition.TOP, floating = false,
-        )) { androidx.compose.runtime.key(active) { EditorToolbar(active, editor, actions) } }
+        ), com.xnotes.ui.LocalBarGlide provides sharedGlide) { androidx.compose.runtime.key(active) { EditorToolbar(active, editor, actions) } }
     }
     Column(Modifier.fillMaxSize().then(SwallowTouches).imePadding()) {
         if (!barAtBottom) sharedToolbar()
@@ -2382,6 +2383,8 @@ private fun EditorPane(
     onPaneFocus:((Editor)->Unit)?=null,
     modifier: Modifier = Modifier,
 ) {
+    // Where this pane's bar buttons stood, so a note and a canvas swapping in it glide between their bars.
+    val glide = remember { com.xnotes.ui.BarGlide() }
     editor.missingDocument?.let { missing ->
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
@@ -2444,7 +2447,9 @@ private fun EditorPane(
                         .background((if (focused) palette.accent else palette.border).toComposeColor()),
                 )
             }
-            val bar: @Composable () -> Unit = { EditorToolbar(editor, app, actions, closable) }
+            val bar: @Composable () -> Unit = {
+                CompositionLocalProvider(com.xnotes.ui.LocalBarGlide provides glide) { EditorToolbar(editor, app, actions, closable) }
+            }
             if (editor.canvasOpen) {
                 val canvas = editor.infinite
                 PaneToolbarAround(ownBar, bar, onCover = canvas::setToolbarCover, onPlace = app::placeToolbar, hidden = barAway) { floatingBar ->
@@ -2466,7 +2471,11 @@ private fun EditorPane(
                             update = { canvas.view.publish() },
                         )
                         // Until its first frame, a canvas opened in place shows its paper, not an empty surface.
-                        if (canvas.opening) Box(Modifier.fillMaxSize().background(canvas.view.paperColor.toComposeColor()))
+                        androidx.compose.animation.AnimatedVisibility(canvas.opening,
+                            enter = androidx.compose.animation.EnterTransition.None,
+                            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180))) {
+                            Box(Modifier.fillMaxSize().background(canvas.view.paperColor.toComposeColor()))
+                        }
                         canvas.editingField?.let { field ->
                             com.xnotes.ui.TextEditorOverlay(canvas, field)
                         }

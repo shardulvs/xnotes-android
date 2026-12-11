@@ -110,9 +110,10 @@ fun InfiniteToolbar(
     ToolbarFrame(trailing = { SplitControls(onSplitDocument, onToggleSplitDirection, onSwapSides, onExitSplit) }) {
         val sections = editor.toolbarLayout.visibleSections
         sections.forEachIndexed { index, section ->
-            if (index > 0) Separator()
+            if (index > 0) GlidePiece("sep-$index") { Separator() }
             for (entry in section.visibleEntries) {
-                when (val item = entry.item) {
+                val item = entry.item
+                GlideSlot(item) { when (item) {
                     ToolbarItem.RULER -> ToolbarIcon(XnotesIcons.ruler, stringResource(R.string.tool_ruler), active = editor.rulerVisible) { editor.toggleRuler() }
                     ToolbarItem.AI -> ToolbarIcon(XnotesIcons.ai, stringResource(R.string.ai_label), active = aiActive, onClick = onToggleAi)
                     ToolbarItem.HOME -> ToolbarIcon(XnotesIcons.prev, stringResource(R.string.toolbar_home)) { onOpenBackstage() }
@@ -172,7 +173,7 @@ fun InfiniteToolbar(
 
                     ToolbarItem.COLORS ->
                         editor.toolbarColors.take(editor.toolbarColorCount).forEachIndexed { i, color ->
-                            Box {
+                            Box(Modifier.glide("color-$i")) {
                                 Swatch(
                                     com.xnotes.core.pal.NightInk.displayColor(color, editor.toolbarLightBlackInk).toComposeColor(),
                                     active = editor.activeColorIndex == i,
@@ -193,11 +194,11 @@ fun InfiniteToolbar(
                     ToolbarItem.LAYERS -> LayersButton(editor)
                     // Everything else belongs to the paged bar; a canvas layout never holds one.
                     else -> DisabledToolbarItem(item)
-                }
+                } }
             }
         }
-        if (sections.isNotEmpty()) Separator()
-        CanvasSettingsButton(editor, fullscreen, onToggleFullscreen, tabs)
+        if (sections.isNotEmpty()) GlidePiece("sep-end") { Separator() }
+        GlidePiece("gear") { CanvasSettingsButton(editor, fullscreen, onToggleFullscreen, tabs) }
 
         if (!LocalBar.current.vertical) editor.renderFailure?.let {
             Separator()

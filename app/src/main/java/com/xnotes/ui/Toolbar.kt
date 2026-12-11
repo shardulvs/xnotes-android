@@ -123,8 +123,8 @@ fun Toolbar(
         // The bar is driven by the user-customisable layout; separators sit between non-empty
         // sections, and each item dispatches to its renderer (see ToolbarItemView).
         editor.toolbarLayout.visibleSections.forEachIndexed { si, section ->
-            if (si > 0) Separator()
-            section.visibleEntries.forEach { entry ->
+            if (si > 0) GlidePiece("sep-$si") { Separator() }
+            section.visibleEntries.forEach { entry -> GlideSlot(entry.item) {
                 ToolbarItemView(
                     editor = editor,
                     item = entry.item,
@@ -143,10 +143,10 @@ fun Toolbar(
                     onToggleAi = onToggleAi,
                     aiActive = aiActive,
                 )
-            }
+            } }
         }
-        if (editor.toolbarLayout.visibleSections.isNotEmpty()) Separator()
-        NoteSettingsButton(editor, fullscreen, onToggleFullscreen, onImportTemplate)
+        if (editor.toolbarLayout.visibleSections.isNotEmpty()) GlidePiece("sep-end") { Separator() }
+        GlidePiece("gear") { NoteSettingsButton(editor, fullscreen, onToggleFullscreen, onImportTemplate) }
     }
 
     if (renaming) {
@@ -226,7 +226,7 @@ private fun ToolbarItemView(
                 editor.state.document.pages.getOrNull(editor.pageIndex)?.let(editor.state::lightBlackInk) ?: false
             }
             editor.toolbarColors.take(editor.toolbarColorCount).forEachIndexed { i, color ->
-                Box {
+                Box(Modifier.glide("color-$i")) {
                     Swatch(
                         color = com.xnotes.core.pal.NightInk.displayColor(color, lightBlackInk).toComposeColor(),
                         active = i == editor.activeColorIndex,
