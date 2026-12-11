@@ -116,8 +116,9 @@ fun InfiniteToolbar(
                     ToolbarItem.RULER -> ToolbarIcon(XnotesIcons.ruler, stringResource(R.string.tool_ruler), active = editor.rulerVisible) { editor.toggleRuler() }
                     ToolbarItem.AI -> ToolbarIcon(XnotesIcons.ai, stringResource(R.string.ai_label), active = aiActive, onClick = onToggleAi)
                     ToolbarItem.HOME -> ToolbarIcon(XnotesIcons.prev, stringResource(R.string.toolbar_home)) { onOpenBackstage() }
-                    // A name has no room down a side rail.
-                    ToolbarItem.TITLE -> if (!LocalBar.current.vertical && !LocalTabStripShown.current) Label(if (editor.document.displayName == null && editor.document.path == null) stringResource(R.string.untitled) else editor.title, Modifier.clickable { renaming = true }.padding(end = Space.s4))
+                    ToolbarItem.TITLE -> ToolbarTitle(
+                        if (editor.document.displayName == null && editor.document.path == null) stringResource(R.string.untitled) else editor.title,
+                    ) { renaming = true }
 
                     in CANVAS_TOOL_OF -> {
                         val tool = CANVAS_TOOL_OF.getValue(item)

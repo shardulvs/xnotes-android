@@ -194,8 +194,27 @@ data class ToolbarLayout(val sections: List<ToolbarSection>) {
             listOf(ToolbarItem.SEARCH),
         )
 
-        /** Mirrors the hardcoded canvas bar (see InfiniteToolbar.kt). */
+        /**
+         * The canvas bar as it ships: the note bar's order, the layers button where the side panel
+         * button sits and the map beside the shapes, so a tool is in the same place on either bar.
+         * [canvasMatchesNoteOrder] in ToolbarLayoutTest keeps the two in step.
+         */
         val CANVAS_DEFAULT: ToolbarLayout = of(
+            listOf(ToolbarItem.HOME, ToolbarItem.TITLE),
+            listOf(ToolbarItem.LAYERS),
+            listOf(
+                ToolbarItem.PEN, ToolbarItem.DASHED, ToolbarItem.CALLIGRAPHY, ToolbarItem.SPEED,
+                ToolbarItem.TAPER, ToolbarItem.HIGHLIGHTER, ToolbarItem.ERASER,
+            ),
+            listOf(ToolbarItem.PAN, ToolbarItem.SELECT, ToolbarItem.LASSO, ToolbarItem.SCREENSHOT, ToolbarItem.AI),
+            listOf(ToolbarItem.WAND, ToolbarItem.TAPE, ToolbarItem.SHAPE, ToolbarItem.MAP, ToolbarItem.RULER, ToolbarItem.TEXT, ToolbarItem.TEXT_BOX),
+            listOf(ToolbarItem.IMAGE),
+            listOf(ToolbarItem.COLORS),
+            listOf(ToolbarItem.UNDO, ToolbarItem.REDO),
+        )
+
+        /** The canvas bar as it shipped before it took the note bar's order; stored untouched, it moves to [CANVAS_DEFAULT]. */
+        private val CANVAS_DEFAULT_BEFORE: ToolbarLayout = of(
             listOf(ToolbarItem.HOME, ToolbarItem.TITLE),
             listOf(
                 ToolbarItem.PEN, ToolbarItem.DASHED, ToolbarItem.CALLIGRAPHY, ToolbarItem.SPEED,
@@ -208,6 +227,10 @@ data class ToolbarLayout(val sections: List<ToolbarSection>) {
             listOf(ToolbarItem.UNDO, ToolbarItem.REDO),
             listOf(ToolbarItem.LAYERS),
         )
+
+        /** A stored canvas bar: the user's arrangement kept, the old default never changed by hand taking the current one. */
+        fun canvasFromRaw(rawSections: List<List<Pair<String, Boolean>>>): ToolbarLayout =
+            fromRaw(rawSections, CANVAS_ITEMS, CANVAS_DEFAULT).let { if (it == CANVAS_DEFAULT_BEFORE) CANVAS_DEFAULT else it }
 
         private fun of(vararg groups: List<ToolbarItem>): ToolbarLayout =
             ToolbarLayout(groups.map { g -> ToolbarSection(g.map { ToolbarEntry(it) }) })

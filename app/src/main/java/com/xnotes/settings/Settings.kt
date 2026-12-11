@@ -177,11 +177,8 @@ data class Settings(
                 toolbarColorsLight = lightColors,
                 toolbarColorCount = o.optInt("toolbar_color_count", 5).coerceIn(1, InkPalette.MAX_SWATCHES),
                 toolbarLayout = toolbarLayout(o.optJSONObject("toolbar_layout")),
-                canvasToolbarLayout = toolbarLayout(
-                    o.optJSONObject("canvas_toolbar_layout"),
-                    ToolbarLayout.CANVAS_ITEMS,
-                    ToolbarLayout.CANVAS_DEFAULT,
-                ),
+                canvasToolbarLayout = toolbarRaw(o.optJSONObject("canvas_toolbar_layout"))
+                    ?.let(ToolbarLayout::canvasFromRaw) ?: ToolbarLayout.CANVAS_DEFAULT,
                 canvasMinimap = o.optBoolean("canvas_minimap", true),
                 activeColor = o.optInt("active_color", 0).coerceIn(0, InkPalette.MAX_SWATCHES - 1),
                 // Only tools the toolbar can arm come back; a transient one (e.g. TEXT_BOX) would
@@ -544,13 +541,12 @@ data class Settings(
             return JSONObject().put("sections", secArr)
         }
 
-        private fun toolbarLayout(
-            o: JSONObject?,
-            among: Set<com.xnotes.core.tools.ToolbarItem> = ToolbarLayout.NOTE_ITEMS,
-            fallback: ToolbarLayout = ToolbarLayout.DEFAULT,
-        ): ToolbarLayout {
-            if (o == null) return fallback
-            val secArr = o.optJSONArray("sections") ?: return fallback
+        private fun toolbarLayout(o: JSONObject?): ToolbarLayout =
+            toolbarRaw(o)?.let { ToolbarLayout.fromRaw(it) } ?: ToolbarLayout.DEFAULT
+
+        /** A stored bar's sections as (id, visible) pairs; null when none is stored. */
+        private fun toolbarRaw(o: JSONObject?): List<List<Pair<String, Boolean>>>? {
+            val secArr = o?.optJSONArray("sections") ?: return null
             val raw = ArrayList<List<Pair<String, Boolean>>>()
             for (i in 0 until secArr.length()) {
                 val entryArr = secArr.optJSONArray(i) ?: continue
@@ -561,7 +557,7 @@ data class Settings(
                 }
                 raw.add(entries)
             }
-            return ToolbarLayout.fromRaw(raw, among, fallback)
+            return raw
         }
     }
 }

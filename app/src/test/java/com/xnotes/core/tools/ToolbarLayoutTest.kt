@@ -202,6 +202,29 @@ class ToolbarLayoutTest {
         assertEquals(ToolbarLayout.CANVAS_ITEMS.size, items.size)
     }
 
+    /** The two bars keep one order: with each bar's own items set aside and the layers button standing for the side panel's, they read the same. */
+    @Test fun canvasMatchesNoteOrder() {
+        fun common(l: ToolbarLayout, own: Set<ToolbarItem>) = l.sections
+            .map { s -> s.entries.map { if (it.item == ToolbarItem.LAYERS) ToolbarItem.SIDEBAR else it.item }.filter { it !in own } }
+            .filter { it.isNotEmpty() }
+        val noteOnly = ToolbarLayout.NOTE_ITEMS - ToolbarLayout.CANVAS_ITEMS - ToolbarItem.SIDEBAR
+        val canvasOnly = ToolbarLayout.CANVAS_ITEMS - ToolbarLayout.NOTE_ITEMS - ToolbarItem.LAYERS
+        assertEquals(common(ToolbarLayout.DEFAULT, noteOnly), common(ToolbarLayout.CANVAS_DEFAULT, canvasOnly))
+    }
+
+    @Test fun anUntouchedOldCanvasBarTakesTheCurrentOrder() {
+        val old = listOf(
+            listOf("home", "title"),
+            listOf("pen", "dashed", "calligraphy", "speed", "taper", "highlighter", "eraser"),
+            listOf("pan", "select", "lasso"),
+            listOf("wand", "tape", "shape", "map", "text", "text_box", "ruler", "screenshot", "ai"),
+            listOf("image"), listOf("colors"), listOf("undo", "redo"), listOf("layers"),
+        ).map { s -> s.map { it to true } }
+        assertEquals(ToolbarLayout.CANVAS_DEFAULT, ToolbarLayout.canvasFromRaw(old))
+        val arranged = old.map { s -> s.map { (id, _) -> id to (id != "ai") } }
+        assertTrue(ToolbarLayout.canvasFromRaw(arranged).sections.last().entries.single().item == ToolbarItem.LAYERS)
+    }
+
     @Test fun theTwoBarsDoNotShareTheirOwnItems() {
         assertTrue(ToolbarItem.LAYERS !in ToolbarLayout.NOTE_ITEMS)
         assertTrue(ToolbarItem.MAP !in ToolbarLayout.NOTE_ITEMS)

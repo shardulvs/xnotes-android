@@ -187,15 +187,10 @@ private fun ToolbarItemView(
         ToolbarItem.LAYERS, ToolbarItem.MAP -> DisabledToolbarItem(item)
         ToolbarItem.HOME -> ToolbarIcon(XnotesIcons.prev, stringResource(R.string.toolbar_home)) { onOpenBackstage() }
         // A name has no room down a side rail, and the tab strip already names the file when it shows.
-        ToolbarItem.TITLE -> if (!LocalBar.current.vertical && !LocalTabStripShown.current) Tooltip(stringResource(R.string.rename_note)) {
-            Label(
-                if (editor.state.document.displayName == null && editor.state.document.path == null) stringResource(R.string.untitled) else editor.title,
-                modifier = Modifier
-                    .widthIn(max = 160.dp)
-                    .clip(MaterialTheme.shapes.extraSmall)
-                    .clickable { onRename() },
-            )
-        }
+        ToolbarItem.TITLE -> ToolbarTitle(
+            if (editor.state.document.displayName == null && editor.state.document.path == null) stringResource(R.string.untitled) else editor.title,
+            onRename,
+        )
         ToolbarItem.SIDEBAR ->
             ToolbarIcon(XnotesIcons.sidebar, stringResource(R.string.side_panel), active = editor.sidebarVisible, shortcut = Keys.SIDEBAR) { editor.toggleSidebar() }
 
@@ -493,6 +488,21 @@ internal fun Swatch(
             .background(color)
             .clickable(onClick = onClick),
     )
+}
+
+/** The file's name on either bar, tapped to rename; not down a side rail or under a tab strip that already names it. */
+@Composable
+internal fun ToolbarTitle(title: String, onRename: () -> Unit) {
+    if (LocalBar.current.vertical || LocalTabStripShown.current) return
+    Tooltip(stringResource(R.string.rename)) {
+        Label(
+            title,
+            modifier = Modifier
+                .widthIn(max = 160.dp)
+                .clip(MaterialTheme.shapes.extraSmall)
+                .clickable { onRename() },
+        )
+    }
 }
 
 @Composable
