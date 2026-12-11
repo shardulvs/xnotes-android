@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -71,13 +72,20 @@ import com.xnotes.ui.theme.nested
 import com.xnotes.ui.theme.toComposeColor
 
 /** The strip's height, docked across the top of the window. */
-internal val STRIP_H = 36.dp
+internal val STRIP_H = 40.dp
 
-/** Every tab, lone or half of a pair, fills the strip from its top down to its hairline: no air above or below. */
-private val TAB_H = STRIP_H - 1.dp
+/** Every tab, lone or half of a pair, runs the strip's full height; the one on screen is drawn from [TAB_TOP] down. */
+private val TAB_H = STRIP_H
 
-/** The hairlines between tabs, and down the middle of a pair, centred on the strip. */
-private val RULE_TOP = 12.dp
+/** Air above the tab on screen, whose top corners round off into the strip. */
+private val TAB_TOP = 6.dp
+
+/** The tab on screen's top corners, and the inward curves where it meets the toolbar below. */
+private val TAB_CORNER = 10.dp
+private val TAB_FOOT = 8.dp
+
+/** The hairlines between tabs, and down the middle of a pair, centred on the tabs' own height. */
+private val RULE_TOP = 17.dp
 private val RULE_H = 12.dp
 
 /** The current tab's ✕. */
@@ -90,7 +98,7 @@ private val STRIP_SLACK = 24.dp
 private const val LONG_PRESS_MS = 450L
 private val GLIDE = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 
-private val LAYOUT = StripLayout(start = 0f, gap = 4f, pairPad = 2f, minW = 60f, maxW = 320f)
+private val LAYOUT = StripLayout(start = 8f, gap = 4f, pairPad = 2f, minW = 60f, maxW = 320f)
 
 /** A tab is at least this wide while the strip has room, however short its title; past that they all shrink toward [StripLayout.minW]. */
 private const val ROOMY_W = 160f
@@ -164,14 +172,16 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
     val measurer = rememberTextMeasurer()
     var renaming by remember { mutableStateOf<Editor?>(null) }
     var scroll by remember { mutableStateOf(0f) }
+    // As in a browser: the strip is a step darker (or lighter, at night) than the toolbar, and the
+    // tab on screen takes the toolbar's own colour and runs down into it.
     val panel = palette.panel.toComposeColor()
+    val stripBg = palette.surface.toComposeColor()
 
     Row(
         Modifier
             .fillMaxWidth()
             .height(STRIP_H)
-            .background(panel)
-            .drawBehind { drawRect(palette.border.toComposeColor(), Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) },
+            .background(stripBg),
     ) {
     BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
         val width = maxWidth.value
@@ -229,8 +239,6 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
         val frame = StripFrame(strip, units, widths, placed, closable, scroll, width, overflow)
         val frameNow = rememberUpdatedState(frame)
 
-        val selBg = palette.selectionBackground.toComposeColor()
-        val selDim = if (palette.isDark) selBg.copy(alpha = 0.55f) else palette.accent.toComposeColor().copy(alpha = 0.16f)
         val curPair = if (strip.split) placed.units.firstOrNull { it.ids.size == 2 && it.ids[0] == strip.a && it.ids[1] == strip.b } else null
         val anyShown = placed.tabs.firstOrNull { it.id in shown }
 
@@ -240,10 +248,10 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
         val indFill: Color
         val indOn: Boolean
         when {
-            curPair != null && curTab != null -> { indX = curPair.x; indW = curPair.w; indFill = selDim; indOn = true }
-            curTab != null -> { indX = curTab.x; indW = curTab.w; indFill = selBg; indOn = true }
-            anyShown != null -> { indX = anyShown.x; indW = anyShown.w; indFill = selDim; indOn = true }
-            else -> { indX = 0f; indW = 0f; indFill = selBg; indOn = false }
+            curPair != null && curTab != null -> { indX = curPair.x; indW = curPair.w; indFill = panel; indOn = true }
+            curTab != null -> { indX = curTab.x; indW = curTab.w; indFill = panel; indOn = true }
+            anyShown != null -> { indX = anyShown.x; indW = anyShown.w; indFill = panel; indOn = true }
+            else -> { indX = 0f; indW = 0f; indFill = panel; indOn = false }
         }
         // Nothing on the strip moves on its own: a switch, a close or a drop lands at once. Only while
         // a drag is on do the tabs slide, parting where the dragged one would go.
@@ -251,9 +259,6 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
         val ix by animateFloatAsState(indX, move, label = "indX")
         val iw by animateFloatAsState(indW, move, label = "indW")
         val ifill = indFill
-        // In a pair the focused half gets its own, inside the pair's.
-        val fx by animateFloatAsState(curTab?.x ?: indX, move, label = "focusX")
-        val fw by animateFloatAsState(curTab?.w ?: indW, move, label = "focusW")
 
         Box(
             Modifier
@@ -326,23 +331,22 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                 Box(Modifier.offset((u.x - 2f - scroll).dp, RULE_TOP).size(1.dp, RULE_H).background(palette.border.toComposeColor()))
             }
             if (indOn) {
-                Box(Modifier.offset((ix - scroll).dp, 0.dp).size(iw.dp, TAB_H).background(ifill))
-            }
-            if (curTab != null) {
-                Box(Modifier.offset((fx - scroll).dp, 0.dp).size(fw.dp, TAB_H).background(selBg))
+                // The tab, or the pair, on screen: rounded at the top, flaring into the toolbar at the foot.
+                Box(Modifier.offset((ix - scroll).dp - TAB_FOOT, 0.dp).size(iw.dp + TAB_FOOT * 2, TAB_H).drawBehind { drawActiveTab(ifill) })
             }
             for (u in placed.units) {
                 if (u.ids.size != 2) continue
                 key("pair", u.ids[0]) {
                     val on = curPair != null && u.ids[0] == curPair.ids[0]
-                    // Off screen a pair is one faint block, its halves parted by a hairline; on screen the pill takes over.
-                    val line = if (on) Color.Transparent else palette.border.toComposeColor()
+                    // Off screen a pair is one faint rounded block, its halves parted by a hairline; on screen the
+                    // tab shape takes over, with the hairline still between its halves.
+                    val line = palette.border.toComposeColor()
                     val wash = if (on) Color.Transparent else palette.border.toComposeColor().copy(alpha = 0.45f)
                     val bx by animateFloatAsState(u.x, move, label = "pairX")
                     val bw by animateFloatAsState(u.w, move, label = "pairW")
                     val mid = (u.x + LAYOUT.pairPad + (widths[u.ids[0]] ?: 0f))
                     val mx by animateFloatAsState(mid, move, label = "pairMid")
-                    Box(Modifier.offset((bx - scroll).dp, 0.dp).size(bw.dp, TAB_H).background(wash))
+                    Box(Modifier.offset((bx - scroll).dp, TAB_TOP + Space.s4).size(bw.dp, TAB_H - TAB_TOP - Space.s8).background(wash, RoundedCornerShape(TAB_CORNER)))
                     Box(Modifier.offset((mx - scroll).dp, RULE_TOP).size(1.dp, RULE_H).background(line))
                 }
             }
@@ -366,10 +370,10 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                 }
             }
             if (overflow && scroll > 0f) {
-                Box(Modifier.size(32.dp, STRIP_H - 1.dp).background(Brush.horizontalGradient(listOf(panel, panel.copy(alpha = 0f)))))
+                Box(Modifier.size(32.dp, STRIP_H).background(Brush.horizontalGradient(listOf(stripBg, stripBg.copy(alpha = 0f)))))
             }
             if (overflow && scroll < maxScroll) {
-                Box(Modifier.align(Alignment.TopEnd).size(32.dp, STRIP_H - 1.dp).background(Brush.horizontalGradient(listOf(panel.copy(alpha = 0f), panel))))
+                Box(Modifier.align(Alignment.TopEnd).size(32.dp, STRIP_H).background(Brush.horizontalGradient(listOf(stripBg.copy(alpha = 0f), stripBg))))
             }
             bar.menuFor?.let { id ->
                 val at = placed.tabs.firstOrNull { it.id == id }?.x ?: LAYOUT.start
@@ -408,6 +412,30 @@ private fun describe(tabs: OpenTabs, id: Long, cur: Long?, shown: List<Long>, ti
     }
 }
 
+/**
+ * The shape of the tab on screen across this box, which reaches [TAB_FOOT] past the tab on each side:
+ * rounded at the top and curving outward at the foot, so it runs into the toolbar under the strip.
+ */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawActiveTab(fill: Color) {
+    val f = TAB_FOOT.toPx()
+    val r = TAB_CORNER.toPx()
+    val t = TAB_TOP.toPx()
+    val w = size.width
+    val h = size.height
+    val path = androidx.compose.ui.graphics.Path().apply {
+        moveTo(0f, h)
+        quadraticTo(f, h, f, h - f)
+        lineTo(f, t + r)
+        quadraticTo(f, t, f + r, t)
+        lineTo(w - f - r, t)
+        quadraticTo(w - f, t, w - f, t + r)
+        lineTo(w - f, h - f)
+        quadraticTo(w - f, h, w, h)
+        close()
+    }
+    drawPath(path, fill)
+}
+
 /** One tab: its kind, its title, marks for unsaved edits and a recording, and its ✕. */
 @Composable
 private fun StripTab(
@@ -424,13 +452,9 @@ private fun StripTab(
     modifier: Modifier,
 ) {
     val palette = LocalPalette.current
-    val fg = when {
-        current -> palette.selectionForeground
-        lit -> palette.text
-        else -> palette.textDim
-    }.toComposeColor()
-    val iconTint = if (current) palette.selectionForeground.toComposeColor() else palette.accent.toComposeColor()
-    BoxWithConstraints(modifier.semantics { contentDescription = description }) {
+    val fg = (if (current || lit) palette.text else palette.textDim).toComposeColor()
+    val iconTint = fg
+    BoxWithConstraints(modifier.semantics { contentDescription = description }.padding(top = TAB_TOP)) {
         val showIcon = lit || maxWidth >= 96.dp
         // The ✕ sits at the tab's end, outside the row, so the title never shares its room with a spacer.
         Row(
