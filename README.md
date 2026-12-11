@@ -30,6 +30,39 @@
 
 ---
 
+## This fork
+
+A personal fork of [xnotes](https://github.com/shardulvs/xnotes-android) — the badges and the
+install table below are upstream's, and the official app is the one to install unless you want
+what is in this section. The fork has its own application id
+(`io.github.yuki771555.xnotes`), so it installs beside the official xnotes rather than over it,
+and it is not an F-Droid build: Drive sync needs Google Play services, which is proprietary.
+
+**Google Drive sync**, in Preferences. The notes folder you chose — notes with their recordings
+inside them, canvases, PDFs, and the colours, pins, templates and trash beside them — syncs
+with a folder of its own in your Drive, a file at a time, because a note already is one file
+with nothing outside it. A note edited on two devices keeps both versions, the Drive one beside
+the original as a dated conflict copy; a deletion only travels over a file the other side has
+not touched, goes to Drive's trash rather than being erased, and a sync that would delete most
+of the library stops and asks instead. Notes open in a tab — recording included — are held off
+from downloads and deletions, and transfers resume rather than restart, which is what a lecture
+recording needs.
+
+The limits, plainly: syncing is **by hand for now** (automatic sync is a later slice); empty
+folders do not travel, a folder arrives with the first note in it; the app asks Google only for
+`drive.file`, the files it creates itself, so it can see nothing else in your Drive and files
+you drop into the sync folder by hand will not appear; and Drive cannot take part of a file, so
+a large PDF note or one carrying a recording travels whole each time it changes. No token is
+stored and there is no server: see [PRIVACY.md](PRIVACY.md).
+
+Building it for your own Google account needs your own Google Cloud project, because
+`drive.file` can only see what one OAuth project created and the Android client is registered
+for a package and a signing key. Enable the Drive API, ask for `drive.file` alone, make an
+Android client for your package and SHA-1 and a Web client beside it, then point the build at
+the Web client id with `-PdriveWebClientId=<id>` or a `drive.webClientId` line in
+`local.properties`. The id is a public identifier, not a credential; the client secret is never
+used. The default in `app/build.gradle.kts` is this fork's project.
+
 ## Features
 
 - **Ink that feels like a pen**: pressure-sensitive and low latency, with pens and highlighters.
@@ -59,7 +92,7 @@
 - **Your notes, your folders**: notes are saved as files in a folder you choose, not locked away in an app's database, so you stay in full control of them.
 - **Works with stylus pens**: S Pen and many others.
 - **Always editable**: nothing gets flattened, so every stroke can be moved, restyled or erased later.
-- **Private**: open source, no account, no ads, no tracking, no internet access.
+- **Private**: open source, no ads, no tracking, and no account of its own. Upstream asks for no internet access at all; this fork asks only for the optional Drive sync above, and opens no connection until you connect an account and ask it to sync.
 
 ## Stylus pens
 
