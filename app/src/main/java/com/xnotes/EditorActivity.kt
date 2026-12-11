@@ -104,6 +104,7 @@ import com.xnotes.ui.Editor
 import com.xnotes.ui.Toolbar
 import com.xnotes.ui.ReadingIslands
 import com.xnotes.ui.ToolbarAround
+import com.xnotes.ui.InkCycleHud
 import com.xnotes.ui.ZoomPill
 import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.LocalPalette
@@ -1808,6 +1809,7 @@ private fun EditorPane(
                         com.xnotes.ui.TextStyleBar(canvas)
                         com.xnotes.ui.LongPressMenu(canvas, onInsertImageAt = { c -> actions.onInsertCanvasImage(editor, c) })
                         ZoomPill(canvas)
+                        InkCycleHud(editor)
                         com.xnotes.ui.CanvasDebugOverlay(canvas)
                     }
                 }
@@ -1884,6 +1886,7 @@ private fun EditorPane(
                             com.xnotes.ui.FlowTableMenu(editor)
                             com.xnotes.ui.TableChrome(editor)
                             ZoomPill(editor)
+                            InkCycleHud(editor)
                         }
                     }
                     // The panel follows the toolbar: floating beside a floating bar, docked beside a docked one.

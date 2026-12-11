@@ -501,6 +501,8 @@
     <string name="hide_tabs">Hide tabs</string>
     <string name="width_up">Thicker</string>
     <string name="width_down">Thinner</string>
+    <string name="color_next">Next ink colour</string>
+    <string name="color_previous">Previous ink colour</string>
     <string name="tray_add">Add to the bar</string>
     <string name="tray_timer">Timer</string>
     <string name="tray_pomodoro">Pomodoro</string>

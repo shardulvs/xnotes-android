@@ -1,6 +1,8 @@
 package com.xnotes.canvas
 
 import android.view.KeyEvent
+import com.xnotes.core.model.Rgba
+import com.xnotes.core.tools.InkPalette
 import com.xnotes.core.tools.Tool
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -62,5 +64,33 @@ class FocusPenProTest {
         for (tool in listOf(Tool.PAN, Tool.SELECT, Tool.LASSO, Tool.TEXT, Tool.SHAPE)) {
             assertEquals("$tool", Tool.PEN, FocusPenPro.widthTool(tool))
         }
+    }
+
+    @Test
+    fun aSlideCyclesBlackRedBlueGreenAndWraps() {
+        val cycle = FocusPenPro.INK_CYCLE
+        // The light palette's own paper swatches for the four hues, black first.
+        assertEquals(listOf(InkPalette.light[1], InkPalette.light[6], InkPalette.light[7], InkPalette.light[5]), cycle)
+        // Forward from each colour, wrapping from green back to black.
+        assertEquals(1, FocusPenPro.cycledInkIndex(cycle[0], 1))
+        assertEquals(2, FocusPenPro.cycledInkIndex(cycle[1], 1))
+        assertEquals(3, FocusPenPro.cycledInkIndex(cycle[2], 1))
+        assertEquals(0, FocusPenPro.cycledInkIndex(cycle[3], 1))
+        // And back the other way, wrapping from black to green.
+        assertEquals(3, FocusPenPro.cycledInkIndex(cycle[0], -1))
+        assertEquals(0, FocusPenPro.cycledInkIndex(cycle[1], -1))
+        assertEquals(1, FocusPenPro.cycledInkIndex(cycle[2], -1))
+        assertEquals(2, FocusPenPro.cycledInkIndex(cycle[3], -1))
+    }
+
+    @Test
+    fun anInkOutsideTheCycleStartsAtBlackEitherWay() {
+        // A toolbar pick or a custom colour has no place in the order to step from,
+        // so the first slide lands on black and the next one steps from there.
+        for (outside in listOf(InkPalette.DEFAULT, Rgba(255, 193, 7, 255), InkPalette.dark[6])) {
+            assertEquals("$outside", 0, FocusPenPro.cycledInkIndex(outside, 1))
+            assertEquals("$outside", 0, FocusPenPro.cycledInkIndex(outside, -1))
+        }
+        assertEquals(1, FocusPenPro.cycledInkIndex(FocusPenPro.INK_CYCLE[0], 1))
     }
 }

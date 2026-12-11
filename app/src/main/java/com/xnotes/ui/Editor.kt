@@ -606,6 +606,14 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** The fit magnet the view sits on, as its short label, or null between them. */
     override var zoomFit by mutableStateOf<Int?>(null)
         private set
+
+    /** Bumped on every ink-colour slide; the colour HUD shows on each bump and lingers after the last. */
+    var inkCycleShown by mutableStateOf(0)
+        private set
+
+    /** Where in the slide's ink cycle the last slide landed, for the HUD to highlight. */
+    var inkCycleIndex by mutableStateOf(0)
+        private set
     var pageIndex by mutableStateOf(0)
         private set
     var pageCount by mutableStateOf(state.document.pages.size)
@@ -884,6 +892,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             }
             it.pad.frontBuffering = !settings.prefs.disableFrontBuffering
             it.pickColor(activeColorIndex)
+            // An ink slid to that is no toolbar swatch has no slot to pick; hand the colour over itself.
+            if (activeColorIndex < 0) it.adoptInkColor(controller.inkColor)
             // A style tuned on the canvas is the same style, so it persists through this editor.
             it.onToolStyleChanged = { settingsDirty = true }
             it.onSwatchColorChanged = { index, color -> adoptSwatchColor(index, color) }
@@ -3218,6 +3228,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         canvas.toolbarColorCount = toolbarColorCount
         canvas.toolbarLayout = canvasToolbarLayout
         canvas.pickColor(activeColorIndex)
+        if (activeColorIndex < 0) canvas.adoptInkColor(controller.inkColor)
     }
 
     /** Snapshot live state into settings and save (call on pause/stop). */
@@ -7786,6 +7797,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private fun dispatchTapGesture(action: String) = when {
         action == "hide_tabs" -> tabs.toggleHidden()
         action == "debug" -> if (canvasOpen) infinite.toggleDebug() else view.toggleDebug()
+        // The ink cycle and its HUD live here, whichever surface is up, so both show the same pill.
+        action == "color_next" -> cycleInkColor(1)
+        action == "color_previous" -> cycleInkColor(-1)
         // The pen's taps arrive here whichever surface is up; a canvas on top must not edit the note under it.
         canvasOpen -> infinite.dispatchTapGesture(action)
         readOnly -> Unit
@@ -7798,6 +7812,25 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         action == "width_up" -> stepToolWidth(1)
         action == "width_down" -> stepToolWidth(-1)
         else -> Unit
+    }
+
+    /**
+     * One step through the black-red-blue-green inks, for a pen barrel slide (see FocusPenPro),
+     * with the HUD bumped so the landing colour is seen where the pen is. Both surfaces take the
+     * ink, so a colour slid to on one is still armed on the other. The toolbar highlight follows
+     * when the ink is one of its swatches and clears (-1) when it is not, rather than pointing at
+     * a colour no longer in use. A tool with a colour override keeps its own, as for a toolbar pick.
+     */
+    private fun cycleInkColor(direction: Int) {
+        if (!canvasOpen && readOnly) return
+        val current = if (canvasOpen) infinite.inkColor else controller.inkColor
+        val index = com.xnotes.canvas.FocusPenPro.cycledInkIndex(current, direction)
+        val color = com.xnotes.canvas.FocusPenPro.INK_CYCLE[index]
+        controller.inkColor = color
+        activeColorIndex = toolbarColors.indexOf(color)
+        infiniteOrNull?.adoptInkColor(color)
+        inkCycleIndex = index
+        inkCycleShown++
     }
 
     /** Arm [target], or if it is already armed, return to the previous tool (no-op if none yet). */

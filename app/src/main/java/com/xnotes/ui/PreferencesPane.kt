@@ -111,6 +111,8 @@ private val tapGestureOptions = listOf(
     "hide_tabs" to R.string.hide_tabs,
     "width_up" to R.string.width_up,
     "width_down" to R.string.width_down,
+    "color_next" to R.string.color_next,
+    "color_previous" to R.string.color_previous,
     "debug" to R.string.show_debug_menu,
 )
 

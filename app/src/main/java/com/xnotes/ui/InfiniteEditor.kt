@@ -1048,6 +1048,12 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         restyleLabel { it.copy(rgba = color) }
     }
 
+    /** Take on an ink the host slid to, without restyling a label; the highlight follows its swatch, if any. */
+    fun adoptInkColor(color: Rgba) {
+        inkColor = color
+        activeColorIndex = toolbarColors.indexOf(color)
+    }
+
     /** Arm swatch [index], the same way the paged toolbar picks its ink; an open label takes it too. */
     fun pickColor(index: Int) {
         if (index !in toolbarColors.indices) return

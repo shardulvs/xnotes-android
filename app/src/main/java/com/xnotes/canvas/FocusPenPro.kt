@@ -1,6 +1,8 @@
 package com.xnotes.canvas
 
 import android.view.KeyEvent
+import com.xnotes.core.model.Rgba
+import com.xnotes.core.tools.InkPalette
 import com.xnotes.core.tools.Tool
 import com.xnotes.core.tools.ToolConversions
 
@@ -67,4 +69,28 @@ object FocusPenPro {
      */
     fun steppedWidth(tool: Tool, current: Double, direction: Int): Double =
         ToolConversions.snapWidth(tool, current + direction.coerceIn(-1, 1) * ToolConversions.WIDTH_STEP)
+
+    /**
+     * The lecture-note inks a slide cycles through by default: black, red, blue,
+     * green, in that order. They are the light palette's own swatches for those
+     * hues (the set tuned to read on paper), taken by value rather than by slot,
+     * so the cycle stays these four even when the toolbar swatches are recoloured
+     * or the chrome is dark. Ink colour is global across stroke tools, so one
+     * cycle serves the pen, the highlighter and the rest alike; a tool with a
+     * colour override keeps its own colour, as it does for a toolbar pick.
+     */
+    val INK_CYCLE: List<Rgba> = listOf(InkPalette.light[1], InkPalette.light[6], InkPalette.light[7], InkPalette.light[5])
+
+    /**
+     * Where in [INK_CYCLE] a slide in [direction] (+1 forward, -1 back) lands
+     * from [current], wrapping at both ends. An ink outside the cycle (a toolbar
+     * pick, a custom colour) has no place in the order to step from, so the first
+     * slide either way lands on black, the head of the cycle, and the next slide
+     * steps from there.
+     */
+    fun cycledInkIndex(current: Rgba, direction: Int): Int {
+        val at = INK_CYCLE.indexOf(current)
+        if (at < 0) return 0
+        return Math.floorMod(at + direction.coerceIn(-1, 1), INK_CYCLE.size)
+    }
 }
