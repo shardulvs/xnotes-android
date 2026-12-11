@@ -258,7 +258,7 @@ object FlowPainter {
         // after it: a reader copies in content order, so trailing them all behind would scramble it.
         var next = line.startChar
         for (seg in line.segs) {
-            val color = inkOf(seg.style, frame)
+            val color = inkOf(seg.style, frame, line.done)
             if (writes) {
                 for (k in next until seg.start) {
                     if (tag) r.beginMark(Mark.FlowText(para, k, k + 1))
@@ -282,7 +282,7 @@ object FlowPainter {
         if (writes) {
             // A line wrapped at a space keeps it, so the words either side of the break stay two words.
             val last = line.segs.lastOrNull()
-            val color = last?.style?.let { inkOf(it, frame) } ?: frame.defaultColor
+            val color = last?.style?.let { inkOf(it, frame, line.done) } ?: frame.defaultColor
             for (k in next until line.endChar) {
                 if (tag) r.beginMark(Mark.FlowText(para, k, k + 1))
                 r.drawTextRun(" ", line.caretX(k), line.baseline, last?.font ?: line.font, color)
@@ -305,7 +305,7 @@ object FlowPainter {
         val descent = line.bottom - line.baseline
         val thickness = (line.height / 14.0).coerceAtLeast(1.0)
         for (deco in line.decos) {
-            val color = inkOf(deco.style, frame)
+            val color = inkOf(deco.style, frame, line.done)
             if (deco.style.underline || deco.style.link != null) {
                 r.fillRect(Rect(deco.x0, line.baseline + descent * 0.35, deco.x1 - deco.x0, thickness), color)
             }
@@ -320,6 +320,11 @@ object FlowPainter {
                     MATH_ERROR_RULE,
                 )
             }
+        }
+        if (line.done && line.segs.isNotEmpty()) {
+            val x0 = line.caretX(line.segs.first().start)
+            val x1 = line.caretX(line.segs.last().end)
+            r.fillRect(Rect(x0, line.baseline - ascent * 0.30, x1 - x0, thickness), inkOf(line.segs.first().style, frame, done = true))
         }
         if (tag) r.endMark()
     }
@@ -338,7 +343,8 @@ object FlowPainter {
     }
 
     private fun paintMarker(r: Renderer, frame: FlowFrame, line: PlacedLine, m: Marker) {
-        val color = frame.defaultColor
+        // The marker wears its item's colour, as the first letter has it.
+        val color = line.segs.firstOrNull()?.style?.color ?: frame.defaultColor
         val ascent = line.baseline - line.top
         when (m.kind) {
             ListKind.BULLET -> {
@@ -361,9 +367,11 @@ object FlowPainter {
         if (r.writesText) r.drawTextRun(" ", m.rect.right - FlowLayout.MARKER_GAP, line.baseline, m.font, color)
     }
 
-    /** What [style]'s text draws in: its own colour, else a link's, else the flow's. */
-    private fun inkOf(style: CharStyle, frame: FlowFrame): Rgba =
-        style.color ?: if (style.link != null) LINK_COLOR else frame.defaultColor
+    /** What [style]'s text draws in: its own colour, else a link's, else the flow's; faded on a ticked to-do. */
+    private fun inkOf(style: CharStyle, frame: FlowFrame, done: Boolean = false): Rgba {
+        val ink = style.color ?: if (style.link != null) LINK_COLOR else frame.defaultColor
+        return if (done) ink.withAlpha(ink.a * DONE_ALPHA / 255) else ink
+    }
 
     /** A link's look unless its text picks a colour: this blue, underlined. */
     val LINK_COLOR = Rgba(100, 160, 255, 255)
@@ -390,6 +398,9 @@ object FlowPainter {
     private const val ICON_RISE = 0.9
 
     private const val BREAK_ALPHA = 110
+
+    /** How much of its colour a ticked to-do's text keeps. */
+    private const val DONE_ALPHA = 120
     private const val BREAK_LINE = 1.5
     private const val BREAK_DASH = 8.0
     private const val BREAK_GAP = 6.0

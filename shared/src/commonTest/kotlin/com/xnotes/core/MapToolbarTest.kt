@@ -27,16 +27,4 @@ class MapToolbarTest {
         val stored = listOf(listOf("pen" to true, "map" to true))
         assertFalse(ToolbarItem.MAP in items(ToolbarLayout.fromRaw(stored)))
     }
-
-    @Test fun theMapToolSitsWithTheCanvasTools() {
-        val layout = workspaceToolbarLayout(ToolbarLayout.DEFAULT, ToolbarLayout.CANVAS_DEFAULT)
-        val canvasOnly = setOf(ToolbarDocument.CANVAS)
-        assertTrue("a lone canvas keeps it with its other tools", ToolbarItem.MAP in items(layout.forDocumentControls(false, canvasOnly)))
-        for (other in listOf(ToolbarDocument.NOTE, ToolbarDocument.PDF, ToolbarDocument.MAP)) {
-            val documents = setOf(ToolbarDocument.CANVAS, other)
-            assertFalse(ToolbarItem.MAP in items(layout.forDocumentControls(false, documents)))
-            assertTrue(ToolbarItem.MAP in items(documentToolbarLayout(layout, ToolbarDocument.CANVAS, documents)))
-            assertFalse(ToolbarItem.MAP in items(documentToolbarLayout(layout, other, documents)))
-        }
-    }
 }

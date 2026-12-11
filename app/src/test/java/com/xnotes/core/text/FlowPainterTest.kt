@@ -108,6 +108,49 @@ class FlowPainterTest {
         assertTrue(ops2.contains("fillRect"))
     }
 
+    /** Records the colour each text run and bullet is painted in. */
+    private class Inks(val inner: FakeRenderer = FakeRenderer()) : Renderer by inner {
+        val texts = mutableMapOf<String, Rgba>()
+        var bullet: Rgba? = null
+        var fills = 0
+
+        override fun drawTextRun(text: String, x: Double, baseline: Double, font: com.xnotes.core.pal.FontSpec, color: Rgba) {
+            texts[text] = color
+        }
+
+        override fun drawBullet(center: com.xnotes.core.geometry.Pt, radius: Double, baseline: Double, font: com.xnotes.core.pal.FontSpec, color: Rgba) {
+            bullet = color
+        }
+
+        override fun fillRect(rect: Rect, color: Rgba) { fills++ }
+    }
+
+    @Test
+    fun aBulletWearsItsItemsColour() {
+        val red = Rgba(220, 30, 30, 255)
+        val flow = TextFlow().apply {
+            paragraphs.add(Paragraph(mutableListOf(Run("item", CharStyle(color = red))), list = ListKind.BULLET))
+        }
+        val r = Inks()
+        FlowPainter.paintPage(r, frameOf(flow), 0, Rect(0.0, 0.0, 200.0, 100.0))
+        assertEquals(red, r.bullet)
+    }
+
+    @Test
+    fun aTickedToDoFadesAndIsStruckThrough() {
+        fun inks(checked: Boolean) = Inks().also {
+            val flow = TextFlow().apply {
+                paragraphs.add(Paragraph(mutableListOf(Run("task")), list = ListKind.CHECK, checked = checked))
+            }
+            FlowPainter.paintPage(it, frameOf(flow), 0, Rect(0.0, 0.0, 200.0, 100.0))
+        }
+        val open = inks(checked = false)
+        val done = inks(checked = true)
+        assertEquals(255, open.texts.getValue("task").a)
+        assertTrue(done.texts.getValue("task").a < 255)
+        assertEquals(open.fills + 1, done.fills)
+    }
+
     @Test
     fun regionCullingSkipsLinesOutsideIt() {
         val flow = TextFlow().apply {

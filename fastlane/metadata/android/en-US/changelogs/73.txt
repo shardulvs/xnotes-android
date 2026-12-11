@@ -1,0 +1,16 @@
+- Tabs
+- New light theme
+- Liquid glass (experimental)
+- Search from the toolbar
+- Annotations list in the side panel
+- Zoom level and lock while pinching
+- One toolbar for side-by-side split
+- A tool for the second stylus button
+- Draw shapes out from their centre
+- Highlighter snaps to shapes
+- Tap a page corner to bookmark it
+- Keep the screen on
+- Choose what imported PDFs become
+- Turn off scroll momentum
+- Fix shapes ignoring the width slider
+- Fix pinches firing a two-finger tap

@@ -44,7 +44,10 @@ enum class ToolbarItem(val id: String) {
 
     /** Canvas only: the mind map tool. */
     MAP("map"),
-    AI("ai");
+    AI("ai"),
+
+    /** Notes only: opens the side panel to search the note. */
+    SEARCH("search");
 
     companion object {
         fun fromId(id: String?): ToolbarItem? = entries.firstOrNull { it.id == id }
@@ -126,6 +129,7 @@ data class ToolbarLayout(val sections: List<ToolbarSection>) {
     }
 
     private fun insertMissing(item: ToolbarItem): ToolbarLayout {
+        if (item in OWN_SECTION) return copy(sections = sections + ToolbarSection(listOf(ToolbarEntry(item))))
         val anchor = INSERT_AFTER[item]
         if (anchor != null) {
             sections.forEachIndexed { si, sec ->
@@ -152,6 +156,9 @@ data class ToolbarLayout(val sections: List<ToolbarSection>) {
             ToolbarItem.MAP to ToolbarItem.SHAPE,
             ToolbarItem.AI to ToolbarItem.SCREENSHOT,
         )
+
+        /** Later-added items that join a stored bar as a section of their own at its end. */
+        private val OWN_SECTION = setOf(ToolbarItem.SEARCH)
 
         /**
          * The two bars hold different things, so each has its own set and neither can be handed the
@@ -184,6 +191,7 @@ data class ToolbarLayout(val sections: List<ToolbarSection>) {
             listOf(ToolbarItem.IMAGE),
             listOf(ToolbarItem.COLORS),
             listOf(ToolbarItem.UNDO, ToolbarItem.REDO),
+            listOf(ToolbarItem.SEARCH),
         )
 
         /** Mirrors the hardcoded canvas bar (see InfiniteToolbar.kt). */
@@ -233,64 +241,4 @@ data class ToolbarLayout(val sections: List<ToolbarSection>) {
             return ToolbarLayout(kept).withMissingItemsAppended(among)
         }
     }
-}
-
-/** One stable layout for a split; canvas-only extras follow the paged arrangement. */
-fun workspaceToolbarLayout(paged: ToolbarLayout, canvas: ToolbarLayout): ToolbarLayout {
-    // A hidden paged item is still configured there. Importing it from the canvas would unhide it.
-    val present = paged.sections.flatMap { it.entries }.map { it.item }.toSet()
-    val extra = canvas.visibleSections.flatMap { it.visibleEntries }.filter { it.item !in present }.distinctBy { it.item }
-    return ToolbarLayout(paged.visibleSections + if (extra.isEmpty()) emptyList() else listOf(ToolbarSection(extra)))
-}
-
-/** Classify every new button here: the exhaustive when prevents silent placement defaults. */
-enum class ToolbarDocument { NOTE, PDF, CANVAS, MAP }
-private enum class ToolbarScope(val supported: Set<ToolbarDocument>, val perDocument: Boolean) {
-    COMMON(setOf(ToolbarDocument.NOTE, ToolbarDocument.PDF, ToolbarDocument.CANVAS), false),
-    PAGED_TOOL(setOf(ToolbarDocument.NOTE, ToolbarDocument.PDF), false),
-    PDF_TOOL(setOf(ToolbarDocument.PDF), false),
-    CANVAS_TOOL(setOf(ToolbarDocument.CANVAS), false),
-    PAGED_VIEW(setOf(ToolbarDocument.NOTE, ToolbarDocument.PDF), true),
-    CANVAS_VIEW(setOf(ToolbarDocument.CANVAS), true),
-}
-private val ToolbarItem.scope: ToolbarScope get() = when (this) {
-    ToolbarItem.HOME, ToolbarItem.TITLE, ToolbarItem.PEN, ToolbarItem.DASHED,
-    ToolbarItem.CALLIGRAPHY, ToolbarItem.SPEED, ToolbarItem.TAPER, ToolbarItem.HIGHLIGHTER,
-    ToolbarItem.ERASER, ToolbarItem.PAN, ToolbarItem.SELECT, ToolbarItem.LASSO,
-    ToolbarItem.SCREENSHOT, ToolbarItem.AI, ToolbarItem.WAND, ToolbarItem.TAPE, ToolbarItem.SHAPE,
-    ToolbarItem.RULER, ToolbarItem.TEXT, ToolbarItem.TEXT_BOX, ToolbarItem.IMAGE,
-    ToolbarItem.UNDO, ToolbarItem.REDO, ToolbarItem.COLORS -> ToolbarScope.COMMON
-    ToolbarItem.INSERT_SPACE -> ToolbarScope.PAGED_TOOL
-    ToolbarItem.MARKUP -> ToolbarScope.PDF_TOOL
-    // Mind maps live on canvases only.
-    ToolbarItem.MAP -> ToolbarScope.CANVAS_TOOL
-    ToolbarItem.SIDEBAR -> ToolbarScope.PAGED_VIEW
-    // Paged documents reach layers through the side panel; only the canvas needs a button.
-    ToolbarItem.LAYERS -> ToolbarScope.CANVAS_VIEW
-}
-
-private val pagedDocuments = setOf(ToolbarDocument.NOTE, ToolbarDocument.PDF)
-
-/** Tools move together based on the workspace, never the currently focused pane. */
-fun ToolbarLayout.forDocumentControls(document: Boolean, documents: Set<ToolbarDocument> = pagedDocuments): ToolbarLayout =
-    ToolbarLayout(sections.map { section ->
-        ToolbarSection(section.visibleEntries.filter { entry ->
-            val scope = entry.item.scope
-            val local = scope.perDocument || documents.isEmpty() || !scope.supported.containsAll(documents)
-            local == document
-        })
-    }.filter { it.hasVisible })
-
-fun documentToolbarLayout(layout: ToolbarLayout, canvas: Boolean, pdf: Boolean,
-    documents: Set<ToolbarDocument> = pagedDocuments): ToolbarLayout {
-    val kind = if (canvas) ToolbarDocument.CANVAS else if (pdf) ToolbarDocument.PDF else ToolbarDocument.NOTE
-    return documentToolbarLayout(layout, kind, documents)
-}
-
-/** Map controls have their own editor; no native tool is implicitly applicable to a map. */
-fun documentToolbarLayout(layout: ToolbarLayout, kind: ToolbarDocument,
-    documents: Set<ToolbarDocument> = pagedDocuments): ToolbarLayout {
-    return ToolbarLayout(layout.forDocumentControls(true, documents).sections.map { section ->
-        ToolbarSection(section.visibleEntries.filter { kind in it.item.scope.supported })
-    }.filter { it.hasVisible })
 }

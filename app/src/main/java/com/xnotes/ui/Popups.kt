@@ -682,6 +682,8 @@ internal fun DropdownMenu(
     properties: PopupProperties = PopupProperties(focusable = true),
     shape: Shape = MaterialTheme.shapes.large,
     containerColor: Color = LocalPalette.current.menuBg.toComposeColor(),
+    // A pinned menu stays open while the page under it is used, until its caller closes it.
+    pinned: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val palette = LocalPalette.current
@@ -693,7 +695,7 @@ internal fun DropdownMenu(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
         offset = offset,
-        properties = properties,
+        properties = if (pinned) PopupProperties(focusable = false, dismissOnClickOutside = false) else properties,
         shape = shape,
         containerColor = containerColor,
         border = BorderStroke(1.dp, palette.border.toComposeColor()),

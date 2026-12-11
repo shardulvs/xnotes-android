@@ -20,6 +20,8 @@ object TextSize {
     val heading = 18.sp
     val headline = 20.sp
     val display = 24.sp
+    /** A running timer's big digits. */
+    val readout = 34.sp
 
     /**
      * How much larger a formula is set than the text around it: Latin Modern's x-height is about

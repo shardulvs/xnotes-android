@@ -5,6 +5,7 @@ import com.xnotes.core.geometry.Pt
 import com.xnotes.core.model.PageSize
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.sin
 
 /** Which on-ruler control a tap landed on. */
@@ -95,6 +96,13 @@ class Ruler {
         return null
     }
 
+    /** Keep [center] inside the clear area [l]..[r] x [t]..[b], half a band in from its edges. */
+    fun clampCenter(l: Double, t: Double, r: Double, b: Double) {
+        val m = thicknessPx / 2.0
+        fun fit(v: Double, lo: Double, hi: Double) = if (lo > hi) (lo + hi) / 2.0 else v.coerceIn(lo, hi)
+        center = Pt(fit(center.x, l + m, r - m), fit(center.y, t + m, b - m))
+    }
+
     /** Place a sensible default ruler the first time it is shown. */
     fun placeDefault(viewportW: Double, viewportH: Double, density: Double) {
         center = Pt(viewportW / 2.0, viewportH * 0.45)
@@ -116,6 +124,46 @@ class Ruler {
             val nearest = Math.round(raw / quarter) * quarter
             return if (abs(raw - nearest) <= Math.toRadians(AXIS_SNAP_DEG)) nearest else raw
         }
+    }
+}
+
+/**
+ * The ruler's pull to horizontal and vertical, felt only by a quick turn: turned fast into the band
+ * it lands on the axis and holds while inside it, turned slowly it stops at any angle (89 degrees, say).
+ */
+class AxisSnap {
+    private var lastRaw = Double.NaN
+    private var lastMs = 0L
+    private var velocity = 0.0
+    private var held = false
+
+    /** A turn starts from rest. */
+    fun begin() {
+        lastRaw = Double.NaN
+        velocity = 0.0
+        held = false
+    }
+
+    /** The angle to show for the finger's [raw] angle (radians) at [timeMs]. */
+    fun angle(raw: Double, timeMs: Long): Double {
+        if (!lastRaw.isNaN()) {
+            val dt = (timeMs - lastMs).coerceAtLeast(1L) / 1000.0
+            val turned = Math.IEEEremainder(raw - lastRaw, 2.0 * Math.PI)
+            velocity += (1.0 - exp(-dt / SMOOTH_S)) * (turned / dt - velocity)
+        }
+        lastRaw = raw
+        lastMs = timeMs
+        val snapped = Ruler.snapToAxes(raw)
+        held = snapped != raw && (held || abs(velocity) >= Math.toRadians(QUICK_DEG_PER_S))
+        return if (held) snapped else raw
+    }
+
+    private companion object {
+        /** Turning at least this fast (degrees a second) into the band snaps. */
+        const val QUICK_DEG_PER_S = 30.0
+
+        /** How long (seconds) the turning speed is averaged over, so a finger's tremor never reads as quick. */
+        const val SMOOTH_S = 0.08
     }
 }
 

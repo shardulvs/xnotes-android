@@ -1,6 +1,5 @@
 package com.xnotes.ui
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
@@ -33,10 +32,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -46,17 +43,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -92,9 +84,10 @@ fun Toolbar(
     onInsertImage: () -> Unit,
     onAddStickers: () -> Unit,
     onClosePane: (() -> Unit)? = null,
-    shared: Boolean = false,
     onSplitDocument: (() -> Unit)? = null,
     onToggleSplitDirection: (() -> Unit)? = null,
+    onSwapSides: (() -> Unit)? = null,
+    onSaveSplit: (() -> Unit)? = null,
     onImportTemplate: () -> Unit = {},
     onInsertAudio: () -> Unit = {},
     onRecordAudio: () -> Unit = {},
@@ -127,21 +120,12 @@ fun Toolbar(
     var switcherIndex by remember(editor) { mutableStateOf<Int?>(null) }
     var renaming by remember(editor) { mutableStateOf(false) }
     // Pinned outside the scrolling strip so closing a split pane is always one tap away.
-    ToolbarFrame(armed = editor.toolbarTool, trailing = {
-        onSplitDocument?.let { action ->
-            ToolbarIcon(XnotesIcons.split, stringResource(R.string.split_current_document), onClick = action)
-        }
-        onToggleSplitDirection?.let { action ->
-            ToolbarIcon(XnotesIcons.split, stringResource(R.string.split_change_direction), onClick = action)
-        }
-        onClosePane?.let { ClosePaneButton(it) }
-        if (onSplitDocument != null || onToggleSplitDirection != null || onClosePane != null) BarEndGap()
-    }) {
+    ToolbarFrame(trailing = { SplitControls(onSplitDocument, onToggleSplitDirection, onSwapSides, onSaveSplit, onClosePane) }) {
         // The bar is driven by the user-customisable layout; separators sit between non-empty
         // sections, and each item dispatches to its renderer (see ToolbarItemView).
-        (LocalWorkspaceToolbarLayout.current ?: editor.toolbarLayout).visibleSections.forEachIndexed { si, section ->
+        editor.toolbarLayout.visibleSections.forEachIndexed { si, section ->
             if (si > 0) Separator()
-            section.visibleEntries.filterNot { shared && it.item in setOf(ToolbarItem.HOME, ToolbarItem.TITLE) }.forEach { entry ->
+            section.visibleEntries.forEach { entry ->
                 ToolbarItemView(
                     editor = editor,
                     item = entry.item,
@@ -162,11 +146,8 @@ fun Toolbar(
                 )
             }
         }
-        // A split's shared bar holds the tools; each pane's own bar has the gear for its document.
-        if (!LocalWorkspaceCommonBar.current) {
-            if ((LocalWorkspaceToolbarLayout.current ?: editor.toolbarLayout).visibleSections.isNotEmpty()) Separator()
-            NoteSettingsButton(editor, fullscreen, onToggleFullscreen, onImportTemplate)
-        }
+        if (editor.toolbarLayout.visibleSections.isNotEmpty()) Separator()
+        NoteSettingsButton(editor, fullscreen, onToggleFullscreen, onImportTemplate)
     }
 
     if (renaming) {
@@ -206,8 +187,8 @@ private fun ToolbarItemView(
         // Canvas-only items; paged layers are the side panel's tab.
         ToolbarItem.LAYERS, ToolbarItem.MAP -> DisabledToolbarItem(item)
         ToolbarItem.HOME -> ToolbarIcon(XnotesIcons.prev, stringResource(R.string.toolbar_home)) { onOpenBackstage() }
-        // A name has no room down a side rail.
-        ToolbarItem.TITLE -> if (!LocalBar.current.vertical) Tooltip(stringResource(R.string.rename_note)) {
+        // A name has no room down a side rail, and the tab strip already names the file when it shows.
+        ToolbarItem.TITLE -> if (!LocalBar.current.vertical && !LocalTabStripShown.current) Tooltip(stringResource(R.string.rename_note)) {
             Label(
                 if (editor.state.document.displayName == null && editor.state.document.path == null) stringResource(R.string.untitled) else editor.title,
                 modifier = Modifier
@@ -242,6 +223,8 @@ private fun ToolbarItemView(
 
         ToolbarItem.UNDO -> ToolbarIcon(XnotesIcons.undo, stringResource(R.string.undo), enabled = editor.canUndo, shortcut = Keys.UNDO) { editor.undo() }
         ToolbarItem.REDO -> ToolbarIcon(XnotesIcons.redo, stringResource(R.string.redo), enabled = editor.canRedo, shortcut = Keys.REDO) { editor.redo() }
+        ToolbarItem.SEARCH ->
+            ToolbarIcon(XnotesIcons.search, stringResource(R.string.search), active = editor.searchOpen, shortcut = Keys.SEARCH) { editor.toggleSearch() }
 
         ToolbarItem.COLORS -> {
             // Observe page/style/theme changes even when the stored palette stays identical.
@@ -274,14 +257,13 @@ private fun ToolButton(
     setConfigForTool: (Tool?) -> Unit,
 ) {
     if (icon == null) return
-    val armed = LocalToolbarFocused.current && editor.toolbarTool == tool
+    val armed = editor.toolbarTool == tool
     val configurable = tool.isStroke || tool == Tool.SHAPE || tool == Tool.ERASER || tool == Tool.SELECT || tool == Tool.TEXT || tool == Tool.TEXT_BOX || tool == Tool.MARKUP || tool == Tool.TAPE || tool == Tool.INSERT_SPACE
     Box {
         ToolbarIcon(
             icon,
             stringResource(tool.labelRes),
             active = armed,
-            glideKey = tool,
             hint = if (armed && configurable) stringResource(R.string.tip_tap_for_settings) else null,
             shortcut = PAGED_TOOL_KEYS[tool],
         ) {
@@ -320,7 +302,7 @@ private val PAGED_TOOL_KEYS = mapOf(
     Tool.TEXT to "T",
 )
 
-/** Renames the open note: a small prefilled text field; the ".xnote" suffix is implicit. */
+/** Renames a note from its tab's menu: a small prefilled text field; the ".xnote" suffix is implicit. */
 @Composable
 internal fun RenameDialog(initial: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf(initial) }
@@ -335,17 +317,6 @@ internal fun RenameDialog(initial: String, onConfirm: (String) -> Unit, onDismis
 }
 
 private const val SELECT_FADE_MS = 150
-
-/**
- * The armed-tool circle of one bar, drawn once behind the row so it can glide from the old tool to
- * the new one. Tool buttons report their centres here and the row paints the circle.
- */
-internal class ToolGlide {
-    val centers = mutableStateMapOf<Any, Offset>()
-    var row: LayoutCoordinates? = null
-}
-
-internal val LocalToolGlide = staticCompositionLocalOf<ToolGlide?> { null }
 
 /** One hop of the glide along the bar: where it set out from and is headed, and how far it may stretch. */
 internal class GlideTrip {
@@ -408,31 +379,6 @@ internal fun rememberGlide(along: Float?): Glide {
     return remember { Glide(trip, progress, shown) }
 }
 
-/** Paints [glide]'s circle under the button keyed [armed], gliding across to each new tool. */
-@Composable
-internal fun Modifier.toolGlide(glide: ToolGlide, armed: Any?): Modifier {
-    val target = glide.centers[armed]
-    val density = LocalDensity.current
-    val bar = LocalBar.current
-    val r = with(density) { bar.circle.toPx() / 2 }
-    val motion = rememberGlide(target?.let { if (bar.vertical) it.y else it.x })
-    // Where the circle sits across the bar, kept from the last tool so a fade out stays put.
-    val across = remember { floatArrayOf(0f) }
-    if (target != null) across[0] = if (bar.vertical) target.x else target.y
-    val fill = LocalPalette.current.selectionBackground.toComposeColor()
-    return onPlaced { glide.row = it }.drawBehind {
-        if (motion.visible == 0f) return@drawBehind
-        val s = motion.stretch
-        val start = motion.start(2 * r)
-        drawRoundRect(
-            fill.copy(alpha = fill.alpha * motion.visible),
-            topLeft = if (bar.vertical) Offset(across[0] - r, start) else Offset(start, across[0] - r),
-            size = if (bar.vertical) Size(2 * r, 2 * r + s) else Size(2 * r + s, 2 * r),
-            cornerRadius = CornerRadius(r),
-        )
-    }
-}
-
 /** How long a gliding mark's icon takes to turn, so it changes with the mark's arrival rather than ahead of it. */
 internal const val GLIDE_TINT_MS = 2 * SELECT_FADE_MS
 
@@ -444,9 +390,8 @@ private const val GLIDE_BASE_MS = 80f
 private const val GLIDE_MAX_MS = 300
 
 /**
- * A toolbar button, named by a tooltip when the pen hovers it. With a [glideKey] it is one of the
- * bar's tools and its selection is the bar's gliding circle; otherwise [active] fades in a circle
- * of its own.
+ * A toolbar button, named by a tooltip when the pen hovers it. While [active] it sits in a circle,
+ * which comes and goes at once.
  */
 @Composable
 internal fun ToolbarIcon(
@@ -454,25 +399,17 @@ internal fun ToolbarIcon(
     contentDescription: String,
     active: Boolean = false,
     enabled: Boolean = true,
-    glideKey: Any? = null,
     hint: String? = null,
     shortcut: String? = null,
     onClick: () -> Unit,
 ) {
     val palette = LocalPalette.current
     val bar = LocalBar.current
-    val glide = if (glideKey != null) LocalToolGlide.current else null
-    val tint by animateColorAsState(
-        when {
-            !enabled -> palette.disabled.toComposeColor()
-            active -> palette.selectionForeground.toComposeColor()
-            else -> palette.textDim.toComposeColor()
-        },
-        // A gliding circle takes a moment to arrive, so the icon turns with it rather than ahead of it.
-        tween(if (glide != null) GLIDE_TINT_MS else SELECT_FADE_MS), label = "toolTint",
-    )
-    val fill by animateFloatAsState(if (active && glide == null) 1f else 0f, tween(SELECT_FADE_MS), label = "toolFill")
-    if (glide != null) DisposableEffect(glide, glideKey) { onDispose { glide.centers.remove(glideKey) } }
+    val tint = when {
+        !enabled -> palette.disabled.toComposeColor()
+        active -> palette.selectionForeground.toComposeColor()
+        else -> palette.textDim.toComposeColor()
+    }
     val circle = palette.selectionBackground.toComposeColor()
     // No ripple: the circle is the feedback, and a white flash over it reads as a glitch.
     val interaction = remember { MutableInteractionSource() }
@@ -486,13 +423,10 @@ internal fun ToolbarIcon(
             Box(
                 Modifier
                     .size(bar.circle)
-                    .then(
-                        if (glide == null || glideKey == null) Modifier
-                        else Modifier.onGloballyPositioned { c ->
-                            glide.row?.let { glide.centers[glideKey] = it.localPositionOf(c, Offset(c.size.width / 2f, c.size.height / 2f)) }
-                        },
-                    )
-                    .drawBehind { if (fill > 0f) drawCircle(circle.copy(alpha = circle.alpha * fill)) },
+                    .drawBehind {
+                        if (!active) return@drawBehind
+                        drawCircle(circle)
+                    },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(bar.icon).graphicsLayer { scaleX = press; scaleY = press })
@@ -501,11 +435,37 @@ internal fun ToolbarIcon(
     }
 }
 
-/** Closes this pane of a split, leaving the other one to fill the window. Shown on both toolbars. */
+/** What a pane's ✕ says it does: with tabs it takes the pane's tab out of the split, without it closes the pane. */
+internal val LocalClosePaneLabel = androidx.compose.runtime.staticCompositionLocalOf { R.string.close_pane }
+
+/** Closes this pane of a split, or takes its tab out of it, leaving the other to fill the window. Shown on both toolbars. */
 @Composable
 internal fun ClosePaneButton(onClose: () -> Unit) {
     Rule()
-    ToolbarIcon(XnotesIcons.close, stringResource(R.string.close_pane), onClick = onClose)
+    ToolbarIcon(XnotesIcons.close, stringResource(LocalClosePaneLabel.current), onClick = onClose)
+}
+
+/** Whether the tab strip is up over this bar, naming the file, so the bar leaves its title out. */
+internal val LocalTabStripShown = androidx.compose.runtime.compositionLocalOf { false }
+
+/**
+ * The split's controls pinned at a bar's end: start a split from a lone document, turn the split
+ * between side by side and stacked, swap its sides, save it, close this pane. Shown on both toolbars.
+ */
+@Composable
+internal fun SplitControls(
+    onSplitDocument: (() -> Unit)?,
+    onToggleSplitDirection: (() -> Unit)?,
+    onSwapSides: (() -> Unit)?,
+    onSaveSplit: (() -> Unit)?,
+    onClosePane: (() -> Unit)?,
+) {
+    onSplitDocument?.let { ToolbarIcon(XnotesIcons.split, stringResource(R.string.split_current_document), onClick = it) }
+    onToggleSplitDirection?.let { ToolbarIcon(XnotesIcons.split, stringResource(R.string.split_change_direction), onClick = it) }
+    onSwapSides?.let { ToolbarIcon(XnotesIcons.swapSides, stringResource(R.string.tab_swap_sides), onClick = it) }
+    onSaveSplit?.let { ToolbarIcon(XnotesIcons.save, stringResource(R.string.split_save), onClick = it) }
+    onClosePane?.let { ClosePaneButton(it) }
+    if (onSplitDocument != null || onToggleSplitDirection != null || onSwapSides != null || onSaveSplit != null || onClosePane != null) BarEndGap()
 }
 
 /** The air after the pinned end of a bar, matching the scrolling strip's own. */

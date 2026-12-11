@@ -529,8 +529,8 @@ internal fun runScreenshotOtherAction(succeeded: Boolean, onFinished: () -> Unit
 }
 
 /**
- * The screenshot tool's floating action, shown above the frozen capture rectangle: a single
- * "Copy as image" button that renders the region and puts it on the system clipboard.
+ * The screenshot tool's floating actions, shown above the frozen capture rectangle: copy the region
+ * as an image, place a copy of it beside the capture, or share it.
  */
 @Composable
 fun ScreenshotMenu(editor: Editor, onShare: (java.io.File) -> Unit) {
@@ -550,7 +550,7 @@ fun ScreenshotMenu(editor: Editor, onShare: (java.io.File) -> Unit) {
     val density = LocalDensity.current
 
     val barHeightPx = with(density) { 44.dp.toPx() }
-    val barWidthPx = with(density) { 340.dp.toPx() }
+    val barWidthPx = with(density) { 388.dp.toPx() }
     val gap = with(density) { 10.dp.toPx() }
     val centerX = ((rect.left + rect.right) / 2.0).toFloat()
     val xPx = (centerX - barWidthPx / 2f).coerceIn(0f, (editor.state.viewportW - barWidthPx).coerceAtLeast(0f))
@@ -585,6 +585,7 @@ fun ScreenshotMenu(editor: Editor, onShare: (java.io.File) -> Unit) {
             )
         }
         Box(Modifier.width(1.dp).height(24.dp).background(palette.border.toComposeColor()))
+        ActionIcon(XnotesIcons.duplicate, stringResource(R.string.duplicate)) { editor.duplicateScreenshot(); askAi.onFinishedOtherAction() }
         ActionIcon(XnotesIcons.share, stringResource(R.string.share)) {
             val file = editor.screenshotImageForShare()
             if (runScreenshotOtherAction(file != null, askAi.onFinishedOtherAction)) onShare(file!!)

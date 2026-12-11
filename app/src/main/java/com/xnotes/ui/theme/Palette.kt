@@ -24,8 +24,15 @@ data class Palette(
     fun accentAlpha(alpha: Int): Rgba = accent.withAlpha(alpha)
 
     val onAccent: Rgba get() = materialColors.onPrimary
-    val selectionBackground: Rgba get() = materialColors.primaryContainer
-    val selectionForeground: Rgba get() = materialColors.onPrimaryContainer
+    /** A chosen thing: dark sets it on its tonal container, light fills it with the accent itself. */
+    val selectionBackground: Rgba get() = if (isDark) materialColors.primaryContainer else accent
+    val selectionForeground: Rgba get() = if (isDark) materialColors.onPrimaryContainer else onAccent
+
+    /** What lies behind the pages and the home screen: Material's near-white surface in light, the darkest fill in dark. */
+    val desk: Rgba get() = if (isDark) bg else materialColors.surface
+
+    /** The inside of a folder chip: white in light, so it stands off the desk; none in dark, where the desk shows through. */
+    val chipFill: Rgba get() = if (isDark) Rgba(0, 0, 0, 0) else surface
 
     /** Material's disabled content: onSurface at 38%. */
     val disabled: Rgba get() = materialColors.onSurface.withAlpha(97)
@@ -35,7 +42,7 @@ data class Palette(
 
     companion object {
         /** Stands in wherever no theme is provided yet (and in tests). */
-        val DEFAULT: Palette by lazy { materialDark(MaterialColors.seeded(Preferences.DEFAULT_MATERIAL_DUAL, dark = true)) }
+        val DEFAULT: Palette by lazy { materialDark(MaterialColors.seeded(Preferences.DEFAULT_MATERIAL_ACCENT, dark = true)) }
 
         /** Build the full chrome from a Material 3 scheme's tonal surfaces. */
         fun material(appearance: String, m: MaterialColors): Palette = when (appearance) {
@@ -44,21 +51,20 @@ data class Palette(
             else -> materialDark(m)
         }
 
-        /** Light sits a few tone steps below white so panels and the backstage keep visible
-         *  depth against white paper instead of washing out near the top of the ladder. */
+        /** Clean white: bars, menus and paper are white over a near-white desk, edged by hairlines, not grey fills. */
         fun materialLight(m: MaterialColors): Palette = Palette(
-            bg = m.surfaceContainerHighest,
-            panel = m.surfaceContainerHigh,
+            bg = m.surfaceContainer,
+            panel = m.surfaceContainerLowest,
             paper = m.surfaceContainerLowest,
-            paperBorder = m.outline,
+            paperBorder = ColorMath.mix(m.outlineVariant, m.surfaceContainerLowest, 0.2),
             accent = m.primary,
-            // Raw outlineVariant reads too hard against the chrome; sink it a third of the way in.
-            border = ColorMath.mix(m.outlineVariant, m.surfaceContainer, 0.35),
+            // Near outlineVariant, so a white chip or field still shows its edge on the grey desk.
+            border = ColorMath.mix(m.outlineVariant, m.surfaceContainerHighest, 0.3),
             text = m.onSurface,
-            textDim = m.onSurfaceVariant,
-            surface = m.surfaceDim,
-            surfaceHi = ColorMath.darken(m.surfaceDim, 0.06),
-            menuBg = m.surfaceContainer,
+            textDim = ColorMath.mix(m.onSurfaceVariant, m.outline, 0.5),
+            surface = m.surfaceContainerLowest,
+            surfaceHi = m.surfaceContainerHigh,
+            menuBg = m.surfaceContainerLowest,
             isDark = false,
             materialColors = m,
         )

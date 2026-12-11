@@ -355,6 +355,13 @@ private fun BackstageContent(
             }
         } }
     }
+    // A tab's Show in folder lands on the folder its file is in.
+    LaunchedEffect(editor.tabs.revealFolder) {
+        val folder = editor.tabs.revealFolder ?: return@LaunchedEffect
+        editor.tabs.revealFolder = null
+        onSelectView(BackstageView.HOME)
+        explorerNav = ExplorerNav(folder)
+    }
     val scope = rememberCoroutineScope()
     var renamingColor by remember { mutableStateOf<Rgba?>(null) }
     // Colour names live in the notes folder, so pick up another device's edits whenever Home comes back.
@@ -420,7 +427,7 @@ private fun BackstageContent(
     }
 
     if (compact) {
-        Box(Modifier.fillMaxSize().background(palette.bg.toComposeColor())) {
+        Box(Modifier.fillMaxSize().background(palette.desk.toComposeColor())) {
             BackstageMain(
                 Modifier.fillMaxSize(), editor, view, compact, drawerOpen, { animateClose = true; drawerOpen = true }, { selectView(BackstageView.HOME) },
                 calls, createMode, { createMode = it }, onImportCodeTheme, onImportFont, onBackup, link, { selectView(BackstageView.PREFERENCES) },
@@ -451,7 +458,7 @@ private fun BackstageContent(
         // folds away over it, as the old sidebar did, since resizing the grid on every frame is what a fold costs.
         // The width is read only in layout, so neither direction recomposes anything.
         val width = animateDpAsState(if (railed) RAIL_WIDTH else SIDEBAR_WIDTH, tween(SIDEBAR_ANIM_MS), label = "sidebarWidth")
-        Box(Modifier.fillMaxSize().background(palette.bg.toComposeColor())) {
+        Box(Modifier.fillMaxSize().background(palette.desk.toComposeColor())) {
             // A navigation surface is always on screen here, so the panes never need their own menu button.
             BackstageMain(
                 Modifier.fillMaxSize().layout { measurable, constraints ->
@@ -1483,8 +1490,11 @@ private fun ExplorerSection(
     val clock24 = android.text.format.DateFormat.is24HourFormat(context)
     // Kept while what it describes holds, so a drag (which recomposes this every frame) leaves the tiles be.
     val restLabel = stringResource(R.string.in_folder, rootName ?: stringResource(R.string.folder))
-    val body = remember(view, folderRow, groups, metas, counts, now, clock24, prefs, host, showRecent, recentByUri, folderNames, layout, words, pinned, restLabel, shelves, rootDocId) { ExplorerBody(
+    // Files open in a tab carry a mark; tapping one goes back to its tab.
+    val openKeys = remember(editor.tabs.strip.order, editor.tabs.enabled) { editor.tabs.openKeys() }
+    val body = remember(view, folderRow, groups, metas, counts, now, clock24, prefs, host, showRecent, recentByUri, folderNames, layout, words, pinned, restLabel, shelves, rootDocId, openKeys) { ExplorerBody(
         editor = editor,
+        openKeys = openKeys,
         view = view,
         folders = folderRow,
         groups = groups,
@@ -1961,7 +1971,7 @@ private fun ExplorerSection(
                     ExplorerIcon(XnotesIcons.moveToFolder, stringResource(R.string.move_to_folder), fg) { moving = selection.toList() }
                     ExplorerIcon(XnotesIcons.copy, stringResource(R.string.copy), fg) { clipboard = ClipItem(selection.toList(), false); selection.clear() }
                     SelectionDivider()
-                    ExplorerIcon(XnotesIcons.trash, if (prefs.trashDays == 0) stringResource(R.string.delete) else stringResource(R.string.move_to_trash), palette.danger.toComposeColor()) { remove(selection.toList()) }
+                    ExplorerIcon(XnotesIcons.trash, if (prefs.trashDays == 0) stringResource(R.string.delete) else stringResource(R.string.move_to_trash), fg) { remove(selection.toList()) }
                     // The rest wait in a menu, so the bar stays short enough to read at a glance.
                     var moreOpen by remember { mutableStateOf(false) }
                     var colours by remember { mutableStateOf(false) }
@@ -2436,7 +2446,7 @@ private fun StackedNoteCard(editor: Editor, entry: BrowseEntry, modifier: Modifi
     val palette = LocalPalette.current
     val thumb = editor.cachedNoteTile(entry.documentUri)
     val shape = MaterialTheme.shapes.medium
-    Column(modifier.clip(shape).background(palette.bg.toComposeColor()).border(1.dp, palette.accent.toComposeColor(), shape)) {
+    Column(modifier.clip(shape).background(palette.desk.toComposeColor()).border(1.dp, palette.accent.toComposeColor(), shape)) {
         Box(Modifier.fillMaxWidth().weight(1f).background(palette.paper.toComposeColor())) {
             if (thumb != null) {
                 Image(thumb, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.matchParentSize())

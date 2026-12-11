@@ -18,7 +18,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -100,14 +102,14 @@ internal val LocalMenuOffset = compositionLocalOf { DpOffset.Zero }
 internal val LocalToolbarCover = compositionLocalOf { PaddingValues(0.dp) }
 
 /**
- * Lays a pane out with its [bar] along the edge it was last put on and [content] in the rest. A
- * floating bar is handed to [content] to lay over its canvas instead, and [onCover] learns how many
+ * Lays a pane out with its [bar] along the edge it was last put on. The bar, docked as a band or
+ * floating as a pill, is handed to [content] to lay over its canvas, and [onCover] learns how many
  * px of each edge (left, top, right, bottom) it covers so the canvas keeps its pages clear of it.
  * [showToolbar] changes only chrome; the editor remains in the same native host.
  * [strip] runs along the bottom as the bar does, docked or floating, and over a bar that is there
  * too. A long press on the bar lifts it, and [onPlace] hears where it was put down. While
  * [reading], the bar fades off toward its edge, its room goes to the pages and [islands] lie over
- * the canvas in its place, covering nothing.
+ * the canvas in its place, covering nothing. While [hidden] (the tray's Hide toolbar) the bar is put away.
  */
 @Composable
 internal fun ColumnScope.ToolbarAround(
@@ -118,11 +120,12 @@ internal fun ColumnScope.ToolbarAround(
     strip: @Composable () -> Unit = {},
     reading: Boolean = false,
     islands: @Composable BoxScope.() -> Unit = {},
+    hidden: Boolean = false,
     content: @Composable (floatingBar: @Composable BoxScope.() -> Unit) -> Unit,
 ) {
     PaneChromeLayout(
         look = LocalToolbarLook.current,
-        showToolbar = showToolbar,
+        showToolbar = showToolbar && !hidden,
         bar = bar,
         onCover = onCover,
         onPlace = onPlace,
@@ -134,7 +137,6 @@ internal fun ColumnScope.ToolbarAround(
     )
 }
 
-/** How the bar leaves for read-only and comes back: a fade, and a drift toward its edge. */
 /** How far a floating bar stands off its edge. */
 internal val FLOAT_MARGIN = Space.s8
 
@@ -161,6 +163,14 @@ internal fun Modifier.yieldsRoom(yielding: Boolean, position: ToolbarPosition): 
 @Composable
 internal fun BoxScope.TouchSink() {
     Box(Modifier.matchParentSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
+}
+
+/** What a bar [depth] deep on [position] and a strip [strip] tall along the bottom cover of the canvas. */
+private fun edgeCover(position: ToolbarPosition, depth: Dp, strip: Dp): PaddingValues = when (position) {
+    ToolbarPosition.TOP -> PaddingValues.Absolute(top = depth, bottom = strip)
+    ToolbarPosition.BOTTOM -> PaddingValues.Absolute(bottom = depth + strip)
+    ToolbarPosition.LEFT -> PaddingValues.Absolute(left = depth, bottom = strip)
+    ToolbarPosition.RIGHT -> PaddingValues.Absolute(right = depth, bottom = strip)
 }
 
 /** Where a bar on [position] sits in its pane. */
@@ -230,7 +240,10 @@ internal class ToolbarMove {
 /** The move a toolbar's long press drives; null where a bar cannot be carried. */
 internal val LocalToolbarMove = staticCompositionLocalOf<ToolbarMove?> { null }
 
-/** The outline of where a carried bar would land: the whole edge docked, or as long as its tools floating. */
+/**
+ * The outline of where a carried bar would land: the whole edge docked, or as long as its tools
+ * floating. [stripAt] is how tall the strip row is beside a bar docked on an edge.
+ */
 @Composable
 internal fun BoxScope.ToolbarLandingMark(move: ToolbarMove, size: ToolbarSize) {
     val landing = move.landing ?: return
@@ -256,6 +269,23 @@ internal fun Modifier.barPill(): Modifier {
     val palette = LocalPalette.current
     val shape = MaterialTheme.shapes.large
     return clip(shape).background(palette.panel.toComposeColor()).border(1.dp, palette.border.toComposeColor(), shape)
+}
+
+/** Light docks white strips beside white pages, so a hairline on the strip's [side] facing them keeps the two apart. */
+@Composable
+internal fun Modifier.dockedEdge(side: ToolbarPosition): Modifier {
+    val palette = LocalPalette.current
+    if (palette.isDark) return this
+    val line = palette.border.toComposeColor()
+    return drawBehind {
+        val w = 1.dp.toPx()
+        when (side) {
+            ToolbarPosition.TOP -> drawRect(line, Offset.Zero, Size(size.width, w))
+            ToolbarPosition.BOTTOM -> drawRect(line, Offset(0f, size.height - w), Size(size.width, w))
+            ToolbarPosition.LEFT -> drawRect(line, Offset.Zero, Size(w, size.height))
+            ToolbarPosition.RIGHT -> drawRect(line, Offset(size.width - w, 0f), Size(w, size.height))
+        }
+    }
 }
 
 /**
@@ -305,35 +335,28 @@ private fun Modifier.carriesToolbar(move: ToolbarMove, look: ToolbarLook, thickn
             }
         }
 }
-/** Only the focused pane advertises an active editing tool; view settings stay per document. */
-internal val LocalToolbarFocused = compositionLocalOf { true }
-
-internal val LocalEmbeddedToolbar = compositionLocalOf { false }
-internal val LocalWorkspaceToolbarLayout = compositionLocalOf<com.xnotes.core.tools.ToolbarLayout?> { null }
-
-/** True on a split's shared bar, which carries the tools both panes use and none of either's settings. */
-internal val LocalWorkspaceCommonBar = compositionLocalOf { false }
-
 /**
  * The strip both toolbars are laid out in: a row along the top or bottom, a column down either
- * side. [content] runs along it, centred while it is short and scrolling once it runs long,
- * [trailing] stays pinned at the end, and [armed] is the tool the gliding circle sits under.
+ * side. [content] runs along it, centred while it is short and scrolling once it runs long, and
+ * [trailing] stays pinned at the end.
  */
 @Composable
 internal fun ToolbarFrame(
-    armed: Any?,
     trailing: (@Composable () -> Unit)? = null,
-    leading: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    if (LocalEmbeddedToolbar.current) { content(); return }
     val look = LocalToolbarLook.current
     val bar = barMetrics(look.size).copy(vertical = look.position.vertical)
-    val glide = remember { ToolGlide() }
-    val visibleTool = armed.takeIf { LocalToolbarFocused.current }
     val palette = LocalPalette.current
     // Docked, the strip fills its edge; floating, a pill only as long as its tools, up to that edge.
-    val surface = if (!look.floating) Modifier.background(palette.panel.toComposeColor()) else Modifier.barPill()
+    val inner = when (look.position) {
+        ToolbarPosition.TOP -> ToolbarPosition.BOTTOM
+        ToolbarPosition.BOTTOM -> ToolbarPosition.TOP
+        ToolbarPosition.LEFT -> ToolbarPosition.RIGHT
+        ToolbarPosition.RIGHT -> ToolbarPosition.LEFT
+    }
+    val surface = if (look.floating) Modifier.barPill()
+    else Modifier.background(palette.panel.toComposeColor()).dockedEdge(inner)
     val stretch = when {
         look.floating -> Modifier
         bar.vertical -> Modifier.fillMaxHeight()
@@ -355,20 +378,18 @@ internal fun ToolbarFrame(
     var tools by remember { mutableIntStateOf(0) }
     var pinned by remember { mutableIntStateOf(0) }
     if (move != null) SideEffect { move.hug = (tools + pinned).toFloat() }
-    CompositionLocalProvider(LocalToolGlide provides glide, LocalBar provides bar, LocalMenuOffset provides menuOffset, LocalTipSide provides tipSide) {
+    CompositionLocalProvider(LocalBar provides bar, LocalMenuOffset provides menuOffset, LocalTipSide provides tipSide) {
         if (bar.vertical) {
             Column(
                 stretch.width(bar.thickness).then(carry).then(surface),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                leading?.invoke()
                 Column(
                     Modifier
                         .weight(1f, fill = !look.floating)
                         .verticalScroll(rememberScrollState())
                         .onSizeChanged { tools = it.height }
-                        .padding(vertical = Space.s4)
-                        .toolGlide(glide, visibleTool),
+                        .padding(vertical = Space.s4),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) { content() }
@@ -379,14 +400,12 @@ internal fun ToolbarFrame(
                 stretch.height(bar.thickness).then(carry).then(surface),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                leading?.invoke()
                 Row(
                     Modifier
                         .weight(1f, fill = !look.floating)
                         .horizontalScroll(rememberScrollState())
                         .onSizeChanged { tools = it.width }
-                        .padding(horizontal = Space.s4)
-                        .toolGlide(glide, visibleTool),
+                        .padding(horizontal = Space.s4),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
                 ) { content() }

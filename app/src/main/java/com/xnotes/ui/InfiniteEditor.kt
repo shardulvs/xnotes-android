@@ -86,7 +86,7 @@ import com.xnotes.ui.theme.Palette
 /** How near ink a finger tap during playback may land to play from it, in dp. */
 private const val INK_TAP_DP = 8.0
 
-class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongPressMenuHost, TextEditHost, ColorDropHost, AudioHost, CropHost {
+class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongPressMenuHost, TextEditHost, ColorDropHost, AudioHost, CropHost, ZoomPillHost {
 
     private val appContext = context.applicationContext
 
@@ -163,6 +163,7 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         viewport = view.viewport,
         requestRender = { view.publish(); toolOverlay.invalidate() },
         onViewChanged = { cancelReferenceLocation();onViewChanged() },
+        onPinchEngaged = { zoomPillShown++ },
         setInteractive = { active, linger -> view.setInteractive(active, linger) },
         configFor = { configFor(it) },
         onWetStroke = { publishWetStroke(it) },
@@ -243,12 +244,18 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
     private var detectShapes = false
 
     /** Live zoom, mirrored into Compose so a readout can follow a pinch frame by frame. */
-    var zoomPercent by mutableStateOf(100)
+    override var zoomPercent by mutableStateOf(100)
         private set
 
     /** Zoom lock: pinch and the zoom buttons stop changing the zoom, as in the paged editor. */
-    var zoomLocked by mutableStateOf(false)
+    override var zoomLocked by mutableStateOf(false)
         private set
+
+    override var zoomPillShown by mutableStateOf(0)
+        private set
+
+    /** A canvas has no fit magnets, so the pill always reads a percentage. */
+    override val zoomFit: Int? get() = null
 
     var title by mutableStateOf("Untitled")
         private set
@@ -274,9 +281,18 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
     var minimapVisible by mutableStateOf(true)
         private set
 
+    /** Fired when the user turned the minimap on or off, so the host can remember it for every canvas. */
+    var onMinimapToggled: ((Boolean) -> Unit)? = null
+
     fun toggleMinimap() {
-        minimapVisible = !minimapVisible
-        view.minimapVisible = minimapVisible
+        showMinimap(!minimapVisible)
+        onMinimapToggled?.invoke(minimapVisible)
+    }
+
+    /** Show or hide the minimap without reporting it back; the host's saved choice arrives this way. */
+    fun showMinimap(visible: Boolean) {
+        minimapVisible = visible
+        view.minimapVisible = visible
     }
 
     /**
@@ -296,7 +312,7 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
     var waypoints by mutableStateOf<List<Waypoint>>(emptyList())
         private set
 
-    /** Whether the debug HUD is up; toggled by a four-finger tap, as on the paged canvas. */
+    /** Whether the debug HUD is up; the Show debug menu gesture toggles it, as on the paged canvas. */
     var debugVisible by mutableStateOf(false)
         private set
 
@@ -391,7 +407,6 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         view.afterLayout = { applyInitialView() }
         view.onContextReady = { renderFailure = view.failure }
         pad.onSurfaceLost = ::recoverSurfaceInk
-        view.onFourFingerTap = { toggleDebug() }
         view.minimapVisible = minimapVisible
         view.scene = scene
         // Decoding reads a file and can take tens of milliseconds, so it never runs on the render
@@ -2774,14 +2789,23 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
     }
 
     /** Adopt the app's pen preferences, so the canvas and the paged note behave the same. */
-    fun applyInputPrefs(fingerDraws: Boolean, penButtonTool: Tool?, zoomLockPan: String, detectShapes: Boolean) {
+    fun applyInputPrefs(
+        fingerDraws: Boolean,
+        penButtonTool: Tool?,
+        penButton2Tool: Tool?,
+        zoomLockPan: String,
+        detectShapes: Boolean,
+        scrollMomentum: Boolean,
+    ) {
         interaction.fingerDraws = fingerDraws
+        interaction.flingEnabled = scrollMomentum
         interaction.penButtonTool = penButtonTool
+        interaction.penButton2Tool = penButton2Tool
         interaction.zoomLockPan = zoomLockPan
         this.detectShapes = detectShapes
     }
 
-    fun toggleZoomLock() {
+    override fun toggleZoomLock() {
         zoomLocked = !zoomLocked
         interaction.zoomLocked = zoomLocked
     }

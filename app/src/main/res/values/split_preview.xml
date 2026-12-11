@@ -8,7 +8,6 @@
     <string name="split_parent_folder">Parent folder</string>
     <string name="split_loading">Loading…</string>
     <string name="split_no_documents">No split files here.</string>
-    <string name="split_replace_document">Replace this document</string>
     <string name="split_close_document">Close this document</string>
     <string name="split_drag_hint">Drag divider; double tap for equal halves</string>
     <string name="split_centered">50%</string>

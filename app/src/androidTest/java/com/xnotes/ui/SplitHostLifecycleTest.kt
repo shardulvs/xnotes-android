@@ -328,7 +328,7 @@ class SplitHostLifecycleTest {
         editor.infinite.apply {
             pad.frontBuffering = false
             penShortcuts = { emptyList() }
-            applyInputPrefs(false, null, "both", false)
+            applyInputPrefs(false, null, null, "both", false, true)
             armTool(Tool.PEN)
             viewport.zoom = 1.35
             viewport.scrollX = -230.5
@@ -549,7 +549,7 @@ class SplitHostLifecycleTest {
 
     private fun noActions() = PaneActions(
         fullscreen = false, onToggleFullscreen = {}, onMainMenu = {}, onSaveSplit = {}, onOpenBackstage = {},
-        onClosePane = {}, onSplitDocument = {}, onPickDocument = {}, onInsertImage = { _, _ -> },
+        onClosePane = {}, onSplitDocument = {}, onInsertImage = { _, _ -> },
         onInsertCanvasImage = { _, _ -> }, onTakePhoto = {}, onAddStickers = {}, onInsertAudio = {},
         onRecordAudio = {}, onSaveAudio = { _, _ -> }, onShareAudio = { _, _ -> }, onShareImage = {},
         onOpenFile = { _, _ -> }, onImportTemplate = {}, onTemplateFromImage = {},

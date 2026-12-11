@@ -45,6 +45,8 @@ data class Settings(
     val toolbarLayout: ToolbarLayout = ToolbarLayout.DEFAULT,
     /** The infinite canvas's own bar. A separate layout because the two hold different items. */
     val canvasToolbarLayout: ToolbarLayout = ToolbarLayout.CANVAS_DEFAULT,
+    /** Whether canvases show the minimap; one switch for every canvas. */
+    val canvasMinimap: Boolean = true,
     val activeColor: Int = 0,
     /** The tool armed when the app was last paused, re-armed on the next launch. */
     val lastTool: Tool = Tool.DEFAULT,
@@ -121,6 +123,7 @@ data class Settings(
             .put("toolbar_color_count", toolbarColorCount)
             .put("toolbar_layout", toolbarLayoutJson(toolbarLayout))
             .put("canvas_toolbar_layout", toolbarLayoutJson(canvasToolbarLayout))
+            .put("canvas_minimap", canvasMinimap)
             .put("active_color", activeColor)
             .put("last_tool", lastTool.id)
             .put("recent_colors", JSONArray().apply { recentColors.forEach { put(rgbaArr(it)) } })
@@ -179,6 +182,7 @@ data class Settings(
                     ToolbarLayout.CANVAS_ITEMS,
                     ToolbarLayout.CANVAS_DEFAULT,
                 ),
+                canvasMinimap = o.optBoolean("canvas_minimap", true),
                 activeColor = o.optInt("active_color", 0).coerceIn(0, InkPalette.MAX_SWATCHES - 1),
                 // Only tools the toolbar can arm come back; a transient one (e.g. TEXT_BOX) would
                 // leave the bar showing a tool the user never picked.
@@ -497,6 +501,7 @@ data class Settings(
             .put("dashed", c.dashed).put("dash_length", c.dashLength).put("dash_gap", c.dashGap)
             .put("n", c.n).put("head_start", c.headStart.id).put("head_end", c.headEnd.id)
             .put("perfect", c.perfect)
+            .apply { if (c.fromCentre) put("from_centre", true) }
             .put("shape_page", c.shapePage)
             .put("connector_page", c.connectorPage)
 
@@ -519,6 +524,7 @@ data class Settings(
                 dashGap = o.optDouble("dash_gap", 8.0),
                 n = o.optInt("n", 0),
                 perfect = o.optBoolean("perfect", false),
+                fromCentre = o.optBoolean("from_centre", false),
                 headStart = com.xnotes.core.shapes.Head.fromId(o.optString("head_start", chip.headStart.id)),
                 headEnd = com.xnotes.core.shapes.Head.fromId(o.optString("head_end", chip.headEnd.id)),
                 shapePage = o.optInt("shape_page", com.xnotes.core.shapes.ShapePresets.pageOf(chip)),

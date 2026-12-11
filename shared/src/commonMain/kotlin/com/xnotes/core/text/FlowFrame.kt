@@ -93,14 +93,21 @@ class PlacedLine(
     val font: FontSpec = FontSpec(TextFlow.DEFAULT_SIZE_PT),
     /** A horizontal rule's line, drawn across [codeLeft]..[codeRight]. */
     val rule: Boolean = false,
+    /** The paragraph's text, read only to find where its clusters fall when the line is hit-tested. */
+    private val text: String = "",
     /** Which quote or callout of the flow this line sits in, counted in order, or -1. */
     val quoteId: Int = -1,
     /** Where that container's bar stands. */
     val quoteBar: Double = 0.0,
     /** The callout's kind, null for a plain quote. */
     val callout: CalloutKind? = null,
+    /** Part of a ticked to-do, so its text draws faded and struck through. */
+    val done: Boolean = false,
 ) {
     val height: Double get() = bottom - top
+
+    /** Paragraph-local offsets inside a cluster, sorted: no caret lands there. Found on the first hit test, not every layout. */
+    private val inner: IntArray by lazy { if (text.length < endChar) IntArray(0) else Graphemes.inner(text, startChar, endChar) }
 
     /** The metrics holding this line open, or null when nothing is typed on it yet. */
     val held: LineMetrics? get() =
@@ -114,6 +121,7 @@ class PlacedLine(
         var best = 0
         var bestD = Double.MAX_VALUE
         for (k in xs.indices) {
+            if (inner.isNotEmpty() && inner.asList().binarySearch(startChar + k) >= 0) continue
             val d = kotlin.math.abs(x - xs[k])
             if (d < bestD) {
                 bestD = d

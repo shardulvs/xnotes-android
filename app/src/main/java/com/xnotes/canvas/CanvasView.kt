@@ -68,6 +68,9 @@ class CanvasView @JvmOverloads constructor(
     /** Clean three-finger tap (finger-only, brief, near-stationary), for the configurable gesture. */
     var onThreeFingerTap: (() -> Unit)? = null
 
+    /** Clean four-finger tap, for the configurable gesture. */
+    var onFourFingerTap: (() -> Unit)? = null
+
     /** Invoked after the viewport is (re)laid out and the initial fit applied. */
     var afterLayout: (() -> Unit)? = null
 
@@ -94,7 +97,7 @@ class CanvasView @JvmOverloads constructor(
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean =
         onKey?.invoke(event) == true || super.onKeyDown(keyCode, event)
 
-    /** Transparent debug HUD (frame rate / cache / heap), toggled by a four-finger tap. */
+    /** Transparent debug HUD (frame rate / cache / heap), toggled by the Show debug menu gesture. */
     val debugOverlay = DebugOverlay()
     fun toggleDebug() {
         debugOverlay.toggle()
@@ -277,7 +280,7 @@ class CanvasView @JvmOverloads constructor(
      * Watch the touch stream for a clean four-finger tap. Once a 4th finger lands we
      * cancel whatever gesture the interaction layer began (e.g. a pinch) and swallow the
      * rest of the gesture; on a quick, near-stationary release with exactly four fingers
-     * we toggle [debugOverlay]. Returns true when the event was consumed here (so the
+     * we call [onFourFingerTap]. Returns true when the event was consumed here (so the
      * caller must not forward it to the interaction layer).
      */
     private val fourFingerTap = com.xnotes.pen.FourFingerTap(16f * resources.displayMetrics.density)
@@ -287,7 +290,7 @@ class CanvasView @JvmOverloads constructor(
             com.xnotes.pen.FourFingerTap.Result.PASS -> false
             com.xnotes.pen.FourFingerTap.Result.CAPTURE -> { cancelInteraction(e); true }
             com.xnotes.pen.FourFingerTap.Result.CONSUME -> true
-            com.xnotes.pen.FourFingerTap.Result.TRIGGER -> { toggleDebug(); true }
+            com.xnotes.pen.FourFingerTap.Result.TRIGGER -> { onFourFingerTap?.invoke(); true }
         }
     }
 
@@ -371,7 +374,7 @@ class CanvasView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         val st = state ?: return
-        canvas.drawColor(st.palette.bg.toArgb())
+        canvas.drawColor(st.palette.desk.toArgb())
         // Room made and its page's caches rebuilt to hold it: the page draws as any other again.
         st.roomView?.let { v -> if (!v.live && st.roomSettled(v.page)) st.roomView = null }
         val room = st.roomView

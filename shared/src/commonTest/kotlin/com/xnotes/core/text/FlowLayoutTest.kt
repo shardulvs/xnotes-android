@@ -223,4 +223,13 @@ class FlowLayoutTest {
         assertEquals(listOf("\"ab", "\\n", "cd\""), segs.map { it.text })
         assertEquals(listOf(string, escape, string), segs.map { it.style.color })
     }
+
+    @Test
+    fun aLaidOutLineNeverPutsTheCaretInsideACluster() {
+        // Every char is 7.2 wide here, so a tap just right of ป's own edge is nearest offset 1, between ป and its vowel.
+        val line = layout.layout(flowWith(para("ปีก")), listOf(PageBox(400.0, 200.0)), 150).pages[0].lines[0]
+        val x = line.caretX(1) + 0.5
+        assertEquals(2, line.offsetAt(x))
+        assertEquals(3, line.offsetAt(line.caretX(3)))
+    }
 }

@@ -110,4 +110,50 @@ class RulerTest {
         assertEquals(2.54, RulerMath.viewportLenToCm(150.0, 1.0, 150), 1e-9)
         assertEquals(1.27, RulerMath.viewportLenToCm(150.0, 2.0, 150), 1e-9)
     }
+
+    /** Turns [snap] from [fromDeg] to [toDeg] in 1 degree steps, [msPerDeg] apart; the last shown angle in degrees. */
+    private fun turn(snap: AxisSnap, fromDeg: Int, toDeg: Int, msPerDeg: Long, startMs: Long = 0L): Double {
+        var shown = 0.0
+        var t = startMs
+        val step = if (toDeg >= fromDeg) 1 else -1
+        var d = fromDeg
+        while (true) {
+            shown = Math.toDegrees(snap.angle(Math.toRadians(d.toDouble()), t))
+            if (d == toDeg) break
+            d += step
+            t += msPerDeg
+        }
+        return shown
+    }
+
+    @Test
+    fun aSlowTurnStopsShortOfTheAxis() {
+        val snap = AxisSnap().apply { begin() }
+        assertEquals(89.0, turn(snap, 75, 89, msPerDeg = 100), 1e-9)
+    }
+
+    @Test
+    fun aQuickTurnLandsOnTheAxisAndHoldsThere() {
+        val snap = AxisSnap().apply { begin() }
+        assertEquals(90.0, turn(snap, 60, 88, msPerDeg = 8), 1e-9)
+        // Then easing off inside the band keeps it on the axis.
+        assertEquals(90.0, turn(snap, 88, 87, msPerDeg = 300, startMs = 1000), 1e-9)
+    }
+
+    @Test
+    fun leavingTheBandLetsGo() {
+        val snap = AxisSnap().apply { begin() }
+        turn(snap, 60, 88, msPerDeg = 8)
+        assertEquals(84.0, turn(snap, 88, 84, msPerDeg = 300, startMs = 1000), 1e-9)
+    }
+
+    @Test
+    fun theCentreStaysClearOfTheChrome() {
+        val r = Ruler().apply { thicknessPx = 100.0; center = Pt(500.0, 20.0) }
+        r.clampCenter(0.0, 80.0, 1000.0, 800.0)
+        assertEquals(Pt(500.0, 130.0), r.center)
+        r.center = Pt(-40.0, 900.0)
+        r.clampCenter(0.0, 80.0, 1000.0, 800.0)
+        assertEquals(Pt(50.0, 750.0), r.center)
+    }
 }

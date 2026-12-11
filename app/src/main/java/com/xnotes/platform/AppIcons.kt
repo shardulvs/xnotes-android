@@ -37,6 +37,9 @@ object AppIcons {
             ?: retired.entries.firstOrNull { isOn(context, it.key) }?.value
             ?: AppIcon.BUBBLEGUM
 
+    /** Whether [icon] is the one on the launcher. */
+    fun shows(context: Context, icon: AppIcon): Boolean = isOn(context, icon.alias)
+
     /** Show [icon], off the main thread: its alias goes on before the others go off, so the launcher always has one. */
     fun apply(context: Context, icon: AppIcon) {
         val app = context.applicationContext

@@ -124,11 +124,11 @@ class MainPairKeyOwnerHostTest {
         val down=key(KeyEvent.ACTION_DOWN,code=KeyEvent.KEYCODE_STYLUS_BUTTON_PRIMARY)
         try {
             assertTrue(f.editor.setPenShortcuts(emptyList()))
-            assertTrue(activity.dispatchKeyEvent(down));assertTrue(StylusButtonLatch().heldWith(0))
+            assertTrue(activity.dispatchKeyEvent(down));assertTrue(StylusButtonLatch().held)
             assertTrue(f.editor.setPenShortcuts(listOf(PenShortcut("New mapping",listOf(requireNotNull(PenSignals.key(down))),
                 PenBinding("eraser",PenBindingMode.HOLD)))))
             assertTrue(activity.dispatchKeyEvent(key(KeyEvent.ACTION_UP,code=KeyEvent.KEYCODE_STYLUS_BUTTON_PRIMARY)))
-            assertFalse(StylusButtonLatch().heldWith(0));assertTrue(child.keys.isEmpty())
+            assertFalse(StylusButtonLatch().held);assertTrue(child.keys.isEmpty())
         } finally {f.editor.setPenShortcuts(old)}
     }
 

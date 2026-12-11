@@ -113,4 +113,26 @@ class StrokeEraseTest {
             )
         }
     }
+
+    private fun straight(x0: Double, x1: Double): Stroke =
+        Stroke(Tool.HIGHLIGHTER, ToolConfig(), listOf(Sample(x0, 0.0, 1.0), Sample(x1, 0.0, 1.0)), straight = true)
+
+    @Test fun aStraightLineLosesOnlyTheMiddle() {
+        val frags = straight(0.0, 100.0).erasedBy(50.0, 0.0, 10.0)!!
+        assertEquals(2, frags.size)
+        assertEquals(listOf(0.0, 40.0), frags[0].samples.map { it.x })
+        assertEquals(listOf(60.0, 100.0), frags[1].samples.map { it.x })
+        assertTrue(frags.all { it.straight && it.tool == Tool.HIGHLIGHTER })
+    }
+
+    @Test fun aStraightLineTrimsAtAnEnd() {
+        val frags = straight(0.0, 100.0).erasedBy(100.0, 0.0, 30.0)!!
+        assertEquals(1, frags.size)
+        assertEquals(listOf(0.0, 70.0), frags[0].samples.map { it.x })
+    }
+
+    @Test fun aStraightLineMissedOrSwallowed() {
+        assertNull(straight(0.0, 100.0).erasedBy(50.0, 20.0, 10.0))
+        assertTrue(straight(0.0, 10.0).erasedBy(5.0, 0.0, 20.0)!!.isEmpty())
+    }
 }

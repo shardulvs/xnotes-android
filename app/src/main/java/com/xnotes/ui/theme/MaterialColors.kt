@@ -18,6 +18,8 @@ import com.xnotes.vendor.materialcolor.scheme.SchemeMonochrome
 import com.xnotes.vendor.materialcolor.utils.ColorUtils
 import java.util.Optional
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 
 // Plain colour values keep generation and palette mapping JVM-testable.
 data class MaterialColors(
@@ -70,6 +72,30 @@ data class MaterialColors(
     val onTertiaryFixed: Rgba,
     val onTertiaryFixedVariant: Rgba,
 ) {
+    /** Light surfaces carry no colour: every surface, outline and on-surface role turns grey at its own tone (system schemes). */
+    fun withNeutralSurfaces(): MaterialColors {
+        fun grey(c: Rgba) = Rgba.fromArgb(ColorUtils.argbFromLstar(ColorUtils.lstarFromArgb(c.copy(a = 255).toArgb())))
+        return copy(
+            background = grey(background),
+            onBackground = grey(onBackground),
+            surface = grey(surface),
+            onSurface = grey(onSurface),
+            surfaceVariant = grey(surfaceVariant),
+            onSurfaceVariant = grey(onSurfaceVariant),
+            inverseSurface = grey(inverseSurface),
+            inverseOnSurface = grey(inverseOnSurface),
+            outline = grey(outline),
+            outlineVariant = grey(outlineVariant),
+            surfaceBright = grey(surfaceBright),
+            surfaceDim = grey(surfaceDim),
+            surfaceContainerLowest = grey(surfaceContainerLowest),
+            surfaceContainerLow = grey(surfaceContainerLow),
+            surfaceContainer = grey(surfaceContainer),
+            surfaceContainerHigh = grey(surfaceContainerHigh),
+            surfaceContainerHighest = grey(surfaceContainerHighest),
+        )
+    }
+
     companion object {
         fun seeded(
             seed: Rgba,
@@ -80,9 +106,11 @@ data class MaterialColors(
         ): MaterialColors {
             val spec = SpecVersion.SPEC_2021
             val platform = Platform.PHONE
+            // Light takes the pick as it is, so the style only shapes the dark theme.
+            val look = if (dark) style else MaterialStyle.TONAL_SPOT
             fun generate(colour: Rgba): DynamicScheme {
                 val hct = Hct.fromInt(colour.copy(a = 255).toArgb())
-                return when (style) {
+                return when (look) {
                     MaterialStyle.TONAL_SPOT -> SchemeTonalSpot(hct, dark, contrast, spec, platform)
                     MaterialStyle.VIBRANT -> SchemeVibrant(hct, dark, contrast, spec, platform)
                     MaterialStyle.FIDELITY -> SchemeFidelity(hct, dark, contrast, spec, platform)
@@ -95,17 +123,20 @@ data class MaterialColors(
             }
             val accent = generate(seed)
             val surfaces = if (surfaceSeed == null) accent else generate(surfaceSeed)
-            // Styles tint surfaces at a fixed chroma; never tint beyond the seed's own, so a grey stays grey.
+            // Styles tint surfaces at a fixed chroma; never beyond the seed's own, so a grey stays grey, and light never.
             val lab = ColorUtils.labFromArgb((surfaceSeed ?: seed).copy(a = 255).toArgb())
-            val maxChroma = hypot(lab[1], lab[2])
+            val maxChroma = if (dark) hypot(lab[1], lab[2]) else 0.0
             fun tamed(p: TonalPalette) = if (p.chroma <= maxChroma) p else TonalPalette.fromHueAndChroma(p.hue, maxChroma)
+            // Accents likewise never outshine their seed, so a grey accent stays grey.
+            val accentChroma = seedChroma(seed)
+            fun calmed(p: TonalPalette) = if (p.chroma <= accentChroma) p else TonalPalette.fromHueAndChroma(p.hue, accentChroma)
             // Combine tonal palettes before Material resolves roles and foreground contrast.
             val scheme = DynamicScheme(
                 accent.sourceColorHct, accent.variant, dark, contrast, platform, spec,
-                accent.primaryPalette, accent.secondaryPalette, accent.tertiaryPalette,
+                calmed(accent.primaryPalette), calmed(accent.secondaryPalette), calmed(accent.tertiaryPalette),
                 tamed(surfaces.neutralPalette), tamed(surfaces.neutralVariantPalette), Optional.of(accent.errorPalette),
             )
-            return MaterialColors(
+            val m = MaterialColors(
                 primary = Rgba.fromArgb(scheme.primary),
                 onPrimary = Rgba.fromArgb(scheme.onPrimary),
                 primaryContainer = Rgba.fromArgb(scheme.primaryContainer),
@@ -155,6 +186,22 @@ data class MaterialColors(
                 onTertiaryFixed = Rgba.fromArgb(scheme.onTertiaryFixed),
                 onTertiaryFixedVariant = Rgba.fromArgb(scheme.onTertiaryFixedVariant),
             )
+            if (dark) return m
+            // Light keeps the pick's own hue and strength, at a tone white text reads on.
+            val pick = Hct.fromInt(seed.copy(a = 255).toArgb())
+            val tone = min(pick.tone, LIGHT_ACCENT_TONE - 18 * max(contrast, 0.0))
+            val primary = Rgba.fromArgb(Hct.from(pick.hue, accentChroma, tone).toInt())
+            return m.copy(primary = primary, onPrimary = Rgba(255, 255, 255, 255), surfaceTint = primary)
+        }
+
+        /** The lightest tone a light accent may take: white on it still reads at 4.5:1. */
+        private const val LIGHT_ACCENT_TONE = 48.0
+
+        /** How colourful [c] is in HCT; a grey's HCT hue is rounding noise, so it counts as none. */
+        private fun seedChroma(c: Rgba): Double {
+            val argb = c.copy(a = 255).toArgb()
+            val lab = ColorUtils.labFromArgb(argb)
+            return if (hypot(lab[1], lab[2]) < 1.0) 0.0 else Hct.fromInt(argb).chroma
         }
     }
 }

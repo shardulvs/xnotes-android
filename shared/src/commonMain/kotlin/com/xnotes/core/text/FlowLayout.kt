@@ -925,9 +925,11 @@ class FlowLayout(private val measurer: TextMeasurer, private val math: MathTypes
             mathStarts = mathStarts.toIntArray(),
             font = lineFont(shape, bl.startChar),
             rule = para.rule,
+            text = shape.text,
             quoteId = quoteId,
             quoteBar = contentRect.left,
             callout = para.quote?.kind,
+            done = para.list == ListKind.CHECK && para.checked,
         )
     }
 

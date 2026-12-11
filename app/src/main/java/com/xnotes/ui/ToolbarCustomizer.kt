@@ -451,6 +451,7 @@ internal fun itemIcon(item: ToolbarItem): ImageVector = when (item) {
     ToolbarItem.LASSO -> XnotesIcons.lasso
     ToolbarItem.INSERT_SPACE -> XnotesIcons.insertSpace
     ToolbarItem.MAP -> XnotesIcons.mindMap
+    ToolbarItem.SEARCH -> XnotesIcons.search
     ToolbarItem.SCREENSHOT -> XnotesIcons.scissors
     ToolbarItem.AI -> XnotesIcons.ai
     ToolbarItem.WAND -> XnotesIcons.magicWand

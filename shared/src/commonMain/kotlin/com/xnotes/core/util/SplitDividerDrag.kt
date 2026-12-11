@@ -12,9 +12,3 @@ class SplitDividerDrag(start: Float) {
         return if (snapped) 0.5f else raw
     }
 }
-
-/** A title must be released inside the opposite pane, along either split orientation. */
-fun isOppositeSplitPane(sourceFirst: Boolean, axis: Float, cross: Float,
-    extent: Float, crossExtent: Float, ratio: Float): Boolean =
-    extent > 0f && crossExtent > 0f && cross >= 0f && cross < crossExtent &&
-        axis >= 0f && axis < extent && ((axis >= extent * ratio) == sourceFirst)

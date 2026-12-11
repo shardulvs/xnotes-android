@@ -60,14 +60,16 @@ fun InfiniteToolbar(
     onRename: (String) -> Unit,
     onInsertImage: () -> Unit = {},
     onClosePane: (() -> Unit)? = null,
-    shared: Boolean = false,
     onSplitDocument: (() -> Unit)? = null,
     onToggleSplitDirection: (() -> Unit)? = null,
+    onSwapSides: (() -> Unit)? = null,
+    onSaveSplit: (() -> Unit)? = null,
     onInsertAudio: () -> Unit = {},
     onRecordAudio: () -> Unit = {},
     onTakePhoto: () -> Unit = {},
     onToggleAi: () -> Unit = {},
     aiActive: Boolean = false,
+    tabs: OpenTabs? = null,
 ) {
     // The stroke tools use the same designed drawables the paged toolbar does, so a pen looks like
     // a pen on either canvas rather than like a generic glyph.
@@ -106,23 +108,17 @@ fun InfiniteToolbar(
     var switcherIndex by remember { mutableStateOf<Int?>(null) }
 
     // Pinned outside the scrolling strip, so closing a split pane is always one tap away.
-    ToolbarFrame(armed = editor.toolbarTool, trailing = {
-        onSplitDocument?.let { ToolbarIcon(XnotesIcons.split, stringResource(R.string.split_current_document), onClick = it) }
-        onToggleSplitDirection?.let { ToolbarIcon(XnotesIcons.split, stringResource(R.string.split_change_direction), onClick = it) }
-        onClosePane?.let { ClosePaneButton(it) }
-        if (onSplitDocument != null || onToggleSplitDirection != null || onClosePane != null) BarEndGap()
-    }) {
-        val sections = (LocalWorkspaceToolbarLayout.current ?: editor.toolbarLayout).visibleSections
+    ToolbarFrame(trailing = { SplitControls(onSplitDocument, onToggleSplitDirection, onSwapSides, onSaveSplit, onClosePane) }) {
+        val sections = editor.toolbarLayout.visibleSections
         sections.forEachIndexed { index, section ->
             if (index > 0) Separator()
             for (entry in section.visibleEntries) {
-                if (shared && entry.item in setOf(ToolbarItem.HOME, ToolbarItem.TITLE)) continue
                 when (val item = entry.item) {
                     ToolbarItem.RULER -> ToolbarIcon(XnotesIcons.ruler, stringResource(R.string.tool_ruler), active = editor.rulerVisible) { editor.toggleRuler() }
                     ToolbarItem.AI -> ToolbarIcon(XnotesIcons.ai, stringResource(R.string.ai_label), active = aiActive, onClick = onToggleAi)
                     ToolbarItem.HOME -> ToolbarIcon(XnotesIcons.prev, stringResource(R.string.toolbar_home)) { onOpenBackstage() }
                     // A name has no room down a side rail.
-                    ToolbarItem.TITLE -> if (!LocalBar.current.vertical) Label(if (editor.document.displayName == null && editor.document.path == null) stringResource(R.string.untitled) else editor.title, Modifier.clickable { renaming = true }.padding(end = Space.s4))
+                    ToolbarItem.TITLE -> if (!LocalBar.current.vertical && !LocalTabStripShown.current) Label(if (editor.document.displayName == null && editor.document.path == null) stringResource(R.string.untitled) else editor.title, Modifier.clickable { renaming = true }.padding(end = Space.s4))
 
                     in CANVAS_TOOL_OF -> {
                         val tool = CANVAS_TOOL_OF.getValue(item)
@@ -130,13 +126,12 @@ fun InfiniteToolbar(
                         if (icon != null) {
                             Box {
                                 // Tapping the armed tool again opens its settings, as the paged bar does.
-                                val armed = LocalToolbarFocused.current && editor.toolbarTool == tool
+                                val armed = editor.toolbarTool == tool
                                 val configurable = tool.isStroke || tool == Tool.ERASER || tool == Tool.SHAPE || tool == Tool.SELECT || tool == Tool.TAPE
                                 ToolbarIcon(
                                     icon,
                                     stringResource(tool.labelRes),
                                     active = armed,
-                                    glideKey = tool,
                                     hint = if (armed && configurable) stringResource(R.string.tip_tap_for_settings) else null,
                                 ) {
                                     when {
@@ -201,11 +196,8 @@ fun InfiniteToolbar(
                 }
             }
         }
-        // A split's shared bar holds the tools; each pane's own bar has the gear for its document.
-        if (!LocalWorkspaceCommonBar.current) {
-            if (sections.isNotEmpty()) Separator()
-            CanvasSettingsButton(editor, fullscreen, onToggleFullscreen)
-        }
+        if (sections.isNotEmpty()) Separator()
+        CanvasSettingsButton(editor, fullscreen, onToggleFullscreen, tabs)
 
         if (!LocalBar.current.vertical) editor.renderFailure?.let {
             Separator()

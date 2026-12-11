@@ -74,7 +74,11 @@ import com.xnotes.core.pal.TextMeasurer
 import com.xnotes.core.pdf.MarkupPainter
 import com.xnotes.core.stroke.RecognizedShape
 import com.xnotes.core.stroke.Scribble
+import com.xnotes.core.stroke.Sample
+import com.xnotes.core.stroke.HighlighterShape
 import com.xnotes.core.stroke.ShapeRecognizer
+import com.xnotes.core.stroke.Stabilizer
+import com.xnotes.core.stroke.StrokeEngine
 import com.xnotes.core.stroke.StrokeSimplify
 import com.xnotes.core.text.FlowRange
 import com.xnotes.core.tools.EraseMode
@@ -84,6 +88,7 @@ import com.xnotes.core.shapes.ShapeKind
 import com.xnotes.core.tools.MarkupMode
 import com.xnotes.core.tools.Tool
 import com.xnotes.core.tools.ToolConfig
+import com.xnotes.core.tools.ToolConversions
 import com.xnotes.core.tools.ToolDefaults
 import com.xnotes.edit.PageSpace
 import com.xnotes.edit.PagedStrokeCapture
@@ -94,6 +99,7 @@ import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.round
 import kotlin.math.sin
 import com.xnotes.core.model.sourcePoint
 
@@ -159,10 +165,8 @@ class InteractionController(
     private val requestRender: () -> Unit,
     private val onContentChanged: () -> Unit = {},
     private val onViewChanged: () -> Unit = {},
-    /** A pinch just snapped the view to fit-to-width (newly): surface the lock hint. */
-    private val onFitWidthSnapped: () -> Unit = {},
-    /** A pinch broke past the fit-to-width magnet: dismiss the lock hint. */
-    private val onFitWidthReleased: () -> Unit = {},
+    /** Two fingers just moved enough to be a pinch: surface the zoom pill. */
+    private val onPinchEngaged: () -> Unit = {},
     private val onSelectionChanged: (Boolean) -> Unit = {},
     private val onToolChanged: (Tool) -> Unit = {},
     private val onTextEditStart: (EditingField?) -> Unit = {},
@@ -237,6 +241,15 @@ class InteractionController(
     /** A pan tap or a markup tool tap at viewport point [at], told before anything acts on it; true when it put something away. */
     var onTap: ((at: Pt) -> Boolean)? = null
 
+    /** A finger tap on page [page]'s top-right corner, which bookmarks it or takes its bookmarks off. */
+    var onBookmarkCorner: ((page: Int) -> Unit)? = null
+
+    /** The View menu's PDF colour filter, which decides how dark a PDF page's paper shows. */
+    var pdfFilter: (() -> PdfPageFilter)? = null
+
+    /** This frame's chrome colour, from [chromeColor]. */
+    private var chrome: Rgba = Rgba(0, 0, 0)
+
     /** PDF text selection: a free pointer's long press on a PDF page selects there (installed by the Editor). */
     var pdfText: PdfTextController? = null
 
@@ -290,15 +303,27 @@ class InteractionController(
     /** Panning allowed while zoom is locked: "single" (default) | "double" | "none". */
     var zoomLockPan: String = "single"
 
+    /** False stops the view where the finger lifts, with no glide after a flick. */
+    var flingEnabled: Boolean = true
+
     /** Whether holding a freehand ink stroke still snaps it to a recognized shape (spec: "hold to snap"). */
     var detectShapes: Boolean = false
 
     /** Tool the stylus side button activates while held, or null to ignore the button. */
     var penButtonTool: Tool? = Tool.ERASER
 
+    /** Tool a two-button pen's second side button activates while held, or null to ignore it. */
+    var penButton2Tool: Tool? = Tool.PAN
+
     /** The side button, latched as on the infinite canvas; read only at touch-down, so a press
      *  after the pen is already down does not activate the mapped tool. */
     private val stylusButtons = StylusButtonLatch()
+
+    private fun penButtonToolFor(button: Int): Tool? = when (button) {
+        StylusButtonLatch.BUTTON_1 -> penButtonTool
+        StylusButtonLatch.BUTTON_2 -> penButton2Tool
+        else -> null
+    }
 
     /** When true, the side-button tool also runs off the hover stream (no contact needed); eraser/pan only. */
     var penButtonHover: Boolean = false
@@ -339,6 +364,7 @@ class InteractionController(
     /** Viewport px of the last point that re-armed the dwell timer (sub-slop jitter doesn't reset it). */
     private var dwellAnchor = Pt.ZERO
     /** True for the current stroke when snapping is allowed (pref on, an ink pen, not a straight line). */
+    private var shapeAnchor = Pt.ZERO // where the shape being drawn was pressed
     private var dwellEligible = false
     /** A mid-stroke snap auto-selected a shape; show its menu once the pen lifts (endDraw). */
     private var snappedSelectionPendingMenu = false
@@ -390,7 +416,7 @@ class InteractionController(
 
     // PINCH
     private var pinchInitDist = 1.0
-    private var pinchInitMid = Pt.ZERO
+    private val pinchGate = PinchGate()
     private var pinchInitZoom = 1.0
     private var pinchAnchorContent = Pt.ZERO
 
@@ -402,6 +428,7 @@ class InteractionController(
     private var rulerXformStartCenter = Pt.ZERO
     private var rulerXformStartRuler = 0.0
     private var rulerRotateSign = 1.0                // +1 if dragging the +direction handle, −1 the other
+    private val rulerSnap = AxisSnap()
     // SNAP (per-sample magnet, live for the current stroke only)
     private var snapEngaged = false
     private var snapTopSide = false                  // which long edge the ink is riding
@@ -710,6 +737,7 @@ class InteractionController(
         if (ruler.visible && !ruler.initialized) {
             ruler.placeDefault(state.viewportW.toDouble(), state.viewportH.toDouble(), state.devicePxPerDp)
         }
+        if (ruler.visible) clampRuler()
         requestRender()
     }
 
@@ -827,23 +855,28 @@ class InteractionController(
     /** Drive the side-button tool (eraser/pan) off the hover stream while the button is held and
      *  "activate during hover" is on, so the pen erases or pans without touching the screen. */
     private fun handleHoverAction(e: MotionEvent): Boolean {
-        val buttonNow = e.actionMasked != MotionEvent.ACTION_HOVER_EXIT && stylusButtons.heldFor(e)
+        val button = if (e.actionMasked == MotionEvent.ACTION_HOVER_EXIT) 0 else stylusButtons.buttonFor(e)
         // A press that may still be a click waits, so a click never erases under the hovering pen.
-        val want = penButtonHover && buttonNow && !StylusButtonLatch.clicks.mayStillClick(e.eventTime) &&
-            (penButtonTool == Tool.ERASER || penButtonTool == Tool.PAN)
+        val want = penButtonToolFor(button).takeIf {
+            penButtonHover && (it == Tool.ERASER || it == Tool.PAN) && !StylusButtonLatch.clicks.mayStillClick(e.eventTime)
+        }
         val vx = e.x.toDouble()
         val vy = e.y.toDouble()
         return when {
-            want && hoverActionTool == null -> { beginHoverAction(vx, vy); true }
-            want && hoverActionTool != null -> { extendHoverAction(vx, vy); true }
+            want != null && want == hoverActionTool -> { extendHoverAction(vx, vy); true }
+            want != null -> {
+                if (hoverActionTool != null) endHoverAction() // the other button took over mid-hover
+                beginHoverAction(vx, vy, want)
+                true
+            }
             hoverActionTool != null -> { endHoverAction(); true }
             else -> false
         }
     }
 
-    private fun beginHoverAction(vx: Double, vy: Double) {
-        hoverActionTool = penButtonTool
-        when (penButtonTool) {
+    private fun beginHoverAction(vx: Double, vy: Double, tool: Tool) {
+        hoverActionTool = tool
+        when (tool) {
             Tool.ERASER -> { clearSelection(); beginErase(vx, vy) }
             Tool.PAN -> beginPan(vx, vy, fromPenButton = true)
             else -> hoverActionTool = null
@@ -911,11 +944,13 @@ class InteractionController(
         //  - the stylus eraser end, or the held side button, force the eraser/side-button tool;
         //  - a finger pans unless finger-draw is enabled;
         //  - otherwise the armed tool.
-        val buttonHeld = stylusButtons.heldFor(e) && !readOnly
+        val button = if (readOnly) 0 else stylusButtons.buttonFor(e)
+        val buttonHeld = button != 0
+        val buttonTool = penButtonToolFor(button)
         val effectiveTool: Tool = when {
             readOnly -> Tool.PAN
             toolType == MotionEvent.TOOL_TYPE_ERASER -> Tool.ERASER
-            buttonHeld && penButtonTool != null -> penButtonTool!!
+            buttonTool != null -> buttonTool
             // While something is selected, the stylus grabs that selection (resize on a handle,
             // move on the body) instead of inking through it, matching the finger. Off the
             // selection a pen or tape draws and dismisses it (see beginDraw); the Shape tool only dismisses.
@@ -977,6 +1012,7 @@ class InteractionController(
             val hi = ruler.hitHandle(v, rulerHandleDist(), (RULER_HANDLE_HIT * state.devicePxPerDp).coerceAtLeast(ruler.handleRadiusPx()))
             if (hi != null && !ruler.lockAngle) {
                 rulerRotateSign = if (hi == 0) 1.0 else -1.0
+                rulerSnap.begin()
                 mode = PointerMode.RULER_ROTATE
                 cancelLongPress()
                 requestRender()
@@ -1049,7 +1085,7 @@ class InteractionController(
         if (effectiveTool != Tool.PAN && effectiveTool != Tool.SCREENSHOT &&
             state.pageIndexAtContent(content)?.let { !state.document.pages[it].layers.writable } == true) return
         when {
-            effectiveTool == Tool.PAN -> beginPan(vx, vy, fromPenButton = buttonHeld && penButtonTool == Tool.PAN)
+            effectiveTool == Tool.PAN -> beginPan(vx, vy, fromPenButton = buttonTool == Tool.PAN)
             effectiveTool.isStroke -> beginDraw(content, resolvePressure(e, 0, toolType), effectiveTool, e.eventTime, Pt(vx, vy))
             effectiveTool == Tool.ERASER -> {
                 clearSelection()
@@ -1170,7 +1206,7 @@ class InteractionController(
             PointerMode.DRAW -> extendDraw(e)
             PointerMode.PAN -> extendPan(vx, vy)
             PointerMode.PINCH -> updatePinch(e)
-            PointerMode.RULER_MOVE -> { ruler.center = Pt(vx, vy) + rulerGrabOffset; requestRender() }
+            PointerMode.RULER_MOVE -> { ruler.center = Pt(vx, vy) + rulerGrabOffset; clampRuler(); requestRender() }
             PointerMode.RULER_TRANSFORM -> updateRulerTransform(e)
             PointerMode.RULER_ROTATE -> updateRulerRotate(e)
             PointerMode.ERASE -> eraseAt(vx, vy)
@@ -1246,10 +1282,12 @@ class InteractionController(
                     if (textCleared) pdfText?.clear()
                     // A finger tap (no drag) that didn't just halt a glide, landing off the current
                     // selection, dismisses it — the finger's counterpart to the stylus's empty-tap clear.
-                    val linkHandled = !textCleared && tap && state.overscrollY <= 0.0 && tryLinkTap(content)
-                    if (tap && !putAway && !textCleared && !linkHandled && !hasSelection && e.eventTime - e.downTime < LONG_PRESS_MS) onBareTap?.invoke()
+                    val finger = e.getToolType(idx) == MotionEvent.TOOL_TYPE_FINGER
+                    val cornerHandled = !textCleared && tap && !putAway && finger && state.overscrollY <= 0.0 && tryBookmarkCorner(upViewport)
+                    val linkHandled = !textCleared && !cornerHandled && tap && state.overscrollY <= 0.0 && tryLinkTap(content)
+                    if (tap && !putAway && !textCleared && !cornerHandled && !linkHandled && !hasSelection && e.eventTime - e.downTime < LONG_PRESS_MS) onBareTap?.invoke()
                     when {
-                        textCleared || linkHandled -> Unit
+                        textCleared || linkHandled || cornerHandled -> Unit
                         state.overscrollY > 0.0 -> releaseOverscroll()
                         tap && hasSelection && selectionChromeBox()?.contains(content) != true -> clearSelection()
                         !state.verticalScroll -> endPanPaginated()
@@ -1315,6 +1353,65 @@ class InteractionController(
     }
 
     /** Offer a finger tap at [content] to [onMarkupTap], then as a page + page-space point to [onLinkTap]. */
+    /** Toggles the bookmark of the page whose top-right corner [viewport] lands in; true when one did. */
+    private fun tryBookmarkCorner(viewport: Pt): Boolean {
+        val toggle = onBookmarkCorner ?: return false
+        val dp = state.devicePxPerDp
+        for (i in state.drawablePageRange()) {
+            val page = pageOnScreen(i) ?: continue
+            if (BookmarkCorner.zone(page, dp).contains(viewport)) {
+                toggle(i)
+                requestRender()
+                return true
+            }
+        }
+        return false
+    }
+
+    /** Page [i] as it sits on screen, in viewport px. */
+    private fun pageOnScreen(i: Int): Rect? {
+        val pr = state.pageRects.getOrNull(i) ?: return null
+        val a = state.contentToViewport(Pt(pr.left, pr.top))
+        val b = state.contentToViewport(Pt(pr.right, pr.bottom))
+        return Rect.ltrb(min(a.x, b.x), min(a.y, b.y), max(a.x, b.x), max(a.y, b.y))
+    }
+
+    /** The accent made to read on the paper under the chrome now: the band's, the lasso's, the selection's or the view's. */
+    private fun chromeColor(): Rgba {
+        val at = when {
+            mode == PointerMode.BAND -> bandRect?.center
+            mode == PointerMode.LASSO_DRAW -> lassoPoints.firstOrNull()
+            selection.isNotEmpty() -> selectionChromeBox()?.center
+            else -> screenshotRect?.center
+        } ?: state.visibleContentRect().center
+        return chromeOver(state.pageIndexAtContent(at)?.let { shownPaper(it) } ?: state.palette.desk)
+    }
+
+    /** Black over light paper, white over dark, whatever the theme: tool marks contrast with the page under them. */
+    private fun chromeOver(paper: Rgba): Rgba =
+        if (paper.luminance() > 0.5) Rgba(0, 0, 0, 255) else Rgba(255, 255, 255, 255)
+
+    /** The paper page [i] shows: a PDF page's white through the View filter, else the page's own colour. */
+    private fun shownPaper(i: Int): Rgba {
+        val page = state.document.pages.getOrNull(i) ?: return state.palette.paper
+        if (page.pdfPage == null) return state.paperColor(page)
+        val white = Rgba(255, 255, 255)
+        val m = pdfFilter?.invoke()?.pageMatrix ?: return white
+        return PdfColorFilter.apply(m, white)
+    }
+
+    /** A ribbon on each bookmarked page in view. */
+    private fun drawBookmarkRibbons(r: Renderer) {
+        val marks = state.document.bookmarks
+        if (marks.isEmpty()) return
+        val dp = state.devicePxPerDp
+        for (i in state.drawablePageRange()) {
+            if (marks.none { it.page == i }) continue
+            val ribbon = BookmarkCorner.ribbon(pageOnScreen(i) ?: continue, dp)
+            r.fillPolygon(ribbon, chromeOver(shownPaper(i)))
+        }
+    }
+
     private fun tryLinkTap(content: Pt): Boolean {
         state.pageIndexAtContent(content)?.let { i ->
             // A tape lies over whatever else the tap could reach, so it takes the tap first.
@@ -1356,8 +1453,8 @@ class InteractionController(
         val down = state.viewportToContent(magnetize(downViewport))
         val stroke = strokeCapture.beginOnPage(pageIndex, down, pressure, drawTool, ink, timeMs, speedScale)
         mode = PointerMode.DRAW
-        // Hold-to-shape: solid ink pens only, never on the ruler or under the wand (its ink is ephemeral).
-        dwellEligible = detectShapes && drawTool.isStroke && drawTool != Tool.HIGHLIGHTER && !stroke.straight &&
+        // Hold-to-shape: ink pens and the highlighter, never on the ruler or under the wand (its ink is ephemeral).
+        dwellEligible = detectShapes && drawTool.isStroke && !stroke.straight &&
             !snapEngaged && !wandMode
         if (dwellEligible) {
             dwellAnchor = downViewport
@@ -1563,17 +1660,24 @@ class InteractionController(
     /** Replace the (uncommitted) live stroke with a recognized [ShapeItem], as one undoable add. */
     private fun commitRecognizedShape(stroke: Stroke, pageIndex: Int, rec: RecognizedShape) {
         val page = state.document.pages.getOrNull(pageIndex) ?: return
-        val strokeWidth = stroke.config.baseWidth * SHAPE_PEN_PARITY
+        if (stroke.tool == Tool.HIGHLIGHTER) return commitSnapped(stroke, pageIndex, HighlighterShape.trace(stroke, rec) ?: return)
+        val strokeWidth = snappedShapeWidth(stroke)
         val color = stroke.config.rgba // the as-drawn ink colour (not renderColor's alpha-scaled one)
         val dashed = stroke.tool == Tool.DASHED // a dashed pen snaps to a dashed shape
-        // A neon pen snaps to a neon shape (the highlighter never snaps).
+        // A neon pen snaps to a neon shape.
         val shape = rec.toShape(
             color, strokeWidth, shapeConfig.fillFor(rec.kind, color), stroke.config.neon, stroke.config.neonStrength,
             dashed, stroke.config.dashLength, stroke.config.dashGap,
         )
-        page.items.add(shape)
-        state.appendToCache(page, shape)
-        history.push(AddItem(page, shape))
+        commitSnapped(stroke, pageIndex, shape)
+    }
+
+    /** Swap the live [stroke] for [item], as one undoable add, and select it. */
+    private fun commitSnapped(stroke: Stroke, pageIndex: Int, item: CanvasItem) {
+        val page = state.document.pages.getOrNull(pageIndex) ?: return
+        page.items.add(item)
+        state.appendToCache(page, item)
+        history.push(AddItem(page, item))
         state.document.dirty = true
         // The stroke was never added to the page, so clearing liveStroke makes the live ink preview
         // vanish the instant it snaps; the eventual pen-up in endDraw then commits nothing.
@@ -1582,7 +1686,7 @@ class InteractionController(
         cancelDwell()
         // Auto-select the new shape so it can be resized right away. The menu only shows once the
         // gesture settles, so flag it for the pen lift (endDraw) rather than mid-stroke here.
-        setSelection(listOf(Selected(pageIndex, shape)))
+        setSelection(listOf(Selected(pageIndex, item)))
         snappedSelectionPendingMenu = true
         onContentChanged()
         onHaptic()
@@ -1870,7 +1974,7 @@ class InteractionController(
     }
 
     /** The hairline that frame is drawn in: thin and low in contrast, so the text reads through it. */
-    private fun boxFramePen(): Pen = Pen(state.palette.accent.withAlpha(BOX_FRAME_ALPHA), 1.0, cosmetic = true)
+    private fun boxFramePen(): Pen = Pen(chrome.withAlpha(BOX_FRAME_ALPHA), 1.0, cosmetic = true)
 
     /** The lone selected connector, whose chrome is its own handles rather than a box. */
     private fun loneConnector(): Selected? = selection.singleOrNull()?.takeIf { it.item is ConnectorItem }
@@ -2484,7 +2588,7 @@ class InteractionController(
         val shape = sel.item as ShapeItem
         if (state.pageRects.getOrNull(sel.pageIndex) == null) return
         val ot = com.xnotes.core.infinite.OverlayTessellator
-        val accent = state.palette.accent
+        val accent = chrome
         for (d in shape.edgeDots(ot.EDGE_DOT_MIN_PX / state.zoom)) {
             r.fillCircle(state.fromPageSpace(sel.pageIndex, d.at), ot.EDGE_DOT_PX / 2.0 / state.zoom, accent.withAlpha(140))
         }
@@ -2605,7 +2709,8 @@ class InteractionController(
         // A draft this press finished left its polygon selected; the new shape takes over from it.
         clearSelection()
         val startLocal = state.toPageSpace(pageIndex, content)
-        pendingShape = shapeConfig.startShape(startLocal, inkColor, shapeConfig.strokeWidth * SHAPE_PEN_PARITY)
+        pendingShape = shapeConfig.startShape(startLocal, inkColor, shapeConfig.strokeWidth)
+        shapeAnchor = startLocal
         shapePageIndex = pageIndex
         mode = PointerMode.SHAPE
         requestRender()
@@ -2615,7 +2720,9 @@ class InteractionController(
         val shape = pendingShape ?: return
         val pi = shapePageIndex ?: return
         if (state.pageRects.getOrNull(pi) == null) return
-        shape.end = ResizeMath.drawnEnd(shape, state.toPageSpace(pi, content), shapeConfig.perfect)
+        val (start, end) = ResizeMath.drawnFrame(shape, shapeAnchor, state.toPageSpace(pi, content), shapeConfig.perfect, shapeConfig.fromCentre)
+        shape.start = start
+        shape.end = end
         shapeConfig.followDrag(shape)
         requestRender()
     }
@@ -2637,7 +2744,7 @@ class InteractionController(
             setSelection(listOf(Selected(pi, shape)))
             refreshSelectionMenu()
         } else if (shape != null && pi != null) {
-            shapeTap(pi, shape.start)
+            shapeTap(pi, shapeAnchor)
         }
         requestRender()
     }
@@ -2776,7 +2883,7 @@ class InteractionController(
         val pi = state.pageIndexAtContent(content) ?: return
         val page = state.document.pages[pi]
         clearSelection()
-        val width = shapeConfig.strokeWidth * SHAPE_PEN_PARITY
+        val width = shapeConfig.strokeWidth
         val draft = ConnectorDraft.startAt(state.toPageSpace(pi, content), page.editableItems, dotReach()) {
             shapeConfig.startConnector(it, inkColor, width)
         } ?: return
@@ -2831,7 +2938,7 @@ class InteractionController(
     /** A cross on every connection point of the pages in view, and a ring on each lit one. */
     private fun drawConnectionMarks(r: Renderer) {
         val ot = com.xnotes.core.infinite.OverlayTessellator
-        val accent = state.palette.accent
+        val accent = chrome
         val view = Rect.fromPoints(state.viewportToContent(Pt.ZERO), state.viewportToContent(Pt(state.viewportW.toDouble(), state.viewportH.toDouble())))
         val pen = Pen(accent, ot.MARK_LINE_PX, cosmetic = true)
         val arm = ot.MARK_PX / 2.0 / state.zoom
@@ -2880,7 +2987,7 @@ class InteractionController(
         val pi = polygonPage ?: return
         if (state.pageRects.getOrNull(pi) == null) return
         val pts = draft.preview(content?.let { state.toPageSpace(pi, it) })
-        pendingShape = if (pts.size >= 2) shapeConfig.copy(fill = false).placedShape(pts, false, inkColor, shapeConfig.strokeWidth * SHAPE_PEN_PARITY) else null
+        pendingShape = if (pts.size >= 2) shapeConfig.copy(fill = false).placedShape(pts, false, inkColor, shapeConfig.strokeWidth) else null
         shapePageIndex = pi
         requestRender()
     }
@@ -2907,7 +3014,7 @@ class InteractionController(
         shapePageIndex = null
         if (draft != null && pi != null && draft.points.size >= (if (closed) 3 else 2)) {
             val page = state.document.pages[pi]
-            val shape = shapeConfig.placedShape(draft.points, closed, inkColor, shapeConfig.strokeWidth * SHAPE_PEN_PARITY)
+            val shape = shapeConfig.placedShape(draft.points, closed, inkColor, shapeConfig.strokeWidth)
             page.items.add(shape)
             state.appendToCache(page, shape)
             history.push(AddItem(page, shape))
@@ -3477,7 +3584,7 @@ class InteractionController(
         val c = sel.item as ConnectorItem
         val page = state.document.pages[sel.pageIndex]
         val ot = com.xnotes.core.infinite.OverlayTessellator
-        val accent = state.palette.accent
+        val accent = chrome
         val z = state.zoom
         fun at(p: Pt) = state.fromPageSpace(sel.pageIndex, p)
         for (d in c.midpointDots()) r.fillCircle(at(d), ot.EDGE_DOT_PX / 2.0 / z, accent.withAlpha(140))
@@ -4468,7 +4575,7 @@ class InteractionController(
     }
 
     private fun startFling(fingerVel: Pt) {
-        if (fingerVel.length() < FLING_MIN_START) return
+        if (!flingEnabled || fingerVel.length() < FLING_MIN_START) return
         flingVel = Pt(-fingerVel.x, -fingerVel.y) // scroll moves opposite the finger
         flinging = true
         lastFlingMs = System.nanoTime() / 1_000_000L
@@ -4740,8 +4847,17 @@ class InteractionController(
         pinchInitDist = a.distanceTo(b).coerceAtLeast(1.0)
         pinchInitZoom = state.zoom
         pinchAnchorContent = state.viewportToContent(mid)
-        pinchInitMid = mid
+        pinchGate.start(a, b)
         startTrackingVelocity(mid.x, mid.y)
+    }
+
+    /** The fingers just left the still zone: the pinch starts from where they are, so the view does not jump. */
+    private fun engagePinch(dist: Double, mid: Pt) {
+        pinchInitDist = dist
+        pinchInitZoom = state.zoom
+        pinchAnchorContent = state.viewportToContent(mid)
+        startTrackingVelocity(mid.x, mid.y)
+        onPinchEngaged()
     }
 
     /** Tells [onUserDraggedView] the first time this touch has [moved] the view past tap range. */
@@ -4753,30 +4869,26 @@ class InteractionController(
 
     private fun updatePinch(e: MotionEvent) {
         if (e.pointerCount < 2) return
-        onUserMovedView?.invoke()
         val a = Pt(e.getX(0).toDouble(), e.getY(0).toDouble())
         val b = Pt(e.getX(1).toDouble(), e.getY(1).toDouble())
         val dist = a.distanceTo(b)
         if (dist < 1e-3) return
         val mid = (a + b) * 0.5
+        if (!pinchGate.engaged) {
+            if (!pinchGate.passes(a, b)) return
+            engagePinch(dist, mid)
+        }
+        onUserMovedView?.invoke()
         trackVelocity(mid.x, mid.y)
-        noteViewDragged(abs(dist - pinchInitDist) > TAP_SLOP || mid.distanceTo(pinchInitMid) > TAP_SLOP)
+        noteViewDragged(true)
         // Zoom lock: pan only (keep the initial zoom).
         val raw = (pinchInitZoom * (dist / pinchInitDist)).coerceIn(state.minZoom, state.maxZoom)
-        val wasFit = state.fitWidthActive || state.fitHeightActive
-        // Magnetic fit: the live zoom sticks to fit-width — and, paginated, fit-height — while
-        // within the band (pinch past it to break free). The lock hint surfaces the moment a
-        // magnet grabs and is dismissed the moment it breaks free. A locked pinch is pan-only,
-        // so it never snaps.
+        // Magnetic fit: the live zoom sticks to fit-width, and paginated fit-height, while within
+        // the band (pinch past it to break free). A locked pinch is pan-only, so it never snaps.
         val z = if (state.zoomLocked) pinchInitZoom else state.snapZoomToFit(raw)
         // A two-finger pan held at its zoom (locked, or on a fit magnet) keeps prefetching like a one-finger one.
         if (z != pinchInitZoom) state.zoomingInProgress = true
         state.zoom = z
-        if (!state.zoomLocked) {
-            val nowFit = state.fitWidthActive || state.fitHeightActive
-            if (!wasFit && nowFit) onFitWidthSnapped()
-            else if (wasFit && !nowFit) onFitWidthReleased()
-        }
         if (pinchPanAllowed()) {
             val targetX = pinchAnchorContent.x * z - mid.x
             val targetY = pinchAnchorContent.y * z - mid.y
@@ -4823,7 +4935,7 @@ class InteractionController(
         }
         onViewChanged()
         requestRender()
-        if (!pinchPanAllowed()) return
+        if (!pinchGate.engaged || !pinchPanAllowed()) return
         when {
             state.overscrollY > 0.0 -> releaseOverscroll()
             !state.verticalScroll && state.flipOffsetX != 0.0 -> endPanPaginated()
@@ -4910,6 +5022,7 @@ class InteractionController(
 
     fun drawOverlay(r: Renderer) {
         val origin = state.origin()
+        chrome = chromeColor()
         r.withSave {
             r.translate(origin.x, origin.y)
             r.scale(state.zoom, state.zoom)
@@ -4995,7 +5108,7 @@ class InteractionController(
                 if (mode != PointerMode.SHOT) {
                     val side = HANDLE_SIZE / state.zoom
                     for (h in ResizeMath.boxHandles(shot)) {
-                        r.fillRect(Rect(h.content.x - side / 2, h.content.y - side / 2, side, side), state.palette.accent)
+                        r.fillRect(Rect(h.content.x - side / 2, h.content.y - side / 2, side, side), chrome)
                     }
                 }
             }
@@ -5029,8 +5142,8 @@ class InteractionController(
                         val base = ResizeMath.obbTopMid(obb)
                         val stemTop = Pt(base.x + moveOffset.x, base.y + moveOffset.y)
                         val grip = Pt(rp.x + moveOffset.x, rp.y + moveOffset.y)
-                        r.strokePolyline(listOf(grip, stemTop), Pen(state.palette.accent, 1.3, cosmetic = true))
-                        r.fillCircle(grip, side * 0.6, state.palette.accent)
+                        r.strokePolyline(listOf(grip, stemTop), Pen(chrome, 1.3, cosmetic = true))
+                        r.fillCircle(grip, side * 0.6, chrome)
                     }
                 }
                 val round = loneTextBox() != null
@@ -5038,9 +5151,9 @@ class InteractionController(
                     val c = Pt(h.content.x + moveOffset.x, h.content.y + moveOffset.y)
                     if (round) {
                         r.fillCircle(c, side * BOX_HANDLE_RADIUS + BOX_HANDLE_RING / state.zoom, state.palette.paper)
-                        r.fillCircle(c, side * BOX_HANDLE_RADIUS, state.palette.accent)
+                        r.fillCircle(c, side * BOX_HANDLE_RADIUS, chrome)
                     } else {
-                        r.fillRect(Rect(c.x - side / 2, c.y - side / 2, side, side), state.palette.accent)
+                        r.fillRect(Rect(c.x - side / 2, c.y - side / 2, side, side), chrome)
                     }
                 }
                 drawEditDots(r)
@@ -5056,6 +5169,8 @@ class InteractionController(
 
         // Note icons: chrome of one size at any zoom, so in viewport space.
         noteIcons?.draw(r)
+
+        drawBookmarkRibbons(r)
 
         // Each room's close button while Insert space is armed, and the room's height beside the pen while it drags.
         if ((tool == Tool.INSERT_SPACE && !readOnly) || insertSpace.active) insertSpace.drawViewport(r)
@@ -5077,7 +5192,7 @@ class InteractionController(
      * in device px, which is what the conversion here produces.
      */
     private fun chromePen(width: Double): Pen = Pen(
-        state.palette.accent,
+        chrome,
         width,
         cosmetic = true,
         dashed = true,
@@ -5106,6 +5221,7 @@ class InteractionController(
         rulerXformStartFingerAngle = atan2(b.y - a.y, b.x - a.x)
         rulerXformStartCenter = ruler.center
         rulerXformStartRuler = ruler.angleRad
+        rulerSnap.begin()
         mode = PointerMode.RULER_TRANSFORM
         requestRender()
     }
@@ -5116,12 +5232,16 @@ class InteractionController(
         val b = Pt(e.getX(1).toDouble(), e.getY(1).toDouble())
         if (!ruler.lockPosition) {
             ruler.center = rulerXformStartCenter + ((a + b) * 0.5 - rulerXformStartCentroid)
+            clampRuler()
         }
         if (!ruler.lockAngle) {
-            ruler.angleRad = Ruler.snapToAxes(rulerXformStartRuler + (atan2(b.y - a.y, b.x - a.x) - rulerXformStartFingerAngle))
+            ruler.angleRad = rulerSnap.angle(rulerXformStartRuler + (atan2(b.y - a.y, b.x - a.x) - rulerXformStartFingerAngle), e.eventTime)
         }
         requestRender()
     }
+
+    private fun clampRuler() = ruler.clampCenter(
+        state.insetLeft, state.insetTop, state.insetLeft + state.clearW, state.insetTop + state.clearH)
 
     /** How far the rotation handles sit from the ruler centre (kept on-screen). */
     private fun rulerHandleDist(): Double = 0.30 * minOf(state.viewportW, state.viewportH).toDouble()
@@ -5132,7 +5252,7 @@ class InteractionController(
         val idx = e.findPointerIndex(drawingPointerId).coerceAtLeast(0)
         val v = (Pt(e.getX(idx).toDouble(), e.getY(idx).toDouble()) - ruler.center) * rulerRotateSign
         if (v.length() < 1e-3) return
-        ruler.angleRad = Ruler.snapToAxes(atan2(v.y, v.x))
+        ruler.angleRad = rulerSnap.angle(atan2(v.y, v.x), e.eventTime)
         requestRender()
     }
 
@@ -5359,11 +5479,6 @@ class InteractionController(
         /** The Xiaomi Focus Pen Pro has no button and sends its pinch as a held key with auto-repeat. */
         const val FOCUS_PEN_PRO_PINCH_KEYCODE = KeyEvent.KEYCODE_BUTTON_7
 
-        /** Stylus side-button bits, widened past the S-Pen primary so pens on the secondary/tertiary lines count too. */
-        val STYLUS_BUTTON_MASK =
-            MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_STYLUS_SECONDARY or
-                MotionEvent.BUTTON_SECONDARY or MotionEvent.BUTTON_TERTIARY
-
         /** A finger lifting that Android judged accidental, a resting palm say (FLAG_CANCELED, Android 13 on). */
         fun isCancelledLift(e: MotionEvent): Boolean = isCancelledLift(e.flags, Build.VERSION.SDK_INT)
 
@@ -5466,9 +5581,13 @@ class InteractionController(
         /** Hold-to-snap: minimum samples before recognition is even attempted (mirrors the recognizer). */
         const val SHAPE_MIN_SAMPLES = 8
 
-        /** Shape size -> thickness: the midpoint of the default pen's pressure width range (m=0.35..1.0),
-         *  so a shape reads as thick as a same-size pen instead of as a flat full-width line. */
-        const val SHAPE_PEN_PARITY = 0.675
+        /** How thick a shape snapped from [stroke] is: the width it drew, on the width slider's steps. */
+        fun snappedShapeWidth(stroke: Stroke): Double {
+            val c = stroke.config
+            val w = StrokeEngine.meanWidth(stroke.samples, c.baseWidth, c.pressureEnabled, c.pressureMinFactor)
+            val step = ToolConversions.WIDTH_STEP
+            return (round(w / step) * step).coerceAtLeast(step)
+        }
 
         /** A line/arrow drawn with the shape tool snaps flat when within this angle (deg) of an axis.
          *  Half the recognizer's hold-to-snap angle: a live drag is steadier, so it needs less help. */

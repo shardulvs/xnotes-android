@@ -8,7 +8,6 @@
     <string name="split_parent_folder">返回上级文件夹</string>
     <string name="split_loading">正在读取…</string>
     <string name="split_no_documents">这里没有分屏文件。</string>
-    <string name="split_replace_document">替换本侧文件</string>
     <string name="split_close_document">关闭本侧文件</string>
     <string name="split_drag_hint">拖动分割线调整比例，双击均分</string>
     <string name="split_centered">50%</string>

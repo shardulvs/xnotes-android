@@ -181,4 +181,30 @@ class ResizeMathTest {
         }
         assertEquals("twice as tall as wide", Pt(110.0, 220.0), ResizeMath.drawnEnd(drawing(ArrowKinds.UP_DOWN), Pt(110.0, 120.0), perfect = true))
     }
+
+    private fun drawn(kind: ShapeKind, pen: Pt, perfect: Boolean): Pair<Pt, Pt> {
+        val at = Pt(100.0, 100.0)
+        return ResizeMath.drawnFrame(ShapeItem(kind, at, at, Rgba(0, 0, 0), 2.0), at, pen, perfect, fromCentre = true)
+    }
+
+    @Test
+    fun fromCentreGrowsARectangleBothWays() {
+        val (s, e) = drawn(ShapeKind.RECTANGLE, Pt(130.0, 120.0), perfect = false)
+        assertEquals(Pt(70.0, 80.0), s)
+        assertEquals(Pt(130.0, 120.0), e)
+    }
+
+    @Test
+    fun aPerfectCircleFromCentreHasThePenOnItsEdge() {
+        val (s, e) = drawn(ShapeKind.ELLIPSE, Pt(130.0, 140.0), perfect = true)
+        assertEquals(Pt(50.0, 50.0), s)
+        assertEquals(Pt(150.0, 150.0), e)
+    }
+
+    @Test
+    fun aLineIgnoresFromCentre() {
+        val (s, e) = drawn(ShapeKind.LINE, Pt(130.0, 160.0), perfect = false)
+        assertEquals(Pt(100.0, 100.0), s)
+        assertEquals(Pt(130.0, 160.0), e)
+    }
 }
