@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import com.xnotes.core.model.Rgba
 import com.xnotes.core.tools.InkPalette
 import com.xnotes.core.tools.Tool
+import com.xnotes.core.tools.ToolConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -92,5 +93,34 @@ class FocusPenProTest {
             assertEquals("$outside", 0, FocusPenPro.cycledInkIndex(outside, -1))
         }
         assertEquals(1, FocusPenPro.cycledInkIndex(FocusPenPro.INK_CYCLE[0], 1))
+    }
+
+    @Test
+    fun aPinnedToolDrawsInItsOverrideUntilASlideUnpinsIt() {
+        // The field bug: the pen was pinned to black in its popup, so the HUD cycled
+        // the global ink while every stroke drew in the override. A slide steps from
+        // the colour actually drawn and takes the pin off, leaving the rest of the
+        // style alone, so the colour the HUD names is the colour that lands.
+        val black = FocusPenPro.INK_CYCLE[0]
+        val pinned = ToolConfig(baseWidth = 4.0, colorOverride = black)
+        assertEquals(black, FocusPenPro.drawnInk(pinned, FocusPenPro.INK_CYCLE[2]))
+        val landed = FocusPenPro.INK_CYCLE[FocusPenPro.cycledInkIndex(FocusPenPro.drawnInk(pinned, FocusPenPro.INK_CYCLE[2]), 1)]
+        assertEquals(FocusPenPro.INK_CYCLE[1], landed)
+        val unpinned = FocusPenPro.unpinned(pinned)
+        assertNull(unpinned.colorOverride)
+        assertEquals(4.0, unpinned.baseWidth, 0.0)
+        assertEquals(landed, FocusPenPro.drawnInk(unpinned, landed))
+        // An unpinned tool already follows the ink and is handed back untouched.
+        assertEquals(unpinned, FocusPenPro.unpinned(unpinned))
+    }
+
+    @Test
+    fun anInkSlideRecoloursTheArmedStrokeToolOrThePen() {
+        assertEquals(Tool.PEN, FocusPenPro.inkTool(Tool.PEN))
+        assertEquals(Tool.HIGHLIGHTER, FocusPenPro.inkTool(Tool.HIGHLIGHTER))
+        assertEquals(Tool.TAPE, FocusPenPro.inkTool(Tool.TAPE))
+        for (tool in listOf(Tool.ERASER, Tool.PAN, Tool.SELECT, Tool.LASSO, Tool.TEXT, Tool.SHAPE)) {
+            assertEquals("$tool", Tool.PEN, FocusPenPro.inkTool(tool))
+        }
     }
 }
