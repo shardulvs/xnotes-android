@@ -110,6 +110,7 @@ import com.xnotes.ui.InkCycleHud
 import com.xnotes.ui.ZoomPill
 import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.LocalPalette
+import com.xnotes.ui.theme.deskBackground
 import com.xnotes.ui.theme.XnotesTheme
 import com.xnotes.ui.theme.toComposeColor
 import kotlin.math.roundToInt
@@ -1772,7 +1773,7 @@ private fun EditorPane(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(palette.desk.toComposeColor())
+                .deskBackground(palette)
                 .then(takeFocus)
                 .focusRequester(focusRequester)
                 .focusable()

@@ -94,4 +94,23 @@ class MaterialPaletteTest {
         assertEquals(MaterialColors.seeded(seed, true), MaterialColors.seeded(seed, true))
         assertEquals(MaterialColors.seeded(seed, false), MaterialColors.seeded(seed, false))
     }
+
+    @Test fun auroraKeepsItsPaperLightEnoughForBlackInk() {
+        val p = Palette.material("aurora", MaterialColors.seeded(seed, dark = true))
+        assertTrue(p.aurora)
+        assertTrue(p.isDark) // the chrome is dark...
+        assertFalse(p.paperIsDark) // ...but the sheet is not, so inks and typed text stay light-paper
+        // The barrel cycle's black and an existing note's black ink must read on the sheet.
+        assertTrue(luminance(p.paper) - luminance(Rgba(0x1A, 0x17, 0x26)) > 0.7)
+        assertTrue(luminance(p.bg) < 0.1)
+        assertTrue(luminance(p.text) > 0.8)
+        // Seeded from its own violet whatever the colour settings say: selections stay violet,
+        // never the default green seed this test hands in.
+        assertTrue(p.selectionBackground.b > p.selectionBackground.g)
+        for (other in listOf(Palette.materialDark(MaterialColors.seeded(seed, dark = true)),
+            Palette.materialLight(MaterialColors.seeded(seed, dark = false)))) {
+            assertFalse(other.aurora)
+            assertEquals(other.isDark, other.paperIsDark)
+        }
+    }
 }

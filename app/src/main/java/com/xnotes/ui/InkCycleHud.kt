@@ -106,7 +106,7 @@ fun BoxScope.InkCycleHud(editor: Editor) {
                     Box(
                         Modifier
                             .size(size)
-                            .then(if (armed) Modifier.border(2.5.dp, palette.text.toComposeColor(), CircleShape).padding(3.dp) else Modifier)
+                            .then(if (armed) Modifier.border(2.5.dp, (if (palette.aurora) com.xnotes.ui.theme.Aurora.ring else palette.text).toComposeColor(), CircleShape).padding(3.dp) else Modifier)
                             .clip(CircleShape)
                             .background(ink.toComposeColor())
                             .border(1.dp, palette.border.toComposeColor(), CircleShape),

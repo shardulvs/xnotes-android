@@ -3024,7 +3024,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private fun applyPagePrefsToState(p: Preferences) {
         palette = buildPalette(p)
         com.xnotes.platform.AppNightMode.follow(appContext, p.uiAppearance)
-        useSwatchesFor(dark = resolvedAppearance(p) != "light")
+        useSwatchesFor(dark = palette.paperIsDark) // Aurora: dark chrome, light paper, light-paper inks
         cornerStyle = p.cornerStyle
         toolbarLook = p.toolbarLook
         glassLook = com.xnotes.ui.glass.GlassLook.of(p)
@@ -9224,7 +9224,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      * dark/OLED paper, a near-black on light paper (where near-white would vanish).
      */
     private fun defaultTextColor(): Rgba =
-        if (palette.isDark) com.xnotes.core.text.TextFlow.DEFAULT_COLOR else Rgba(28, 28, 28, 255)
+        if (palette.paperIsDark) com.xnotes.core.text.TextFlow.DEFAULT_COLOR else Rgba(28, 28, 28, 255)
 
     /** The effective base text colour: the flow's explicit default, else the theme auto colour. */
     fun flowDefaultColor(): Rgba = barFlow().defaultColor ?: defaultTextColor()
@@ -9725,7 +9725,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     }
 
     /** A table's Auto rule colour: a grey, lighter on dark paper and darker on light paper. */
-    fun tableRuleColor(): Rgba = if (palette.isDark) Rgba(140, 140, 140) else Rgba(100, 100, 100)
+    fun tableRuleColor(): Rgba = if (palette.paperIsDark) Rgba(140, 140, 140) else Rgba(100, 100, 100)
 
     /** The table the caret or selection start sits in, or null. */
     fun flowCaretTable(): FlowTable? = flowCaretParagraph()?.table

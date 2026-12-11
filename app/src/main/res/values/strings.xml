@@ -437,6 +437,7 @@
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
     <string name="theme_oled">OLED</string>
+    <string name="theme_aurora">Aurora</string>
     <string name="pref_accent_colour">Accent colour</string>
     <string name="pref_start_fullscreen">Start in fullscreen</string>
     <string name="pref_keep_screen_on">Keep the screen on in notes and canvases</string>

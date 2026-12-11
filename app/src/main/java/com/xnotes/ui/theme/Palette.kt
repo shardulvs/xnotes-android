@@ -20,7 +20,13 @@ data class Palette(
     val menuBg: Rgba,
     val isDark: Boolean,
     val materialColors: MaterialColors,
+    /** The Aurora appearance: gradient desk and glassy chrome over it (see Aurora.kt). */
+    val aurora: Boolean = false,
 ) {
+    /** Whether the paper itself is dark, which need not follow the chrome: Aurora's chrome is
+     *  dark but its paper stays light, so ink, swatches and typed text key off this, not [isDark]. */
+    val paperIsDark: Boolean get() = (0.299 * paper.r + 0.587 * paper.g + 0.114 * paper.b) / 255.0 <= 0.5
+
     fun accentAlpha(alpha: Int): Rgba = accent.withAlpha(alpha)
 
     val onAccent: Rgba get() = materialColors.onPrimary
@@ -48,6 +54,7 @@ data class Palette(
         fun material(appearance: String, m: MaterialColors): Palette = when (appearance) {
             "light" -> materialLight(m)
             "oled" -> materialOled(m)
+            "aurora" -> aurora()
             else -> materialDark(m)
         }
 
@@ -98,6 +105,35 @@ data class Palette(
                 surfaceHi = m.surfaceContainer,
             )
         }
+
+        /**
+         * Aurora Dark: a deep-navy desk lit by blue, violet and rose (the gradients live in
+         * Aurora.kt; these are the solid tokens under them), translucent-navy chrome, and a
+         * violet accent. The Material scheme is seeded from that violet whatever the colour
+         * settings say, so containers and selections stay in the same world.
+         *
+         * The paper is the one place the mock does not survive contact with a notebook: a
+         * #171A2C sheet would swallow the black ink every existing note is written in, and
+         * the barrel cycle's black (#1A1726) with it. So the sheet stays a light lavender
+         * white with a violet edge — the aurora is the room, the paper is still paper — and
+         * [paperIsDark] keeps swatches and typed text on their light-paper sets.
+         */
+        fun aurora(): Palette = Palette(
+            bg = hex(0x0B0E1A),
+            panel = hex(0x121426),
+            paper = hex(0xF5F3FF),
+            paperBorder = hex(0x9B72CB),
+            accent = hex(0xC0A6FF),
+            border = hex(0x3A3F63),
+            text = hex(0xE8EAF6),
+            textDim = hex(0xAAB0D0),
+            surface = hex(0x1B1E36),
+            surfaceHi = hex(0x262A4A),
+            menuBg = hex(0x14172B),
+            isDark = true,
+            materialColors = MaterialColors.seeded(hex(0x9B72CB), dark = true),
+            aurora = true,
+        )
 
         private fun hex(rgb: Int): Rgba =
             Rgba((rgb shr 16) and 0xFF, (rgb shr 8) and 0xFF, rgb and 0xFF, 255)

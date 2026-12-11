@@ -405,7 +405,10 @@ class CanvasView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         val st = state ?: return
-        canvas.drawColor(st.palette.desk.toArgb())
+        // Aurora's desk is one cached bitmap (see Aurora.kt), so a stroke frame pays a blit,
+        // not three radial shaders; every other appearance is its flat colour.
+        val auroraDesk = if (st.palette.aurora) com.xnotes.ui.theme.Aurora.deskBitmap(width, height) else null
+        if (auroraDesk != null) canvas.drawBitmap(auroraDesk, 0f, 0f, null) else canvas.drawColor(st.palette.desk.toArgb())
         // Room made and its page's caches rebuilt to hold it: the page draws as any other again.
         st.roomView?.let { v -> if (!v.live && st.roomSettled(v.page)) st.roomView = null }
         val room = st.roomView
