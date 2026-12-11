@@ -137,6 +137,40 @@ class CanvasView @JvmOverloads constructor(
         }
     }
 
+    /**
+     * Aurora's drift on this surface. The desk ticks at eight frames a second and only while
+     * the view is shown, the theme asks for it and the device allows motion; a pointer on the
+     * canvas holds the shared clock outright (see [onTouchEvent]), so no tick, bitmap or
+     * repaint ever lands inside a stroke — the front buffer keeps the pen to itself. Off
+     * theme the loop looks once a second, which is how it notices the theme arriving.
+     */
+    private var auroraPhase = 0f
+    private var auroraHeld = false
+    private val auroraPaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val auroraTick = object : Runnable {
+        override fun run() {
+            if (!isAttachedToWindow) return
+            val palette = state?.palette
+            var next = 1_000L
+            if (palette?.aurora == true && palette.auroraAnimated) {
+                next = com.xnotes.ui.theme.Aurora.TICK_MS
+                val watching = isShown && windowVisibility == VISIBLE
+                val phase = com.xnotes.ui.theme.Aurora.clock.phase(
+                    android.os.SystemClock.uptimeMillis(),
+                    watching && com.xnotes.ui.theme.Aurora.motionAllowed(context),
+                )
+                if (watching && phase != auroraPhase) {
+                    auroraPhase = phase
+                    requestRender()
+                }
+            } else if (auroraPhase != 0f) {
+                auroraPhase = 0f // animation off or another theme: the still desk, at its seats
+                requestRender()
+            }
+            mainHandler.postDelayed(this, next)
+        }
+    }
+
     /** (Re)start the HUD's idle repaint loop when it's showing; safe to call repeatedly. */
     /** Shows or hides the debug overlay. */
     fun toggleDebug() {
@@ -168,6 +202,15 @@ class CanvasView @JvmOverloads constructor(
 
     @Suppress("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        // Any pointer down holds Aurora's clock until it lifts: drawing, erasing, pinching
+        // and scrolling all get the frame to themselves, and the light resumes where it was.
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> if (!auroraHeld) {
+                auroraHeld = true
+                com.xnotes.ui.theme.Aurora.clock.hold()
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> releaseAurora()
+        }
         if (trackScrollbar(event)) return true
         if (trackFourFingerTap(event)) return true
         if (trackMultiFingerTap(event)) return true
@@ -369,6 +412,12 @@ class CanvasView @JvmOverloads constructor(
         return super.onGenericMotionEvent(event)
     }
 
+    private fun releaseAurora() {
+        if (!auroraHeld) return
+        auroraHeld = false
+        com.xnotes.ui.theme.Aurora.clock.release()
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (cacheExecutor?.isShutdown != false) {
@@ -377,11 +426,15 @@ class CanvasView @JvmOverloads constructor(
             }
         }
         startDebugTick() // resume the HUD ticker if it was left enabled across a detach/reattach
+        mainHandler.removeCallbacks(auroraTick)
+        mainHandler.post(auroraTick)
     }
 
     override fun onDetachedFromWindow() {
         cacheExecutor?.shutdown()
         mainHandler.removeCallbacks(debugTick)
+        mainHandler.removeCallbacks(auroraTick)
+        releaseAurora()
         mainHandler.removeCallbacks(sharpDebounce)
         super.onDetachedFromWindow()
     }
@@ -405,10 +458,13 @@ class CanvasView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         val st = state ?: return
-        // Aurora's desk is one cached bitmap (see Aurora.kt), so a stroke frame pays a blit,
-        // not three radial shaders; every other appearance is its flat colour.
-        val auroraDesk = if (st.palette.aurora) com.xnotes.ui.theme.Aurora.deskBitmap(width, height) else null
-        if (auroraDesk != null) canvas.drawBitmap(auroraDesk, 0f, 0f, null) else canvas.drawColor(st.palette.desk.toArgb())
+        // Aurora's desk is one cached bitmap at a sixth of the size (see Aurora.kt), rebuilt
+        // per tick and never per stroke frame: drawing pays a scaled blit, not three radial
+        // shaders. The phase is the ticker's, so onDraw itself never advances the clock.
+        val auroraDesk = if (st.palette.aurora) com.xnotes.ui.theme.Aurora.deskBitmap(width, height, st.palette, auroraPhase) else null
+        if (auroraDesk != null) {
+            canvas.drawBitmap(auroraDesk, null, RectF(0f, 0f, width.toFloat(), height.toFloat()), auroraPaint)
+        } else canvas.drawColor(st.palette.desk.toArgb())
         // Room made and its page's caches rebuilt to hold it: the page draws as any other again.
         st.roomView?.let { v -> if (!v.live && st.roomSettled(v.page)) st.roomView = null }
         val room = st.roomView

@@ -480,7 +480,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
 
     private fun activeCodeTheme(): com.xnotes.core.text.HighlightTheme = customCodeTheme
-        ?: if (resolvedAppearance(settings.prefs) != "light") {
+        ?: if (com.xnotes.ui.theme.Palette.appearanceIsDark(resolvedAppearance(settings.prefs))) {
             com.xnotes.core.text.HighlightTheme.DARK
         } else {
             com.xnotes.core.text.HighlightTheme.LIGHT
@@ -691,7 +691,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         private set
 
     /** Whether [viewDefaults] is the dark and OLED set rather than the light one. */
-    var viewDefaultsDark by mutableStateOf(resolvedAppearance(settings.prefs) != "light")
+    var viewDefaultsDark by mutableStateOf(com.xnotes.ui.theme.Palette.appearanceIsDark(resolvedAppearance(settings.prefs)))
         private set
 
     /** The theme's global View-menu defaults every note without overrides follows (persisted in settings.json). */
@@ -2957,7 +2957,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     }
 
     private fun applySettings() {
-        swatchesDark = resolvedAppearance(settings.prefs) != "light"
+        swatchesDark = com.xnotes.ui.theme.Palette.appearanceIsDark(resolvedAppearance(settings.prefs))
         toolbarColors = settings.toolbarColors(swatchesDark)
         otherSwatches = settings.toolbarColors(!swatchesDark)
         toolbarColorCount = settings.toolbarColorCount
@@ -2984,13 +2984,13 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** The chrome palette for [p]: the system scheme (default-seeded below Android 12) or a custom seed. */
     private fun buildPalette(p: Preferences): Palette {
         val appearance = resolvedAppearance(p)
-        val dark = appearance != "light"
+        val dark = com.xnotes.ui.theme.Palette.appearanceIsDark(appearance)
         val m = when (p.materialMode) {
             MaterialColourMode.CUSTOM -> MaterialColors.seeded(p.materialAccent, dark, p.materialStyle, p.materialSurface, p.materialContrast)
             MaterialColourMode.SYSTEM -> dynamicMaterialColors(appContext, dark = dark)
                 ?: MaterialColors.seeded(Preferences.DEFAULT_MATERIAL_ACCENT, dark, surfaceSeed = Preferences.DEFAULT_MATERIAL_SURFACE)
         }
-        return Palette.material(appearance, m)
+        return Palette.material(appearance, m).copy(auroraAnimated = p.auroraAnimation)
     }
 
     /** The OS dark/light state flipped (uiMode arrives via onConfigurationChanged, no activity
@@ -3047,7 +3047,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         pad.frontBuffering = !p.disableFrontBuffering
         infiniteOrNull?.pad?.frontBuffering = !p.disableFrontBuffering
         state.pageColorOverride = if (p.defaultTemplate == "color") p.pageColor else null
-        useViewDefaultsFor(dark = resolvedAppearance(p) != "light")
+        useViewDefaultsFor(dark = com.xnotes.ui.theme.Palette.appearanceIsDark(resolvedAppearance(p)))
         useThumbnailTheme()
         controller.fingerDraws = p.fingerDraws
         controller.zoomLockPan = p.zoomLockPan

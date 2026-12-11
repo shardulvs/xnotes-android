@@ -1773,7 +1773,7 @@ private fun EditorPane(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .deskBackground(palette)
+                .deskBackground(palette, animate = false) // the canvas over it ticks its own desk
                 .then(takeFocus)
                 .focusRequester(focusRequester)
                 .focusable()

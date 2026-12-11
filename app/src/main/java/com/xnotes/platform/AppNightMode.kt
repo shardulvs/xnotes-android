@@ -12,7 +12,7 @@ object AppNightMode {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || appearance == told) return
         told = appearance
         val mode = when (appearance) {
-            "light" -> UiModeManager.MODE_NIGHT_NO
+            "light", "aurora_light" -> UiModeManager.MODE_NIGHT_NO
             "dark", "oled", "aurora" -> UiModeManager.MODE_NIGHT_YES
             else -> UiModeManager.MODE_NIGHT_AUTO // "system": no override, the device decides
         }

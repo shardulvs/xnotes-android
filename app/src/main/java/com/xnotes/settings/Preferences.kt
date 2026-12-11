@@ -12,7 +12,10 @@ import org.json.JSONObject
  * field falls back to its default if missing or malformed.
  */
 data class Preferences(
-    val uiAppearance: String = "system", // "system" (follows OS dark/light) | "dark" | "light" | "oled" | "aurora"
+    val uiAppearance: String = "system", // "system" (follows OS dark/light) | "dark" | "light" | "oled" | "aurora" | "aurora_light"
+    /** Whether Aurora's gradient drifts. On unless turned off; a live stroke and battery
+     *  saver still it either way. */
+    val auroraAnimation: Boolean = true,
     val materialMode: MaterialColourMode = MaterialColourMode.CUSTOM,
     val materialAccent: Rgba = DEFAULT_MATERIAL_ACCENT,
     val materialStyle: MaterialStyle = MaterialStyle.TONAL_SPOT,
@@ -158,6 +161,7 @@ data class Preferences(
 
     fun toJson(): JSONObject = JSONObject()
         .put("ui_appearance", uiAppearance)
+        .put("aurora_animation", auroraAnimation)
         .put("hide_window_decoration", hideWindowDecoration)
         .put("page_color", pageColor?.let { Rgba.toHex(it) } ?: JSONObject.NULL)
         .put("page_template_pdf", pageTemplatePdf ?: JSONObject.NULL)
@@ -274,7 +278,7 @@ data class Preferences(
         fun fromJson(o: JSONObject?): Preferences {
             if (o == null) return Preferences()
             val appearance = o.optString("ui_appearance", "system")
-                .let { if (it == "dark" || it == "light" || it == "oled" || it == "aurora") it else "system" }
+                .let { if (it in setOf("dark", "light", "oled", "aurora", "aurora_light")) it else "system" }
             val template = o.optString("default_template", "color").let { if (it == "pdf") "pdf" else "color" }
             val zoomLockPan = o.optString("zoom_lock_pan", "single").let { if (it == "double" || it == "none") it else "single" }
             val tapActions = setOf("none", "undo", "redo", "toggle_pan", "toggle_eraser", "toggle_lasso", "toggle_previous", "hide_tabs", "debug", "width_up", "width_down", "color_next", "color_previous", "pen_eraser")
@@ -312,6 +316,7 @@ data class Preferences(
             }
             return Preferences(
                 uiAppearance = appearance,
+                auroraAnimation = o.optBoolean("aurora_animation", true),
                 materialMode = materialMode,
                 materialAccent = if (!singleTone) dualSeed
                 else Rgba.fromHex(o.optString("material_single_seed")) ?: legacySeed ?: SINGLE_TONE_ACCENT,

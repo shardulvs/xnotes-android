@@ -243,12 +243,16 @@ fun PreferencesPane(
         ) {
             SectionTitle(stringResource(R.string.pref_general))
             FieldLabel(stringResource(R.string.pref_ui_theme))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(stringResource(R.string.theme_system), prefs.uiAppearance == "system") { update(prefs.copy(uiAppearance = "system")) }
                 Chip(stringResource(R.string.theme_dark), prefs.uiAppearance == "dark") { update(prefs.copy(uiAppearance = "dark")) }
                 Chip(stringResource(R.string.theme_light), prefs.uiAppearance == "light") { update(prefs.copy(uiAppearance = "light")) }
                 Chip(stringResource(R.string.theme_oled), prefs.uiAppearance == "oled") { update(prefs.copy(uiAppearance = "oled")) }
                 Chip(stringResource(R.string.theme_aurora), prefs.uiAppearance == "aurora") { update(prefs.copy(uiAppearance = "aurora")) }
+                Chip(stringResource(R.string.theme_aurora_light), prefs.uiAppearance == "aurora_light") { update(prefs.copy(uiAppearance = "aurora_light")) }
+            }
+            if (prefs.uiAppearance == "aurora" || prefs.uiAppearance == "aurora_light") {
+                CheckRow(stringResource(R.string.pref_aurora_animation), prefs.auroraAnimation) { update(prefs.copy(auroraAnimation = it)) }
             }
             val systemColours = prefs.materialMode == MaterialColourMode.SYSTEM
             FieldLabel(stringResource(R.string.material_tone))
@@ -864,7 +868,7 @@ private fun CustomMaterialControls(prefs: Preferences, update: (Preferences) -> 
         MaterialStyle.MONOCHROME to R.string.material_style_grayscale,
     )
     // The light theme takes the accent as picked, so only a theme that can turn dark offers a style.
-    if (prefs.uiAppearance != "light") {
+    if (com.xnotes.ui.theme.Palette.appearanceIsDark(prefs.uiAppearance)) {
         FieldLabel(stringResource(R.string.material_style))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             styles.forEach { (style, label) ->

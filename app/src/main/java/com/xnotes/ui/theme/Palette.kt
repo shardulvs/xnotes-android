@@ -20,8 +20,11 @@ data class Palette(
     val menuBg: Rgba,
     val isDark: Boolean,
     val materialColors: MaterialColors,
-    /** The Aurora appearance: gradient desk and glassy chrome over it (see Aurora.kt). */
+    /** An Aurora appearance, dark or light: gradient desk and glassy chrome over it (see Aurora.kt). */
     val aurora: Boolean = false,
+    /** Whether Aurora's glows drift. The preference rides on the palette so every surface
+     *  that draws the desk already knows; battery saver and a live stroke still it regardless. */
+    val auroraAnimated: Boolean = true,
 ) {
     /** Whether the paper itself is dark, which need not follow the chrome: Aurora's chrome is
      *  dark but its paper stays light, so ink, swatches and typed text key off this, not [isDark]. */
@@ -35,7 +38,7 @@ data class Palette(
     val selectionForeground: Rgba get() = if (isDark) materialColors.onPrimaryContainer else onAccent
 
     /** What lies behind the pages and the home screen: Material's near-white surface in light, the darkest fill in dark. */
-    val desk: Rgba get() = if (isDark) bg else materialColors.surface
+    val desk: Rgba get() = if (isDark || aurora) bg else materialColors.surface
 
     /** The inside of a folder chip: white in light, so it stands off the desk; none in dark, where the desk shows through. */
     val chipFill: Rgba get() = if (isDark) Rgba(0, 0, 0, 0) else surface
@@ -50,11 +53,17 @@ data class Palette(
         /** Stands in wherever no theme is provided yet (and in tests). */
         val DEFAULT: Palette by lazy { materialDark(MaterialColors.seeded(Preferences.DEFAULT_MATERIAL_ACCENT, dark = true)) }
 
+        /** Whether an appearance's chrome is dark. "system" counts as dark here — it can turn
+         *  dark at any moment; the Editor resolves it before asking where it matters. */
+        fun appearanceIsDark(appearance: String): Boolean =
+            appearance != "light" && appearance != "aurora_light"
+
         /** Build the full chrome from a Material 3 scheme's tonal surfaces. */
         fun material(appearance: String, m: MaterialColors): Palette = when (appearance) {
             "light" -> materialLight(m)
             "oled" -> materialOled(m)
             "aurora" -> aurora()
+            "aurora_light" -> auroraLight()
             else -> materialDark(m)
         }
 
@@ -132,6 +141,35 @@ data class Palette(
             menuBg = hex(0x14172B),
             isDark = true,
             materialColors = MaterialColors.seeded(hex(0x9B72CB), dark = true),
+            aurora = true,
+        )
+
+        /**
+         * Aurora Light: the same room by day. A near-white desk washed with pastel blue,
+         * violet and pink (Aurora.kt), translucent white chrome rimmed with the same accent
+         * sweep, and a violet deep enough to read as text and selection on white. The paper
+         * is plain white with a violet edge, so black ink keeps the contrast it has in the
+         * ordinary light theme; the luxury is in the room, not on the sheet.
+         *
+         * A separate appearance rather than Aurora following the system: the existing
+         * appearances are each one fixed room (only "system" follows the device), and a
+         * following Aurora would need its own resolution, night-mode and thumbnail-theme
+         * handling to say which room it currently is. Two chips say it outright.
+         */
+        fun auroraLight(): Palette = Palette(
+            bg = hex(0xF7F8FC),
+            panel = hex(0xFFFFFF),
+            paper = hex(0xFFFFFF),
+            paperBorder = hex(0xB9A8E8),
+            accent = hex(0x6A4BC4),
+            border = hex(0xD8D2EE),
+            text = hex(0x20243A),
+            textDim = hex(0x5C6280),
+            surface = hex(0xFFFFFF),
+            surfaceHi = hex(0xECE8FA),
+            menuBg = hex(0xFFFFFF),
+            isDark = false,
+            materialColors = MaterialColors.seeded(hex(0x9B72CB), dark = false),
             aurora = true,
         )
 

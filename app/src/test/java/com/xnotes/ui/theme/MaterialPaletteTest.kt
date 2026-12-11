@@ -113,4 +113,22 @@ class MaterialPaletteTest {
             assertEquals(other.isDark, other.paperIsDark)
         }
     }
+
+    @Test fun auroraLightIsAWhiteRoomWithTheSameAccent() {
+        val p = Palette.material("aurora_light", MaterialColors.seeded(seed, dark = false))
+        assertTrue(p.aurora)
+        assertFalse(p.isDark)
+        assertFalse(p.paperIsDark)
+        assertFalse(Palette.appearanceIsDark("aurora_light"))
+        assertTrue(Palette.appearanceIsDark("aurora"))
+        // White paper and chrome, black ink at full contrast, text dark enough to read.
+        assertTrue(luminance(p.paper) - luminance(Rgba(0x1A, 0x17, 0x26)) > 0.85)
+        assertTrue(luminance(p.bg) > 0.9)
+        assertTrue(luminance(p.text) < 0.2)
+        // The desk is its own near-white, not the seeded scheme's surface, and selections
+        // stay violet whatever the colour settings say.
+        assertEquals(p.bg, p.desk)
+        assertTrue(p.selectionBackground.b > p.selectionBackground.g)
+        assertTrue(p.accent.b > p.accent.r)
+    }
 }

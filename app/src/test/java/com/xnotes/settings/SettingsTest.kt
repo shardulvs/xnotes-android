@@ -63,6 +63,15 @@ class SettingsTest {
         assertEquals("undo", Settings.fromJson(other).prefs.focusPenDoublePress)
     }
 
+    @Test fun auroraLightAndItsDriftSurviveARoundTrip() {
+        // The drift is on until turned off, including for settings saved before it existed.
+        assertTrue(Settings.fromJson(JSONObject()).prefs.auroraAnimation)
+        val light = Settings(prefs = Preferences(uiAppearance = "aurora_light", auroraAnimation = false))
+        val back = Settings.fromJson(light.toJson()).prefs
+        assertEquals("aurora_light", back.uiAppearance)
+        assertFalse(back.auroraAnimation)
+    }
+
     @Test fun scrollMomentumIsOnUntilTurnedOff() {
         assertTrue(Settings.fromJson(JSONObject()).prefs.scrollMomentum)
         val off = Settings(prefs = Preferences(scrollMomentum = false))
