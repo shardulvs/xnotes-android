@@ -610,7 +610,7 @@ class DriveClient(
     }
 
     /**
-     * How much of a session Drive holds, asked with an empty PUT at `bytes */total`. Null where
+     * How much of a session Drive holds, asked with an empty PUT at `bytes * / total`. Null where
      * the question itself went unanswered, so the caller keeps the offset it had rather than
      * inventing one; a finished upload answering here is left to the next chunk to discover,
      * which Drive answers with the file.

@@ -200,7 +200,7 @@ class DriveAuth(private val context: Context) {
         if (credential !is CustomCredential || credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
             throw DriveException("Google answered with something that is not a Google account")
         }
-        return GoogleIdTokenCredential.createFrom(credential.data).email
+        return GoogleIdTokenCredential.createFrom(credential.data).id // googleid 1.1.1: id is the account address
             ?: throw DriveException("Google did not give an address for that account")
     }
 
