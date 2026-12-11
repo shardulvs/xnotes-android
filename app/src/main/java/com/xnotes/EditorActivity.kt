@@ -2157,6 +2157,11 @@ private val SwallowTouches = Modifier.pointerInput(Unit) {
 internal fun SplitHost(editor: Editor, actions: PaneActions, homes: Set<com.xnotes.ui.Pane>, onDocumentFocus: () -> Unit,
     nativeFocusGeneration:Long=0, home: @Composable (Editor) -> Unit) {
     val shownHomes=homes
+    // Where the bar buttons stood, kept above the early return so a moment with nothing open keeps it.
+    val sharedGlide = remember { com.xnotes.ui.BarGlide() }
+    // Each pane's own bar memory outlives the pane being rebuilt for a note or a canvas, so switching
+    // tabs between the two glides the buttons as the split's shared bar does.
+    val paneGlides = remember { HashMap<com.xnotes.ui.Pane, com.xnotes.ui.BarGlide>() }
     val second = editor.secondary
     val primaryVisible = editor.noteOpen || com.xnotes.ui.Pane.PRIMARY in shownHomes
     val secondVisible = second != null && (second.noteOpen || com.xnotes.ui.Pane.SECONDARY in shownHomes)
@@ -2182,7 +2187,6 @@ internal fun SplitHost(editor: Editor, actions: PaneActions, homes: Set<com.xnot
     val active = editor.active
     // A read-only note shows its islands instead; the tray's Hide toolbar puts the bar away too.
     val barShown = sharedBar && !(active.readOnly && !active.canvasOpen) && !com.xnotes.ui.toolbarAway(editor)
-    val sharedGlide = remember { com.xnotes.ui.BarGlide() }
     @Composable fun sharedToolbar() {
         if (barShown) CompositionLocalProvider(com.xnotes.ui.LocalToolbarLook provides look.copy(
             position = if (barAtBottom) com.xnotes.settings.ToolbarPosition.BOTTOM else com.xnotes.settings.ToolbarPosition.TOP, floating = false,
@@ -2237,6 +2241,7 @@ internal fun SplitHost(editor: Editor, actions: PaneActions, homes: Set<com.xnot
             if(pane.pane in shownHomes) Box(modifier.clipToBounds()) {home(pane)}
             else androidx.compose.runtime.key(pane,pane.canvasOpen) {EditorPane(
                 editor=pane,app=editor,actions=actions,closable=split,ownBar=!sharedBar,
+                glide=paneGlides.getOrPut(pane.pane) { com.xnotes.ui.BarGlide() },
                 onDocumentFocus=onDocumentFocus,
                 focusGeneration=nativeFocusGeneration,
                 modifier=modifier,
@@ -2377,14 +2382,13 @@ private fun EditorPane(
     actions: PaneActions,
     closable: Boolean,
     ownBar: Boolean = true,
+    glide: com.xnotes.ui.BarGlide,
     onDocumentFocus: () -> Unit,
     focusGeneration:Long=0,
     paneFocused:Boolean?=null,
     onPaneFocus:((Editor)->Unit)?=null,
     modifier: Modifier = Modifier,
 ) {
-    // Where this pane's bar buttons stood, so a note and a canvas swapping in it glide between their bars.
-    val glide = remember { com.xnotes.ui.BarGlide() }
     editor.missingDocument?.let { missing ->
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
