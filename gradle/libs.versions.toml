@@ -12,6 +12,12 @@ pdfboxAndroid = "2.0.27.0"
 androidsvg = "1.4"
 latex = "1.5.0-kt2.1.0"
 commonmark = "0.30.1"
+# Drive sync only (see sync/DriveAuth.kt, the one file that knows Play services exists).
+# play-services-auth is the version Google's authorization guide names; credentials is the
+# current stable line, not the 1.7 alphas the sign-in guide has moved on to.
+playServicesAuth = "22.0.0"
+credentials = "1.6.0"
+googleId = "1.2.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -41,6 +47,11 @@ commonmark-tasks = { group = "org.commonmark", name = "commonmark-ext-task-list-
 commonmark-footnotes = { group = "org.commonmark", name = "commonmark-ext-footnotes", version.ref = "commonmark" }
 commonmark-frontmatter = { group = "org.commonmark", name = "commonmark-ext-yaml-front-matter", version.ref = "commonmark" }
 commonmark-alerts = { group = "org.commonmark", name = "commonmark-ext-gfm-alerts", version.ref = "commonmark" }
+
+play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "playServicesAuth" }
+androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
+androidx-credentials-play-services-auth = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }
+google-id = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleId" }
 
 [bundles]
 commonmark = [

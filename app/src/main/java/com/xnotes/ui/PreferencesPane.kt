@@ -733,7 +733,15 @@ fun PreferencesPane(
 
             HorizontalDivider(color = palette.border.toComposeColor())
             SectionTitle(stringResource(R.string.pref_drive_sync))
-            DriveSyncPreferences(editor.browseRoot)
+            // Every tab open on a document, by the identity the editor knows it under: the
+            // strip holds the panes' tabs and the ones set aside alike, a recording still going
+            // on in either included, and the panes are named again in case a document is ever
+            // on screen without a tab. Asked when a sync starts, not when this is drawn.
+            DriveSyncPreferences(editor.browseRoot) {
+                editor.tabs.openKeys() +
+                    listOfNotNull(editor.shownUri, editor.secondary?.shownUri)
+                        .map { com.xnotes.platform.PdfExports.keyOf(it) }
+            }
             Spacer(Modifier.size(8.dp))
         }
     }

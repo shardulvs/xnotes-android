@@ -110,9 +110,11 @@ sealed interface DryRunOutcome {
 }
 
 /**
- * A dry run of the notes folder at [localRoot], before Drive is connected: the unconnected
- * library's own ledger under [syncDir], a scan, a plan, and the cache put back. IO; call it
- * off the main thread. [onProgress] counts files taken, as [LocalTree.scan] tells it.
+ * A dry run of the notes folder at [localRoot]: a scan, a plan, and the cache put back. Before
+ * Drive is connected that is the unconnected library's own ledger under [syncDir]; once it is,
+ * the caller passes the connected [key], because a preview read against a ledger that has never
+ * heard of the account would call a synced library unsynced and offer to upload all of it. IO;
+ * call it off the main thread. [onProgress] counts files taken, as [LocalTree.scan] tells it.
  */
 @Throws(LocalScanException::class)
 fun runDryRun(
@@ -120,9 +122,10 @@ fun runDryRun(
     syncDir: File,
     localRoot: String,
     fullRescan: Boolean = false,
+    key: SyncLedgerKey = SyncLedgerKey(account = null, localRoot = localRoot, driveRootId = null),
     onProgress: (Int) -> Unit = {},
 ): DryRunOutcome {
-    val ledger = SyncLedger(syncDir, SyncLedgerKey(account = null, localRoot = localRoot, driveRootId = null))
+    val ledger = SyncLedger(syncDir, key)
     val entries = when (val load = ledger.load()) {
         LedgerLoad.Missing -> emptyList()
         is LedgerLoad.Loaded -> load.entries

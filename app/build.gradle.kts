@@ -15,6 +15,28 @@ val keystoreProperties = Properties().apply {
     if (hasReleaseSigning) keystorePropertiesFile.inputStream().use { load(it) }
 }
 
+// The Web OAuth client id Credential Manager needs to offer Google accounts for Drive sync.
+// It is a public identifier, not a credential: the client secret beside it in the console is
+// never used or carried by this app, there is no server to use it with, and the Android client
+// (package + signing SHA-1) is what actually says which app may ask. The default below is this
+// fork's own project, so a plain checkout builds the app its author runs; a fork of the fork
+// points it at its own Google Cloud project without touching code, either with
+// -PdriveWebClientId=<id> or a drive.webClientId line in the gitignored local.properties.
+// That matters beyond tidiness: drive.file can only see what one OAuth project created, so a
+// build signed with somebody else's key needs their project, and would find an empty Drive
+// folder rather than this one's notes if it borrowed the id below.
+val driveWebClientId: String = run {
+    val local = Properties().apply {
+        val file = rootProject.file("local.properties")
+        if (file.exists()) file.inputStream().use { load(it) }
+    }
+    val held = providers.gradleProperty("driveWebClientId").orNull
+        ?: local.getProperty("drive.webClientId")
+        ?: "470614847624-qf858onfevlvm6cj0lrg8p26d6972p36.apps.googleusercontent.com"
+    require(held.matches(Regex("[A-Za-z0-9._-]+"))) { "driveWebClientId is not an OAuth client id" }
+    held
+}
+
 android {
     // The code keeps upstream's namespace, so following upstream stays a merge rather than a
     // rename; only the application id below is this fork's own.
@@ -39,6 +61,7 @@ android {
         targetSdk = 36
         versionCode = 74
         versionName = "0.9.13"
+        buildConfigField("String", "DRIVE_WEB_CLIENT_ID", "\"$driveWebClientId\"")
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
@@ -107,6 +130,8 @@ android {
 
     buildFeatures {
         compose = true
+        // For DRIVE_WEB_CLIENT_ID above, and nothing else so far.
+        buildConfig = true
     }
 
     // Lists every values-* translation in the manifest so Android 13+ offers a per-app language.
@@ -148,6 +173,15 @@ dependencies {
     implementation(libs.latex.parser)
     implementation(libs.latex.renderer)
     implementation(libs.bundles.commonmark)
+    // Drive sync: who is syncing, and the hour-long permission to. The Drive calls themselves
+    // are REST over HttpURLConnection (sync/DriveClient.kt), so no Google API client, no HTTP
+    // stack and no WorkManager arrive with these; automatic sync is a later slice and will
+    // bring its own dependency when it does. Play services is proprietary, which is one more
+    // reason this fork is not the F-Droid build (see README).
+    implementation(libs.play.services.auth)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.google.id)
     debugImplementation(libs.androidx.ui.tooling)
 
     testImplementation(libs.junit)

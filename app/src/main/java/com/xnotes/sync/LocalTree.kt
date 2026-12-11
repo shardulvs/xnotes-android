@@ -3,6 +3,9 @@ package com.xnotes.sync
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.DocumentsContract
+import com.xnotes.platform.PdfExports
+import java.io.File
+import java.io.FileOutputStream
 import java.io.FilterInputStream
 import java.io.InputStream
 
@@ -26,7 +29,8 @@ import java.io.InputStream
  * checked against the hash first — that discipline is the executor's, and the reason a file
  * carries its hash out of here rather than only its name.
  *
- * Snapshot and write-back are not here yet; this slice only reads.
+ * Snapshot and write-back are at the end of this file, held to the same standard: a file that
+ * lands under another name than the one agreed is taken back and refused, never quietly kept.
  */
 
 /** A scan that could not be believed whole. The message names the folder or file it stopped at. */
@@ -295,3 +299,283 @@ class LocalTree(private val resolver: ContentResolver, private val treeUri: Stri
             super.read(buffer, offset, length).also { if (it > 0) count += it }
     }
 }
+
+/**
+ * The notes folder as the sync engine is allowed to touch it. An interface for the same reason
+ * Drive is one: the engine can be held by tests against a folder made of a map, and the SAF
+ * conversation below — providers that rename what they are given, moves some of them refuse —
+ * stays in one place with the scan that already speaks it.
+ *
+ * Every method either does the whole thing or throws with words the user can be shown beside a
+ * file name. Nothing here decides anything: whether a file may be overwritten, deleted or
+ * moved at all was settled by the planner and re-checked by the engine before the call.
+ */
+interface LocalFiles {
+    fun scan(cache: Map<String, HashCacheEntry>, fullRescan: Boolean, onProgress: (Int) -> Unit): LocalScan
+
+    /** A scanned file's identity in the terms the editor names open documents by. */
+    fun documentKey(file: ScannedFile): String
+
+    /** The file's bytes into [dest], whole. The engine hashes the copy before believing it. */
+    fun copyOut(file: ScannedFile, dest: File)
+
+    /** The hash of the file as it is now, for asking whether it moved since the scan. */
+    fun hashNow(file: ScannedFile): String
+
+    /**
+     * [source]'s bytes at [path]: over [existing] where the scan found one, and as a new file —
+     * folders made on the way — where it did not. A new file that lands under any other name
+     * than [path]'s is taken back and refused, because a provider that quietly made
+     * `note (1).xnote` was saying something already stood there.
+     */
+    fun install(path: String, source: File, existing: ScannedFile?)
+
+    fun delete(file: ScannedFile)
+
+    /** The file at [toPath], by moving it where the provider allows and by a verified copy where it does not. */
+    fun move(file: ScannedFile, toPath: String)
+}
+
+/** A local write that would not happen whole. The message is for the user, beside the file's name. */
+class LocalWriteException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/**
+ * [LocalFiles] over the granted tree, or the app's own storage answering the same calls. The
+ * folder ids a scan walked are kept and grown as folders are made, so putting a term of
+ * downloads into one new folder asks the provider for that folder once.
+ *
+ * A PDF is read and written under the same lock its page export holds ([PdfExports.locked]):
+ * a note closed a minute ago may still be having its pages drawn again, and a snapshot taken
+ * through the middle of that, or a download laid over it, is exactly the torn file both sides
+ * of this app are careful never to make. The lock is taken for every document rather than PDFs
+ * alone — it costs a map look-up, and a rule with no exceptions is the one that stays true.
+ */
+class SafLocalFiles(private val resolver: ContentResolver, private val treeUri: String) : LocalFiles {
+
+    private val tree: Uri get() = Uri.parse(treeUri)
+
+    /** Folder path to document id, the root being `""`: the scan's, then this sync's additions. */
+    private val folders = LinkedHashMap<String, String>()
+
+    override fun scan(cache: Map<String, HashCacheEntry>, fullRescan: Boolean, onProgress: (Int) -> Unit): LocalScan =
+        LocalTree(resolver, treeUri).scan(cache, fullRescan, onProgress).also {
+            folders.clear()
+            folders.putAll(it.folders)
+        }
+
+    override fun documentKey(file: ScannedFile): String = PdfExports.keyOf(file.documentUri)
+
+    override fun copyOut(file: ScannedFile, dest: File) {
+        dest.parentFile?.mkdirs()
+        PdfExports.locked(file.documentUri) {
+            val input = try {
+                resolver.openInputStream(Uri.parse(file.documentUri))
+            } catch (e: Exception) {
+                throw LocalWriteException("${file.path} would not open (${e.message ?: e.javaClass.simpleName})", e)
+            } ?: throw LocalWriteException("${file.path} would not open")
+            try {
+                input.use { held -> FileOutputStream(dest).use { held.copyTo(it) } }
+            } catch (e: Exception) {
+                throw LocalWriteException("${file.path} could not be read whole (${e.message ?: e.javaClass.simpleName})", e)
+            }
+        }
+    }
+
+    override fun hashNow(file: ScannedFile): String = PdfExports.locked(file.documentUri) {
+        val input = try {
+            resolver.openInputStream(Uri.parse(file.documentUri))
+        } catch (e: Exception) {
+            throw LocalWriteException("${file.path} would not open again (${e.message ?: e.javaClass.simpleName})", e)
+        } ?: throw LocalWriteException("${file.path} would not open again")
+        input.use { ContentHash.of(it) }
+    }
+
+    override fun install(path: String, source: File, existing: ScannedFile?) {
+        if (existing != null) {
+            PdfExports.locked(existing.documentUri) {
+                writeOver(Uri.parse(existing.documentUri), source, path)
+            }
+            return
+        }
+        val parent = ensureFolder(parentPath(path))
+        val name = path.substringAfterLast('/')
+        val created = try {
+            DocumentsContract.createDocument(
+                resolver,
+                DocumentsContract.buildDocumentUriUsingTree(tree, parent),
+                // What the notes folder already writes these as (see mimeTypeForPath): a type a
+                // provider feels entitled to correct the extension for is a rename by another door.
+                if (name.lowercase().endsWith(".pdf")) "application/pdf" else "application/octet-stream",
+                name,
+            )
+        } catch (e: Exception) {
+            throw LocalWriteException("$path could not be created (${e.message ?: e.javaClass.simpleName})", e)
+        } ?: throw LocalWriteException("$path could not be created")
+        val landed = displayName(created)
+        if (landed != name) {
+            runCatching { DocumentsContract.deleteDocument(resolver, created) }
+            throw LocalWriteException(
+                "$path could not be created under its own name" +
+                    (landed?.let { " (the folder called it $it, so something already stands there)" } ?: ""),
+            )
+        }
+        try {
+            writeOver(created, source, path)
+        } catch (e: Exception) {
+            // Half a download left standing would be scanned next time as a local edit and
+            // argued with; taken back, the next sync simply brings the file again.
+            runCatching { DocumentsContract.deleteDocument(resolver, created) }
+            throw e
+        }
+    }
+
+    override fun delete(file: ScannedFile) {
+        PdfExports.locked(file.documentUri) {
+            val gone = try {
+                DocumentsContract.deleteDocument(resolver, Uri.parse(file.documentUri))
+            } catch (e: Exception) {
+                throw LocalWriteException("${file.path} could not be deleted (${e.message ?: e.javaClass.simpleName})", e)
+            }
+            if (!gone) throw LocalWriteException("${file.path} could not be deleted")
+        }
+    }
+
+    /**
+     * A move the provider will do is a move: the file keeps its identity, its times and its
+     * bytes, and a large PDF note trashed on another device does not travel through a copy here
+     * either. Where the provider refuses — some do, and the app's own storage is not one of
+     * them — the file is copied, the copy is hashed against what the scan read, and only a copy
+     * that matches is allowed to stand in for the original, which goes last. A rename that
+     * lands under another name is put back and refused, as a creation is.
+     */
+    override fun move(file: ScannedFile, toPath: String) {
+        val toParent = ensureFolder(parentPath(toPath))
+        val toName = toPath.substringAfterLast('/')
+        val fromName = file.path.substringAfterLast('/')
+        PdfExports.locked(file.documentUri) {
+            var uri = Uri.parse(file.documentUri)
+            if (file.parentDocumentId != toParent) {
+                val moved = runCatching {
+                    DocumentsContract.moveDocument(
+                        resolver,
+                        uri,
+                        DocumentsContract.buildDocumentUriUsingTree(tree, file.parentDocumentId),
+                        DocumentsContract.buildDocumentUriUsingTree(tree, toParent),
+                    )
+                }.getOrNull()
+                if (moved == null) {
+                    copyAside(file, toPath)
+                    return@locked
+                }
+                uri = moved
+                val landed = displayName(uri)
+                if (landed != fromName && landed != toName) {
+                    // The provider moved it and named it something of its own, which means the
+                    // name was taken there. It is moved back rather than left as a stranger.
+                    runCatching {
+                        DocumentsContract.moveDocument(
+                            resolver,
+                            uri,
+                            DocumentsContract.buildDocumentUriUsingTree(tree, toParent),
+                            DocumentsContract.buildDocumentUriUsingTree(tree, file.parentDocumentId),
+                        )
+                    }
+                    throw LocalWriteException("$toPath is already taken in that folder")
+                }
+            }
+            if (displayName(uri) != toName) {
+                val renamed = runCatching { DocumentsContract.renameDocument(resolver, uri, toName) }.getOrNull()
+                    ?: throw LocalWriteException("${file.path} could not be renamed to $toName")
+                if (displayName(renamed) != toName) {
+                    runCatching { DocumentsContract.renameDocument(resolver, renamed, fromName) }
+                    throw LocalWriteException("$toPath is already taken in that folder")
+                }
+            }
+        }
+    }
+
+    /** The move a provider would not do: a copy, verified byte for byte, and the original let go last. */
+    private fun copyAside(file: ScannedFile, toPath: String) {
+        val held = File.createTempFile("xnotes-move-", ".part")
+        try {
+            val input = resolver.openInputStream(Uri.parse(file.documentUri))
+                ?: throw LocalWriteException("${file.path} would not open to be moved")
+            input.use { from -> FileOutputStream(held).use { from.copyTo(it) } }
+            if (held.inputStream().use { ContentHash.of(it) } != file.hash) {
+                throw LocalWriteException("${file.path} changed while it was being moved")
+            }
+            install(toPath, held, existing = null)
+            val gone = runCatching { DocumentsContract.deleteDocument(resolver, Uri.parse(file.documentUri)) }.getOrDefault(false)
+            if (!gone) {
+                // Both copies standing is a duplicate the next sync can see and settle; the
+                // original deleted on a hope would not be. Said plainly either way.
+                throw LocalWriteException("${file.path} was copied to $toPath but the original could not be removed")
+            }
+        } finally {
+            held.delete()
+        }
+    }
+
+    private fun writeOver(uri: Uri, source: File, path: String) {
+        try {
+            val out = resolver.openOutputStream(uri, "wt")
+                ?: throw LocalWriteException("$path would not open for writing")
+            out.use { held -> source.inputStream().use { it.copyTo(held) } }
+        } catch (e: LocalWriteException) {
+            throw e
+        } catch (e: Exception) {
+            throw LocalWriteException("$path could not be written whole (${e.message ?: e.javaClass.simpleName})", e)
+        }
+    }
+
+    /**
+     * The document id of the folder at [path], making what is missing on the way down. A folder
+     * a provider names something else was not made — a file of that name is standing there, most
+     * likely — and is taken back rather than filled with notes at paths no scan will ever read
+     * as the ones the ledger agreed.
+     */
+    private fun ensureFolder(path: String): String {
+        folders[path]?.let { return it }
+        val root = folders[""] ?: run {
+            val held = try {
+                DocumentsContract.getTreeDocumentId(tree)
+            } catch (e: Exception) {
+                throw LocalWriteException("the notes folder is not a folder this device still knows", e)
+            }
+            held.also { folders[""] = it }
+        }
+        if (path.isEmpty()) return root
+        var parent = root
+        var at = ""
+        for (segment in path.split('/')) {
+            at = childPath(at, segment)
+            parent = folders[at] ?: run {
+                val created = try {
+                    DocumentsContract.createDocument(
+                        resolver,
+                        DocumentsContract.buildDocumentUriUsingTree(tree, parent),
+                        DocumentsContract.Document.MIME_TYPE_DIR,
+                        segment,
+                    )
+                } catch (e: Exception) {
+                    throw LocalWriteException("the folder $at could not be made (${e.message ?: e.javaClass.simpleName})", e)
+                } ?: throw LocalWriteException("the folder $at could not be made")
+                if (displayName(created) != segment) {
+                    runCatching { DocumentsContract.deleteDocument(resolver, created) }
+                    throw LocalWriteException("$at is already taken by something that is not that folder")
+                }
+                DocumentsContract.getDocumentId(created).also { folders[at] = it }
+            }
+        }
+        return parent
+    }
+
+    private fun displayName(uri: Uri): String? = runCatching {
+        resolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull()
+}
+
+/** The folder a path lives in, the root being `""`. */
+fun parentPath(path: String): String = path.substringBeforeLast('/', "")

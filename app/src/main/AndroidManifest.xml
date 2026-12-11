@@ -16,6 +16,12 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Google Drive sync, and nothing else: upstream xnotes asks for no network at all, and
+         this fork asks only so a notes folder the user connected can travel to and from their
+         own Drive. No account of ours, no analytics, no update check; with Drive never
+         connected, nothing in the app opens a socket. See PRIVACY.md. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- The apps that act on selected text ("Translate", "Search"), listed in a PDF text
          selection's menu; Android 11 and later hide them from apps that do not ask. -->
     <queries>
