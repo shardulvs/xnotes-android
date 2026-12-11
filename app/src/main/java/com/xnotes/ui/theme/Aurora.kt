@@ -49,11 +49,11 @@ import kotlinx.coroutines.delay
  */
 object Aurora {
     /** One full lap of the drift. */
-    const val PERIOD_MS = 40_000L
+    const val PERIOD_MS = 14_000L
 
-    /** How often a surface showing the desk looks at the clock: eight frames a second is
-     *  plenty for light that moves a fraction of a percent of the screen per tick. */
-    const val TICK_MS = 125L
+    /** How often a surface showing the desk looks at the clock: about fifteen frames a
+     *  second, smooth for a drift meant to be seen without riding vsync. */
+    const val TICK_MS = 66L
 
     /** The shared clock, so home and editor are the same room at the same hour. */
     val clock = AuroraClock(PERIOD_MS)
@@ -73,9 +73,9 @@ object Aurora {
     private data class Drift(val x: Float, val y: Float, val breathe: Float, val offset: Double)
 
     private val drifts = listOf(
-        Drift(0.045f, 0.035f, 0.07f, 0.0),
-        Drift(-0.055f, 0.045f, 0.09f, 2.1),
-        Drift(0.040f, -0.030f, 0.07f, 4.2),
+        Drift(0.11f, 0.09f, 0.14f, 0.0),
+        Drift(-0.12f, 0.10f, 0.17f, 2.1),
+        Drift(0.10f, -0.09f, 0.14f, 4.2),
     )
 
     private fun seats(dark: Boolean) = if (dark) listOf(
@@ -162,9 +162,14 @@ class AuroraClock(private val periodMs: Long) {
 
     /** The phase now, advancing first if [running] and unheld. */
     @Synchronized fun phase(nowMs: Long, running: Boolean = true): Float {
+        // A surface that is not watching must not touch the timestamp: a hidden
+        // canvas ticking beside the home screen would otherwise swallow most of
+        // the elapsed time between the visible surface's looks, and the drift
+        // would crawl or stall depending on how the two loops happened to align.
+        if (!running) return phase
         val last = lastMs
         lastMs = nowMs
-        if (last != null && running && holds == 0) {
+        if (last != null && holds == 0) {
             val elapsed = (nowMs - last).coerceIn(0L, MAX_STEP_MS)
             phase = (phase + elapsed.toFloat() / periodMs) % 1f
         }
@@ -183,7 +188,7 @@ class AuroraClock(private val periodMs: Long) {
  *
  * [animate] is for surfaces that actually show the desk. The editor's column sits behind a
  * canvas that draws (and ticks) its own, so it stays still rather than redrawing a covered
- * gradient eight times a second.
+ * gradient fifteen times a second.
  */
 @Composable
 fun Modifier.deskBackground(palette: Palette, animate: Boolean = true): Modifier {

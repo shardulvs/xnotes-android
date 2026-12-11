@@ -138,7 +138,7 @@ class CanvasView @JvmOverloads constructor(
     }
 
     /**
-     * Aurora's drift on this surface. The desk ticks at eight frames a second and only while
+     * Aurora's drift on this surface. The desk ticks at about fifteen frames a second and only while
      * the view is shown, the theme asks for it and the device allows motion; a pointer on the
      * canvas holds the shared clock outright (see [onTouchEvent]), so no tick, bitmap or
      * repaint ever lands inside a stroke — the front buffer keeps the pen to itself. Off

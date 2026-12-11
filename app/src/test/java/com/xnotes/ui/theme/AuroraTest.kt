@@ -25,14 +25,14 @@ class AuroraTest {
         for (step in 1..20) {
             for ((seat, glow) in seats.zip(Aurora.glowsAt(true, step / 20f))) {
                 moved = maxOf(moved, kotlin.math.abs(glow.x - seat.x), kotlin.math.abs(glow.y - seat.y))
-                // A drift, not a migration: never more than an eighth of the desk away,
+                // A drift, not a migration: never more than a quarter of the desk away,
                 // and the radius only breathes.
-                assertTrue(kotlin.math.abs(glow.x - seat.x) < 0.125f)
-                assertTrue(kotlin.math.abs(glow.y - seat.y) < 0.125f)
-                assertTrue(glow.radius in seat.radius * 0.8f..seat.radius * 1.2f)
+                assertTrue(kotlin.math.abs(glow.x - seat.x) < 0.25f)
+                assertTrue(kotlin.math.abs(glow.y - seat.y) < 0.20f)
+                assertTrue(glow.radius in seat.radius * 0.65f..seat.radius * 1.4f)
             }
         }
-        assertTrue("the light should visibly move", moved > 0.03f)
+        assertTrue("the light should visibly move", moved > 0.15f)
     }
 
     @Test fun theClockHoldsForAStrokeAndNeverTeleports() {
@@ -58,5 +58,18 @@ class AuroraTest {
         val home = clock.phase(125L)
         // The editor looks at the same instant: same hour, not twice the drift.
         assertEquals(home, clock.phase(125L), 0f)
+    }
+
+    @Test fun aHiddenSurfaceDoesNotSwallowTheVisibleOnesTime() {
+        val clock = AuroraClock(14_000L)
+        clock.phase(0L)
+        // A hidden canvas ticks just before the visible home screen does, every time.
+        var at = 0f
+        for (tick in 1..20) {
+            clock.phase(tick * 66L - 1L, running = false)
+            at = clock.phase(tick * 66L)
+        }
+        // The visible surface still gets its full 1.32 seconds of drift.
+        assertEquals(1_320f / 14_000f, at, 0.0001f)
     }
 }
