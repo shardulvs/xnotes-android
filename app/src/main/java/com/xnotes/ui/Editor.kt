@@ -7819,16 +7819,31 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      * with the HUD bumped so the landing colour is seen where the pen is. Both surfaces take the
      * ink, so a colour slid to on one is still armed on the other. The toolbar highlight follows
      * when the ink is one of its swatches and clears (-1) when it is not, rather than pointing at
-     * a colour no longer in use. A tool with a colour override keeps its own, as for a toolbar pick.
+     * a colour no longer in use.
+     *
+     * The armed tool may be pinned to a colour of its own (its popup's override, which strokes
+     * draw in over the global ink), so the slide steps from the colour actually being drawn and
+     * takes that tool's pin off on both surfaces: a HUD naming red over a stroke that stays
+     * black is worse than either behaviour alone. Other tools keep their pins.
      */
     private fun cycleInkColor(direction: Int) {
         if (!canvasOpen && readOnly) return
-        val current = if (canvasOpen) infinite.inkColor else controller.inkColor
-        val index = com.xnotes.canvas.FocusPenPro.cycledInkIndex(current, direction)
-        val color = com.xnotes.canvas.FocusPenPro.INK_CYCLE[index]
+        val focusPen = com.xnotes.canvas.FocusPenPro
+        val canvas = if (canvasOpen) infinite else infiniteOrNull
+        val target = focusPen.inkTool(if (canvasOpen) infinite.tool else controller.tool)
+        val current = if (canvasOpen) {
+            focusPen.drawnInk(infinite.toolConfig(target), infinite.inkColor)
+        } else {
+            focusPen.drawnInk(controller.configFor(target), controller.inkColor)
+        }
+        val index = focusPen.cycledInkIndex(current, direction)
+        val color = focusPen.INK_CYCLE[index]
+        controller.setToolConfig(target, focusPen.unpinned(controller.configFor(target)))
+        canvas?.let { it.setToolConfig(target, focusPen.unpinned(it.toolConfig(target))) }
         controller.inkColor = color
         activeColorIndex = toolbarColors.indexOf(color)
-        infiniteOrNull?.adoptInkColor(color)
+        canvas?.adoptInkColor(color)
+        settingsDirty = true
         inkCycleIndex = index
         inkCycleShown++
     }

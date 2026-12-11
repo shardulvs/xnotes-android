@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import com.xnotes.core.model.Rgba
 import com.xnotes.core.tools.InkPalette
 import com.xnotes.core.tools.Tool
+import com.xnotes.core.tools.ToolConfig
 import com.xnotes.core.tools.ToolConversions
 
 /**
@@ -76,8 +77,7 @@ object FocusPenPro {
      * hues (the set tuned to read on paper), taken by value rather than by slot,
      * so the cycle stays these four even when the toolbar swatches are recoloured
      * or the chrome is dark. Ink colour is global across stroke tools, so one
-     * cycle serves the pen, the highlighter and the rest alike; a tool with a
-     * colour override keeps its own colour, as it does for a toolbar pick.
+     * cycle serves the pen, the highlighter and the rest alike.
      */
     val INK_CYCLE: List<Rgba> = listOf(InkPalette.light[1], InkPalette.light[6], InkPalette.light[7], InkPalette.light[5])
 
@@ -93,4 +93,25 @@ object FocusPenPro {
         if (at < 0) return 0
         return Math.floorMod(at + direction.coerceIn(-1, 1), INK_CYCLE.size)
     }
+
+    /** The tool an ink slide recolours: the armed stroke tool (or tape, the other tool that
+     *  draws in an ink of its own), otherwise the pen, so a slide while erasing or panning
+     *  still sets up the next stroke. */
+    fun inkTool(armed: Tool): Tool =
+        if (armed.isStroke || armed == Tool.TAPE) armed else Tool.PEN
+
+    /** The colour [config] actually draws in over the global [ink]: its override when the
+     *  tool is pinned to one, the ink otherwise. A slide steps from this, not from a global
+     *  ink the pinned tool was never using. */
+    fun drawnInk(config: ToolConfig, ink: Rgba): Rgba = config.colorOverride ?: ink
+
+    /**
+     * [config] following the global ink again. A tool can be pinned to a colour of its own
+     * in its popup, and a toolbar pick deliberately leaves that pin alone — but a barrel
+     * slide is the pen in the hand saying "this colour, now", with a HUD naming it, so the
+     * armed tool's pin comes off rather than the HUD and the stroke disagreeing. Tools that
+     * are not armed keep their pins; sliding while one is armed is what unpins it.
+     */
+    fun unpinned(config: ToolConfig): ToolConfig =
+        if (config.colorOverride == null) config else config.copy(colorOverride = null)
 }
