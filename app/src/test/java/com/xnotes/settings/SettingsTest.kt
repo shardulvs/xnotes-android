@@ -51,6 +51,18 @@ class SettingsTest {
         assertEquals("redo", Settings.fromJson(other).prefs.focusPenSlideDown)
     }
 
+    @Test fun focusPenDoublePressIsPenEraserUnlessMappedOtherwise() {
+        assertEquals("pen_eraser", Settings.fromJson(JSONObject()).prefs.focusPenDoublePress)
+        // The untouched eraser toggle it first shipped with narrows to pen/eraser once.
+        val shipped = JSONObject().put("prefs", JSONObject().put("focus_pen_double_press", "toggle_eraser"))
+        assertEquals("pen_eraser", Settings.fromJson(shipped).prefs.focusPenDoublePress)
+        // Chosen again afterwards, or mapped to anything else, it stays.
+        val chosen = Settings(prefs = Preferences(focusPenDoublePress = "toggle_eraser"))
+        assertEquals("toggle_eraser", Settings.fromJson(chosen.toJson()).prefs.focusPenDoublePress)
+        val other = JSONObject().put("prefs", JSONObject().put("focus_pen_double_press", "undo"))
+        assertEquals("undo", Settings.fromJson(other).prefs.focusPenDoublePress)
+    }
+
     @Test fun scrollMomentumIsOnUntilTurnedOff() {
         assertTrue(Settings.fromJson(JSONObject()).prefs.scrollMomentum)
         val off = Settings(prefs = Preferences(scrollMomentum = false))

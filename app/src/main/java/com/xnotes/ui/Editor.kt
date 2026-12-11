@@ -7807,6 +7807,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         action == "redo" -> redo()
         action == "toggle_pan" -> toggleTool(Tool.PAN)
         action == "toggle_eraser" -> toggleTool(Tool.ERASER)
+        action == "pen_eraser" -> selectTool(com.xnotes.canvas.FocusPenPro.penEraserNext(controller.tool))
         action == "toggle_lasso" -> toggleTool(Tool.LASSO)
         action == "toggle_previous" -> toggleToPreviousTool()
         action == "width_up" -> stepToolWidth(1)

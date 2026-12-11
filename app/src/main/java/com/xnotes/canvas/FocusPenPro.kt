@@ -114,4 +114,13 @@ object FocusPenPro {
      */
     fun unpinned(config: ToolConfig): ToolConfig =
         if (config.colorOverride == null) config else config.copy(colorOverride = null)
+
+    /**
+     * Where a double-press lands from [armed]: the pen and the eraser, and nothing else.
+     * The ordinary eraser toggle returns to whatever tool it replaced, which after a
+     * highlighter or a lasso is a tool the hand was not expecting; the barrel is pressed
+     * without looking, so it has exactly two states. Anything but the eraser goes to the
+     * eraser first (the press means "take this off"), and the next press is the pen.
+     */
+    fun penEraserNext(armed: Tool): Tool = if (armed == Tool.ERASER) Tool.PEN else Tool.ERASER
 }

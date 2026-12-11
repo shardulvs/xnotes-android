@@ -123,4 +123,20 @@ class FocusPenProTest {
             assertEquals("$tool", Tool.PEN, FocusPenPro.inkTool(tool))
         }
     }
+
+    @Test
+    fun aDoublePressGoesBetweenThePenAndTheEraserAlone() {
+        assertEquals(Tool.ERASER, FocusPenPro.penEraserNext(Tool.PEN))
+        assertEquals(Tool.PEN, FocusPenPro.penEraserNext(Tool.ERASER))
+        // From anything else the first press is the eraser and the second the pen:
+        // never back to the highlighter or lasso it interrupted.
+        for (tool in Tool.entries) {
+            val once = FocusPenPro.penEraserNext(tool)
+            assertTrue("$tool -> $once", once == Tool.PEN || once == Tool.ERASER)
+            if (tool != Tool.ERASER) {
+                assertEquals("$tool", Tool.ERASER, once)
+                assertEquals("$tool", Tool.PEN, FocusPenPro.penEraserNext(once))
+            }
+        }
+    }
 }

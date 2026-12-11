@@ -465,6 +465,7 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
             "redo" -> redo()
             "toggle_pan" -> toggleTool(Tool.PAN)
             "toggle_eraser" -> toggleTool(Tool.ERASER)
+            "pen_eraser" -> armTool(com.xnotes.canvas.FocusPenPro.penEraserNext(tool))
             "toggle_lasso" -> toggleTool(Tool.LASSO)
             "toggle_previous" -> previousTool?.let { armTool(it) }
             "width_up" -> stepToolWidth(1)

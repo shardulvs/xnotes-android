@@ -496,6 +496,7 @@
     <string name="pref_toolbar_help">Tap a tool to show or hide it. Long-press to drag it within or across sections. Long-press a section\'s top to move the whole section.</string>
     <string name="toggle_pan">Toggle pan</string>
     <string name="toggle_eraser">Toggle eraser</string>
+    <string name="pen_eraser">Pen / eraser only</string>
     <string name="toggle_lasso">Toggle lasso</string>
     <string name="toggle_previous">Toggle previous tool</string>
     <string name="hide_tabs">Hide tabs</string>
