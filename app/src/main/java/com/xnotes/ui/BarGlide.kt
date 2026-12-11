@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
@@ -36,6 +37,29 @@ private const val APPEAR_MS = 200
 private const val APPEAR_DELAY_MS = 60
 private val GLIDE_EASING = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 
+/** A frame this soon after the last counts as the screen running smoothly again. */
+private const val STEADY_GAP_NS = 24_000_000L
+private const val STEADY_FRAMES = 2
+private const val SETTLE_MAX_NS = 400_000_000L
+
+/**
+ * Returns once frames come steadily again. A tab switched to builds its document in the same
+ * moment as its bar, and a glide started then loses its first part to those slow frames; held at
+ * the old places until they pass, the buttons glide the whole way.
+ */
+private suspend fun steadyFrames() {
+    var last = withFrameNanos { it }
+    var steady = 0
+    var waited = 0L
+    while (steady < STEADY_FRAMES && waited < SETTLE_MAX_NS) {
+        val now = withFrameNanos { it }
+        val gap = now - last
+        waited += gap
+        last = now
+        steady = if (gap < STEADY_GAP_NS) steady + 1 else 0
+    }
+}
+
 /** This button of the bar, known by [key] (its toolbar item id) to the bar's [BarGlide]. */
 internal fun Modifier.glide(key: String): Modifier = composed {
     val memory = LocalBarGlide.current ?: return@composed this
@@ -46,7 +70,7 @@ internal fun Modifier.glide(key: String): Modifier = composed {
     var placed by remember { mutableStateOf(false) }
     val shown = remember { Animatable(if (appears) 0f else 1f) }
     val scope = rememberCoroutineScope()
-    if (appears) LaunchedEffect(Unit) { shown.animateTo(1f, tween(APPEAR_MS, APPEAR_DELAY_MS)) }
+    if (appears) LaunchedEffect(Unit) { steadyFrames(); shown.animateTo(1f, tween(APPEAR_MS, APPEAR_DELAY_MS)) }
     onPlaced { c ->
         val at = c.positionInParent()
         if (!placed) {
@@ -57,6 +81,7 @@ internal fun Modifier.glide(key: String): Modifier = composed {
                 scope.launch {
                     shift.snapTo(jump)
                     jump = Offset.Zero
+                    steadyFrames()
                     shift.animateTo(Offset.Zero, tween(GLIDE_MS, easing = GLIDE_EASING))
                 }
             }
