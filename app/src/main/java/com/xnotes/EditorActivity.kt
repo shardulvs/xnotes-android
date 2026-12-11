@@ -1083,12 +1083,6 @@ private fun EditorScreen(
         // exchange visual slots so the requested pane still opens the new file in place.
         val target = if (requested.isSharedView && requested.documentOwner === requested)
             requested.sibling ?: requested else requested
-        // A canvas never shares the screen: refuse it while the other pane holds a document or its home.
-        val paired = target.sibling?.takeIf { it.noteOpen || it.pane in paneHomes }
-        if (paired != null && (paired.canvasOpen || kindOf(uriStr) == com.xnotes.core.util.DocumentKind.CANVAS)) {
-            editor.message = context.getString(R.string.split_canvas_unsupported)
-            return null
-        }
         if (target.noteOpen && target.visibleDocumentUri != null && !target.flushSplitDocument()) return null
         if (!target.saveCanvasBeforeReplacement()) return null
         val retainedPosition = if (target !== requested) target.readingPosition() else null
@@ -1166,6 +1160,13 @@ private fun EditorScreen(
         }
     }
 
+    /** Closes [pane] outright, asking about unsaved edits: the other pane of a split fills the window, a lone one goes Home. */
+    fun closeTabPane(pane: Editor) {
+        if (editor.openPanes.any { it.stylusInContact }) return
+        val close = { editor.closePane(pane); homeFocus = paneHomes.keys.firstOrNull() }
+        if (pane.isSharedView) close() else guarded(pane) { close() }
+    }
+
     fun openNativeSplit(operation:Any=Any(),capturedHost:(()->Boolean)?=null,prepare:suspend (()->Boolean,
         suspend (List<Editor>,()->Boolean)->Set<Editor.OpenDiscard>?)->com.xnotes.ui.PreparedNativeSplitOpen?) {
         if(guardState.current!=null) {
@@ -1238,19 +1239,35 @@ private fun EditorScreen(
         }
     }
 
+    /**
+     * A pair with a canvas in it, which the note-pair open does not take: the first file opens in the
+     * first pane and the second beside it, each the way a pane's file list opens one, unsaved edits
+     * asked about first. A failure leaves whatever did open.
+     */
+    fun openPairOneByOne(firstUri: String, secondUri: String) {
+        if (editor.openPanes.any { it.stylusInContact }) return
+        guardedAll {
+            scope.launch {
+                val first = openInto(editor, firstUri) ?: return@launch
+                val second = openInto(editor.secondaryPane(), secondUri) ?: return@launch
+                editor.splitReversed = first.pane == com.xnotes.ui.Pane.SECONDARY
+                editor.splitRatio = 0.5f
+                paneHomes = emptyMap(); paneHomeViews = emptyMap(); homeFocus = null; mainMenu = false
+                editor.focusPane(second.pane)
+            }
+        }
+    }
+
     /** Open two picked files together, one per pane, and start the split focused on the first. */
     fun openSplit(firstUri: String, secondUri: String,firstName:String?=null,secondName:String?=null) {
         val names=listOf(firstName ?: displayNameOf(resolver,Uri.parse(firstUri)),
             secondName ?: displayNameOf(resolver,Uri.parse(secondUri)))
         val kinds=names.map {com.xnotes.core.util.DocumentKind.ofName(it.orEmpty())}
-        if (com.xnotes.core.util.DocumentKind.CANVAS in kinds) {
-            editor.message = context.getString(R.string.split_canvas_unsupported)
-            return
-        }
-        if (kinds.any { it != com.xnotes.core.util.DocumentKind.NOTE }) {
+        if (kinds.any { it != com.xnotes.core.util.DocumentKind.NOTE && it != com.xnotes.core.util.DocumentKind.CANVAS }) {
             editor.message = resources.getString(if (com.xnotes.core.util.DocumentKind.MIND_MAP in kinds) R.string.legacy_map_unsupported else R.string.native_split_open_failed)
             return
         }
+        if (com.xnotes.core.util.DocumentKind.CANVAS in kinds) { openPairOneByOne(firstUri, secondUri); return }
         val layout=com.xnotes.ui.NativeSplitOpenLayout(sideBySide=editor.splitSideBySide)
         openNativeSplit {valid,guard->
             editor.prepareNativePairOpen(com.xnotes.ui.NativeSplitSource(firstUri,names[0]),
@@ -1602,9 +1619,9 @@ private fun EditorScreen(
                 },
                 onShareFiles = { uris -> shareFiles(uris) },
                 onOpenBeside = { uri ->
-                    editor.currentUri?.takeIf {
-                        target == null && !editor.canvasOpen && !editor.isSameDocument(it, uri) &&
-                            kindOf(uri) == com.xnotes.core.util.DocumentKind.NOTE
+                    editor.visibleDocumentUri?.takeIf {
+                        target == null && !editor.isSameDocument(it, uri) &&
+                            kindOf(uri).let { k -> k == com.xnotes.core.util.DocumentKind.NOTE || k == com.xnotes.core.util.DocumentKind.CANVAS }
                     }?.let { first -> {
                         openSplit(first, uri)
                     } }
@@ -1667,18 +1684,15 @@ private fun EditorScreen(
                         }
                     }
                 },
-                onSaveSplit = {
-                    if (paneHomes.isNotEmpty() || editor.openPanes.any { it.visibleDocumentUri == null }) editor.message = resources.getString(R.string.split_save_files_first)
-                    else scope.launch { editor.saveCurrentSplit() }
-                },
                 onOpenBackstage = { pane ->
                     closeEditorPane(pane)
                 },
+                // With tabs a pane's ✕ takes it out of the split, its tab kept; without, it shows the pane's file list.
                 onClosePane = { pane ->
-                    closeEditorPane(pane)
+                    if (editor.tabs.enabled) closeTabPane(pane) else closeEditorPane(pane)
                 },
                 onSplitDocument = { pane ->
-                    if (!editor.inSplit && !pane.canvasOpen && !pane.stylusInContact) {
+                    if (!editor.inSplit && !pane.stylusInContact) {
                         if (editor.browseRoot == null) editor.useInternalStorage()
                         val slot = if (pane === editor) com.xnotes.ui.Pane.SECONDARY else com.xnotes.ui.Pane.PRIMARY
                         editor.secondaryPane()
@@ -1769,7 +1783,7 @@ private fun EditorScreen(
                 editor.tabs.host = object : com.xnotes.ui.OpenTabs.Host {
                     override fun openOnly(uri: String) = guardedAll { discarded -> openTreeFile(uri, discarded) }
                     override fun openPair(first: String, second: String) = openSplit(first, second)
-                    override fun closePane(pane: Editor, then: () -> Unit) = closeEditorPane(pane, then)
+                    override fun closePane(pane: Editor) = closeTabPane(pane)
                     override fun showHome() = actions.onMainMenu()
                 }
             }
@@ -2038,7 +2052,6 @@ internal class PaneActions(
     val fullscreen: Boolean,
     val onToggleFullscreen: () -> Unit,
     val onMainMenu: () -> Unit,
-    val onSaveSplit: () -> Unit,
     /** Leave for the backstage, closing every open pane. */
     val onOpenBackstage: (Editor) -> Unit,
     /** Close just this pane, leaving the other one to fill the window. */
@@ -2273,9 +2286,7 @@ private fun EditorToolbar(editor: Editor, app: Editor, actions: PaneActions, clo
         val automatic = editor.view.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         if (idle()) app.splitSideBySide = !(app.splitSideBySide ?: automatic)
     }) else null
-    // Canvases are for sketching on their own; only paged documents start a split.
-    val split: (() -> Unit)? = if (!app.inSplit && !editor.canvasOpen) ({ actions.onSplitDocument(editor) }) else null
-    val saveSplit: (() -> Unit)? = if (app.inSplit) actions.onSaveSplit else null
+    val split: (() -> Unit)? = if (!app.inSplit) ({ actions.onSplitDocument(editor) }) else null
     val swapSides: (() -> Unit)? = if (app.inSplit) ({ if (idle()) app.splitReversed = !app.splitReversed }) else null
     val close: (() -> Unit)? = if (closable) ({ actions.onClosePane(editor) }) else null
     if (editor.canvasOpen) {
@@ -2291,7 +2302,6 @@ private fun EditorToolbar(editor: Editor, app: Editor, actions: PaneActions, clo
             onSplitDocument = split,
             onToggleSplitDirection = toggleDirection,
             onSwapSides = swapSides,
-            onSaveSplit = saveSplit,
             onInsertAudio = { actions.onInsertAudio(editor) },
             onRecordAudio = { actions.onRecordAudio(editor) },
             onTakePhoto = { actions.onTakePhoto(editor) },
@@ -2309,7 +2319,6 @@ private fun EditorToolbar(editor: Editor, app: Editor, actions: PaneActions, clo
             onSplitDocument = split,
             onToggleSplitDirection = toggleDirection,
             onSwapSides = swapSides,
-            onSaveSplit = saveSplit,
             onImportTemplate = actions.onImportTemplate,
             onInsertAudio = { actions.onInsertAudio(editor) },
             onRecordAudio = { actions.onRecordAudio(editor) },

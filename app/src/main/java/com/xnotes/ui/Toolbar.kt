@@ -87,7 +87,6 @@ fun Toolbar(
     onSplitDocument: (() -> Unit)? = null,
     onToggleSplitDirection: (() -> Unit)? = null,
     onSwapSides: (() -> Unit)? = null,
-    onSaveSplit: (() -> Unit)? = null,
     onImportTemplate: () -> Unit = {},
     onInsertAudio: () -> Unit = {},
     onRecordAudio: () -> Unit = {},
@@ -120,7 +119,7 @@ fun Toolbar(
     var switcherIndex by remember(editor) { mutableStateOf<Int?>(null) }
     var renaming by remember(editor) { mutableStateOf(false) }
     // Pinned outside the scrolling strip so closing a split pane is always one tap away.
-    ToolbarFrame(trailing = { SplitControls(onSplitDocument, onToggleSplitDirection, onSwapSides, onSaveSplit, onClosePane) }) {
+    ToolbarFrame(trailing = { SplitControls(onSplitDocument, onToggleSplitDirection, onSwapSides, onClosePane) }) {
         // The bar is driven by the user-customisable layout; separators sit between non-empty
         // sections, and each item dispatches to its renderer (see ToolbarItemView).
         editor.toolbarLayout.visibleSections.forEachIndexed { si, section ->
@@ -450,22 +449,20 @@ internal val LocalTabStripShown = androidx.compose.runtime.compositionLocalOf { 
 
 /**
  * The split's controls pinned at a bar's end: start a split from a lone document, turn the split
- * between side by side and stacked, swap its sides, save it, close this pane. Shown on both toolbars.
+ * between side by side and stacked, swap its sides, close this pane. Shown on both toolbars.
  */
 @Composable
 internal fun SplitControls(
     onSplitDocument: (() -> Unit)?,
     onToggleSplitDirection: (() -> Unit)?,
     onSwapSides: (() -> Unit)?,
-    onSaveSplit: (() -> Unit)?,
     onClosePane: (() -> Unit)?,
 ) {
     onSplitDocument?.let { ToolbarIcon(XnotesIcons.split, stringResource(R.string.split_current_document), onClick = it) }
     onToggleSplitDirection?.let { ToolbarIcon(XnotesIcons.split, stringResource(R.string.split_change_direction), onClick = it) }
     onSwapSides?.let { ToolbarIcon(XnotesIcons.swapSides, stringResource(R.string.tab_swap_sides), onClick = it) }
-    onSaveSplit?.let { ToolbarIcon(XnotesIcons.save, stringResource(R.string.split_save), onClick = it) }
     onClosePane?.let { ClosePaneButton(it) }
-    if (onSplitDocument != null || onToggleSplitDirection != null || onSwapSides != null || onSaveSplit != null || onClosePane != null) BarEndGap()
+    if (onSplitDocument != null || onToggleSplitDirection != null || onSwapSides != null || onClosePane != null) BarEndGap()
 }
 
 /** The air after the pinned end of a bar, matching the scrolling strip's own. */

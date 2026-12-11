@@ -63,7 +63,6 @@ fun InfiniteToolbar(
     onSplitDocument: (() -> Unit)? = null,
     onToggleSplitDirection: (() -> Unit)? = null,
     onSwapSides: (() -> Unit)? = null,
-    onSaveSplit: (() -> Unit)? = null,
     onInsertAudio: () -> Unit = {},
     onRecordAudio: () -> Unit = {},
     onTakePhoto: () -> Unit = {},
@@ -108,7 +107,7 @@ fun InfiniteToolbar(
     var switcherIndex by remember { mutableStateOf<Int?>(null) }
 
     // Pinned outside the scrolling strip, so closing a split pane is always one tap away.
-    ToolbarFrame(trailing = { SplitControls(onSplitDocument, onToggleSplitDirection, onSwapSides, onSaveSplit, onClosePane) }) {
+    ToolbarFrame(trailing = { SplitControls(onSplitDocument, onToggleSplitDirection, onSwapSides, onClosePane) }) {
         val sections = editor.toolbarLayout.visibleSections
         sections.forEachIndexed { index, section ->
             if (index > 0) Separator()

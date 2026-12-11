@@ -14,9 +14,6 @@
     <string name="split_save_before_replace">Save this document to a file before continuing.</string>
     <string name="split_locations">Locations</string>
     <string name="split_other_folder">Choose another folder</string>
-    <string name="split_save">Save current split</string>
-    <string name="split_saved">Split saved. Reopen it from the main menu.</string>
-    <string name="split_save_files_first">Save both documents as files before saving this split.</string>
     <string name="split_resume">Return to open documents</string>
     <string name="split_open_saved">Open saved split</string>
     <string name="split_workspace">Split screen</string>

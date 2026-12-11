@@ -40,8 +40,8 @@ class OpenTabs internal constructor(private val app: Editor) {
         /** Shows [first] and [second] side by side, in place of what is open. */
         fun openPair(first: String, second: String)
 
-        /** Closes what [pane] shows, asking about unsaved edits; [then] runs once it is closed. */
-        fun closePane(pane: Editor, then: () -> Unit)
+        /** Closes what [pane] shows, asking about unsaved edits: in a split the other pane fills the window, alone it goes Home. */
+        fun closePane(pane: Editor)
 
         /** Goes to Home, leaving the panes as they are. */
         fun showHome()
@@ -211,28 +211,27 @@ class OpenTabs internal constructor(private val app: Editor) {
     }
 
     /**
-     * Closes [ids]. One on screen closes in its pane first, asking about unsaved edits, and the
-     * strip then shows the tab beside it, as closing it would; one off screen holds nothing to save.
+     * Closes [ids]. Off screen they just go. One on screen gives way in place: in a split its pane
+     * closes and the other fills the window; alone, the tab beside it opens where it was, and the
+     * last one closes to Home. Unsaved edits are asked about by [host] first.
      */
     fun close(ids: Collection<Long>) {
         val gone = ids.filter { it in strip }
         if (gone.isEmpty()) return
-        val shownGone = gone.firstOrNull { paneOf(it) != null }
-        if (shownGone == null) {
-            gone.forEach(::remember)
-            strip = strip.close(gone)
-            forgetClosed()
-            return
-        }
-        val pane = paneOf(shownGone) ?: return
-        host?.closePane(pane) {
-            remember(shownGone)
-            val next = strip.close(listOf(shownGone))
-            strip = next
-            forgetClosed()
-            // The tab beside it takes the screen unless the split's other half is still there.
-            if (app.openPanes.isEmpty() && next.a != null) realize(next) else sync()
-            close(gone - shownGone)
+        val (shown, hidden) = gone.partition { paneOf(it) != null }
+        hidden.forEach(::remember)
+        strip = strip.close(hidden).copy(a = strip.a, b = strip.b, focusB = strip.focusB)
+        forgetClosed()
+        val id = shown.firstOrNull() ?: return
+        val pane = paneOf(id) ?: return
+        remember(id)
+        val next = strip.close(listOf(id))
+        val nextUri = next.a?.let { tabs[it]?.uri }
+        val split = app.inSplit
+        strip = next.copy(a = strip.a, b = strip.b, focusB = strip.focusB)
+        when {
+            split || nextUri == null -> host?.closePane(pane)
+            else -> host?.openOnly(nextUri)
         }
     }
 

@@ -867,8 +867,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      *  "Saving your notes…" dialog so quitting a large note never freezes the UI (ANR). */
     var savingNote by mutableStateOf(false)
         private set
-    var savingSplit by mutableStateOf(false)
-        private set
     /** Flipped by the open dialog's Cancel so a slow open is discarded instead of swapped in. */
     private class NativeOpenRequest {val cancelled=java.util.concurrent.atomic.AtomicBoolean(false)}
     @Volatile private var nativeOpenRequest:NativeOpenRequest?=null
@@ -12143,73 +12141,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return state.document === doc && !doc.dirty && !noteTransactionsPending(doc)
     }
 
-    /** An explicit reusable arrangement; independent of the last-session recovery files. */
-    suspend fun saveCurrentSplit(): Boolean {
-        if (savingSplit) return false
-        if (!inSplit || openPanes.any { it.stylusInContact }) return false
-        if (openPanes.any { it.visibleDocumentUri == null }) {
-            say(appContext.getString(R.string.split_save_files_first)); return false
-        }
-        val slots=hostParkingSlots();val identity=captureNativePresentationIdentity()
-        fun current()=sessionOwner.isCurrent() && sameHostParkingSlots(slots) && matchesNativePresentationIdentity(identity) &&
-            slots.none {it.pane.opening || it.pane.nativeOpenRequest!=null}
-        if(!current()) return false
-        // Reserve in this Main intent, before any IO or late completion can reorder it.
-        val recentTicket=splitRecentWriter.reserve(explicit=true)
-        savingSplit = true
-        try {
-            val paths = openPanes.map { it.visibleDocumentUri!! }.sorted()
-            val alreadySaved = withContext(Dispatchers.IO) {
-                storedSplitFiles().any { file ->
-                    runCatching {
-                        val stored=file.inputStream().use {NativeSplitOpenParser.read(it)}
-                        stored!=null && listOf(stored.first.uri,stored.second.uri).sorted()==paths
-                    }.getOrDefault(false)
-                }
-            }
-            if(!current()) return false
-            if(alreadySaved) {
-                nativeRecentRequest()?.let {splitRecentWriter.submit(recentTicket,it).await()}
-                return true
-            }
-            commitSplitEdits()
-            for (ed in openPanes.map { it.documentOwner }.distinct()) {
-                val ok = ed.flushSplitDocument()
-                if (!ok) { say(appContext.getString(R.string.err_save_note)); return false }
-            }
-            if(!current()) return false
-            val json = splitSnapshot()
-            val recentRequest=nativeRecentRequest() ?: return false
-            fun capture(ed: Editor, prefix: String) {
-                json.put(prefix + "Canvas", ed.canvasOpen)
-                if (ed.canvasOpen) {
-                    val view = ed.infinite.viewport.toWaypoint()
-                    json.put(prefix + "CX", view.cx).put(prefix + "CY", view.cy).put(prefix + "CZ", view.zoom)
-                }
-            }
-            capture(this, "primary")
-            capture(secondary!!, "second")
-            val name = splitFileName()
-            val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    val directory = splitDirectory
-                    check(directory.isDirectory || directory.mkdirs())
-                    var file = java.io.File(directory, name)
-                    var sequence = 1
-                    while (file.exists()) file = java.io.File(directory, "${DocumentKind.stripSuffix(name)}_${sequence++}${DocumentKind.SPLIT.suffix}")
-                    check(com.xnotes.platform.JsonStore(file).writeChecked(json))
-                    true
-                }.getOrDefault(false)
-            }
-            if(ok && current()) {
-                // A failed/superseded recent update cannot revoke the explicit file.
-                splitRecentWriter.submit(recentTicket,recentRequest).await()
-                if(current()) persistNativeSplitPresentation(publishRecent=false)
-            }
-            say(appContext.getString(if (ok) R.string.split_saved else R.string.err_save_note))
-            return ok
-        } finally { savingSplit = false }
-    }
 
     /** Only fresh single-document splits use the preference; restoring never calls this. */
     fun startFreshSplit(current: Pane) {
@@ -12239,21 +12170,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return file
     }
 
-    fun splitFileName(): String {
-        val panes = listOfNotNull(this, secondary).let { if (splitReversed) it.reversed() else it }
-        return panes.joinToString(" + ") { ed ->
-            DocumentKind.stripSuffix(if (ed.canvasOpen) ed.infinite.title else ed.title)
-                .replace(Regex("[/\\\\:*?\"<>|]"), "_").take(40).ifBlank { "Note" }
-        } + DocumentKind.SPLIT.suffix
-    }
 
-    private fun commitSplitEdits() {
-        for (ed in openPanes) {
-            AudioRecording.stopFor(ed)
-            if (ed.canvasOpen) { AudioRecording.stopFor(ed.infinite); ed.infinite.commitText() }
-            else { ed.commitText(); ed.flowText.endSession() }
-        }
-    }
 
     /** Validate the arrangement and both references before replacing the current workspace. */
     suspend fun openSplitFile(uri:String?=null,explicitlyDiscarded:Set<OpenDiscard> = emptySet()):Boolean {

@@ -14,9 +14,6 @@
     <string name="split_save_before_replace">请先把这份文档保存为文件，再继续。</string>
     <string name="split_locations">位置</string>
     <string name="split_other_folder">选择其他文件夹</string>
-    <string name="split_save">保存当前分屏</string>
-    <string name="split_saved">分屏已保存，可从主菜单重新打开。</string>
-    <string name="split_save_files_first">请先将两侧文档保存为文件，再保存分屏组合。</string>
     <string name="split_resume">返回当前文档</string>
     <string name="split_open_saved">打开已保存的分屏</string>
     <string name="split_workspace">分屏</string>

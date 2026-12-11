@@ -23,11 +23,17 @@ class SplitPairSelectionTest {
         assertNull(splitPairSelection(listOf(note,map.copy(name="raw.json"))))
     }
 
-    @Test fun twoMapsCanvasAndSavedSplitAreNotSupportedPairs() {
+    @Test fun twoMapsAndSavedSplitAreNotSupportedPairs() {
         assertNull(splitPairSelection(listOf(map,map.copy(documentUri="content://library/other"))))
-        assertNull(splitPairSelection(listOf(note,map.copy(name="sketch.xcanvas"))))
-        assertNull(splitPairSelection(listOf(map,note.copy(name="sketch.xcanvas"))))
+        assertNull(splitPairSelection(listOf(map,note.copy(name="sketch.xcanvas",documentUri="content://library/sketch"))))
         assertNull(splitPairSelection(listOf(note,map.copy(name="saved.xsplit"))))
+    }
+
+    @Test fun aCanvasPairsWithANoteOrAnotherCanvas() {
+        val sketch=note.copy(name="sketch.xcanvas",documentUri="content://library/sketch")
+        val other=sketch.copy(name="other.xcanvas",documentUri="content://library/other")
+        assertEquals(listOf(note.documentUri,sketch.documentUri),splitPairSelection(listOf(note,sketch)))
+        assertEquals(listOf(sketch.documentUri,other.documentUri),splitPairSelection(listOf(sketch,other)))
     }
 
     @Test fun aPaneHomeCanAllowWholeWorkspaceNativePairsWithoutExposingMapPairs() {

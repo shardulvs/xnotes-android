@@ -7,6 +7,6 @@ internal fun splitPairSelection(entries:Collection<BrowseEntry>,allowNativePairs
     val files=entries.filterNot {it.isDir}
     val kinds=files.map {DocumentKind.ofName(it.name)}
     return files.map {it.documentUri}.distinct().takeIf {uris->
-        uris.size==2 && files.size==entries.size && allowNativePairs && kinds.all {it==DocumentKind.NOTE}
+        uris.size==2 && files.size==entries.size && allowNativePairs && kinds.all {it==DocumentKind.NOTE || it==DocumentKind.CANVAS}
     }
 }
