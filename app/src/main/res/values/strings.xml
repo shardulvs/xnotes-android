@@ -1285,4 +1285,25 @@
     <string name="toolbar_size_compact">Compact</string>
     <string name="toolbar_size_regular">Regular</string>
     <string name="toolbar_size_comfortable">Comfortable</string>
+    <string name="pref_drive_sync">Google Drive sync</string>
+    <string name="pref_drive_sync_help">Not connected yet. When it is, this notes folder will sync with a folder of its own in Google Drive, notes, colours, pins and trash together, and a note edited on two devices will keep both versions rather than overwrite either. xnotes will only ever see the files it put there itself, so files added to that folder by hand in Drive will not appear here.</string>
+    <string name="pref_drive_sync_no_folder">Choose a notes folder first; there is nothing to preview yet.</string>
+    <string name="pref_drive_sync_preview_help">A preview reads this folder and works out what a sync would do. Nothing leaves the device and Drive is not asked, so it shows this device’s half only: Drive is taken to be exactly as the last sync left it, and what another device did meanwhile is not in it.</string>
+    <string name="pref_drive_sync_preview">Preview sync</string>
+    <string name="pref_drive_sync_full_rescan">Read every file again (full rescan)</string>
+    <string name="pref_drive_sync_scanning">Reading the notes folder… %1$d files so far</string>
+    <string name="pref_drive_sync_found">Files %1$d (%2$s) · notes %3$d · canvases %4$d · PDFs %5$d · sidecar %6$d · other items left alone %7$d</string>
+    <string name="pref_drive_sync_hashed">Read through %1$d, answered from the hash cache %2$d.</string>
+    <string name="pref_drive_sync_first">Nothing has been synced from this folder yet, so all of it would go up: %1$d files, %2$s. If the Drive folder already holds another device’s notes, the first real sync will decide differently where the two meet.</string>
+    <string name="pref_drive_sync_plan">Would upload %1$d new and %2$d changed (%3$s), move %4$d, and trash %5$d in Drive that were deleted here. Already agreeing: %6$d.</string>
+    <string name="pref_drive_sync_quiet">This folder already agrees with the last sync; there is nothing to send.</string>
+    <string name="pref_drive_sync_refused">A sync would stop and do nothing: %1$s. Check this is the notes folder you mean before going any further.</string>
+    <string name="pref_drive_sync_corrupt">The sync ledger on this device cannot be believed, so nothing was planned against it and it was left exactly as found: %1$s</string>
+    <string name="pref_drive_sync_failed">The notes folder could not be read whole, so nothing was planned from part of it: %1$s</string>
+    <string name="pref_drive_sync_cache_not_saved">The hash cache could not be remembered, so the next preview will read the files again.</string>
+    <string name="pref_drive_sync_action_new">Upload new — %1$s</string>
+    <string name="pref_drive_sync_action_changed">Upload changed — %1$s</string>
+    <string name="pref_drive_sync_action_move">Move — %1$s → %2$s</string>
+    <string name="pref_drive_sync_action_trash">Trash in Drive — %1$s</string>
+    <string name="pref_drive_sync_more">…and %1$d more</string>
 </resources>
