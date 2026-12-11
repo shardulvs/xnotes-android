@@ -30,6 +30,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -46,6 +47,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.width
@@ -377,6 +379,7 @@ class EditorActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EditorScreen(
     editor: Editor,
@@ -1090,12 +1093,16 @@ private fun EditorScreen(
     }
 
     // In fullscreen the window runs edge to edge and the swipe-in system bars are transient, so
-    // zero the content insets: otherwise their inset animates 0 -> N -> 0 and resizes the canvas,
-    // forcing a re-render every time the bars hide. Non-fullscreen keeps the normal bar insets.
+    // the live insets would animate 0 -> N -> 0 and resize the canvas every time the bars hide.
+    // The status bar's room is kept anyway, read ignoring visibility so it never moves: hidden,
+    // its strip is still the system's — the swipe that brings the notifications down starts
+    // there — and a bar docked along the top in it has its buttons under that gesture (on a
+    // Pad 8 Pro the strip is 90px, most of a regular toolbar). The other edges stay the
+    // canvas's. Non-fullscreen keeps the normal bar insets.
     // A DOCKED keyboard lifts only the open panes (the bottom format bar rides right above it) and
     // the snackbar; Home stays put and the keyboard slides over it. A floating keyboard reports no
     // inset. Insets are consumed below so inner imePadding only adds what the bars don't cover.
-    val contentInsets = if (fullscreen) WindowInsets(0, 0, 0, 0) else WindowInsets.systemBars
+    val contentInsets = if (fullscreen) WindowInsets.statusBarsIgnoringVisibility else WindowInsets.systemBars
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar, Modifier.windowInsetsPadding(WindowInsets.ime.exclude(contentInsets))) },
         contentWindowInsets = contentInsets,
