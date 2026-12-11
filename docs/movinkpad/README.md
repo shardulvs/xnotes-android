@@ -67,6 +67,7 @@
 - 2026-11-24 [主线测试版 test16：点选图层不再等待](test-builds/master-test16-2026-11-24.md)
 - 2026-11-26 [Zotero 测试版 test1](test-builds/zotero-test1-2026-11-26.md)
 - 2026-11-26 [Zotero 测试版 test2：分类侧栏与按分类存放](test-builds/zotero-test2-2026-11-26.md)
+- 2026-12-11 [主线测试版 test20：上游 0.9.12、0.9.13 合并](test-builds/master-test20-2026-12-11.md)
 
 ## 编辑器（`editor/`）
 
