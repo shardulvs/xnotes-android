@@ -106,6 +106,12 @@ class OpenTabs internal constructor(private val app: Editor) {
     fun sync() {
         val shown = shownPanes().map { (pane, uri) -> pane to tabOf(pane, uri).id }
         var s = strip
+        closing?.let { id ->
+            if (shown.none { it.second == id }) {
+                closing = null
+                if (id in s) { remember(id); s = s.close(listOf(id)) }
+            }
+        }
         when (shown.size) {
             0 -> s = s.copy(a = null, b = null, focusB = false)
             1 -> {
@@ -179,6 +185,7 @@ class OpenTabs internal constructor(private val app: Editor) {
 
     /** Makes the panes show what [next] says, through [host]; the strip follows the panes once they do. */
     private fun realize(next: TabStrip) {
+        closing = null
         val want = next.shown.mapNotNull { tabs[it]?.uri }
         val have = shownPanes().map { it.second }
         // The order and pairs change now; what is on screen only once the panes show it, so a
@@ -213,7 +220,8 @@ class OpenTabs internal constructor(private val app: Editor) {
     /**
      * Closes [ids]. Off screen they just go. One on screen gives way in place: in a split its pane
      * closes and the other fills the window; alone, the tab beside it opens where it was, and the
-     * last one closes to Home. Unsaved edits are asked about by [host] first.
+     * last one closes to Home. Unsaved edits are asked about by [host] first, so that tab leaves the
+     * strip only once its pane has let the file go ([closing]); cancelled, it stays.
      */
     fun close(ids: Collection<Long>) {
         val gone = ids.filter { it in strip }
@@ -223,16 +231,28 @@ class OpenTabs internal constructor(private val app: Editor) {
         strip = strip.close(hidden).copy(a = strip.a, b = strip.b, focusB = strip.focusB)
         forgetClosed()
         val id = shown.firstOrNull() ?: return
+        if (closing == id) return
         val pane = paneOf(id) ?: return
-        remember(id)
-        val next = strip.close(listOf(id))
-        val nextUri = next.a?.let { tabs[it]?.uri }
-        val split = app.inSplit
-        strip = next.copy(a = strip.a, b = strip.b, focusB = strip.focusB)
+        closing = id
+        val nextUri = strip.close(listOf(id)).a?.let { tabs[it]?.uri }
         when {
-            split || nextUri == null -> host?.closePane(pane)
+            app.inSplit || nextUri == null -> host?.closePane(pane)
             else -> host?.openOnly(nextUri)
         }
+    }
+
+    /** A pane's own ✕: its file closes and its tab with it, as closing the tab does. */
+    fun closePane(pane: Editor) {
+        val id = pane.visibleDocumentUri?.let { tabFor(it) }?.id?.takeIf { it in strip }
+        if (id != null) close(listOf(id)) else host?.closePane(pane)
+    }
+
+    /** The tab on screen being closed, until its pane lets its file go; any other tab command drops it. */
+    private var closing: Long? = null
+
+    /** Closing the tab on screen was cancelled at the unsaved-edits question: it stays. */
+    fun closeStopped() {
+        closing = null
     }
 
     /** Shows tab [id], then hands [then] the pane it is in once it shows. */

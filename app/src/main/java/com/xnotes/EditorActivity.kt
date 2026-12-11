@@ -899,11 +899,11 @@ private fun EditorScreen(
             else->action()
         }
     }
-    fun guarded(target:Editor=editor.active,onDiscard:(Editor.OpenDiscard)->Unit={},action:()->Unit)=
-        guardOne(target,onDiscard,{},null,{true},action)
+    fun guarded(target:Editor=editor.active,onDiscard:(Editor.OpenDiscard)->Unit={},onStopped:(NativeActionStop)->Unit={},action:()->Unit)=
+        guardOne(target,onDiscard,onStopped,null,{true},action)
 
     /** Run [action] once every open pane has settled its unsaved changes, prompting one at a time. */
-    fun guardedAll(action: (Set<Editor.OpenDiscard>) -> Unit) {
+    fun guardedAll(onStopped: (NativeActionStop) -> Unit = {}, action: (Set<Editor.OpenDiscard>) -> Unit) {
         editor.openPanes.filter { !it.canvasOpen }.forEach { it.commitText(); it.flowText.endSession() }
         val panes = editor.openPanes.map { it.documentOwner }.distinct()
         // This set is local to one guard sequence. Only an actual Discard button click adds an
@@ -911,7 +911,7 @@ private fun EditorScreen(
         val explicitlyDiscarded = mutableSetOf<Editor.OpenDiscard>()
         fun step(i: Int) {
             if (i >= panes.size) action(explicitlyDiscarded.toSet())
-            else guarded(panes[i], onDiscard = { explicitlyDiscarded.add(it) }) { step(i + 1) }
+            else guarded(panes[i], onDiscard = { explicitlyDiscarded.add(it) }, onStopped = onStopped) { step(i + 1) }
         }
         step(0)
     }
@@ -1161,10 +1161,10 @@ private fun EditorScreen(
     }
 
     /** Closes [pane] outright, asking about unsaved edits: the other pane of a split fills the window, a lone one goes Home. */
-    fun closeTabPane(pane: Editor) {
-        if (editor.openPanes.any { it.stylusInContact }) return
+    fun closeTabPane(pane: Editor, onStopped: (NativeActionStop) -> Unit = {}) {
+        if (editor.openPanes.any { it.stylusInContact }) { onStopped(NativeActionStop.CHANGED); return }
         val close = { editor.closePane(pane); homeFocus = paneHomes.keys.firstOrNull() }
-        if (pane.isSharedView) close() else guarded(pane) { close() }
+        if (pane.isSharedView) close() else guarded(pane, onStopped = onStopped) { close() }
     }
 
     fun openNativeSplit(operation:Any=Any(),capturedHost:(()->Boolean)?=null,prepare:suspend (()->Boolean,
@@ -1687,9 +1687,9 @@ private fun EditorScreen(
                 onOpenBackstage = { pane ->
                     closeEditorPane(pane)
                 },
-                // With tabs a pane's ✕ takes it out of the split, its tab kept; without, it shows the pane's file list.
+                // With tabs a pane's ✕ closes its file and its tab; without, it shows the pane's file list.
                 onClosePane = { pane ->
-                    if (editor.tabs.enabled) closeTabPane(pane) else closeEditorPane(pane)
+                    if (editor.tabs.enabled) editor.tabs.closePane(pane) else closeEditorPane(pane)
                 },
                 onSplitDocument = { pane ->
                     if (!editor.inSplit && !pane.stylusInContact) {
@@ -1781,9 +1781,9 @@ private fun EditorScreen(
             // The tabs open and close files the way Home and a pane's ✕ do, and follow what the panes show.
             SideEffect {
                 editor.tabs.host = object : com.xnotes.ui.OpenTabs.Host {
-                    override fun openOnly(uri: String) = guardedAll { discarded -> openTreeFile(uri, discarded) }
+                    override fun openOnly(uri: String) = guardedAll(onStopped = { editor.tabs.closeStopped() }) { discarded -> openTreeFile(uri, discarded) }
                     override fun openPair(first: String, second: String) = openSplit(first, second)
-                    override fun closePane(pane: Editor) = closeTabPane(pane)
+                    override fun closePane(pane: Editor) = closeTabPane(pane) { editor.tabs.closeStopped() }
                     override fun showHome() = actions.onMainMenu()
                 }
             }
@@ -1798,6 +1798,11 @@ private fun EditorScreen(
             // menu is actually composed below; otherwise the canvas's own paper cover takes over.
             val canvasOpening = paneHomes.isEmpty() &&
                 editor.openPanes.any { it.canvasOpen && it.infinite.opening }
+            // Only an open made from Home keeps Home in view; one in place of a document (a tab
+            // switched to, a pane's file replaced) shows blank paper instead of flashing Home.
+            var openedFromMenu by remember { mutableStateOf(mainMenu) }
+            if (!canvasOpening) SideEffect { openedFromMenu = mainMenu }
+            val paperUnder = canvasOpening && !openedFromMenu
             // Preferences can hold the screen awake while a note or canvas is on it.
             val keepAwake = remember(editor.prefsVersion) { editor.preferences.keepScreenOn } &&
                 !mainMenu && editor.openPanes.isNotEmpty()
@@ -1813,6 +1818,7 @@ private fun EditorScreen(
             if (stripUp) com.xnotes.ui.TabBar(editor, tabBar, onClose = { tabs.close(it) })
             Box(
                 Modifier.weight(1f).fillMaxWidth()
+                    .then(if (paperUnder) Modifier.background(com.xnotes.ui.theme.LocalPalette.current.bg.toComposeColor()) else Modifier)
                     .graphicsLayer(alpha = if (canvasOpening) 0f else 1f)
                     .then(if (canvasOpening) Modifier.pointerInput(Unit) {
                         awaitPointerEventScope {
@@ -1822,7 +1828,6 @@ private fun EditorScreen(
                     } else Modifier),
             ) { CompositionLocalProvider(
                 com.xnotes.ui.LocalTabStripShown provides stripUp,
-                com.xnotes.ui.LocalClosePaneLabel provides if (tabs.enabled) R.string.tab_out_of_split else R.string.close_pane,
             ) { SplitHost(editor, actions, paneHomes.keys, onDocumentFocus = { homeFocus = null },
                 nativeFocusGeneration=nativeFocusGeneration) { pane ->
                 BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().background(com.xnotes.ui.theme.LocalPalette.current.bg.toComposeColor())) {

@@ -429,14 +429,11 @@ internal fun ToolbarIcon(
     }
 }
 
-/** What a pane's ✕ says it does: with tabs it takes the pane's tab out of the split, without it closes the pane. */
-internal val LocalClosePaneLabel = androidx.compose.runtime.staticCompositionLocalOf { R.string.close_pane }
-
-/** Closes this pane of a split, or takes its tab out of it, leaving the other to fill the window. Shown on both toolbars. */
+/** Closes this pane of a split, its file and its tab, leaving the other to fill the window. Shown on both toolbars. */
 @Composable
 internal fun ClosePaneButton(onClose: () -> Unit) {
     Rule()
-    ToolbarIcon(XnotesIcons.close, stringResource(LocalClosePaneLabel.current), onClick = onClose)
+    ToolbarIcon(XnotesIcons.close, stringResource(R.string.close_pane), onClick = onClose)
 }
 
 /** Whether the tab strip is up over this bar, naming the file, so the bar leaves its title out. */

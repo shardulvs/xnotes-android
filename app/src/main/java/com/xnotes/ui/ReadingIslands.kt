@@ -349,7 +349,7 @@ private fun GearIsland(
             }
             if (onClose != null) {
                 Separator()
-                ToolbarIcon(XnotesIcons.close, stringResource(LocalClosePaneLabel.current), onClick = onClose)
+                ToolbarIcon(XnotesIcons.close, stringResource(R.string.close_pane), onClick = onClose)
             }
         }
     }

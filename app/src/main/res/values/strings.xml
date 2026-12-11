@@ -334,7 +334,6 @@
     <string name="rename">Rename</string>
     <string name="cancel">Cancel</string>
     <string name="close_pane">Close this pane</string>
-    <string name="tab_out_of_split">Take this tab out of the split</string>
     <string name="tab_close">Close</string>
     <string name="tab_close_named">Close %1$s</string>
     <string name="tab_close_others">Close others</string>

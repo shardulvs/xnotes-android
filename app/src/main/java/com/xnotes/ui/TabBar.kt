@@ -56,7 +56,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -100,11 +99,8 @@ private val GLIDE = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 
 private val LAYOUT = StripLayout(start = 8f, gap = 4f, pairPad = 2f, minW = 60f, maxW = 320f)
 
-/** A tab is at least this wide while the strip has room, however short its title; past that they all shrink toward [StripLayout.minW]. */
-private const val ROOMY_W = 160f
-
-/** Air kept beside a title on top of its measured width, so rounding to whole pixels never cuts it short. */
-private const val TITLE_SLACK = 2f
+/** Every tab is this wide while the strip has room, whatever its title; a longer title ends in an ellipsis, and a crowded strip shrinks them toward [StripLayout.minW]. */
+private const val TAB_W = 200f
 
 private val TITLE = TextStyle(fontSize = TextSize.body, fontWeight = FontWeight.Medium)
 
@@ -169,7 +165,6 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
     val palette = LocalPalette.current
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
-    val measurer = rememberTextMeasurer()
     var renaming by remember { mutableStateOf<Editor?>(null) }
     var scroll by remember { mutableStateOf(0f) }
     // As in a browser: the strip is a step darker (or lighter, at night) than the toolbar, and the
@@ -192,18 +187,8 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
         val titles = strip.order.associateWith { tabs.titleOf(it) }
         val unsaved = strip.order.filter { tabs.needsSaving(it) }.toSet()
         val recording = strip.order.filter { tabs.recording(it) }.toSet()
-        val textW = remember(titles) {
-            titles.mapValues { (_, t) -> with(density) { kotlin.math.ceil(measurer.measure(t, TITLE).size.width.toDp().value) } }
-        }
-        fun natural(id: Long): Float {
-            var w = 38f + (textW[id] ?: 0f) + TITLE_SLACK
-            if (id in unsaved) w += 11f
-            if (id in recording) w += 17f
-            w += 19f // every tab's ✕, kept even while a drag hides it so nothing shifts
-            return w.coerceAtLeast(ROOMY_W)
-        }
         val all = strip.units()
-        val widths = LAYOUT.widths(all, ::natural, shown, width)
+        val widths = LAYOUT.widths(all, { TAB_W }, shown, width)
 
         // While a drag is on, its unit (or half) leaves the row and a gap opens where it would land.
         var units = all

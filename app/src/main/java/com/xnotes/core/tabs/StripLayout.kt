@@ -1,7 +1,7 @@
 package com.xnotes.core.tabs
 
 /**
- * Where the strip's tabs go across [width], in dp. Tabs hug their titles up to [maxW]; when they run
+ * Where the strip's tabs go across [width], in dp. Tabs take their natural width up to [maxW]; when they run
  * out of room the ones off screen shrink evenly, down to [minW], while the tabs on screen keep their
  * full width. A pair is drawn as one box around its two halves, [pairPad] wide on each side and
  * between them.
