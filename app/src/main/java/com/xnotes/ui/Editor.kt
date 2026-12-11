@@ -1027,6 +1027,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             if (res != null) {
                 if (infiniteOrNull?.document === doc) res.fork?.let { adoptCanvasFork(it) }
                 invalidateThumb(res.uri)
+                com.xnotes.sync.SyncScheduler.noteSaved(appContext) // Drive sync, once editing settles; see startNoteWrite
             } else if (wasDirty) {
                 doc.dirty = true // nothing was written; the edits are still unsaved, on screen or set aside
             }
@@ -4386,6 +4387,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                     refreshContent()
                 }
                 invalidateThumb(uri)
+                com.xnotes.sync.SyncScheduler.noteSaved(appContext) // see startNoteWrite
             } else {
                 if (wasDirty && state.document === doc) { doc.dirty = true; dirty = true }
                 message = appContext.getString(R.string.err_save_note)
@@ -6641,6 +6643,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                 if (state.document === doc) res.fork?.let { adoptNoteFork(it) }
                 invalidateThumb(res.uri) // file changed on disk; drop the stale tile so the grid re-renders it
                 com.xnotes.platform.PdfExports.kick() // nothing to do while the note is on screen, which holds its file
+                // Drive sync's whole contact with saving, here and at the canvas's, an explicit
+                // save's and a set-aside tab's write: a file landed, and whether anything may
+                // travel for it — connected, automatic, settled, on what network — is sync's
+                // to decide elsewhere. This queues at most one run a minute and a half after
+                // the writing stops, and does its bookkeeping off this thread.
+                com.xnotes.sync.SyncScheduler.noteSaved(appContext)
             } else if (wasDirty) {
                 doc.dirty = true // nothing was written; the edits are still unsaved, on screen or set aside
                 if (state.document === doc) dirty = true
@@ -10985,7 +10993,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         noteWriteJob = autosaveScope.launch {
             pending?.join()
             val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { writeNoteSafely(uri, snapshot) }
-            if (ok) invalidateThumb(uri) else {
+            if (ok) {
+                invalidateThumb(uri)
+                com.xnotes.sync.SyncScheduler.noteSaved(appContext) // see startNoteWrite
+            } else {
                 if (wasDirty) doc.dirty = true
                 message = appContext.getString(R.string.err_save_note)
             }

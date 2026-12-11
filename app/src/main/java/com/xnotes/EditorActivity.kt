@@ -157,6 +157,9 @@ class EditorActivity : ComponentActivity() {
     // cutout); this activity just applies it to the window. Fullscreen draws edge to edge and lets
     // the swipe-in transient bars overlay (no resize), non-fullscreen insets under the bars.
     private var editor: Editor? = null
+    // What Drive sync may ask this activity's editor, once its tabs stand: which documents are
+    // open. Kept so destroying this activity takes away its own answer and not a newer one's.
+    private var syncOpenKeys: (() -> Set<String>)? = null
     // A PDF or markdown file handed to us by another app ("Open with" / Share); consumed once the editor is ready.
     private var pendingImport by mutableStateOf<Uri?>(null)
     // Whether the editor has composed; the first frame, and with it the system splash, waits for it.
@@ -205,6 +208,18 @@ class EditorActivity : ComponentActivity() {
                 ed.tabs.restore() // every tab back unloaded, under Home
                 ed.adoptLaunchSession(ed.tabs::adoptSession) // unsaved edits left on screen wait in their tab
                 ed.tabs.restored()
+                // Only now, with every tab back, may sync be told what is open — the strip's tabs
+                // and the panes named again, a recording's among them, as the preferences ask —
+                // and only now is coming to the front a moment it may sync in. Before this the
+                // process holds an editor half built, and nothing open would be a lie.
+                val openKeys = {
+                    ed.tabs.openKeys() +
+                        listOfNotNull(ed.shownUri, ed.secondary?.shownUri)
+                            .map { com.xnotes.platform.PdfExports.keyOf(it) }
+                }
+                syncOpenKeys = openKeys
+                com.xnotes.sync.SyncRunner.liveOpenKeys = openKeys
+                com.xnotes.sync.SyncScheduler.appForegrounded(context)
                 com.xnotes.platform.PdfExports.resume() // PDFs the last run left with pages behind, or half copied
                 val elapsed = android.os.SystemClock.uptimeMillis() - start
                 if (glitch && elapsed < MIN_LOADER_MS) delay(MIN_LOADER_MS - elapsed)
@@ -315,6 +330,13 @@ class EditorActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        // No editor stands in this process from here, and sync should be told so rather than
+        // go on asking a retired one what it had open; a worker then holds off only the tab
+        // sessions on disk, which is the truth of a process with nothing in memory.
+        if (com.xnotes.sync.SyncRunner.liveOpenKeys === syncOpenKeys) {
+            com.xnotes.sync.SyncRunner.liveOpenKeys = null
+        }
+        syncOpenKeys = null
         editor?.retire() // the next activity waits for the saves this one began on pause
         super.onDestroy()
     }
@@ -323,6 +345,9 @@ class EditorActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         editor?.returnedToApp()
+        // Another device's notes, throttled and only where an editor stands to say what is
+        // open; on a cold start that is the call after the tabs are restored, not this one.
+        com.xnotes.sync.SyncScheduler.appForegrounded(this)
     }
 
     override fun onStop() {

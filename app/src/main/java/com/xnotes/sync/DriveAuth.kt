@@ -81,6 +81,51 @@ data class DriveConnection(
     /** Drive held more than one folder of this app's, and the oldest was taken. Said, not hidden. */
     val multipleRoots: Boolean = false,
     val lastSync: LastSync? = null,
+    /**
+     * Whether sync may start on its own — after editing settles, when the app comes to the
+     * front, and on WorkManager's slow period. On by default, but only ever read where a
+     * connection stands, and [AutoSyncPolicy] still will not let it make a library's first
+     * sync: connecting an account is not yet having seen what syncing this folder does.
+     */
+    val autoSync: Boolean = true,
+    /**
+     * Automatic sync only on an unmetered connection. Off by default: the tablet this is used
+     * on writes lectures on whatever network the room has, a note's ink is small, and a sync
+     * silently waiting for Wi-Fi all day is the failure this feature exists to end. What makes
+     * the setting worth having is the other kind of file — Drive takes whole files only, so a
+     * large PDF note or one carrying a lecture recording travels entire each time it changes,
+     * and on a counted connection somebody may rather that waited until home. A sync asked
+     * for by hand ignores it either way.
+     */
+    val wifiOnly: Boolean = false,
+    /**
+     * Google wants the grant granted again, found by a sync that had nobody in front of it to
+     * ask. Kept so the settings can say so at the next visit and automatic sync can stop
+     * asking Play services for a token it has already said needs a person; cleared by the
+     * next sync that gets one.
+     */
+    val needsReauthorization: Boolean = false,
+    /**
+     * The mass-deletion guard's refusal, in the planner's words with its numbers, and when it
+     * refused. An automatic sync never overrules the guard — only the explicit word in the
+     * settings does — so a refusal nobody was watching has to stand here until somebody is,
+     * and the stamp is what quiets automatic sync for an hour rather than refusing every save.
+     */
+    val guardRefusal: String? = null,
+    val guardRefusedAt: Long = 0L,
+    /**
+     * When a sync of any kind was last attempted, put down before it starts so a process
+     * killed halfway through still counts. The foregrounding throttle is counted from here.
+     */
+    val lastAttemptAt: Long = 0L,
+    /**
+     * The last automatic sync that failed whole, and when. A sync that fails quietly is worse
+     * than one that was never offered, and an automatic one has nobody watching by definition,
+     * so its failure waits in the settings beside the last success. Cleared by any sync that
+     * finishes, by hand or otherwise, because by then it is history rather than the state.
+     */
+    val lastAutoError: String? = null,
+    val lastAutoErrorAt: Long = 0L,
 )
 
 /** The last sync that finished, in the counts the settings screen shows between syncs. */
@@ -135,17 +180,39 @@ class DriveConnectionStore(syncDir: File) {
                     failures = held.optInt("failures"),
                 ).takeIf { it.at > 0L }
             },
+            // A connection written before automatic sync existed holds none of these, and the
+            // defaults are the ones a fresh connection gets: automatic on, any network, and
+            // nothing standing against it. Its library has a last sync or it does not, which
+            // is what actually decides whether anything may start on its own.
+            autoSync = obj.optBoolean("auto_sync", true),
+            wifiOnly = obj.optBoolean("wifi_only", false),
+            needsReauthorization = obj.optBoolean("needs_reauthorization", false),
+            guardRefusal = obj.optString("guard_refusal").ifEmpty { null },
+            guardRefusedAt = obj.optLong("guard_refused_at"),
+            lastAttemptAt = obj.optLong("last_attempt_at"),
+            lastAutoError = obj.optString("last_auto_error").ifEmpty { null },
+            lastAutoErrorAt = obj.optLong("last_auto_error_at"),
         )
     }
 
     fun save(connection: DriveConnection) {
         val obj = JSONObject()
-            .put("version", 1)
+            .put("version", 2)
             .put("account", connection.account)
             .put("drive_root_id", connection.driveRootId)
             .put("drive_root_name", connection.driveRootName)
             .put("local_root", connection.localRoot)
             .put("multiple_roots", connection.multipleRoots)
+            .put("auto_sync", connection.autoSync)
+            .put("wifi_only", connection.wifiOnly)
+            .put("needs_reauthorization", connection.needsReauthorization)
+            .put("guard_refused_at", connection.guardRefusedAt)
+            .put("last_attempt_at", connection.lastAttemptAt)
+            .put("last_auto_error_at", connection.lastAutoErrorAt)
+        // Absent rather than empty where nothing stands, so reading one back needs no opinion
+        // about what an empty refusal would mean. No token is written here, or anywhere.
+        connection.guardRefusal?.let { obj.put("guard_refusal", it) }
+        connection.lastAutoError?.let { obj.put("last_auto_error", it) }
         connection.lastSync?.let { held ->
             obj.put(
                 "last_sync",

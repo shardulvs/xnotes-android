@@ -14,12 +14,16 @@ there, and with Drive sync never connected, nothing in the app opens a network c
 inside your note. If you sync that note, the recording travels with it, because it is part of
 the same file.
 
-**Google Drive sync (optional, and by hand for now).** If you connect a Google account in
-Preferences and ask it to sync, xnotes copies the notes folder you chose — notes with their
-recordings inside them, canvases, PDFs, and the colours, pins, templates and trash kept beside
-them — into a folder of its own in your Google Drive (called `XNotes` when it is first made),
-and brings back changes made on your other devices. Nothing travels until you ask, and nothing
-goes anywhere but your own Drive.
+**Google Drive sync (optional).** If you connect a Google account in Preferences, xnotes
+copies the notes folder you chose — notes with their recordings inside them, canvases, PDFs,
+and the colours, pins, templates and trash kept beside them — into a folder of its own in your
+Google Drive (called `XNotes` when it is first made), and brings back changes made on your
+other devices. The first sync of a folder is one you ask for; after that, unless you turn
+automatic sync off in Preferences, it also syncs on its own — after editing settles, when the
+app comes to the front, and every few hours in the background where the system allows it,
+on Wi-Fi only if you ask for that. An automatic sync never carries out a deletion of most of
+the library: it stops and leaves the question in Preferences. Nothing goes anywhere but your
+own Drive, and with no account connected nothing travels at all.
 
 It asks Google for one permission, `drive.file`: access only to the files this app creates. It
 cannot see anything else in your Drive, including files you put into that folder yourself in

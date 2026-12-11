@@ -1,6 +1,5 @@
 package com.xnotes.sync
 
-import android.os.Build
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -15,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,15 +35,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.DateFormat
-import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 /**
  * The Google Drive section of the preferences, kept in the sync package so the pane itself
- * gains a title and one call. Connecting, syncing by hand, and the preview that came before
- * either; automatic sync is a later slice, and the section says syncing is by hand for now
- * rather than letting a connected account imply otherwise.
+ * gains a title and one call. Connecting, syncing by hand, whether sync may also start on its
+ * own and on what network, and the preview that came before any of it.
+ *
+ * This section is also where automatic sync answers for itself, since a worker has nobody to
+ * tell: a grant found to need granting again, the guard's refusal with its numbers, and the
+ * last automatic failure all stand here until a sync settles them. There is no mark on Home
+ * for any of it, deliberately — the editor is upstream's and eleven thousand lines of it, a
+ * badge would be one more thread through it to keep following, and nothing automatic sync
+ * leaves standing is urgent in the way a badge claims: the notes are safe on this device, and
+ * the settings are where the settling is done anyway.
  *
  * What is shown is the whole state, because a sync that fails quietly is worse than one that
  * was never offered: whose Drive, which folder there, when it last finished and in what counts,
@@ -78,6 +83,11 @@ fun DriveSyncPreferences(browseRoot: String?, openDocumentKeys: () -> Set<String
     val syncDir = remember(appContext) { File(appContext.filesDir, "sync") }
     val store = remember(syncDir) { DriveConnectionStore(syncDir) }
     var connection by remember(store) { mutableStateOf(store.load()) }
+    // A sync travelling now, by hand or on its own: the section says so, offers no second one,
+    // and reads the connection again when it ends, so a worker that finished while somebody
+    // was looking at this screen is not described by what stood before it started.
+    val syncRunning by SyncRunner.running.collectAsState()
+    LaunchedEffect(syncRunning) { if (!syncRunning) connection = store.load() }
 
     var fullRescan by remember(browseRoot) { mutableStateOf(false) }
     // Not keyed by the folder, unlike everything shown below: a sync still running is still
@@ -134,6 +144,7 @@ fun DriveSyncPreferences(browseRoot: String?, openDocumentKeys: () -> Set<String
                 ).also { store.save(it) }
             }
             needsReauthorization = false
+            SyncScheduler.settingsChanged(appContext)
         } catch (e: CancellationException) {
             throw e
         } catch (e: DriveAuthException) {
@@ -148,33 +159,25 @@ fun DriveSyncPreferences(browseRoot: String?, openDocumentKeys: () -> Set<String
 
     suspend fun runSync(held: DriveConnection, token: String, allowMassDeletion: Boolean) {
         // Asked here, on the main thread, at the moment the sync starts: the tabs open now are
-        // the notes held off, a recording's among them.
+        // the notes held off, a recording's among them. The sync itself goes through the one
+        // door automatic sync uses, so the two can never travel one library at once, and what
+        // it ends as — counts, a refusal, a grant gone — is written down there.
         val protectedKeys = openDocumentKeys()
-        val rescan = fullRescan
         try {
-            val done = withContext(Dispatchers.IO) {
-                SyncEngine(
-                    local = SafLocalFiles(appContext.contentResolver, root),
-                    remote = clientFor(held.account, token),
-                    ledger = SyncLedger(syncDir, SyncLedgerKey(held.account, root, held.driveRootId)),
-                    tempDir = File(appContext.cacheDir, "sync"),
-                ).sync(
-                    SyncOptions(
-                        driveRootId = held.driveRootId,
-                        fullRescan = rescan,
-                        allowMassDeletion = allowMassDeletion,
-                        protectedKeys = protectedKeys,
-                        dateLabel = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date()),
-                        deviceLabel = Build.MODEL ?: "this device",
-                        onProgress = { progress = it },
-                    ),
-                )
-            }
+            val done = SyncRunner.manual(
+                context = appContext,
+                connection = held,
+                token = token,
+                allowMassDeletion = allowMassDeletion,
+                fullRescan = fullRescan,
+                protectedKeys = protectedKeys,
+                onProgress = { progress = it },
+            )
+            connection = store.load() ?: held
             when (done) {
                 is SyncOutcome.Done -> {
                     report = done.report
                     needsReauthorization = false
-                    connection = held.copy(lastSync = LastSync(done.report)).also { store.save(it) }
                 }
                 is SyncOutcome.Refused -> {
                     refused = done.reason
@@ -239,6 +242,18 @@ fun DriveSyncPreferences(browseRoot: String?, openDocumentKeys: () -> Set<String
         }
     }
 
+    /**
+     * A sync setting thrown: applied to the connection as it stands on disk rather than as this
+     * screen remembers it, so a worker that recorded something meanwhile is not overwritten by
+     * a toggle, and the queue is told at once — off cancels what stands queued, Wi-Fi only is
+     * the constraint the next period waits under.
+     */
+    fun changeConnection(change: (DriveConnection) -> DriveConnection) {
+        val held = store.load() ?: return
+        connection = change(held).also { store.save(it) }
+        SyncScheduler.settingsChanged(appContext)
+    }
+
     fun begin() {
         working = true
         failure = null
@@ -289,7 +304,31 @@ fun DriveSyncPreferences(browseRoot: String?, openDocumentKeys: () -> Set<String
                 } ?: stringResource(R.string.pref_drive_sync_never),
                 color = dim, fontSize = 12.sp,
             )
-            Text(stringResource(R.string.pref_drive_sync_manual), color = dim, fontSize = 12.sp)
+            SyncCheckRow(
+                label = stringResource(R.string.pref_drive_sync_auto),
+                checked = held.autoSync,
+                enabled = !working,
+            ) { on -> changeConnection { it.copy(autoSync = on) } }
+            SyncCheckRow(
+                label = stringResource(R.string.pref_drive_sync_wifi_only),
+                checked = held.wifiOnly,
+                enabled = !working && held.autoSync,
+            ) { on -> changeConnection { it.copy(wifiOnly = on) } }
+            Text(stringResource(R.string.pref_drive_sync_auto_help), color = dim, fontSize = 12.sp)
+            if (syncRunning && !working && scanning == null) {
+                Text(stringResource(R.string.pref_drive_sync_running), color = dim, fontSize = 12.sp)
+            }
+            held.lastAutoError?.let { reason ->
+                Text(
+                    stringResource(
+                        R.string.pref_drive_sync_auto_failed,
+                        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                            .format(Date(held.lastAutoErrorAt)),
+                        reason,
+                    ),
+                    color = bright, fontSize = 12.sp,
+                )
+            }
             if (held.localRoot != root) {
                 // Another notes folder is another library. Pouring it into this Drive folder
                 // because the account happened to still be connected is not a thing sync does
@@ -297,9 +336,17 @@ fun DriveSyncPreferences(browseRoot: String?, openDocumentKeys: () -> Set<String
                 Text(stringResource(R.string.pref_drive_sync_other_folder), color = bright, fontSize = 12.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(
-                        enabled = !working,
+                        enabled = !working && !syncRunning,
                         onClick = {
-                            connection = held.copy(localRoot = root, lastSync = null).also { store.save(it) }
+                            // Another library, so nothing the old one left standing — a refusal,
+                            // a failure, an attempt — is said about this one, and with no last
+                            // sync its first is by hand like any folder's.
+                            connection = held.copy(
+                                localRoot = root, lastSync = null,
+                                guardRefusal = null, guardRefusedAt = 0L, lastAttemptAt = 0L,
+                                lastAutoError = null, lastAutoErrorAt = 0L,
+                            ).also { store.save(it) }
+                            SyncScheduler.settingsChanged(appContext)
                             report = null
                             failure = null
                             refused = null
@@ -309,7 +356,7 @@ fun DriveSyncPreferences(browseRoot: String?, openDocumentKeys: () -> Set<String
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     TextButton(
-                        enabled = !working && scanning == null,
+                        enabled = !working && !syncRunning && scanning == null,
                         onClick = {
                             begin()
                             scope.launch {
@@ -330,19 +377,21 @@ fun DriveSyncPreferences(browseRoot: String?, openDocumentKeys: () -> Set<String
                     }
                 }
             }
-            if (needsReauthorization) {
+            // Standing from an automatic sync nobody was watching, or found by one just now:
+            // the same words either way, and Sync now is what settles both.
+            if (needsReauthorization || held.needsReauthorization) {
                 Text(stringResource(R.string.pref_drive_sync_needs_reauthorization), color = bright, fontSize = 12.sp)
             }
-            refused?.let { reason ->
+            (refused ?: held.guardRefusal)?.let { reason ->
                 Text(stringResource(R.string.pref_drive_sync_guard, reason), color = bright, fontSize = 12.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!confirmRefused) {
-                        TextButton(enabled = !working, onClick = { confirmRefused = true }) {
+                        TextButton(enabled = !working && !syncRunning, onClick = { confirmRefused = true }) {
                             Text(stringResource(R.string.pref_drive_sync_anyway), fontSize = 13.sp)
                         }
                     } else {
                         TextButton(
-                            enabled = !working,
+                            enabled = !working && !syncRunning,
                             onClick = {
                                 begin()
                                 scope.launch {
@@ -352,7 +401,16 @@ fun DriveSyncPreferences(browseRoot: String?, openDocumentKeys: () -> Set<String
                                 }
                             },
                         ) { Text(stringResource(R.string.pref_drive_sync_anyway_confirm), fontSize = 13.sp) }
-                        TextButton(enabled = !working, onClick = { confirmRefused = false; refused = null }) {
+                        TextButton(
+                            enabled = !working,
+                            onClick = {
+                                confirmRefused = false
+                                refused = null
+                                // The words are dismissed; the stamp stands, so automatic sync
+                                // still waits out its hour before it may refuse and say so again.
+                                changeConnection { it.copy(guardRefusal = null) }
+                            },
+                        ) {
                             Text(stringResource(R.string.cancel), fontSize = 13.sp)
                         }
                     }
@@ -360,17 +418,18 @@ fun DriveSyncPreferences(browseRoot: String?, openDocumentKeys: () -> Set<String
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!confirmDisconnect) {
-                    TextButton(enabled = !working, onClick = { confirmDisconnect = true }) {
+                    TextButton(enabled = !working && !syncRunning, onClick = { confirmDisconnect = true }) {
                         Text(stringResource(R.string.pref_drive_sync_disconnect), fontSize = 13.sp)
                     }
                 } else {
                     TextButton(
-                        enabled = !working,
+                        enabled = !working && !syncRunning,
                         onClick = {
                             working = true
                             scope.launch {
                                 withContext(Dispatchers.IO) { auth.disconnect(held.account) }
                                 store.clear()
+                                SyncScheduler.settingsChanged(appContext)
                                 connection = null
                                 report = null
                                 refused = null
@@ -410,7 +469,7 @@ fun DriveSyncPreferences(browseRoot: String?, openDocumentKeys: () -> Set<String
     Text(stringResource(R.string.pref_drive_sync_preview_help), color = dim, fontSize = 12.sp)
     Row(verticalAlignment = Alignment.CenterVertically) {
         TextButton(
-            enabled = scanning == null && !working,
+            enabled = scanning == null && !working && !syncRunning,
             onClick = {
                 scanning = 0
                 outcome = null
@@ -424,9 +483,15 @@ fun DriveSyncPreferences(browseRoot: String?, openDocumentKeys: () -> Set<String
                 }
                 scope.launch {
                     try {
-                        outcome = withContext(Dispatchers.IO) {
-                            runDryRun(appContext.contentResolver, syncDir, root, rescan, key) { files ->
-                                scanning = files
+                        // Under the sync lock, though nothing travels: a preview puts its hash
+                        // cache down in the ledger, and a worker travelling the same library at
+                        // that moment would have its own ledger written over by a scan made
+                        // before it landed anything.
+                        outcome = SyncRunner.exclusively {
+                            withContext(Dispatchers.IO) {
+                                runDryRun(appContext.contentResolver, syncDir, root, rescan, key) { files ->
+                                    scanning = files
+                                }
                             }
                         }
                     } catch (e: CancellationException) {
@@ -469,6 +534,23 @@ fun DriveSyncPreferences(browseRoot: String?, openDocumentKeys: () -> Set<String
                 Text(stringResource(R.string.pref_drive_sync_cache_not_saved), color = dim, fontSize = 12.sp)
             }
         }
+    }
+}
+
+/**
+ * A sync setting as a row that can be tapped anywhere, in the shape the rest of the preferences
+ * use. The settings are this section's own, so the row is too rather than the pane's being
+ * reached into for.
+ */
+@Composable
+private fun SyncCheckRow(label: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.clickable(enabled = enabled) { onChange(!checked) },
+    ) {
+        Checkbox(checked = checked, onCheckedChange = onChange, enabled = enabled)
+        Spacer(Modifier.width(2.dp))
+        Text(label, color = LocalPalette.current.text.toComposeColor(), fontSize = 14.sp)
     }
 }
 

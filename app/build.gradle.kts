@@ -174,14 +174,17 @@ dependencies {
     implementation(libs.latex.renderer)
     implementation(libs.bundles.commonmark)
     // Drive sync: who is syncing, and the hour-long permission to. The Drive calls themselves
-    // are REST over HttpURLConnection (sync/DriveClient.kt), so no Google API client, no HTTP
-    // stack and no WorkManager arrive with these; automatic sync is a later slice and will
-    // bring its own dependency when it does. Play services is proprietary, which is one more
-    // reason this fork is not the F-Droid build (see README).
+    // are REST over HttpURLConnection (sync/DriveClient.kt), so no Google API client and no
+    // HTTP stack arrive with these. Play services is proprietary, which is one more reason this
+    // fork is not the F-Droid build (see README).
     implementation(libs.play.services.auth)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
     implementation(libs.google.id)
+    // Automatic sync's queue, and the only thing it brings: a save settling and a slow period,
+    // both waiting for a network and a battery that is not low (sync/SyncWorker.kt). Its
+    // manifest brings the boot and wake permissions that queue needs to survive a restart.
+    implementation(libs.androidx.work.runtime.ktx)
     debugImplementation(libs.androidx.ui.tooling)
 
     testImplementation(libs.junit)

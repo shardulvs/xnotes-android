@@ -48,7 +48,15 @@ of the library stops and asks instead. Notes open in a tab — recording include
 from downloads and deletions, and transfers resume rather than restart, which is what a lecture
 recording needs.
 
-The limits, plainly: syncing is **by hand for now** (automatic sync is a later slice); empty
+Automatic sync, on unless turned off in Preferences, runs after editing settles for a minute
+and a half, when the app comes to the front, and every six hours in the background where the
+system allows it — some devices sit on background work, so the first two are the ones to rely
+on. It can be held to unmetered networks, it never makes a folder's first sync, and it never
+overrules the mass-deletion guard: a refusal, a grant Google wants granted again, and a
+failure all stand in Preferences until settled there.
+
+The limits, plainly: a background worker gets about ten minutes from the system, so a single
+file too large to travel in that time needs the app open; empty
 folders do not travel, a folder arrives with the first note in it; the app asks Google only for
 `drive.file`, the files it creates itself, so it can see nothing else in your Drive and files
 you drop into the sync folder by hand will not appear; and Drive cannot take part of a file, so

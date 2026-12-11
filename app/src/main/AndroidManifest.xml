@@ -21,6 +21,11 @@
          own Drive. No account of ours, no analytics, no update check; with Drive never
          connected, nothing in the app opens a socket. See PRIVACY.md. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Whether there is a network at all, and whether it is a counted one, so an automatic
+         sync can wait for Wi-Fi where it was asked to and not fail noisily where there is
+         nothing to sync over. WorkManager's own manifest asks for this too; it is said here
+         because sync reads it directly. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- The apps that act on selected text ("Translate", "Search"), listed in a PDF text
          selection's menu; Android 11 and later hide them from apps that do not ask. -->

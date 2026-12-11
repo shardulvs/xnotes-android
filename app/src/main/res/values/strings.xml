@@ -1312,7 +1312,11 @@
     <string name="pref_drive_sync_multiple_roots">Drive holds more than one folder of this app’s; the oldest is the one being synced. The others were left exactly as they are.</string>
     <string name="pref_drive_sync_last">Last sync %1$s · uploaded %2$d · downloaded %3$d · conflicts %4$d · held off %5$d · failed %6$d</string>
     <string name="pref_drive_sync_never">Not synced yet. The first sync sends this folder up and brings down whatever another device already put there.</string>
-    <string name="pref_drive_sync_manual">Syncing is by hand for now — nothing travels until you ask. Empty folders do not travel yet either; a folder arrives with the first note in it. Drive has no way to send part of a file, so a large PDF note or one carrying a recording travels whole each time it changes.</string>
+    <string name="pref_drive_sync_auto">Sync automatically</string>
+    <string name="pref_drive_sync_auto_help">After editing settles for a minute and a half, when xnotes comes to the front, and every few hours in the background where the system allows it — some devices sit on background work, so the first two are the ones to rely on. The first sync of a folder is always by hand, so you see what it does once; a sync that would delete most of the library still stops and asks here rather than going ahead on its own; and notes open in a tab, recording included, are still held off from downloads and deletions. Empty folders do not travel yet either; a folder arrives with the first note in it. Drive has no way to send part of a file, so a large PDF note or one carrying a recording travels whole each time it changes.</string>
+    <string name="pref_drive_sync_wifi_only">Automatic sync only on Wi-Fi (unmetered)</string>
+    <string name="pref_drive_sync_auto_failed">The last automatic sync failed %1$s: %2$s. Nothing was lost by it, and the next one will try again; Sync now tries at once.</string>
+    <string name="pref_drive_sync_running">Syncing now…</string>
     <string name="pref_drive_sync_other_folder">This account was connected for a different notes folder, so nothing here will be poured into that library’s Drive folder on its own. Use this folder instead only if this is the library that Drive folder should hold; it keeps a ledger of its own either way.</string>
     <string name="pref_drive_sync_use_this_folder">Use this folder instead</string>
     <string name="pref_drive_sync_now">Sync now</string>

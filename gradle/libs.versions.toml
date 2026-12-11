@@ -18,6 +18,11 @@ commonmark = "0.30.1"
 playServicesAuth = "22.0.0"
 credentials = "1.6.0"
 googleId = "1.1.1" # 1.2.1 is Kotlin 2.4 metadata; this project is Kotlin 2.2
+# Automatic sync's queue. 2.11.2 (2026-03) rather than the current 2.12.0 (2026-09): the
+# September AndroidX wave moved to compileSdk 37 and Kotlin 2.4 metadata, and this project is
+# compileSdk 36, AGP 8.12.3 and Kotlin 2.2 — the same reason googleId above is held back.
+# 2.11.2 is the last line built for this toolchain, and nothing in 2.12 is wanted here.
+workManager = "2.11.2"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -52,6 +57,7 @@ play-services-auth = { group = "com.google.android.gms", name = "play-services-a
 androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
 androidx-credentials-play-services-auth = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }
 google-id = { group = "com.google.android.libraries.identity.googleid", name = "googleid", version.ref = "googleId" }
+androidx-work-runtime-ktx = { group = "androidx.work", name = "work-runtime-ktx", version.ref = "workManager" }
 
 [bundles]
 commonmark = [
