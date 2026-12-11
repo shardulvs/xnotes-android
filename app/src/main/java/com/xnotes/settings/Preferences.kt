@@ -12,7 +12,10 @@ import org.json.JSONObject
  * field falls back to its default if missing or malformed.
  */
 data class Preferences(
-    val uiAppearance: String = "system", // "system" (follows OS dark/light) | "dark" | "light" | "oled"
+    val uiAppearance: String = "system", // "system" (follows OS dark/light) | "dark" | "light" | "oled" | "aurora" | "aurora_light"
+    /** Whether Aurora's gradient drifts. On unless turned off; a live stroke and battery
+     *  saver still it either way. */
+    val auroraAnimation: Boolean = true,
     val materialMode: MaterialColourMode = MaterialColourMode.CUSTOM,
     val materialAccent: Rgba = DEFAULT_MATERIAL_ACCENT,
     val materialStyle: MaterialStyle = MaterialStyle.TONAL_SPOT,
@@ -64,6 +67,20 @@ data class Preferences(
     val stylusButtonTap: String = "none",
     /** Action mapped to a click of the second side button (Redmi's page down); "none" disables it. */
     val stylusButton2Tap: String = "none",
+    /** Action mapped to a Xiaomi Focus Pen Pro barrel double-press (195, delivered only while a
+     *  Pencil Engine session is held); pen/eraser unless changed, "none" disables it. */
+    val focusPenDoublePress: String = "pen_eraser",
+    /** Action mapped to a Focus Pen Pro slide up the barrel (196); the next ink colour unless changed. */
+    val focusPenSlideUp: String = "color_next",
+    /** Action mapped to a Focus Pen Pro slide down the barrel (197); the previous ink colour unless changed. */
+    val focusPenSlideDown: String = "color_previous",
+    /** Whether the slides' move from width steps to ink colours has been offered to saved settings
+     *  once; after that a width mapping is the user's own choice and stays. */
+    val focusPenSlideColourDefaultSeen: Boolean = true,
+    /** Whether the double-press's move from the previous-tool eraser toggle to pen/eraser
+     *  alone has been offered to saved settings once; after that a toggle mapping is the
+     *  user's own choice and stays. */
+    val focusPenDoublePressDefaultSeen: Boolean = true,
     /** Whether the volume keys turn pages in a note (up for the previous page, down for the next). */
     val volumeKeysTurnPages: Boolean = false,
     /** Horizontal margin (px) on each side of the page column; 0 ⇒ fit-width fills the screen. */
@@ -144,6 +161,7 @@ data class Preferences(
 
     fun toJson(): JSONObject = JSONObject()
         .put("ui_appearance", uiAppearance)
+        .put("aurora_animation", auroraAnimation)
         .put("hide_window_decoration", hideWindowDecoration)
         .put("page_color", pageColor?.let { Rgba.toHex(it) } ?: JSONObject.NULL)
         .put("page_template_pdf", pageTemplatePdf ?: JSONObject.NULL)
@@ -165,6 +183,11 @@ data class Preferences(
         .put("stylus_double_tap", stylusDoubleTap)
         .put("stylus_button_tap", stylusButtonTap)
         .put("stylus_button_2_tap", stylusButton2Tap)
+        .put("focus_pen_double_press", focusPenDoublePress)
+        .put("focus_pen_slide_up", focusPenSlideUp)
+        .put("focus_pen_slide_down", focusPenSlideDown)
+        .put("focus_pen_slide_colour_default", focusPenSlideColourDefaultSeen)
+        .put("focus_pen_double_press_default", focusPenDoublePressDefaultSeen)
         .put("volume_keys_turn_pages", volumeKeysTurnPages)
         .put("side_margin", sideMargin)
         .put("hide_page_borders", hidePageBorders)
@@ -255,11 +278,22 @@ data class Preferences(
         fun fromJson(o: JSONObject?): Preferences {
             if (o == null) return Preferences()
             val appearance = o.optString("ui_appearance", "system")
-                .let { if (it == "dark" || it == "light" || it == "oled") it else "system" }
+                .let { if (it in setOf("dark", "light", "oled", "aurora", "aurora_light")) it else "system" }
             val template = o.optString("default_template", "color").let { if (it == "pdf") "pdf" else "color" }
             val zoomLockPan = o.optString("zoom_lock_pan", "single").let { if (it == "double" || it == "none") it else "single" }
-            val tapActions = setOf("none", "undo", "redo", "toggle_pan", "toggle_eraser", "toggle_lasso", "toggle_previous", "hide_tabs", "debug")
+            val tapActions = setOf("none", "undo", "redo", "toggle_pan", "toggle_eraser", "toggle_lasso", "toggle_previous", "hide_tabs", "debug", "width_up", "width_down", "color_next", "color_previous", "pen_eraser")
             fun tapAction(key: String, default: String = "none") = o.optString(key, default).let { if (it in tapActions) it else default }
+            // The slides stepped the width when they first shipped and cycle the ink now. Settings
+            // saved with that untouched pair move over once; any other mapping, and a width pair
+            // chosen again afterwards (the marker is written either way), is kept as it stands.
+            val savedSlideUp = tapAction("focus_pen_slide_up", "color_next")
+            val savedSlideDown = tapAction("focus_pen_slide_down", "color_previous")
+            val slidesRecolour = !o.has("focus_pen_slide_colour_default") &&
+                savedSlideUp == "width_up" && savedSlideDown == "width_down"
+            // Likewise the double-press: it first shipped on the ordinary eraser toggle, which
+            // returns to the previous tool, and goes between the pen and the eraser alone now.
+            val savedDoublePress = tapAction("focus_pen_double_press", "pen_eraser")
+            val doublePressNarrows = !o.has("focus_pen_double_press_default") && savedDoublePress == "toggle_eraser"
             val legacySeed = Rgba.fromHex(o.optString("material_seed"))
             val legacyDual = o.optBoolean("material_dual_tone", false)
             val savedMode = o.optString("material_mode").takeIf { it == "system" || it == "single" || it == "dual" }
@@ -282,6 +316,7 @@ data class Preferences(
             }
             return Preferences(
                 uiAppearance = appearance,
+                auroraAnimation = o.optBoolean("aurora_animation", true),
                 materialMode = materialMode,
                 materialAccent = if (!singleTone) dualSeed
                 else Rgba.fromHex(o.optString("material_single_seed")) ?: legacySeed ?: SINGLE_TONE_ACCENT,
@@ -321,6 +356,11 @@ data class Preferences(
                 // Redmi's first button had its own setting before it became the first button's tap.
                 stylusButtonTap = tapAction("stylus_button_tap").takeIf { it != "none" } ?: tapAction("stylus_button_1_tap"),
                 stylusButton2Tap = tapAction("stylus_button_2_tap"),
+                focusPenDoublePress = if (doublePressNarrows) "pen_eraser" else savedDoublePress,
+                focusPenSlideUp = if (slidesRecolour) "color_next" else savedSlideUp,
+                focusPenSlideDown = if (slidesRecolour) "color_previous" else savedSlideDown,
+                focusPenSlideColourDefaultSeen = true,
+                focusPenDoublePressDefaultSeen = true,
                 volumeKeysTurnPages = o.optBoolean("volume_keys_turn_pages", false),
                 sideMargin = o.optDouble("side_margin", 16.0).coerceIn(0.0, 80.0),
                 hidePageBorders = o.optBoolean("hide_page_borders", false),

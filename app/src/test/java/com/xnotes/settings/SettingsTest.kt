@@ -29,6 +29,49 @@ class SettingsTest {
         assertEquals(com.xnotes.canvas.ViewSettings(invert = 95, keepImages = true), s.viewDefaultsDark)
     }
 
+    @Test fun focusPenSlidesCycleTheInkUnlessMappedOtherwise() {
+        // Fresh settings: slides cycle the ink.
+        val fresh = Settings.fromJson(JSONObject()).prefs
+        assertEquals("color_next", fresh.focusPenSlideUp)
+        assertEquals("color_previous", fresh.focusPenSlideDown)
+        // The untouched width pair the slides first shipped with moves over once.
+        val shipped = JSONObject().put("prefs", JSONObject()
+            .put("focus_pen_slide_up", "width_up").put("focus_pen_slide_down", "width_down"))
+        val moved = Settings.fromJson(shipped).prefs
+        assertEquals("color_next", moved.focusPenSlideUp)
+        assertEquals("color_previous", moved.focusPenSlideDown)
+        // A width pair chosen again afterwards, and any other mapping, stays as it stands.
+        val chosen = Preferences(focusPenSlideUp = "width_up", focusPenSlideDown = "width_down")
+        val kept = Settings.fromJson(Settings(prefs = chosen).toJson()).prefs
+        assertEquals("width_up", kept.focusPenSlideUp)
+        assertEquals("width_down", kept.focusPenSlideDown)
+        val other = JSONObject().put("prefs", JSONObject()
+            .put("focus_pen_slide_up", "undo").put("focus_pen_slide_down", "redo"))
+        assertEquals("undo", Settings.fromJson(other).prefs.focusPenSlideUp)
+        assertEquals("redo", Settings.fromJson(other).prefs.focusPenSlideDown)
+    }
+
+    @Test fun focusPenDoublePressIsPenEraserUnlessMappedOtherwise() {
+        assertEquals("pen_eraser", Settings.fromJson(JSONObject()).prefs.focusPenDoublePress)
+        // The untouched eraser toggle it first shipped with narrows to pen/eraser once.
+        val shipped = JSONObject().put("prefs", JSONObject().put("focus_pen_double_press", "toggle_eraser"))
+        assertEquals("pen_eraser", Settings.fromJson(shipped).prefs.focusPenDoublePress)
+        // Chosen again afterwards, or mapped to anything else, it stays.
+        val chosen = Settings(prefs = Preferences(focusPenDoublePress = "toggle_eraser"))
+        assertEquals("toggle_eraser", Settings.fromJson(chosen.toJson()).prefs.focusPenDoublePress)
+        val other = JSONObject().put("prefs", JSONObject().put("focus_pen_double_press", "undo"))
+        assertEquals("undo", Settings.fromJson(other).prefs.focusPenDoublePress)
+    }
+
+    @Test fun auroraLightAndItsDriftSurviveARoundTrip() {
+        // The drift is on until turned off, including for settings saved before it existed.
+        assertTrue(Settings.fromJson(JSONObject()).prefs.auroraAnimation)
+        val light = Settings(prefs = Preferences(uiAppearance = "aurora_light", auroraAnimation = false))
+        val back = Settings.fromJson(light.toJson()).prefs
+        assertEquals("aurora_light", back.uiAppearance)
+        assertFalse(back.auroraAnimation)
+    }
+
     @Test fun scrollMomentumIsOnUntilTurnedOff() {
         assertTrue(Settings.fromJson(JSONObject()).prefs.scrollMomentum)
         val off = Settings(prefs = Preferences(scrollMomentum = false))

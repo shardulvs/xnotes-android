@@ -132,6 +132,8 @@ android {
         compose = true
         // For DRIVE_WEB_CLIENT_ID above, and nothing else so far.
         buildConfig = true
+        // The local declaration of HyperOS's Pencil Engine Binder interface (XiaomiPencilEngine).
+        aidl = true
     }
 
     // Lists every values-* translation in the manifest so Android 13+ offers a per-app language.

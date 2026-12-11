@@ -437,6 +437,9 @@
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
     <string name="theme_oled">OLED</string>
+    <string name="theme_aurora">Aurora Dark</string>
+    <string name="theme_aurora_light">Aurora Light</string>
+    <string name="pref_aurora_animation">Let the Aurora gradient drift</string>
     <string name="pref_accent_colour">Accent colour</string>
     <string name="pref_start_fullscreen">Start in fullscreen</string>
     <string name="pref_keep_screen_on">Keep the screen on in notes and canvases</string>
@@ -458,6 +461,9 @@
     <string name="pref_three_finger_tap">Three-finger tap</string>
     <string name="pref_four_finger_tap">Four-finger tap</string>
     <string name="pref_stylus_double_tap">Stylus double-tap</string>
+    <string name="pref_focus_pen_double_press">Xiaomi Focus Pen Pro double-press</string>
+    <string name="pref_focus_pen_slide_up">Xiaomi Focus Pen Pro slide up</string>
+    <string name="pref_focus_pen_slide_down">Xiaomi Focus Pen Pro slide down</string>
     <string name="pref_new_notes">New notes</string>
     <string name="pref_filename_template">Filename template</string>
     <string name="pref_page">Page</string>
@@ -493,9 +499,14 @@
     <string name="pref_toolbar_help">Tap a tool to show or hide it. Long-press to drag it within or across sections. Long-press a section\'s top to move the whole section.</string>
     <string name="toggle_pan">Toggle pan</string>
     <string name="toggle_eraser">Toggle eraser</string>
+    <string name="pen_eraser">Pen / eraser only</string>
     <string name="toggle_lasso">Toggle lasso</string>
     <string name="toggle_previous">Toggle previous tool</string>
     <string name="hide_tabs">Hide tabs</string>
+    <string name="width_up">Thicker</string>
+    <string name="width_down">Thinner</string>
+    <string name="color_next">Next ink colour</string>
+    <string name="color_previous">Previous ink colour</string>
     <string name="tray_add">Add to the bar</string>
     <string name="tray_timer">Timer</string>
     <string name="tray_pomodoro">Pomodoro</string>

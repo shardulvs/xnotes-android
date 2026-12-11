@@ -30,6 +30,9 @@
     <!-- The apps that act on selected text ("Translate", "Search"), listed in a PDF text
          selection's menu; Android 11 and later hide them from apps that do not ask. -->
     <queries>
+        <!-- HyperOS's Pencil Engine, bound on Xiaomi tablets so the Focus Pen Pro's
+             double-press and slides are delivered (XiaomiPencilEngine). Absent elsewhere. -->
+        <package android:name="com.xiaomi.touchservice" />
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT" />
             <data android:mimeType="text/plain" />
