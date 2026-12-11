@@ -333,7 +333,7 @@
     <string name="rename_note">Rename note</string>
     <string name="rename">Rename</string>
     <string name="cancel">Cancel</string>
-    <string name="close_pane">Close this pane</string>
+    <string name="exit_split">Exit split screen</string>
     <string name="tab_close">Close</string>
     <string name="tab_close_named">Close %1$s</string>
     <string name="tab_close_others">Close others</string>

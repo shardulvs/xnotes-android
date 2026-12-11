@@ -549,7 +549,7 @@ class SplitHostLifecycleTest {
 
     private fun noActions() = PaneActions(
         fullscreen = false, onToggleFullscreen = {}, onMainMenu = {}, onOpenBackstage = {},
-        onClosePane = {}, onSplitDocument = {}, onInsertImage = { _, _ -> },
+        onClosePane = {}, onExitSplit = {}, onSplitDocument = {}, onInsertImage = { _, _ -> },
         onInsertCanvasImage = { _, _ -> }, onTakePhoto = {}, onAddStickers = {}, onInsertAudio = {},
         onRecordAudio = {}, onSaveAudio = { _, _ -> }, onShareAudio = { _, _ -> }, onShareImage = {},
         onOpenFile = { _, _ -> }, onImportTemplate = {}, onTemplateFromImage = {},

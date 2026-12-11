@@ -83,7 +83,7 @@ fun Toolbar(
     onOpenBackstage: () -> Unit,
     onInsertImage: () -> Unit,
     onAddStickers: () -> Unit,
-    onClosePane: (() -> Unit)? = null,
+    onExitSplit: (() -> Unit)? = null,
     onSplitDocument: (() -> Unit)? = null,
     onToggleSplitDirection: (() -> Unit)? = null,
     onSwapSides: (() -> Unit)? = null,
@@ -119,7 +119,7 @@ fun Toolbar(
     var switcherIndex by remember(editor) { mutableStateOf<Int?>(null) }
     var renaming by remember(editor) { mutableStateOf(false) }
     // Pinned outside the scrolling strip so closing a split pane is always one tap away.
-    ToolbarFrame(trailing = { SplitControls(onSplitDocument, onToggleSplitDirection, onSwapSides, onClosePane) }) {
+    ToolbarFrame(trailing = { SplitControls(onSplitDocument, onToggleSplitDirection, onSwapSides, onExitSplit) }) {
         // The bar is driven by the user-customisable layout; separators sit between non-empty
         // sections, and each item dispatches to its renderer (see ToolbarItemView).
         editor.toolbarLayout.visibleSections.forEachIndexed { si, section ->
@@ -429,11 +429,11 @@ internal fun ToolbarIcon(
     }
 }
 
-/** Closes this pane of a split, its file and its tab, leaving the other to fill the window. Shown on both toolbars. */
+/** Leaves the split, this pane filling the window. Shown on both toolbars. */
 @Composable
-internal fun ClosePaneButton(onClose: () -> Unit) {
+internal fun ExitSplitButton(onExit: () -> Unit) {
     Rule()
-    ToolbarIcon(XnotesIcons.close, stringResource(R.string.close_pane), onClick = onClose)
+    ToolbarIcon(XnotesIcons.close, stringResource(R.string.exit_split), onClick = onExit)
 }
 
 /** Whether the tab strip is up over this bar, naming the file, so the bar leaves its title out. */
@@ -448,13 +448,13 @@ internal fun SplitControls(
     onSplitDocument: (() -> Unit)?,
     onToggleSplitDirection: (() -> Unit)?,
     onSwapSides: (() -> Unit)?,
-    onClosePane: (() -> Unit)?,
+    onExitSplit: (() -> Unit)?,
 ) {
     onSplitDocument?.let { ToolbarIcon(XnotesIcons.split, stringResource(R.string.split_current_document), onClick = it) }
     onToggleSplitDirection?.let { ToolbarIcon(XnotesIcons.split, stringResource(R.string.split_change_direction), onClick = it) }
     onSwapSides?.let { ToolbarIcon(XnotesIcons.swapSides, stringResource(R.string.tab_swap_sides), onClick = it) }
-    onClosePane?.let { ClosePaneButton(it) }
-    if (onSplitDocument != null || onToggleSplitDirection != null || onSwapSides != null || onClosePane != null) BarEndGap()
+    onExitSplit?.let { ExitSplitButton(it) }
+    if (onSplitDocument != null || onToggleSplitDirection != null || onSwapSides != null || onExitSplit != null) BarEndGap()
 }
 
 /** The air after the pinned end of a bar, matching the scrolling strip's own. */

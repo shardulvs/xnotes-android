@@ -188,7 +188,7 @@ internal fun BoxScope.ReadingIslands(
     onToggleFullscreen: () -> Unit,
     onImportTemplate: () -> Unit,
     onHome: () -> Unit,
-    onClose: (() -> Unit)?,
+    onExitSplit: (() -> Unit)?,
     refocus: () -> Unit,
 ) {
     val reading = editor.readOnly
@@ -238,7 +238,7 @@ internal fun BoxScope.ReadingIslands(
                     HomeIsland(editor, chrome, onHome, Modifier.layoutId(HOME).drifting(alpha, drift, -TOP_DRIFT))
                     TitleIsland(editor, Modifier.layoutId(TITLE).drifting(alpha, drift, -TOP_DRIFT))
                 }
-                GearIsland(editor, chrome, fullscreen, onToggleFullscreen, onImportTemplate, onClose, Modifier.layoutId(GEAR).graphicsLayer { this.alpha = gear.value })
+                GearIsland(editor, chrome, fullscreen, onToggleFullscreen, onImportTemplate, onExitSplit, Modifier.layoutId(GEAR).graphicsLayer { this.alpha = gear.value })
             }
             if (up) {
                 BottomIsland(editor, chrome, chapters, Modifier.drifting(alpha, drift, BOTTOM_DRIFT), refocus) { c ->
@@ -337,7 +337,7 @@ private fun GearIsland(
     fullscreen: Boolean,
     onToggleFullscreen: () -> Unit,
     onImportTemplate: () -> Unit,
-    onClose: (() -> Unit)?,
+    onExitSplit: (() -> Unit)?,
     modifier: Modifier,
 ) {
     val bar = LocalBar.current
@@ -347,9 +347,9 @@ private fun GearIsland(
             CompositionLocalProvider(LocalMenuOffset provides DpOffset(ISLAND_PAD, (bar.thickness - bar.button) / 2 + PANEL_GAP)) {
                 NoteSettingsButton(editor, fullscreen, onToggleFullscreen, onImportTemplate) { chrome.panelOpen = it }
             }
-            if (onClose != null) {
+            if (onExitSplit != null) {
                 Separator()
-                ToolbarIcon(XnotesIcons.close, stringResource(R.string.close_pane), onClick = onClose)
+                ToolbarIcon(XnotesIcons.close, stringResource(R.string.exit_split), onClick = onExitSplit)
             }
         }
     }

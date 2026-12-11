@@ -1167,6 +1167,16 @@ private fun EditorScreen(
         if (pane.isSharedView) close() else guarded(pane, onStopped = onStopped) { close() }
     }
 
+    /**
+     * Leaves the split from [keep]: it fills the window and the other side lets its file go, asked
+     * about unsaved edits first; with tabs that file's tab stays on the strip. A file list on the
+     * other side just closes.
+     */
+    fun exitSplit(keep: Editor) {
+        val other = (if (keep === editor) editor.secondary else editor) ?: return
+        if (other.pane in paneHomes) closePaneHome(other) else closeTabPane(other)
+    }
+
     fun openNativeSplit(operation:Any=Any(),capturedHost:(()->Boolean)?=null,prepare:suspend (()->Boolean,
         suspend (List<Editor>,()->Boolean)->Set<Editor.OpenDiscard>?)->com.xnotes.ui.PreparedNativeSplitOpen?) {
         if(guardState.current!=null) {
@@ -1691,6 +1701,7 @@ private fun EditorScreen(
                 onClosePane = { pane ->
                     if (editor.tabs.enabled) editor.tabs.closePane(pane) else closeEditorPane(pane)
                 },
+                onExitSplit = ::exitSplit,
                 onSplitDocument = { pane ->
                     if (!editor.inSplit && !pane.stylusInContact) {
                         if (editor.browseRoot == null) editor.useInternalStorage()
@@ -1793,16 +1804,15 @@ private fun EditorScreen(
                 second?.noteOpen, second?.canvasOpen, second?.title, second?.presentationVersion,
                 editor.splitReversed, editor.focusedPane, editor.prefsVersion,
             ) { editor.tabs.sync() }
-            // A canvas being opened stays hidden until its first GL frame is on screen, so the menu
-            // underneath stays in view rather than an empty surface flashing black. Only while that
-            // menu is actually composed below; otherwise the canvas's own paper cover takes over.
+            // A canvas opened from Home stays hidden until its first GL frame is on screen, so Home
+            // stays in view rather than an empty surface flashing black. One opened in place of a
+            // document (a tab switched to, a pane's file replaced) keeps the bars on screen and
+            // covers only its own area with paper meanwhile (see the canvas pane).
             val canvasOpening = paneHomes.isEmpty() &&
                 editor.openPanes.any { it.canvasOpen && it.infinite.opening }
-            // Only an open made from Home keeps Home in view; one in place of a document (a tab
-            // switched to, a pane's file replaced) shows blank paper instead of flashing Home.
             var openedFromMenu by remember { mutableStateOf(mainMenu) }
             if (!canvasOpening) SideEffect { openedFromMenu = mainMenu }
-            val paperUnder = canvasOpening && !openedFromMenu
+            val menuStays = canvasOpening && openedFromMenu
             // Preferences can hold the screen awake while a note or canvas is on it.
             val keepAwake = remember(editor.prefsVersion) { editor.preferences.keepScreenOn } &&
                 !mainMenu && editor.openPanes.isNotEmpty()
@@ -1818,9 +1828,8 @@ private fun EditorScreen(
             if (stripUp) com.xnotes.ui.TabBar(editor, tabBar, onClose = { tabs.close(it) })
             Box(
                 Modifier.weight(1f).fillMaxWidth()
-                    .then(if (paperUnder) Modifier.background(com.xnotes.ui.theme.LocalPalette.current.bg.toComposeColor()) else Modifier)
-                    .graphicsLayer(alpha = if (canvasOpening) 0f else 1f)
-                    .then(if (canvasOpening) Modifier.pointerInput(Unit) {
+                    .graphicsLayer(alpha = if (menuStays) 0f else 1f)
+                    .then(if (menuStays) Modifier.pointerInput(Unit) {
                         awaitPointerEventScope {
                             while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                                 .changes.forEach { it.consume() }
@@ -2061,6 +2070,8 @@ internal class PaneActions(
     val onOpenBackstage: (Editor) -> Unit,
     /** Close just this pane, leaving the other one to fill the window. */
     val onClosePane: (Editor) -> Unit,
+    /** Leave the split from this pane: it fills the window and the other side's file is let go. */
+    val onExitSplit: (Editor) -> Unit,
     val onSplitDocument: (Editor) -> Unit,
     val onInsertImage: (Editor, com.xnotes.core.geometry.Pt?) -> Unit,
     val onInsertCanvasImage: (Editor, com.xnotes.core.geometry.Pt?) -> Unit,
@@ -2293,7 +2304,7 @@ private fun EditorToolbar(editor: Editor, app: Editor, actions: PaneActions, clo
     }) else null
     val split: (() -> Unit)? = if (!app.inSplit) ({ actions.onSplitDocument(editor) }) else null
     val swapSides: (() -> Unit)? = if (app.inSplit) ({ if (idle()) app.splitReversed = !app.splitReversed }) else null
-    val close: (() -> Unit)? = if (closable) ({ actions.onClosePane(editor) }) else null
+    val exitSplit: (() -> Unit)? = if (closable) ({ actions.onExitSplit(editor) }) else null
     if (editor.canvasOpen) {
         val renameFailed = stringResource(R.string.err_rename_note)
         com.xnotes.ui.InfiniteToolbar(
@@ -2303,7 +2314,7 @@ private fun EditorToolbar(editor: Editor, app: Editor, actions: PaneActions, clo
             onRename = { name -> if (!editor.renameCurrentCanvas(name)) editor.message = renameFailed },
             onOpenBackstage = { actions.onOpenBackstage(editor) },
             onInsertImage = { actions.onInsertCanvasImage(editor, null) },
-            onClosePane = close,
+            onExitSplit = exitSplit,
             onSplitDocument = split,
             onToggleSplitDirection = toggleDirection,
             onSwapSides = swapSides,
@@ -2320,7 +2331,7 @@ private fun EditorToolbar(editor: Editor, app: Editor, actions: PaneActions, clo
             onOpenBackstage = { actions.onOpenBackstage(editor) },
             onInsertImage = { actions.onInsertImage(editor, null) },
             onAddStickers = actions.onAddStickers,
-            onClosePane = close,
+            onExitSplit = exitSplit,
             onSplitDocument = split,
             onToggleSplitDirection = toggleDirection,
             onSwapSides = swapSides,
@@ -2454,6 +2465,8 @@ private fun EditorPane(
                             modifier = Modifier.fillMaxSize(),
                             update = { canvas.view.publish() },
                         )
+                        // Until its first frame, a canvas opened in place shows its paper, not an empty surface.
+                        if (canvas.opening) Box(Modifier.fillMaxSize().background(canvas.view.paperColor.toComposeColor()))
                         canvas.editingField?.let { field ->
                             com.xnotes.ui.TextEditorOverlay(canvas, field)
                         }
@@ -2497,7 +2510,7 @@ private fun EditorPane(
                         onToggleFullscreen = actions.onToggleFullscreen,
                         onImportTemplate = actions.onImportTemplate,
                         onHome = { actions.onOpenBackstage(editor) },
-                        onClose = if (closable) ({ actions.onClosePane(editor) }) else null,
+                        onExitSplit = if (closable) ({ actions.onExitSplit(editor) }) else null,
                         refocus = { runCatching { focusRequester.requestFocus() } },
                     )
                 }
