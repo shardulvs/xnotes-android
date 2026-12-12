@@ -42,7 +42,7 @@
     <!-- Left to right in every locale: the chrome places menus and overlays by screen coordinates. -->
     <application
         android:allowBackup="true"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/ic_launcher_pup"
         android:label="@string/app_name"
         android:largeHeap="true"
         android:supportsRtl="false"
@@ -108,6 +108,17 @@
         </activity-alias>
 
         <!-- The other icons, off until one is picked. -->
+        <activity-alias
+            android:name=".IconBubblegum"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:targetActivity=".EditorActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <activity-alias
             android:name=".IconCreamRose"
             android:enabled="false"

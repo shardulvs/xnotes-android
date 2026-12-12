@@ -10,7 +10,8 @@ import java.util.concurrent.Executors
 
 /** A launcher icon xnotes ships, in the order the picker shows them: its activity alias and its adaptive icon. */
 enum class AppIcon(val alias: String, @param:DrawableRes val icon: Int, @param:StringRes val label: Int) {
-    BUBBLEGUM("com.xnotes.MainActivity", R.mipmap.ic_launcher, R.string.icon_bubblegum),
+    PUP("com.xnotes.MainActivity", R.mipmap.ic_launcher_pup, R.string.icon_pup),
+    BUBBLEGUM("com.xnotes.IconBubblegum", R.mipmap.ic_launcher, R.string.icon_bubblegum),
     CREAM_ROSE("com.xnotes.IconCreamRose", R.mipmap.ic_launcher_cream_rose, R.string.icon_cream_rose),
     INK_TILE("com.xnotes.IconInkTile", R.mipmap.ic_launcher_ink_tile, R.string.icon_ink_tile),
     GRAPHITE("com.xnotes.IconGraphite", R.mipmap.ic_launcher_graphite, R.string.icon_graphite),
@@ -35,7 +36,7 @@ object AppIcons {
     fun current(context: Context): AppIcon =
         AppIcon.entries.firstOrNull { isOn(context, it.alias) }
             ?: retired.entries.firstOrNull { isOn(context, it.key) }?.value
-            ?: AppIcon.BUBBLEGUM
+            ?: AppIcon.PUP
 
     /** Whether [icon] is the one on the launcher. */
     fun shows(context: Context, icon: AppIcon): Boolean = isOn(context, icon.alias)
@@ -53,7 +54,7 @@ object AppIcons {
     private fun isOn(context: Context, alias: String): Boolean =
         when (runCatching { context.packageManager.getComponentEnabledSetting(ComponentName(context, alias)) }.getOrNull()) {
             PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
-            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> alias == AppIcon.BUBBLEGUM.alias // the manifest enables it alone
+            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> alias == AppIcon.PUP.alias // the manifest enables it alone
             else -> false
         }
 
