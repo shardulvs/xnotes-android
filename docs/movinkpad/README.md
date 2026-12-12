@@ -75,6 +75,7 @@
 - 2026-12-12 [主线测试版 test25：单屏切换标签页时工具栏按钮也滑动](test-builds/master-test25-2026-12-12.md)
 - 2026-12-12 [主线测试版 test26：单屏切换标签页时按钮滑动不再卡一下](test-builds/master-test26-2026-12-12.md)
 - 2026-12-12 [主线测试版 test27：笔记与画布切换时图标渐变出现和消失](test-builds/master-test27-2026-12-12.md)
+- 2026-12-12 [主线测试版 test28：DOCX 离线批注与 PDF 擦除后前缓冲修复](test-builds/master-test28-2026-12-12.md)
 
 ## 编辑器（`editor/`）
 

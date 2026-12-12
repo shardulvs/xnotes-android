@@ -411,3 +411,7 @@
 ## 2026-12-12 DOCX 批注合入主线
 
 - 用户要求「合并进主线」，将 `ap/docx-import-support`（`578869c0`）合入本地 `master`，保留功能分支。上游 PR #624 保持关闭。未推送、打包、安装或发布。
+
+## 2026-12-12 推送主线并安装 test28
+
+- 用户要求「把主线更改推送到远端，并打包一个测试版安装到连接的平板上」：基于 `f36007bf`（含 DOCX 离线导入批注合并 `0fc8c2c1` 与 PDF／分页笔记擦除后前缓冲修复 `f36007bf`）在隔离工作树构建 Debug ARM64 测试包 `com.xnotes.movinkpad.branchtest.master`（code 28，应用名 `xnote-test`，沿用历史签名与 16 KiB 对齐核验通过），通过 `adb -s 6el21u1000425 install -r` 覆盖安装到 MovinkPad Pro 14（原 test27 / code 27，首次安装时间不变，正式版 code 105 未动）；记录本轮构建与授权后推送本地 `master` 至 `origin/master`。不新建远端分支，不改动正式版，不发布 GitHub Release。见 [构建记录](test-builds/master-test28-2026-12-12.md)。
