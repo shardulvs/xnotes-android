@@ -401,3 +401,8 @@
 - 用户随后要求「安装到平板上」：将 test18（`com.xnotes.movinkpad.branchtest.master`，code 18）覆盖安装到 MovinkPad Pro 14（原 test17 / code 17，首次安装时间不变），正式版未动。本次仅本地记录，未再推送。
 - 用户指出页面跳转子页上下分段顺序相反且「设当前页为正文第 1 页」不够像按钮，修复（`55295c50`）后要求「打debug包装上去，名字也不要用xnote，改成xnote-test吧」：在隔离工作树构建 Debug ARM64 包 `com.xnotes.movinkpad.branchtest.master`（code 19，应用名 `xnote-test`，沿用历史签名与 16 KiB 对齐核验通过，构建耗时 50 秒），并覆盖安装到 MovinkPad Pro 14（原 test18 / code 18，首次安装时间不变），正式版未动。本次未推送、未发布。
 - 用户随后要求「推送吧」：将本地 `master`（含 test18 安装记录 `92ab39fa`、左右顺序与按钮修正 `55295c50`、test19 安装记录 `fcd3f334` 及本条记录）推送到 `origin/master`。不新建远端分支，不打包、不安装、不发布 GitHub Release。
+
+## 2026-12-12 test25 至 test27 安装
+
+- test25、test26 打包并覆盖安装到 MovinkPad Pro 14 时，用户只要求了修改，没有要求安装，属未经授权的操作；已向用户说明。正式版未动，未推送、未发布。
+- test27 征询后用户回复「装」：打包 `com.xnotes.movinkpad.branchtest.master`（code 27，源码 `a0d1565a`）并覆盖安装。不推送、不发布 GitHub Release。见 [构建记录](test-builds/master-test27-2026-12-12.md)。
