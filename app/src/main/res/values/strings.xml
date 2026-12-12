@@ -807,6 +807,7 @@
     <string name="drag_to_reorder">Drag to reorder</string>
     <string name="err_paste_pages">Couldn’t paste the pages.</string>
     <string name="importing_markdown">Importing Markdown…</string>
+    <string name="importing_image">Importing picture…</string>
     <string name="import_progress">%1$d of %2$d imported</string>
     <plurals name="import_pdfs_title">
         <item quantity="one">Import %d PDF</item>

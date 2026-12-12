@@ -310,9 +310,12 @@ class EditorActivity : ComponentActivity() {
     // The PDF or markdown uri carried by an inbound VIEW ("Open with") or SEND ("Share") intent, else null.
     private fun importUri(intent: Intent?): Uri? = when (intent?.action) {
         // Only the import filters take VIEW, but a task started by another build's filters keeps its intent.
-        Intent.ACTION_VIEW -> intent.data?.takeIf { (intent.type ?: runCatching { contentResolver.getType(it) }.getOrNull()) in IMPORT_TYPES }
+        Intent.ACTION_VIEW -> intent.data?.takeIf {
+            val type = intent.type ?: runCatching { contentResolver.getType(it) }.getOrNull()
+            type in IMPORT_TYPES || isImageType(type)
+        }
         Intent.ACTION_SEND ->
-            if (intent.type in IMPORT_TYPES)
+            if (intent.type in IMPORT_TYPES || isImageType(intent.type))
                 IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
             else null
         else -> null
@@ -1109,11 +1112,13 @@ private fun EditorScreen(
         val src = importUri ?: return@LaunchedEffect
         onImportConsumed() // consume once; the body has no suspend point so it runs to completion
         val name = displayNameOf(resolver, src)
-        val markdown = runCatching { resolver.getType(src) }.getOrNull() in MARKDOWN_TYPES ||
+        val type = runCatching { resolver.getType(src) }.getOrNull()
+        val markdown = type in MARKDOWN_TYPES ||
             name?.substringAfterLast('.', "")?.lowercase() in MARKDOWN_EXTENSIONS
+        val image = !markdown && isImageType(type)
         val stem = com.xnotes.core.util.Paths.stem(name ?: "Document")
         if (editor.browseRoot == null) editor.useInternalStorage()
-        editor.requestImport(stem, src.toString(), markdown)
+        editor.requestImport(stem, src.toString(), markdown, image)
         backstageView = com.xnotes.ui.BackstageView.HOME
         goHome()
     }
@@ -1448,7 +1453,11 @@ private fun EditorScreen(
         val batch = importer.importProgress
         if (batch != null) PdfImportBatchDialog(batch.done, batch.total) { importer.cancelImportInProgress() }
         else PdfImportDialog(
-            label = importer.busyWith ?: if (importer.pendingImport?.markdown == true) R.string.importing_markdown else R.string.importing_pdf,
+            label = importer.busyWith ?: when {
+                importer.pendingImport?.markdown == true -> R.string.importing_markdown
+                importer.pendingImport?.image == true -> R.string.importing_image
+                else -> R.string.importing_pdf
+            },
             onCancel = { importer.cancelImportInProgress() }, // the stream-copy stops at its next buffer
         )
     }
@@ -2107,6 +2116,9 @@ private val MARKDOWN_EXTENSIONS = setOf("md", "markdown")
 
 /** What the import filters take: a PDF becomes a note on its pages, markdown a note of its text. */
 private val IMPORT_TYPES = MARKDOWN_TYPES + "application/pdf"
+
+/** Mime types an inbound share/open may carry a picture in; `image/*` by prefix. */
+private fun isImageType(type: String?): Boolean = type != null && type.startsWith("image/")
 
 private fun displayNameOf(resolver: android.content.ContentResolver, uri: Uri): String? = runCatching {
     resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
