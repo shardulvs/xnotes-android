@@ -415,3 +415,7 @@
 ## 2026-12-12 推送主线并安装 test28
 
 - 用户要求「把主线更改推送到远端，并打包一个测试版安装到连接的平板上」：基于 `f36007bf`（含 DOCX 离线导入批注合并 `0fc8c2c1` 与 PDF／分页笔记擦除后前缓冲修复 `f36007bf`）在隔离工作树构建 Debug ARM64 测试包 `com.xnotes.movinkpad.branchtest.master`（code 28，应用名 `xnote-test`，沿用历史签名与 16 KiB 对齐核验通过），通过 `adb -s 6el21u1000425 install -r` 覆盖安装到 MovinkPad Pro 14（原 test27 / code 27，首次安装时间不变，正式版 code 105 未动）；记录本轮构建与授权后推送本地 `master` 至 `origin/master`。不新建远端分支，不改动正式版，不发布 GitHub Release。见 [构建记录](test-builds/master-test28-2026-12-12.md)。
+
+## 2026-12-12 本地正式版 0.9.14beta1 打包
+
+- 用户要求「我觉得可以打包一个正式版了，然后你总结一下和上次正式版比，多了哪些功能」，并选定版本号为 `0.9.14beta1`：将正式版递增至 `0.9.14beta1`（`versionCode=106`），清理 `lintVitalRelease` 检出的 5 条未使用中文 `material_*` 翻译（`86abea02`），在隔离工作树构建 ARM64 Release APK `build/xnotes/XNotes-0.9.14beta1-arm64.apk`（`com.xnotes.movinkpad`，R8 与资源压缩、关闭 debuggable、沿用历史签名、16 KiB 对齐通过），`:app` 4,124 项与 `:shared` 2,737 项 Release JVM 单元测试全部通过。仅本地交付与提交记录，未安装到设备、未推送远端、未发布 GitHub Release。见 [打包记录](releases/release-0.9.14beta1-2026-12-12.md)。
