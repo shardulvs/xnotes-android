@@ -43,6 +43,9 @@ class FocusPenProTest {
         assertTrue(FocusPenPro.shouldClaim(195, "Xiaomi Focus Pen Pro Mouse", engineSessionActive = false))
         assertTrue(FocusPenPro.shouldClaim(197, "something else entirely", engineSessionActive = true))
         assertTrue(FocusPenPro.shouldClaim(196, null, engineSessionActive = true))
+        // A gamepad's buttons 8-10 are its own, even while a session is live.
+        assertFalse(FocusPenPro.shouldClaim(195, "Xbox Wireless Controller", engineSessionActive = true, deviceSources = android.view.InputDevice.SOURCE_GAMEPAD))
+        assertFalse(FocusPenPro.shouldClaim(196, null, engineSessionActive = true, deviceSources = android.view.InputDevice.SOURCE_JOYSTICK))
     }
 
     @Test

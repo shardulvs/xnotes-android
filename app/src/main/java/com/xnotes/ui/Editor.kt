@@ -480,7 +480,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
 
     private fun activeCodeTheme(): com.xnotes.core.text.HighlightTheme = customCodeTheme
-        ?: if (com.xnotes.ui.theme.Palette.appearanceIsDark(resolvedAppearance(settings.prefs))) {
+        // Code sits on the paper, so its theme follows the paper: under Aurora Dark the
+        // chrome is dark and the paper is light, and a dark code theme would lay its
+        // near-black block behind the near-black default text colour.
+        ?: if (palette.paperIsDark) {
             com.xnotes.core.text.HighlightTheme.DARK
         } else {
             com.xnotes.core.text.HighlightTheme.LIGHT
@@ -691,7 +694,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         private set
 
     /** Whether [viewDefaults] is the dark and OLED set rather than the light one. */
-    var viewDefaultsDark by mutableStateOf(com.xnotes.ui.theme.Palette.appearanceIsDark(resolvedAppearance(settings.prefs)))
+    var viewDefaultsDark by mutableStateOf(buildPalette(settings.prefs).paperIsDark)
         private set
 
     /** The theme's global View-menu defaults every note without overrides follows (persisted in settings.json). */
@@ -2958,7 +2961,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     }
 
     private fun applySettings() {
-        swatchesDark = com.xnotes.ui.theme.Palette.appearanceIsDark(resolvedAppearance(settings.prefs))
+        swatchesDark = buildPalette(settings.prefs).paperIsDark
         toolbarColors = settings.toolbarColors(swatchesDark)
         otherSwatches = settings.toolbarColors(!swatchesDark)
         toolbarColorCount = settings.toolbarColorCount
@@ -3048,7 +3051,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         pad.frontBuffering = !p.disableFrontBuffering
         infiniteOrNull?.pad?.frontBuffering = !p.disableFrontBuffering
         state.pageColorOverride = if (p.defaultTemplate == "color") p.pageColor else null
-        useViewDefaultsFor(dark = com.xnotes.ui.theme.Palette.appearanceIsDark(resolvedAppearance(p)))
+        useViewDefaultsFor(dark = buildPalette(p).paperIsDark) // the defaults describe pages, so the paper decides, not the chrome
         useThumbnailTheme()
         controller.fingerDraws = p.fingerDraws
         controller.zoomLockPan = p.zoomLockPan
@@ -10671,8 +10674,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     // momentary press, so it fires once on the first down and the up is swallowed with it.
     // An unmapped gesture falls through untouched.
     private fun onFocusPenGestureKey(e: android.view.KeyEvent): Boolean {
-        val deviceName = android.view.InputDevice.getDevice(e.deviceId)?.name
-        if (!com.xnotes.canvas.FocusPenPro.shouldClaim(e.keyCode, deviceName, com.xnotes.platform.XiaomiPencilEngine.sessionActive)) return false
+        // No note and no canvas open means the backstage or a settings page has the screen:
+        // the barrel is pressed without looking, and a press there must not quietly re-arm
+        // tools, unpin colours or undo on an editor nobody can see.
+        if (!noteOpen && !canvasOpen) return false
+        val device = android.view.InputDevice.getDevice(e.deviceId)
+        if (!com.xnotes.canvas.FocusPenPro.shouldClaim(e.keyCode, device?.name, com.xnotes.platform.XiaomiPencilEngine.sessionActive, device?.sources ?: 0)) return false
         val action = when (com.xnotes.canvas.FocusPenPro.gestureFor(e.keyCode)) {
             com.xnotes.canvas.FocusPenPro.Gesture.DOUBLE_PRESS -> preferences.focusPenDoublePress
             com.xnotes.canvas.FocusPenPro.Gesture.SLIDE_UP -> preferences.focusPenSlideUp

@@ -232,7 +232,7 @@ fun driveListUrl(query: String, pageToken: String? = null): String {
     val url = StringBuilder("$DRIVE_API/files")
         .append("?q=").append(driveUrlEncode(query))
         .append("&spaces=drive&pageSize=1000")
-        .append("&fields=").append(driveUrlEncode("nextPageToken,files($DRIVE_FILE_FIELDS)"))
+        .append("&fields=").append(driveUrlEncode("nextPageToken,incompleteSearch,files($DRIVE_FILE_FIELDS)"))
     if (pageToken != null) url.append("&pageToken=").append(driveUrlEncode(pageToken))
     return url.toString()
 }
@@ -282,9 +282,16 @@ fun parseDriveFile(obj: JSONObject): DriveFile {
     )
 }
 
-/** One page of a list, and the token for the next where there is one. */
+/** One page of a list, and the token for the next where there is one. Strict, like
+ *  [parseDriveFile]: a page with no files array at all — a blank answer dressed as JSON, a
+ *  middlebox's idea of one — is not an empty Drive folder, and reading it as one would plan
+ *  the deletion of everything sync holds. An incomplete search is refused the same way. */
 fun parseDriveFileList(obj: JSONObject): Pair<List<DriveFile>, String?> {
-    val files = obj.optJSONArray("files") ?: JSONArray()
+    if (obj.optBoolean("incompleteSearch", false)) {
+        throw DriveException("Drive could not search the whole folder; nothing was taken from an incomplete listing")
+    }
+    val files = obj.optJSONArray("files")
+        ?: throw DriveException("Drive's answer listed no files at all; nothing was taken from it")
     val out = ArrayList<DriveFile>(files.length())
     for (i in 0 until files.length()) {
         val held = files.optJSONObject(i) ?: throw DriveException("Drive listed something that is not a file")
@@ -568,7 +575,10 @@ class DriveClient(
                 failures++
                 if (failures >= MAX_ATTEMPTS) throw DriveException("the upload was interrupted (${e.message ?: "network"})", cause = e)
                 sleeper(driveRetryDelayMs(failures) + jitterMs())
-                offset = heldByDrive(session, total) ?: offset
+                heldByDrive(session, total)?.let { held ->
+                    held.file?.let { return it }
+                    offset = held.offset
+                }
                 continue
             }
             answer.use {
@@ -601,7 +611,10 @@ class DriveClient(
                         failures++
                         if (failures >= MAX_ATTEMPTS) throw DriveException("Drive kept asking to wait (HTTP ${it.status})", status = it.status)
                         sleeper(driveRetryDelayMs(failures, it.header("Retry-After")?.toLongOrNull()) + jitterMs())
-                        offset = heldByDrive(session, total) ?: offset
+                        heldByDrive(session, total)?.let { held ->
+                            held.file?.let { return it }
+                            offset = held.offset
+                        }
                     }
                 }
             }
@@ -609,13 +622,16 @@ class DriveClient(
         }
     }
 
+    /** What Drive holds of a session, and the finished file where the session is done. */
+    private data class HeldUpload(val offset: Long, val file: DriveFile?)
+
     /**
      * How much of a session Drive holds, asked with an empty PUT at `bytes * / total`. Null where
      * the question itself went unanswered, so the caller keeps the offset it had rather than
-     * inventing one; a finished upload answering here is left to the next chunk to discover,
-     * which Drive answers with the file.
+     * inventing one. A finished upload answers with the file itself, and that answer is the
+     * result — asking a finalized session to take another empty PUT can only fail it.
      */
-    private fun heldByDrive(session: String, total: Long): Long? = try {
+    private fun heldByDrive(session: String, total: Long): HeldUpload? = try {
         request(
             "PUT",
             session,
@@ -624,8 +640,8 @@ class DriveClient(
             retryTransient = false,
         ).use { answer ->
             when {
-                answer.status == 308 -> parseUploadRange(answer.header("Range")) ?: 0L
-                answer.status in 200..299 -> total
+                answer.status == 308 -> HeldUpload(parseUploadRange(answer.header("Range")) ?: 0L, null)
+                answer.status in 200..299 -> HeldUpload(total, parseDriveFile(JSONObject(answer.text())))
                 else -> null
             }
         }

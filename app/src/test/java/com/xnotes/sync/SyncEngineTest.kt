@@ -84,6 +84,7 @@ class SyncEngineTest {
         var uploads = 0
         var nextId = 1
         var beforeFile: ((String) -> Unit)? = null
+        var beforeDownload: ((String) -> Unit)? = null
         var refuseUpload: ((String) -> Exception?)? = null
         var corruptDownloads = false
 
@@ -150,6 +151,7 @@ class SyncEngineTest {
         }
 
         override fun download(id: String, dest: File, expectedSize: Long?) {
+            beforeDownload?.invoke(id)
             val content = held.getValue(id).content
             dest.writeBytes(if (corruptDownloads) bytesOf("not the note at all, but a similar length") else content)
         }
@@ -195,6 +197,20 @@ class SyncEngineTest {
         }
 
     private fun text(held: Map<String, ByteArray>, path: String): String? = held[path]?.toString(Charsets.UTF_8)
+
+    @Test fun anEditSavedDuringADownloadIsNotCoveredByIt() {
+        local.files["a.xnote"] = bytes("the version both sides agreed on")
+        synced()
+        // Drive moves on; the download takes its time, and in that window the note is
+        // edited here. The covering is refused and the edit stands; the next sync will
+        // settle the two versions as a conflict instead of one erasing the other.
+        remote.put("a.xnote", bytes("the version from the other device, somewhat longer"))
+        remote.beforeDownload = { local.files["a.xnote"] = bytes("edited here while the download travelled") }
+        val report = synced()
+        assertEquals("edited here while the download travelled", text(local.files, "a.xnote"))
+        assertEquals(0, report.downloaded)
+        assertEquals(listOf("a.xnote"), report.skipped)
+    }
 
     @Test fun aFirstSyncCarriesTheLibraryWholeAndTheSecondIsQuiet() {
         local.files["数学/線型代数.xnote"] = bytes("ink, and a lecture recording inside the same file")

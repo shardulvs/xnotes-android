@@ -66,8 +66,12 @@ fun BoxScope.InkCycleHud(editor: Editor) {
     val palette = LocalPalette.current
     var visible by remember { mutableStateOf(false) }
     val pop = remember { Animatable(1f) }
+    // The count this HUD was composed with: a fresh HUD (a surface switch, a return from the
+    // backstage) starts life having already "seen" every past slide, so only a slide that
+    // lands while it is on screen raises the pill — not the memory of one from before.
+    val composedWith = remember { editor.inkCycleShown }
     LaunchedEffect(editor.inkCycleShown) {
-        if (editor.inkCycleShown == 0) return@LaunchedEffect
+        if (editor.inkCycleShown == 0 || editor.inkCycleShown == composedWith) return@LaunchedEffect
         visible = true
         pop.snapTo(1.14f)
         pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))

@@ -153,8 +153,10 @@ class CanvasView @JvmOverloads constructor(
             val palette = state?.palette
             var next = 1_000L
             if (palette?.aurora == true && palette.auroraAnimated) {
-                next = com.xnotes.ui.theme.Aurora.TICK_MS
                 val watching = isShown && windowVisibility == VISIBLE
+                // Unwatched (covered, backgrounded): look again in a second rather than
+                // waking twenty times a second to advance a clock nobody can see.
+                next = if (watching) com.xnotes.ui.theme.Aurora.TICK_MS else 1_000L
                 val phase = com.xnotes.ui.theme.Aurora.clock.phase(
                     android.os.SystemClock.uptimeMillis(),
                     watching && com.xnotes.ui.theme.Aurora.motionAllowed(context),

@@ -80,7 +80,7 @@ fun DriveSyncPreferences(browseRoot: String?, openDocumentKeys: () -> Set<String
     // Credential Manager will only show it for an activity.
     val auth = remember(context) { DriveAuth(context) }
     val available = remember(auth) { auth.isAvailable() }
-    val syncDir = remember(appContext) { File(appContext.filesDir, "sync") }
+    val syncDir = remember(appContext) { SyncRunner.syncDirOf(appContext) }
     val store = remember(syncDir) { DriveConnectionStore(syncDir) }
     var connection by remember(store) { mutableStateOf(store.load()) }
     // A sync travelling now, by hand or on its own: the section says so, offers no second one,
@@ -382,16 +382,16 @@ fun DriveSyncPreferences(browseRoot: String?, openDocumentKeys: () -> Set<String
             if (needsReauthorization || held.needsReauthorization) {
                 Text(stringResource(R.string.pref_drive_sync_needs_reauthorization), color = bright, fontSize = 12.sp)
             }
-            (refused ?: held.guardRefusal)?.let { reason ->
+            if (held.localRoot == root) (refused ?: held.guardRefusal)?.let { reason ->
                 Text(stringResource(R.string.pref_drive_sync_guard, reason), color = bright, fontSize = 12.sp)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (!confirmRefused) {
-                        TextButton(enabled = !working && !syncRunning, onClick = { confirmRefused = true }) {
+                        TextButton(enabled = !working && !syncRunning && scanning == null, onClick = { confirmRefused = true }) {
                             Text(stringResource(R.string.pref_drive_sync_anyway), fontSize = 13.sp)
                         }
                     } else {
                         TextButton(
-                            enabled = !working && !syncRunning,
+                            enabled = !working && !syncRunning && scanning == null,
                             onClick = {
                                 begin()
                                 scope.launch {

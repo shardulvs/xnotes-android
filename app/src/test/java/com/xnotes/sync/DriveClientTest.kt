@@ -50,6 +50,21 @@ class DriveClientTest {
     private fun bodyOf(request: DriveHttpRequest): String =
         (request.body as DriveBody.Bytes).bytes.toString(Charsets.UTF_8)
 
+    @Test fun aListingWithNoFilesArrayIsNotAnEmptyDrive() {
+        // A blank or mangled answer must never read as "Drive holds nothing": below the
+        // mass-deletion guard's count, that reading would plan a library away.
+        for (held in listOf(JSONObject(), JSONObject().put("incompleteSearch", true).put("files", org.json.JSONArray()))) {
+            try {
+                parseDriveFileList(held)
+                fail("believed $held")
+            } catch (_: DriveException) {
+            }
+        }
+        val (files, next) = parseDriveFileList(JSONObject().put("files", org.json.JSONArray()))
+        assertTrue(files.isEmpty())
+        assertNull(next)
+    }
+
     @Test fun aFileIsReadAsDriveSpellsIt() {
         val held = parseDriveFile(
             JSONObject(

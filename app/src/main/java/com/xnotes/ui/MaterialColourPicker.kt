@@ -67,7 +67,7 @@ private val colourPresets = listOf(
 internal fun MaterialColourPicker(prefs: Preferences, update: (Preferences) -> Unit) {
     val palette = LocalPalette.current
     // The light theme takes the accent as picked, whatever the style, over surfaces that are always neutral.
-    val light = prefs.uiAppearance == "light"
+    val light = prefs.uiAppearance == "light" || prefs.uiAppearance == "aurora_light"
     val coloured = light || prefs.materialStyle != MaterialStyle.MONOCHROME
     val tinted = coloured && prefs.materialStyle != MaterialStyle.RAINBOW
     val selected = colourPresets.firstOrNull { it.accent == prefs.materialAccent && it.surface == prefs.materialSurface }

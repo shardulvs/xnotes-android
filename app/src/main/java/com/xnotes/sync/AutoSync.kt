@@ -206,6 +206,16 @@ object AutoSyncPolicy {
      * because the session either still holds edits or the editor has dropped it and rewritten
      * this file without it.
      */
+    /**
+     * The note a dirty launch session holds edits for, from its sidecar (`session.json` /
+     * `canvas-session.json`: a `path` and a `dirty` flag), or null where the session is
+     * clean or absent. The primary pane's counterpart to [sessionProtectedUris].
+     */
+    fun dirtyLaunchSessionUri(sidecar: JSONObject?): String? {
+        if (sidecar == null || !sidecar.optBoolean("dirty", false)) return null
+        return sidecar.optString("path").ifEmpty { null }
+    }
+
     fun sessionProtectedUris(tabsFile: JSONObject?): Set<String> {
         val tabs = tabsFile?.optJSONArray("tabs") ?: return emptySet()
         val held = HashSet<String>()

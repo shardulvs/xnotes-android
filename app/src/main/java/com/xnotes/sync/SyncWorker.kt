@@ -198,7 +198,7 @@ object SyncScheduler {
      * it.
      */
     private fun eligible(app: Context): DriveConnection? =
-        DriveConnectionStore(File(app.filesDir, "sync")).load()
+        DriveConnectionStore(SyncRunner.syncDirOf(app)).load()
             ?.takeIf { it.autoSync && it.lastSync != null && !it.needsReauthorization }
 
     private fun reconcile(

@@ -54,6 +54,15 @@ class AutoSyncTest {
         at: Long = now,
     ): AutoSkip? = AutoSyncPolicy.skipReason(connection, currentRoot, trigger, network, at)
 
+    @Test fun aDirtyLaunchSessionProtectsItsNote() {
+        val dirty = JSONObject().put("path", "content://docs/document/Notes%2Fa.xnote").put("dirty", true)
+        assertEquals("content://docs/document/Notes%2Fa.xnote", AutoSyncPolicy.dirtyLaunchSessionUri(dirty))
+        val clean = JSONObject().put("path", "content://docs/document/Notes%2Fa.xnote").put("dirty", false)
+        assertNull(AutoSyncPolicy.dirtyLaunchSessionUri(clean))
+        assertNull(AutoSyncPolicy.dirtyLaunchSessionUri(null))
+        assertNull(AutoSyncPolicy.dirtyLaunchSessionUri(JSONObject()))
+    }
+
     @Test fun aSettledLibrarySyncsOnEveryTrigger() {
         for (trigger in SyncTrigger.entries) assertNull(trigger.name, skip(trigger = trigger))
         // A counted connection is a network like any other until Wi-Fi only is asked for.

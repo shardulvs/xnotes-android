@@ -50,10 +50,19 @@ object FocusPenPro {
 
     /**
      * Whether [keyCode] should be taken as a barrel gesture rather than left to
-     * fall through as an ordinary (possibly gamepad) key.
+     * fall through as an ordinary (possibly gamepad) key. A device that reports
+     * itself as a gamepad or joystick is never the pen, session or no session:
+     * its buttons 8-10 are its own, and claiming them would swallow them into
+     * eraser toggles and ink cycles. (The pen's barrel reports as a mouse-like
+     * device, never with gamepad sources.)
      */
-    fun shouldClaim(keyCode: Int, deviceName: String?, engineSessionActive: Boolean): Boolean =
-        gestureFor(keyCode) != null && (engineSessionActive || isPenDevice(deviceName))
+    fun shouldClaim(keyCode: Int, deviceName: String?, engineSessionActive: Boolean, deviceSources: Int = 0): Boolean {
+        if (gestureFor(keyCode) == null) return false
+        val gamepad = deviceSources and
+            (android.view.InputDevice.SOURCE_GAMEPAD or android.view.InputDevice.SOURCE_JOYSTICK) != 0
+        if (gamepad && !isPenDevice(deviceName)) return false
+        return engineSessionActive || isPenDevice(deviceName)
+    }
 
     /**
      * The tool a width step tunes: the armed one when it has a width worth

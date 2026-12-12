@@ -484,10 +484,30 @@ class SafLocalFiles(private val resolver: ContentResolver, private val treeUri: 
                 }
             }
             if (displayName(uri) != toName) {
+                // A rename that fails after the file crossed folders must not strand it
+                // there under its old name: it is carried back first, and only then is
+                // the move refused, so what stands on disk is what the ledger says.
+                val putBack = {
+                    if (file.parentDocumentId != toParent) {
+                        runCatching {
+                            DocumentsContract.moveDocument(
+                                resolver,
+                                uri,
+                                DocumentsContract.buildDocumentUriUsingTree(tree, toParent),
+                                DocumentsContract.buildDocumentUriUsingTree(tree, file.parentDocumentId),
+                            )
+                        }
+                        Unit
+                    }
+                }
                 val renamed = runCatching { DocumentsContract.renameDocument(resolver, uri, toName) }.getOrNull()
-                    ?: throw LocalWriteException("${file.path} could not be renamed to $toName")
+                if (renamed == null) {
+                    putBack()
+                    throw LocalWriteException("${file.path} could not be renamed to $toName")
+                }
                 if (displayName(renamed) != toName) {
                     runCatching { DocumentsContract.renameDocument(resolver, renamed, fromName) }
+                    putBack()
                     throw LocalWriteException("$toPath is already taken in that folder")
                 }
             }
@@ -517,14 +537,32 @@ class SafLocalFiles(private val resolver: ContentResolver, private val treeUri: 
     }
 
     private fun writeOver(uri: Uri, source: File, path: String) {
+        // Writing over truncates first, so the bytes standing there are copied aside
+        // before a finger is laid on them: a write that fails halfway — no room, an
+        // error, the process killed — puts them back rather than leaving a stump
+        // where a note was, for the next scan to read as an edit.
+        val backup = File.createTempFile("xnotes-overwrite-", ".part")
         try {
-            val out = resolver.openOutputStream(uri, "wt")
-                ?: throw LocalWriteException("$path would not open for writing")
-            out.use { held -> source.inputStream().use { it.copyTo(held) } }
+            val input = resolver.openInputStream(uri)
+                ?: throw LocalWriteException("$path would not open for reading")
+            input.use { held -> backup.outputStream().use { held.copyTo(it) } }
+            try {
+                val out = resolver.openOutputStream(uri, "wt")
+                    ?: throw LocalWriteException("$path would not open for writing")
+                out.use { held -> source.inputStream().use { it.copyTo(held) } }
+            } catch (e: Exception) {
+                runCatching {
+                    val out = resolver.openOutputStream(uri, "wt")
+                    out?.use { held -> backup.inputStream().use { it.copyTo(held) } }
+                }
+                throw e
+            }
         } catch (e: LocalWriteException) {
             throw e
         } catch (e: Exception) {
             throw LocalWriteException("$path could not be written whole (${e.message ?: e.javaClass.simpleName})", e)
+        } finally {
+            backup.delete()
         }
     }
 

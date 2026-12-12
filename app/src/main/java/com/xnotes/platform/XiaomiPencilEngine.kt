@@ -35,9 +35,16 @@ import com.xiaomi.touchservice.pencilengine.IPencilEngineCallback
  * One session per activity. [start] and [stop] are idempotent, and binding
  * and registration are tracked apart so a half-open session still cleans up.
  */
-class XiaomiPencilEngine(private val context: Context) {
+class XiaomiPencilEngine(context: Context) {
+
+    // The application context only: a session may outlive the moment of its asking, and a
+    // remote Binder holding our callback must never pin an activity by the back door.
+    private val context: Context = context.applicationContext
 
     private var engine: IPencilEngine? = null
+    /** This instance lit [sessionActive]; only the lighter may put it out, so an outgoing
+     *  activity's teardown cannot darken a session its replacement already lit. */
+    private var lit = false
     private var bound = false
     private var registered = false
     private var wanted = false
@@ -62,6 +69,7 @@ class XiaomiPencilEngine(private val context: Context) {
                 service.sendCommand(COMMAND_BARREL_GESTURES, ENABLE)
             }
             enabled.onSuccess { result ->
+                lit = true
                 sessionActive = true
                 Log.i(TAG, "barrel gestures enabled (engine ${engineVersion()}, result $result)")
             }.onFailure {
@@ -74,10 +82,22 @@ class XiaomiPencilEngine(private val context: Context) {
             // The service died; Android keeps the binding and may reconnect us.
             engine = null
             registered = false
-            sessionActive = false
+            if (lit) { lit = false; sessionActive = false }
         }
 
-        override fun onBindingDied(name: ComponentName?) = release()
+        override fun onBindingDied(name: ComponentName?) {
+            // The binding is dead and Android will not rebind it for us; without clearing
+            // the want, no later start() could ever ask again.
+            wanted = false
+            release()
+        }
+
+        override fun onNullBinding(name: ComponentName?) {
+            // The service is there but hands back nothing to talk to: no session is
+            // possible, and holding the inert binding until onStop helps nobody.
+            wanted = false
+            release()
+        }
     }
 
     /** Ask HyperOS for barrel gestures while the editor is on screen. Xiaomi devices only. */
@@ -91,6 +111,9 @@ class XiaomiPencilEngine(private val context: Context) {
             .getOrDefault(false)
         if (!bound) {
             wanted = false
+            // A refused bind can still leave the connection registered with the activity;
+            // unbinding anyway is what keeps that from surfacing as a leaked connection.
+            runCatching { context.unbindService(connection) }
             Log.i(TAG, "no Pencil Engine service to bind; pen keys stay as they were")
         }
     }
@@ -102,7 +125,7 @@ class XiaomiPencilEngine(private val context: Context) {
     }
 
     private fun release() {
-        sessionActive = false
+        if (lit) { lit = false; sessionActive = false }
         val service = engine
         engine = null
         if (service != null && registered) {

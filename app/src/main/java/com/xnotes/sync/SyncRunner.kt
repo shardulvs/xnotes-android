@@ -8,6 +8,7 @@ import com.xnotes.platform.JsonStore
 import com.xnotes.platform.PdfExports
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -193,10 +194,16 @@ object SyncRunner {
         onProgress: (SyncProgress) -> Unit,
     ): SyncOutcome {
         val store = storeOf(app)
-        val syncDir = File(app.filesDir, "sync")
+        val syncDir = syncDirOf(app)
         update(store, connection) { it.copy(lastAttemptAt = System.currentTimeMillis()) }
         val auth = DriveAuth(app)
-        val outcome = withContext(Dispatchers.IO) {
+        // The engine's work and the recording of it are not the caller's to cancel: the
+        // settings screen going away mid-sync does not unhappen the sync, and a last-sync
+        // stamp or a reauthorization flag lost to a cancelled coroutine would leave the
+        // connection saying a first sync never happened, or automatic sync running against
+        // a grant Google wants granted again. Cancellation still stops a sync that has
+        // not started; one under way finishes and is written down.
+        val outcome = withContext(NonCancellable + Dispatchers.IO) {
             SyncEngine(
                 local = SafLocalFiles(app.contentResolver, connection.localRoot),
                 remote = DriveClient(token, reauthorize = { stale -> auth.reauthorize(connection.account, stale) }),
@@ -276,8 +283,19 @@ object SyncRunner {
     private suspend fun protectedKeys(app: Context): Set<String> {
         val live = liveOpenKeys
         if (live != null) return withContext(Dispatchers.Main) { live() }
+        val held = HashSet<String>()
         val tabs = JsonStore(File(app.filesDir, "tabs.json")).read()
-        return AutoSyncPolicy.sessionProtectedUris(tabs).mapTo(HashSet()) { PdfExports.keyOf(it) }
+        AutoSyncPolicy.sessionProtectedUris(tabs).mapTo(held) { PdfExports.keyOf(it) }
+        // The primary pane keeps no tab session: its unsaved edits wait in the launch
+        // session under filesDir/session, and a background sync that cannot see them
+        // would lay a download under edits that wake at the next launch and come back
+        // over it. A dirty launch session protects its note exactly as a tab's does.
+        val sessionDir = File(app.filesDir, "session")
+        for (sidecar in listOf("session.json", "canvas-session.json")) {
+            val uri = AutoSyncPolicy.dirtyLaunchSessionUri(JsonStore(File(sessionDir, sidecar)).read()) ?: continue
+            held.add(PdfExports.keyOf(uri))
+        }
+        return held
     }
 
     /**
@@ -296,7 +314,23 @@ object SyncRunner {
         return if (manager.isActiveNetworkMetered) SyncNetworkState.METERED else SyncNetworkState.UNMETERED
     }
 
-    private fun storeOf(app: Context): DriveConnectionStore = DriveConnectionStore(File(app.filesDir, "sync"))
+    private fun storeOf(app: Context): DriveConnectionStore = DriveConnectionStore(syncDirOf(app))
+
+    /**
+     * Where the connection and the ledgers live: the no-backup files, not the backed-up
+     * ones. This state is this device's — a restored copy on a new device would carry a
+     * last-sync stamp it never earned, and automatic sync would take that stamp as leave
+     * to run a first sync nobody asked for, against a folder that may start empty there.
+     * State written before this move is carried across once, on this device, by copy.
+     */
+    fun syncDirOf(app: Context): File {
+        val dir = File(app.noBackupFilesDir, "sync")
+        val old = File(app.filesDir, "sync")
+        if (!dir.exists() && old.isDirectory) {
+            runCatching { old.copyRecursively(dir, overwrite = false) }
+        }
+        return dir
+    }
 
     private suspend fun <T> locked(block: suspend () -> T): T {
         mutex.lock()

@@ -132,13 +132,21 @@ object SyncPlanner {
         planCleanMoves(baseBy, localBy, remoteBy, protectedPaths, actions, deferred, settled)
 
         val paths = (baseBy.keys + localBy.keys + remoteBy.keys).filterNot { it in settled }.sorted()
+        var deferredDeletions = 0
         for (path in paths) {
             val action = decide(path, baseBy[path], localBy[path], remoteBy[path]) ?: continue
-            if (path in protectedPaths && touchesLocalFile(action)) deferred.add(path) else actions.add(action)
+            if (path in protectedPaths && touchesLocalFile(action)) {
+                deferred.add(path)
+                // A deletion held back only because its note is open is still a deletion this
+                // plan has decided: counting planned deletions after deferral would let open
+                // tabs talk the guard below out of firing, a few files per sync, until the
+                // library is gone. The guard counts decisions, not just today's execution.
+                if (action is SyncAction.DeleteLocal) deferredDeletions++
+            } else actions.add(action)
         }
 
         if (!allowMassDeletion) {
-            val deletions = actions.count { it is SyncAction.DeleteLocal || it is SyncAction.TrashRemote }
+            val deletions = actions.count { it is SyncAction.DeleteLocal || it is SyncAction.TrashRemote } + deferredDeletions
             if (deletions >= MASS_DELETION_MIN_FILES && deletions * 2 > baseBy.size) {
                 return SyncPlan(aborted = "plan would delete $deletions of ${baseBy.size} synced files")
             }
@@ -205,6 +213,12 @@ object SyncPlanner {
         for (base in baseBy.values.sortedBy { it.path }) {
             val remote = remoteById[base.driveId] ?: continue
             if (remote.path == base.path || remote.path in baseBy || remote.path in localBy) continue
+            // Another Drive file now stands at the old path (a chained rename, a -> b while
+            // b -> c): the path is occupied, not vacated, so this is no clean move. Leaving
+            // it to the main loop keeps the file standing there from being planned away
+            // while its replacement is settled as somebody else's move.
+            val occupant = remoteBy[base.path]
+            if (occupant != null && occupant.driveId != base.driveId) continue
             val local = localBy[base.path] ?: continue
             if (!local.unchangedFrom(base) || remote.hash != base.hash || remote.size != base.size) continue
             // A note open on the old path is not moved out from under its editor.
@@ -250,7 +264,10 @@ fun conflictPath(path: String, dateLabel: String, deviceLabel: String, taken: Se
     val name = path.substring(slash + 1)
     val dot = name.lastIndexOf('.')
     val stem = if (dot > 0) name.substring(0, dot) else name
-    val ext = if (dot > 0) name.substring(dot) else ""
+    // A name that is only an extension (".xnote") has its dot at 0: the whole name is the
+    // extension, and a copy named ".xnote (conflict ...)" would end in no extension at all —
+    // not a syncable path, and a ledger entry the loader would refuse on the next sync.
+    val ext = if (dot > 0) name.substring(dot) else if (dot == 0) name else ""
     val label = listOf(dateLabel, deviceLabel)
         .map { it.replace('/', '-').replace('\\', '-').trim() }
         .filter { it.isNotEmpty() }
@@ -275,7 +292,8 @@ fun isSyncablePath(path: String): Boolean {
     if (path.isEmpty() || path.startsWith("/") || path.endsWith("/")) return false
     val segments = path.split('/')
     if (segments.any { it.isEmpty() || it == "." || it == ".." }) return false
-    if (segments.dropLast(1).any { it == ".xnote" }) return true
+    val sidecar = segments.dropLast(1).indexOfFirst { it == ".xnote" }
+    if (sidecar >= 0 && segments.take(sidecar).none { it.startsWith(".") }) return true
     // The explorer hides dot-folders, not dot-named documents, and sync agrees with it.
     if (segments.dropLast(1).any { it.startsWith(".") }) return false
     val name = segments.last().lowercase()

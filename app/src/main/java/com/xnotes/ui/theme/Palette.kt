@@ -179,8 +179,15 @@ data class Palette(
 }
 
 /** The audio pill's colours: this theme's accent over its paper. */
-fun Palette.audioLook(): AudioLook = with(materialColors) {
-    AudioLook.of(primary, onPrimary, primaryContainer, onPrimaryContainer, paper)
+fun Palette.audioLook(): AudioLook {
+    // The pill sits on the paper, so its colours must be a scheme that belongs on that
+    // paper: a dark-chrome palette with light paper (Aurora Dark) seeding its Material
+    // colours dark would lay pale container text on a pale blended body. Such a palette
+    // takes the light scheme of the same seed for the pill, and only for the pill.
+    val colors = if (isDark && !paperIsDark) MaterialColors.seeded(Rgba(0x9B, 0x72, 0xCB, 0xFF), dark = false) else materialColors
+    return with(colors) {
+        AudioLook.of(primary, onPrimary, primaryContainer, onPrimaryContainer, paper)
+    }
 }
 
 /** Small pure colour math for accent derivations (spec 11 §1). */

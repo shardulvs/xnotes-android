@@ -221,6 +221,16 @@ fun buildRemoteTree(all: List<DriveFile>, rootId: String, knownIds: Map<String, 
     pathConflict(files.map { it.path })?.let {
         throw RemoteScanException("in Drive, $it. Rename one of them there and sync again")
     }
+    // One Drive file standing at two paths (a file or folder with two parents under the
+    // root) is not two files: planning it as two would let a deletion at one path trash
+    // the bytes the other path still names. Stopping is the honest answer, as with two
+    // different files at one path that this device knows neither of.
+    files.groupBy { it.driveId }.entries.firstOrNull { it.value.size > 1 }?.let { (id, held) ->
+        throw RemoteScanException(
+            "one file in Drive (${held.joinToString(" and ") { it.path }}) stands at more than one place in the XNotes folder. " +
+                "Remove it from one of them in Drive and sync again",
+        )
+    }
     val filePaths = files.mapTo(HashSet()) { it.path }
     val folders = LinkedHashMap<String, String>()
     folders[""] = rootId
@@ -420,10 +430,16 @@ class SyncEngine(
                 }
                 is SyncAction.DownloadUpdate -> {
                     // Deleted here and edited there arrives as this too, with nothing standing
-                    // at the path; where something does, it is hashed again before it is covered.
+                    // at the path; where something does, it is hashed again before it is covered —
+                    // and again after the download, before the install: a big PDF or a note with
+                    // a recording can be minutes on the wire, and an edit saved in that window
+                    // is not the scan's bytes to cover. Skipped here, it conflicts properly
+                    // next sync instead of disappearing under the download.
                     val existing = scanned[action.path]
                     if (existing != null && local.hashNow(existing) != existing.hash) throw Skipped()
-                    bring(action.remote, action.path, existing)
+                    bring(action.remote, action.path, existing) {
+                        if (existing != null && local.hashNow(existing) != existing.hash) throw Skipped()
+                    }
                     agree(action.path, action.remote.driveId, action.remote.hash, action.remote.size, cache = null)
                     downloaded++
                 }
@@ -489,11 +505,13 @@ class SyncEngine(
             val downloaded = temporary()
             try {
                 fetch(action.remote, downloaded)
-                local.install(copyPath, downloaded, existing = null)
-                taken.add(copyPath)
                 // Asked again after the download, not before it: the file about to be written
                 // over is the one Drive holds now, and a third device may have had its say.
+                // Asked before the copy is installed, too: a refusal here leaves nothing on
+                // disk to be uploaded beside a second conflict copy next sync.
                 expectRemote(action.remote)
+                local.install(copyPath, downloaded, existing = null)
+                taken.add(copyPath)
                 snapshot(file) { heldBytes -> remote.uploadUpdate(action.remote.driveId, heldBytes, mimeTypeForPath(action.path)) }
                 val into = ensureRemoteFolder(parentPath(copyPath))
                 val copy = remote.uploadNew(downloaded, copyPath.substringAfterLast('/'), into, mimeTypeForPath(copyPath))
@@ -532,11 +550,14 @@ class SyncEngine(
             }
         }
 
-        /** Drive's bytes at [path], verified in a temporary file before they stand anywhere. */
-        private fun bring(entry: RemoteEntry, path: String, existing: ScannedFile?) {
+        /** Drive's bytes at [path], verified in a temporary file before they stand anywhere.
+         *  [beforeInstall] runs with the verified bytes in hand and the old file still standing:
+         *  the last chance to refuse the covering, after the wire time is spent. */
+        private fun bring(entry: RemoteEntry, path: String, existing: ScannedFile?, beforeInstall: () -> Unit = {}) {
             val heldBytes = temporary()
             try {
                 fetch(entry, heldBytes)
+                beforeInstall()
                 local.install(path, heldBytes, existing)
             } finally {
                 heldBytes.delete()

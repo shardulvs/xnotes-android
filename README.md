@@ -100,7 +100,7 @@ used. The default in `app/build.gradle.kts` is this fork's project.
 - **Your notes, your folders**: notes are saved as files in a folder you choose, not locked away in an app's database, so you stay in full control of them.
 - **Works with stylus pens**: S Pen and many others.
 - **Always editable**: nothing gets flattened, so every stroke can be moved, restyled or erased later.
-- **Private**: open source, no ads, no tracking, and no account of its own. Upstream asks for no internet access at all; this fork asks only for the optional Drive sync above, and opens no connection until you connect an account and ask it to sync.
+- **Private**: open source, no ads, no tracking, and no account of its own. Upstream asks for no internet access at all; this fork asks only for the optional Drive sync above, and opens no connection until you connect an account; connecting talks to Google to authorize and to find or make the sync folder, and nothing syncs until a sync runs.
 
 ## Stylus pens
 
@@ -115,7 +115,7 @@ How a pen's button behaves depends on what the pen reports to Android:
 |---|---|---|
 | Samsung S Pen | Hold | A tool while held |
 | OnePlus Stylo | Hold and click | A tool while held, an action on a click |
-| Xiaomi Focus Pen Pro | Pinch, as hold and click | A tool while pinched, an action on a quick pinch. Double-tap and slides need Xiaomi's own software ([#378](https://github.com/shardulvs/xnotes-android/issues/378)). |
+| Xiaomi Focus Pen Pro | Pinch, as hold and click | A tool while pinched, an action on a quick pinch. Double-press and slides too, once this fork has asked the tablet's Pencil Engine to deliver them ([#378](https://github.com/shardulvs/xnotes-android/issues/378)). |
 | Redmi Smart Pen | Two buttons, click | An action for each button |
 | Positivo Vision Pen | Two buttons, hold | A tool for each button |
 | Honor Magic-Pencil 4s | Click | An action on a click |

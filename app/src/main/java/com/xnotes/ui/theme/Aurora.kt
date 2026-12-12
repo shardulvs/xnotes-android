@@ -163,8 +163,11 @@ object Aurora {
         return scale > 0f
     }
 
-    private var cached: Bitmap? = null
-    private var cachedKey: String? = null
+    // A few recent desks, not one slot: split view holds two canvases of different sizes,
+    // and a single slot would have each pane evict and re-render the other's desk on
+    // every frame. Old ones are recycled as they fall out of the small cache.
+    private val cached = LinkedHashMap<String, Bitmap>(4, 0.75f, true)
+    private const val DESK_CACHE_ENTRIES = 4
 
     /**
      * The desk as a bitmap for the Android canvas, a sixth of the surface each way and
@@ -173,7 +176,7 @@ object Aurora {
     fun deskBitmap(width: Int, height: Int, palette: Palette, phase: Float): Bitmap? {
         if (width <= 0 || height <= 0) return null
         val key = "$width/$height/${palette.isDark}/$phase"
-        cached?.let { if (cachedKey == key) return it }
+        cached[key]?.let { return it }
         val w = (width / 6).coerceAtLeast(1)
         val h = (height / 6).coerceAtLeast(1)
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -187,8 +190,12 @@ object Aurora {
             )
             canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
         }
-        cached = bitmap
-        cachedKey = key
+        cached[key] = bitmap
+        while (cached.size > DESK_CACHE_ENTRIES) {
+            val eldest = cached.entries.first()
+            cached.remove(eldest.key)
+            eldest.value.recycle()
+        }
         return bitmap
     }
 }

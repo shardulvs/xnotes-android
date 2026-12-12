@@ -140,6 +140,35 @@ class SyncPlannerTest {
         assertEquals(2, ordinary.actions.size)
     }
 
+    @Test fun openNotesDoNotTalkTheMassDeletionGuardOutOfFiring() {
+        // 12 synced files; Drive deletes 11, three of which are open here. The eight
+        // deletions that would run today are below the guard's count on their own — the
+        // plan's decisions are what the guard counts, deferred ones included.
+        val bases = (1..12).map { base("n$it.xnote", "id-$it", "h$it") }
+        val locals = (1..12).map { local("n$it.xnote", "h$it") }
+        val remotes = listOf(remote("n1.xnote", "id-1", "h1"))
+        val open = setOf("n10.xnote", "n11.xnote", "n12.xnote")
+        val plan = SyncPlanner.plan(bases, locals, remotes, protectedPaths = open)
+        assertNotNull(plan.aborted)
+    }
+
+    @Test fun aChainedRenameIsNotAPlanThatDeletesTheMiddle() {
+        // On Drive: b renamed to c, and a renamed to b. The file now at b is not the
+        // file that left b, so no clean move may settle b away.
+        val bases = listOf(base("a.xnote", "id-a", "ha"), base("b.xnote", "id-b", "hb"))
+        val locals = listOf(local("a.xnote", "ha"), local("b.xnote", "hb"))
+        val remotes = listOf(remote("b.xnote", "id-a", "ha"), remote("c.xnote", "id-b", "hb"))
+        val plan = SyncPlanner.plan(bases, locals, remotes)
+        assertNull(plan.aborted)
+        // No clean move settles b away; the chain is settled by the main loop instead:
+        // b is downloaded over (it holds a's bytes now), c arrives new, and a's local
+        // file goes only because its bytes stand at b on both sides — nothing is lost
+        // and nothing waits for a later sync to come back.
+        assertTrue(plan.actions.none { it is SyncAction.MoveLocal && it.fromPath == "b.xnote" })
+        assertTrue(plan.actions.any { it is SyncAction.DownloadUpdate && it.path == "b.xnote" })
+        assertTrue(plan.actions.any { it is SyncAction.DownloadNew && it.path == "c.xnote" })
+    }
+
     @Test fun conflictCopiesSitBesideTheNoteAndKeepItsExtension() {
         assertEquals(
             "講義/線型代数 (conflict 2026-12-10 Xiaomi Pad).xnote",
@@ -148,6 +177,11 @@ class SyncPlannerTest {
         val taken = setOf("a (conflict 2026-12-10 Pad).pdf")
         assertEquals("a (conflict 2026-12-10 Pad 2).pdf", conflictPath("a.pdf", "2026-12-10", "Pad", taken))
         assertEquals("a (conflict).xcanvas", conflictPath("a.xcanvas", "", "", emptySet()))
+        // A file named only by its extension: the copy must still end in it, or the copy
+        // is not a syncable path and the ledger entry for it poisons the next load.
+        val dotfile = conflictPath(".xnote", "2026-12-11", "Pad", emptySet())
+        assertTrue(isSyncablePath(dotfile))
+        assertTrue(dotfile.endsWith(".xnote"))
     }
 
     @Test fun syncCarriesDocumentsAndSidecarsAndNothingElse() {

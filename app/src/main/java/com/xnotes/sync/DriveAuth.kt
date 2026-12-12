@@ -159,7 +159,17 @@ class DriveConnectionStore(syncDir: File) {
     private val store = JsonStore(File(syncDir, "connection.json"))
     private val file = File(syncDir, "connection.json")
 
-    fun load(): DriveConnection? {
+    // One lock for every reader and writer of this file, in every class that holds a
+    // store: the settings write on the main thread, a finishing sync on IO, and both go
+    // through the same temp file, so an unlocked read-modify-write could hand back a
+    // connection with somebody else's half of the conversation in it.
+    companion object {
+        private val lock = Any()
+    }
+
+    fun load(): DriveConnection? = synchronized(lock) { loadUnlocked() }
+
+    private fun loadUnlocked(): DriveConnection? {
         val obj = store.read()
         val account = obj.optString("account").ifEmpty { return null }
         val rootId = obj.optString("drive_root_id").ifEmpty { return null }
@@ -195,7 +205,9 @@ class DriveConnectionStore(syncDir: File) {
         )
     }
 
-    fun save(connection: DriveConnection) {
+    fun save(connection: DriveConnection): Unit = synchronized(lock) { saveUnlocked(connection) }
+
+    private fun saveUnlocked(connection: DriveConnection) {
         val obj = JSONObject()
             .put("version", 2)
             .put("account", connection.account)
@@ -229,9 +241,7 @@ class DriveConnectionStore(syncDir: File) {
     }
 
     /** Forgotten here. The ledgers stay: connecting the same account again should remember the library. */
-    fun clear() {
-        file.delete()
-    }
+    fun clear(): Unit = synchronized(lock) { file.delete() }
 }
 
 /**
@@ -305,7 +315,10 @@ class DriveAuth(private val context: Context) {
     /**
      * A fresh token in place of one Drive refused, or null where getting one needs the user.
      * The refused token is cleared from the platform's cache first, or the same one is handed
-     * straight back and the sync fails twice for one reason.
+     * straight back and the sync fails twice for one reason. A transient failure — the network
+     * dropped, Play services timed out — is thrown as a [DriveException] instead: it is not
+     * the user's consent that is missing, and recording it as reauthorization would stop
+     * automatic sync over weather.
      */
     fun reauthorize(account: String, stale: String): String? {
         runCatching {
@@ -316,7 +329,11 @@ class DriveAuth(private val context: Context) {
                 TimeUnit.SECONDS,
             )
         }
-        return (authorize(account) as? DriveAuthorization.Token)?.token
+        return when (val held = authorize(account)) {
+            is DriveAuthorization.Token -> held.token
+            is DriveAuthorization.NeedsConsent -> null
+            is DriveAuthorization.Failed -> throw DriveException("a fresh token could not be fetched: ${held.reason}")
+        }
     }
 
     /**
