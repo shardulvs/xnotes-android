@@ -145,6 +145,7 @@ import com.xnotes.settings.ExplorerSortKey
 import com.xnotes.settings.PinnedFolder
 import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.ColorMath
+import com.xnotes.ui.theme.deskBackground
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.nested
 import com.xnotes.ui.theme.toComposeColor
@@ -355,7 +356,7 @@ private fun BackstageContent(
     }
 
     if (compact) {
-        Box(Modifier.fillMaxSize().background(palette.desk.toComposeColor())) {
+        Box(Modifier.fillMaxSize().deskBackground(palette, animate = !editor.noteOpen && !editor.canvasOpen)) {
             BackstageMain(
                 Modifier.fillMaxSize(), editor, view, compact, drawerOpen, { animateClose = true; drawerOpen = true }, { selectView(BackstageView.HOME) },
                 calls, createMode, { createMode = it }, onImportCodeTheme, onImportFont, onBackup, link, { selectView(BackstageView.PREFERENCES) },
@@ -386,7 +387,7 @@ private fun BackstageContent(
         // folds away over it, as the old sidebar did, since resizing the grid on every frame is what a fold costs.
         // The width is read only in layout, so neither direction recomposes anything.
         val width = animateDpAsState(if (railed) RAIL_WIDTH else SIDEBAR_WIDTH, tween(SIDEBAR_ANIM_MS), label = "sidebarWidth")
-        Box(Modifier.fillMaxSize().background(palette.desk.toComposeColor())) {
+        Box(Modifier.fillMaxSize().deskBackground(palette, animate = !editor.noteOpen && !editor.canvasOpen)) {
             // A navigation surface is always on screen here, so the panes never need their own menu button.
             BackstageMain(
                 Modifier.fillMaxSize().layout { measurable, constraints ->

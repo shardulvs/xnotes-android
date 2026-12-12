@@ -87,6 +87,7 @@ import com.xnotes.settings.ToolbarPosition
 import com.xnotes.settings.ToolbarSize
 import com.xnotes.settings.MaterialColourMode
 import com.xnotes.settings.SwatchRole
+import com.xnotes.sync.DriveSyncPreferences
 import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.nested
@@ -106,9 +107,14 @@ private val tapGestureOptions = listOf(
     "redo" to R.string.redo,
     "toggle_pan" to R.string.toggle_pan,
     "toggle_eraser" to R.string.toggle_eraser,
+    "pen_eraser" to R.string.pen_eraser,
     "toggle_lasso" to R.string.toggle_lasso,
     "toggle_previous" to R.string.toggle_previous,
     "hide_tabs" to R.string.hide_tabs,
+    "width_up" to R.string.width_up,
+    "width_down" to R.string.width_down,
+    "color_next" to R.string.color_next,
+    "color_previous" to R.string.color_previous,
     "debug" to R.string.show_debug_menu,
 )
 
@@ -238,11 +244,16 @@ fun PreferencesPane(
         ) {
             SectionTitle(stringResource(R.string.pref_general))
             FieldLabel(stringResource(R.string.pref_ui_theme))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Chip(stringResource(R.string.theme_system), prefs.uiAppearance == "system") { update(prefs.copy(uiAppearance = "system")) }
                 Chip(stringResource(R.string.theme_dark), prefs.uiAppearance == "dark") { update(prefs.copy(uiAppearance = "dark")) }
                 Chip(stringResource(R.string.theme_light), prefs.uiAppearance == "light") { update(prefs.copy(uiAppearance = "light")) }
                 Chip(stringResource(R.string.theme_oled), prefs.uiAppearance == "oled") { update(prefs.copy(uiAppearance = "oled")) }
+                Chip(stringResource(R.string.theme_aurora), prefs.uiAppearance == "aurora") { update(prefs.copy(uiAppearance = "aurora")) }
+                Chip(stringResource(R.string.theme_aurora_light), prefs.uiAppearance == "aurora_light") { update(prefs.copy(uiAppearance = "aurora_light")) }
+            }
+            if (prefs.uiAppearance == "aurora" || prefs.uiAppearance == "aurora_light") {
+                CheckRow(stringResource(R.string.pref_aurora_animation), prefs.auroraAnimation) { update(prefs.copy(auroraAnimation = it)) }
             }
             val systemColours = prefs.materialMode == MaterialColourMode.SYSTEM
             FieldLabel(stringResource(R.string.material_tone))
@@ -307,6 +318,12 @@ fun PreferencesPane(
             }
             FieldLabel(stringResource(R.string.pref_stylus_double_tap))
             OptionDropdown(tapOptions, prefs.stylusDoubleTap) { update(prefs.copy(stylusDoubleTap = it)) }
+            FieldLabel(stringResource(R.string.pref_focus_pen_double_press))
+            OptionDropdown(tapOptions, prefs.focusPenDoublePress) { update(prefs.copy(focusPenDoublePress = it)) }
+            FieldLabel(stringResource(R.string.pref_focus_pen_slide_up))
+            OptionDropdown(tapOptions, prefs.focusPenSlideUp) { update(prefs.copy(focusPenSlideUp = it)) }
+            FieldLabel(stringResource(R.string.pref_focus_pen_slide_down))
+            OptionDropdown(tapOptions, prefs.focusPenSlideDown) { update(prefs.copy(focusPenSlideDown = it)) }
             FieldLabel(stringResource(R.string.pref_two_finger_tap))
             OptionDropdown(tapOptions, prefs.twoFingerTap) { update(prefs.copy(twoFingerTap = it)) }
             FieldLabel(stringResource(R.string.pref_three_finger_tap))
@@ -729,6 +746,18 @@ fun PreferencesPane(
                 TextButton(onClick = { onBackup(true) }) { Text(stringResource(R.string.export_settings), fontSize = 13.sp) }
                 TextButton(onClick = { onBackup(false) }) { Text(stringResource(R.string.import_settings), fontSize = 13.sp) }
             }
+
+            HorizontalDivider(color = palette.border.toComposeColor())
+            SectionTitle(stringResource(R.string.pref_drive_sync))
+            // Every tab open on a document, by the identity the editor knows it under: the
+            // strip holds the panes' tabs and the ones set aside alike, a recording still going
+            // on in either included, and the panes are named again in case a document is ever
+            // on screen without a tab. Asked when a sync starts, not when this is drawn.
+            DriveSyncPreferences(editor.browseRoot) {
+                editor.tabs.openKeys() +
+                    listOfNotNull(editor.shownUri, editor.secondary?.shownUri)
+                        .map { com.xnotes.platform.PdfExports.keyOf(it) }
+            }
             Spacer(Modifier.size(8.dp))
         }
     }
@@ -852,7 +881,7 @@ private fun CustomMaterialControls(prefs: Preferences, update: (Preferences) -> 
         MaterialStyle.MONOCHROME to R.string.material_style_grayscale,
     )
     // The light theme takes the accent as picked, so only a theme that can turn dark offers a style.
-    if (prefs.uiAppearance != "light") {
+    if (com.xnotes.ui.theme.Palette.appearanceIsDark(prefs.uiAppearance)) {
         FieldLabel(stringResource(R.string.material_style))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             styles.forEach { (style, label) ->

@@ -480,7 +480,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
 
     private fun activeCodeTheme(): com.xnotes.core.text.HighlightTheme = customCodeTheme
-        ?: if (resolvedAppearance(settings.prefs) != "light") {
+        // Code sits on the paper, so its theme follows the paper: under Aurora Dark the
+        // chrome is dark and the paper is light, and a dark code theme would lay its
+        // near-black block behind the near-black default text colour.
+        ?: if (palette.paperIsDark) {
             com.xnotes.core.text.HighlightTheme.DARK
         } else {
             com.xnotes.core.text.HighlightTheme.LIGHT
@@ -606,6 +609,14 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** The fit magnet the view sits on, as its short label, or null between them. */
     override var zoomFit by mutableStateOf<Int?>(null)
         private set
+
+    /** Bumped on every ink-colour slide; the colour HUD shows on each bump and lingers after the last. */
+    var inkCycleShown by mutableStateOf(0)
+        private set
+
+    /** Where in the slide's ink cycle the last slide landed, for the HUD to highlight. */
+    var inkCycleIndex by mutableStateOf(0)
+        private set
     var pageIndex by mutableStateOf(0)
         private set
     var pageCount by mutableStateOf(state.document.pages.size)
@@ -683,7 +694,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         private set
 
     /** Whether [viewDefaults] is the dark and OLED set rather than the light one. */
-    var viewDefaultsDark by mutableStateOf(resolvedAppearance(settings.prefs) != "light")
+    var viewDefaultsDark by mutableStateOf(buildPalette(settings.prefs).paperIsDark)
         private set
 
     /** The theme's global View-menu defaults every note without overrides follows (persisted in settings.json). */
@@ -884,6 +895,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             }
             it.pad.frontBuffering = !settings.prefs.disableFrontBuffering
             it.pickColor(activeColorIndex)
+            // An ink slid to that is no toolbar swatch has no slot to pick; hand the colour over itself.
+            if (activeColorIndex < 0) it.adoptInkColor(controller.inkColor)
             // A style tuned on the canvas is the same style, so it persists through this editor.
             it.onToolStyleChanged = { settingsDirty = true }
             it.onSwatchColorChanged = { index, color -> adoptSwatchColor(index, color) }
@@ -1027,6 +1040,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             if (res != null) {
                 if (infiniteOrNull?.document === doc) res.fork?.let { adoptCanvasFork(it) }
                 invalidateThumb(res.uri)
+                com.xnotes.sync.SyncScheduler.noteSaved(appContext) // Drive sync, once editing settles; see startNoteWrite
             } else if (wasDirty) {
                 doc.dirty = true // nothing was written; the edits are still unsaved, on screen or set aside
             }
@@ -2947,7 +2961,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     }
 
     private fun applySettings() {
-        swatchesDark = resolvedAppearance(settings.prefs) != "light"
+        swatchesDark = buildPalette(settings.prefs).paperIsDark
         toolbarColors = settings.toolbarColors(swatchesDark)
         otherSwatches = settings.toolbarColors(!swatchesDark)
         toolbarColorCount = settings.toolbarColorCount
@@ -2974,13 +2988,13 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** The chrome palette for [p]: the system scheme (default-seeded below Android 12) or a custom seed. */
     private fun buildPalette(p: Preferences): Palette {
         val appearance = resolvedAppearance(p)
-        val dark = appearance != "light"
+        val dark = com.xnotes.ui.theme.Palette.appearanceIsDark(appearance)
         val m = when (p.materialMode) {
             MaterialColourMode.CUSTOM -> MaterialColors.seeded(p.materialAccent, dark, p.materialStyle, p.materialSurface, p.materialContrast)
             MaterialColourMode.SYSTEM -> dynamicMaterialColors(appContext, dark = dark)
                 ?: MaterialColors.seeded(Preferences.DEFAULT_MATERIAL_ACCENT, dark, surfaceSeed = Preferences.DEFAULT_MATERIAL_SURFACE)
         }
-        return Palette.material(appearance, m)
+        return Palette.material(appearance, m).copy(auroraAnimated = p.auroraAnimation)
     }
 
     /** The OS dark/light state flipped (uiMode arrives via onConfigurationChanged, no activity
@@ -3014,7 +3028,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private fun applyPagePrefsToState(p: Preferences) {
         palette = buildPalette(p)
         com.xnotes.platform.AppNightMode.follow(appContext, p.uiAppearance)
-        useSwatchesFor(dark = resolvedAppearance(p) != "light")
+        useSwatchesFor(dark = palette.paperIsDark) // Aurora: dark chrome, light paper, light-paper inks
         cornerStyle = p.cornerStyle
         toolbarLook = p.toolbarLook
         glassLook = com.xnotes.ui.glass.GlassLook.of(p)
@@ -3037,7 +3051,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         pad.frontBuffering = !p.disableFrontBuffering
         infiniteOrNull?.pad?.frontBuffering = !p.disableFrontBuffering
         state.pageColorOverride = if (p.defaultTemplate == "color") p.pageColor else null
-        useViewDefaultsFor(dark = resolvedAppearance(p) != "light")
+        useViewDefaultsFor(dark = buildPalette(p).paperIsDark) // the defaults describe pages, so the paper decides, not the chrome
         useThumbnailTheme()
         controller.fingerDraws = p.fingerDraws
         controller.zoomLockPan = p.zoomLockPan
@@ -3218,6 +3232,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         canvas.toolbarColorCount = toolbarColorCount
         canvas.toolbarLayout = canvasToolbarLayout
         canvas.pickColor(activeColorIndex)
+        if (activeColorIndex < 0) canvas.adoptInkColor(controller.inkColor)
     }
 
     /** Snapshot live state into settings and save (call on pause/stop). */
@@ -4386,6 +4401,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                     refreshContent()
                 }
                 invalidateThumb(uri)
+                com.xnotes.sync.SyncScheduler.noteSaved(appContext) // see startNoteWrite
             } else {
                 if (wasDirty && state.document === doc) { doc.dirty = true; dirty = true }
                 message = appContext.getString(R.string.err_save_note)
@@ -6641,6 +6657,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                 if (state.document === doc) res.fork?.let { adoptNoteFork(it) }
                 invalidateThumb(res.uri) // file changed on disk; drop the stale tile so the grid re-renders it
                 com.xnotes.platform.PdfExports.kick() // nothing to do while the note is on screen, which holds its file
+                // Drive sync's whole contact with saving, here and at the canvas's, an explicit
+                // save's and a set-aside tab's write: a file landed, and whether anything may
+                // travel for it — connected, automatic, settled, on what network — is sync's
+                // to decide elsewhere. This queues at most one run a minute and a half after
+                // the writing stops, and does its bookkeeping off this thread.
+                com.xnotes.sync.SyncScheduler.noteSaved(appContext)
             } else if (wasDirty) {
                 doc.dirty = true // nothing was written; the edits are still unsaved, on screen or set aside
                 if (state.document === doc) dirty = true
@@ -7786,6 +7808,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private fun dispatchTapGesture(action: String) = when {
         action == "hide_tabs" -> tabs.toggleHidden()
         action == "debug" -> if (canvasOpen) infinite.toggleDebug() else view.toggleDebug()
+        // The ink cycle and its HUD live here, whichever surface is up, so both show the same pill.
+        action == "color_next" -> cycleInkColor(1)
+        action == "color_previous" -> cycleInkColor(-1)
         // The pen's taps arrive here whichever surface is up; a canvas on top must not edit the note under it.
         canvasOpen -> infinite.dispatchTapGesture(action)
         readOnly -> Unit
@@ -7793,15 +7818,59 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         action == "redo" -> redo()
         action == "toggle_pan" -> toggleTool(Tool.PAN)
         action == "toggle_eraser" -> toggleTool(Tool.ERASER)
+        action == "pen_eraser" -> selectTool(com.xnotes.canvas.FocusPenPro.penEraserNext(controller.tool))
         action == "toggle_lasso" -> toggleTool(Tool.LASSO)
         action == "toggle_previous" -> toggleToPreviousTool()
+        action == "width_up" -> stepToolWidth(1)
+        action == "width_down" -> stepToolWidth(-1)
         else -> Unit
+    }
+
+    /**
+     * One step through the black-red-blue-green inks, for a pen barrel slide (see FocusPenPro),
+     * with the HUD bumped so the landing colour is seen where the pen is. Both surfaces take the
+     * ink, so a colour slid to on one is still armed on the other. The toolbar highlight follows
+     * when the ink is one of its swatches and clears (-1) when it is not, rather than pointing at
+     * a colour no longer in use.
+     *
+     * The armed tool may be pinned to a colour of its own (its popup's override, which strokes
+     * draw in over the global ink), so the slide steps from the colour actually being drawn and
+     * takes that tool's pin off on both surfaces: a HUD naming red over a stroke that stays
+     * black is worse than either behaviour alone. Other tools keep their pins.
+     */
+    private fun cycleInkColor(direction: Int) {
+        if (!canvasOpen && readOnly) return
+        val focusPen = com.xnotes.canvas.FocusPenPro
+        val canvas = if (canvasOpen) infinite else infiniteOrNull
+        val target = focusPen.inkTool(if (canvasOpen) infinite.tool else controller.tool)
+        val current = if (canvasOpen) {
+            focusPen.drawnInk(infinite.toolConfig(target), infinite.inkColor)
+        } else {
+            focusPen.drawnInk(controller.configFor(target), controller.inkColor)
+        }
+        val index = focusPen.cycledInkIndex(current, direction)
+        val color = focusPen.INK_CYCLE[index]
+        controller.setToolConfig(target, focusPen.unpinned(controller.configFor(target)))
+        canvas?.let { it.setToolConfig(target, focusPen.unpinned(it.toolConfig(target))) }
+        controller.inkColor = color
+        activeColorIndex = toolbarColors.indexOf(color)
+        canvas?.adoptInkColor(color)
+        settingsDirty = true
+        inkCycleIndex = index
+        inkCycleShown++
     }
 
     /** Arm [target], or if it is already armed, return to the previous tool (no-op if none yet). */
     private fun toggleTool(target: Tool) {
         if (controller.tool == target) controller.previousTool?.let { selectTool(it) }
         else selectTool(target)
+    }
+
+    /** One width-slider step thicker or thinner, for a pen barrel slide (see FocusPenPro). */
+    private fun stepToolWidth(direction: Int) {
+        val target = com.xnotes.canvas.FocusPenPro.widthTool(controller.tool)
+        val config = controller.configFor(target)
+        updateToolConfig(target, config.copy(baseWidth = com.xnotes.canvas.FocusPenPro.steppedWidth(target, config.baseWidth, direction)))
     }
 
     /** Switch to the single previous tool; no-op on a fresh launch with no previous tool. */
@@ -9166,7 +9235,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      * dark/OLED paper, a near-black on light paper (where near-white would vanish).
      */
     private fun defaultTextColor(): Rgba =
-        if (palette.isDark) com.xnotes.core.text.TextFlow.DEFAULT_COLOR else Rgba(28, 28, 28, 255)
+        if (palette.paperIsDark) com.xnotes.core.text.TextFlow.DEFAULT_COLOR else Rgba(28, 28, 28, 255)
 
     /** The effective base text colour: the flow's explicit default, else the theme auto colour. */
     fun flowDefaultColor(): Rgba = barFlow().defaultColor ?: defaultTextColor()
@@ -9667,7 +9736,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     }
 
     /** A table's Auto rule colour: a grey, lighter on dark paper and darker on light paper. */
-    fun tableRuleColor(): Rgba = if (palette.isDark) Rgba(140, 140, 140) else Rgba(100, 100, 100)
+    fun tableRuleColor(): Rgba = if (palette.paperIsDark) Rgba(140, 140, 140) else Rgba(100, 100, 100)
 
     /** The table the caret or selection start sits in, or null. */
     fun flowCaretTable(): FlowTable? = flowCaretParagraph()?.table
@@ -10584,6 +10653,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      *  a held key that can also be clicked goes to both. Returns true when consumed, so the host
      *  swallows the key. */
     fun onStylusButtonKey(e: android.view.KeyEvent): Boolean {
+        if (com.xnotes.canvas.FocusPenPro.gestureFor(e.keyCode) != null) return onFocusPenGestureKey(e)
         if (e.keyCode == penDoubleTapKeycode) return onPenDoubleTapKey(e)
         if (e.keyCode in penButtonTapKeycodes) return onPenButtonTapKey(e)
         val down = when (e.action) {
@@ -10596,6 +10666,31 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val held = if (canvasOpen) infinite.onStylusButtonKey(e.keyCode, down) else controller.onStylusButtonKey(e.keyCode, down)
         if (held && e.keyCode in penButtonClickKeycodes) onPenButtonClick(e)
         return held
+    }
+
+    // The Xiaomi Focus Pen Pro's double-press and slides (195-197), delivered only while
+    // XiaomiPencilEngine holds a session; see FocusPenPro for why a generic gamepad code is
+    // claimed only then, or when the device names itself as the pen. Each gesture is one
+    // momentary press, so it fires once on the first down and the up is swallowed with it.
+    // An unmapped gesture falls through untouched.
+    private fun onFocusPenGestureKey(e: android.view.KeyEvent): Boolean {
+        // No note and no canvas open means the backstage or a settings page has the screen:
+        // the barrel is pressed without looking, and a press there must not quietly re-arm
+        // tools, unpin colours or undo on an editor nobody can see.
+        if (!noteOpen && !canvasOpen) return false
+        val device = android.view.InputDevice.getDevice(e.deviceId)
+        if (!com.xnotes.canvas.FocusPenPro.shouldClaim(e.keyCode, device?.name, com.xnotes.platform.XiaomiPencilEngine.sessionActive, device?.sources ?: 0)) return false
+        val action = when (com.xnotes.canvas.FocusPenPro.gestureFor(e.keyCode)) {
+            com.xnotes.canvas.FocusPenPro.Gesture.DOUBLE_PRESS -> preferences.focusPenDoublePress
+            com.xnotes.canvas.FocusPenPro.Gesture.SLIDE_UP -> preferences.focusPenSlideUp
+            com.xnotes.canvas.FocusPenPro.Gesture.SLIDE_DOWN -> preferences.focusPenSlideDown
+            null -> return false
+        }
+        if (action == "none") return false
+        if (e.action == android.view.KeyEvent.ACTION_DOWN && e.repeatCount == 0 && !e.isCanceled) {
+            dispatchTapGesture(action)
+        }
+        return e.action == android.view.KeyEvent.ACTION_DOWN || e.action == android.view.KeyEvent.ACTION_UP
     }
 
     // Pens with no side button (e.g. Huawei M-Pencil) report a barrel double-tap as a vendor key
@@ -10985,7 +11080,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         noteWriteJob = autosaveScope.launch {
             pending?.join()
             val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { writeNoteSafely(uri, snapshot) }
-            if (ok) invalidateThumb(uri) else {
+            if (ok) {
+                invalidateThumb(uri)
+                com.xnotes.sync.SyncScheduler.noteSaved(appContext) // see startNoteWrite
+            } else {
                 if (wasDirty) doc.dirty = true
                 message = appContext.getString(R.string.err_save_note)
             }

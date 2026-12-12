@@ -68,6 +68,7 @@ import com.xnotes.settings.ToolbarSize
 import com.xnotes.ui.glass.GlassSides
 import com.xnotes.ui.glass.glass
 import com.xnotes.ui.theme.LocalPalette
+import com.xnotes.ui.theme.auroraRim
 import com.xnotes.ui.theme.toComposeColor
 
 /** The toolbar look from Preferences, provided once above both panes. */
@@ -423,6 +424,11 @@ internal fun Modifier.barPill(): Modifier {
     val palette = LocalPalette.current
     val shape = MaterialTheme.shapes.large
     if (com.xnotes.ui.glass.glassHere()) return glass(shape).clip(shape)
+    // Aurora's pills float over the glow: translucent navy, the blue-violet-rose sweep
+    // flowing around the rim on the desk's clock.
+    if (palette.aurora) return shadow(10.dp, shape).clip(shape)
+        .background(palette.panel.withAlpha(209).toComposeColor())
+        .auroraRim(shape, palette)
     return shadow(6.dp, shape).clip(shape).background(palette.panel.toComposeColor()).border(1.dp, palette.border.toComposeColor(), shape)
 }
 

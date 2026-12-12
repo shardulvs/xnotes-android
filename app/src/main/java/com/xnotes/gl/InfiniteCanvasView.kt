@@ -214,6 +214,7 @@ class InfiniteCanvasView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         removeCallbacks(idleRunnable)
+        releaseAurora()
         super.onDetachedFromWindow()
     }
 
@@ -257,11 +258,28 @@ class InfiniteCanvasView @JvmOverloads constructor(
         )
     }
 
+    private var auroraHeld = false
+
     @Suppress("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        // The same hold the paged canvas takes: any pointer down holds Aurora's clock until
+        // it lifts, so no pill rim or desk behind this canvas repaints inside a stroke.
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> if (!auroraHeld) {
+                auroraHeld = true
+                com.xnotes.ui.theme.Aurora.clock.hold()
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> releaseAurora()
+        }
         if (trackFourFingerTap(event)) return true
         if (trackMultiFingerTap(event)) return true
         return input?.invoke(event) ?: super.onTouchEvent(event)
+    }
+
+    private fun releaseAurora() {
+        if (!auroraHeld) return
+        auroraHeld = false
+        com.xnotes.ui.theme.Aurora.clock.release()
     }
 
     private val fingerTaps = com.xnotes.canvas.MultiFingerTap()

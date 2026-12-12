@@ -15,18 +15,53 @@ val keystoreProperties = Properties().apply {
     if (hasReleaseSigning) keystorePropertiesFile.inputStream().use { load(it) }
 }
 
+// The Web OAuth client id Credential Manager needs to offer Google accounts for Drive sync.
+// It is a public identifier, not a credential: the client secret beside it in the console is
+// never used or carried by this app, there is no server to use it with, and the Android client
+// (package + signing SHA-1) is what actually says which app may ask. The default below is this
+// fork's own project, so a plain checkout builds the app its author runs; a fork of the fork
+// points it at its own Google Cloud project without touching code, either with
+// -PdriveWebClientId=<id> or a drive.webClientId line in the gitignored local.properties.
+// That matters beyond tidiness: drive.file can only see what one OAuth project created, so a
+// build signed with somebody else's key needs their project, and would find an empty Drive
+// folder rather than this one's notes if it borrowed the id below.
+val driveWebClientId: String = run {
+    val local = Properties().apply {
+        val file = rootProject.file("local.properties")
+        if (file.exists()) file.inputStream().use { load(it) }
+    }
+    val held = providers.gradleProperty("driveWebClientId").orNull
+        ?: local.getProperty("drive.webClientId")
+        ?: "470614847624-qf858onfevlvm6cj0lrg8p26d6972p36.apps.googleusercontent.com"
+    require(held.matches(Regex("[A-Za-z0-9._-]+"))) { "driveWebClientId is not an OAuth client id" }
+    held
+}
+
 android {
+    // The code keeps upstream's namespace, so following upstream stays a merge rather than a
+    // rename; only the application id below is this fork's own.
     namespace = "com.xnotes"
     compileSdk = 36
     // Pinned toolchain for the vendored native builds (F-Droid reproducibility).
     ndkVersion = "27.0.12077973"
 
     defaultConfig {
-        applicationId = "com.xnotes"
+        // This fork's own id (debug adds ".debug"), so it installs beside the official xnotes
+        // instead of over it: the two are signed with different keys, and one id would make
+        // every install a choice between them. It is also the package the Drive sync OAuth
+        // clients are registered for, which is why the change lands with that work and before
+        // any of it runs — an id changed later would orphan the OAuth clients and the Drive
+        // files they can see. Provider authorities in the manifest are already written as
+        // ${applicationId}, and the launcher aliases name classes in the namespace above, so
+        // nothing else has to move. A device that ran this fork under the old id gets a new
+        // app, not an update, and picks its notes folder again; the notes themselves are
+        // files in that folder and are untouched.
+        applicationId = "io.github.yuki771555.xnotes"
         minSdk = 26
         targetSdk = 36
         versionCode = 74
         versionName = "0.9.13"
+        buildConfigField("String", "DRIVE_WEB_CLIENT_ID", "\"$driveWebClientId\"")
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
@@ -95,6 +130,10 @@ android {
 
     buildFeatures {
         compose = true
+        // For DRIVE_WEB_CLIENT_ID above, and nothing else so far.
+        buildConfig = true
+        // The local declaration of HyperOS's Pencil Engine Binder interface (XiaomiPencilEngine).
+        aidl = true
     }
 
     // Lists every values-* translation in the manifest so Android 13+ offers a per-app language.
@@ -136,6 +175,18 @@ dependencies {
     implementation(libs.latex.parser)
     implementation(libs.latex.renderer)
     implementation(libs.bundles.commonmark)
+    // Drive sync: who is syncing, and the hour-long permission to. The Drive calls themselves
+    // are REST over HttpURLConnection (sync/DriveClient.kt), so no Google API client and no
+    // HTTP stack arrive with these. Play services is proprietary, which is one more reason this
+    // fork is not the F-Droid build (see README).
+    implementation(libs.play.services.auth)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.google.id)
+    // Automatic sync's queue, and the only thing it brings: a save settling and a slow period,
+    // both waiting for a network and a battery that is not low (sync/SyncWorker.kt). Its
+    // manifest brings the boot and wake permissions that queue needs to survive a restart.
+    implementation(libs.androidx.work.runtime.ktx)
     debugImplementation(libs.androidx.ui.tooling)
 
     testImplementation(libs.junit)

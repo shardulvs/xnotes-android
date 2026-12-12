@@ -26,3 +26,10 @@
 # --- PDFium JNI ---------------------------------------------------------------------------------
 # pdf_jni.cpp reads CancelToken.isCancelled by name while a render runs.
 -keepclassmembers class com.xnotes.platform.CancelToken { boolean isCancelled; }
+
+# --- Drive sync worker --------------------------------------------------------------------------
+# WorkManager writes the worker's class name into its own store and builds it by reflection when
+# the work comes due, possibly after an update. Its consumer rules already keep workers; this
+# says so here too, since a queue holding a name no class answers to fails where nobody is
+# watching, which is the one place automatic sync must not fail quietly.
+-keep class com.xnotes.sync.SyncWorker { <init>(android.content.Context, androidx.work.WorkerParameters); }
