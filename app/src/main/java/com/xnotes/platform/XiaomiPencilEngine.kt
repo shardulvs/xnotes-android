@@ -70,7 +70,7 @@ class XiaomiPencilEngine(context: Context) {
             }
             enabled.onSuccess { result ->
                 lit = true
-                sessionActive = true
+                noteLit()
                 Log.i(TAG, "barrel gestures enabled (engine ${engineVersion()}, result $result)")
             }.onFailure {
                 Log.i(TAG, "Pencil Engine refused the session; pen keys stay as they were", it)
@@ -82,7 +82,7 @@ class XiaomiPencilEngine(context: Context) {
             // The service died; Android keeps the binding and may reconnect us.
             engine = null
             registered = false
-            if (lit) { lit = false; sessionActive = false }
+            if (lit) { lit = false; noteUnlit() }
         }
 
         override fun onBindingDied(name: ComponentName?) {
@@ -125,7 +125,7 @@ class XiaomiPencilEngine(context: Context) {
     }
 
     private fun release() {
-        if (lit) { lit = false; sessionActive = false }
+        if (lit) { lit = false; noteUnlit() }
         val service = engine
         engine = null
         if (service != null && registered) {
@@ -161,6 +161,23 @@ class XiaomiPencilEngine(context: Context) {
         @Volatile
         var sessionActive: Boolean = false
             private set
+
+        // How many live instances hold the session lit. One activity's teardown must
+        // not darken a session its replacement already lit, so the flag follows the
+        // count, not any single instance's word.
+        private var litCount = 0
+
+        @Synchronized
+        private fun noteLit() {
+            litCount++
+            sessionActive = true
+        }
+
+        @Synchronized
+        private fun noteUnlit() {
+            if (litCount > 0) litCount--
+            if (litCount == 0) sessionActive = false
+        }
 
         internal fun isXiaomi(manufacturer: String = Build.MANUFACTURER, brand: String = Build.BRAND): Boolean =
             manufacturer.equals("Xiaomi", ignoreCase = true) || brand.equals("Xiaomi", ignoreCase = true)

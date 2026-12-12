@@ -242,6 +242,19 @@ class DriveConnectionStore(syncDir: File) {
 
     /** Forgotten here. The ledgers stay: connecting the same account again should remember the library. */
     fun clear(): Unit = synchronized(lock) { file.delete() }
+
+    /**
+     * A read, a change and a write as one step under the same lock: callers that each
+     * loaded, changed and saved in three steps could overwrite one another — a toggle
+     * made in the settings while a sync was finishing, a disconnect landing between a
+     * finishing sync's load and its save and being resurrected by it.
+     */
+    fun update(change: (DriveConnection) -> DriveConnection): DriveConnection? = synchronized(lock) {
+        val held = loadUnlocked() ?: return@synchronized null
+        val next = change(held)
+        saveUnlocked(next)
+        next
+    }
 }
 
 /**

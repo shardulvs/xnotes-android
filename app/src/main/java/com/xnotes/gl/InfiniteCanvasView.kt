@@ -214,6 +214,7 @@ class InfiniteCanvasView @JvmOverloads constructor(
 
     override fun onDetachedFromWindow() {
         removeCallbacks(idleRunnable)
+        releaseAurora()
         super.onDetachedFromWindow()
     }
 

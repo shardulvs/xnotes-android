@@ -711,9 +711,12 @@ class DriveClient(
             if (answer.status == 401) {
                 answer.close()
                 if (reauthorized) throw DriveAuthException("Google Drive access needs to be granted again")
-                reauthorized = true
+                // Marked only once a fresh token is actually in hand: a transient failure
+                // fetching one throws as itself, and must not spend the one reauthorization
+                // a later file in this same sync may still need.
                 token = reauthorize(token)
                     ?: throw DriveAuthException("Google Drive access needs to be granted again")
+                reauthorized = true
                 continue
             }
             if (retryTransient && attempt < MAX_ATTEMPTS && answer.status >= 400) {

@@ -92,11 +92,15 @@ object SyncRunner {
         onProgress: (SyncProgress) -> Unit = {},
     ): SyncOutcome {
         val app = context.applicationContext
-        val outcome = locked {
-            runLocked(app, connection, token, allowMassDeletion, fullRescan, protectedKeys, automatic = false, onProgress)
+        try {
+            return locked {
+                runLocked(app, connection, token, allowMassDeletion, fullRescan, protectedKeys, automatic = false, onProgress)
+            }
+        } finally {
+            // In a finally, not after: a caller cancelled while the sync travelled still
+            // owes whatever the sync left queued behind it.
+            SyncScheduler.syncFinished(app)
         }
-        SyncScheduler.syncFinished(app)
-        return outcome
     }
 
     /**
@@ -108,10 +112,13 @@ object SyncRunner {
      */
     suspend fun automatic(context: Context, trigger: SyncTrigger): AutoRunResult {
         val app = context.applicationContext
-        val result = tryLocked { automaticLocked(app, trigger) }
-            ?: return AutoRunResult(AutoRunKind.SKIPPED, skip = AutoSkip.ALREADY_RUNNING)
-        SyncScheduler.syncFinished(app)
-        return result
+        try {
+            val result = tryLocked { automaticLocked(app, trigger) }
+                ?: return AutoRunResult(AutoRunKind.SKIPPED, skip = AutoSkip.ALREADY_RUNNING)
+            return result
+        } finally {
+            SyncScheduler.syncFinished(app)
+        }
     }
 
     /**
@@ -261,13 +268,15 @@ object SyncRunner {
      * not be what connects it again.
      */
     private fun update(store: DriveConnectionStore, connection: DriveConnection, change: (DriveConnection) -> DriveConnection) {
-        val held = store.load() ?: return
-        if (held.account != connection.account || held.driveRootId != connection.driveRootId ||
-            held.localRoot != connection.localRoot
-        ) {
-            return
+        store.update { held ->
+            if (held.account != connection.account || held.driveRootId != connection.driveRootId ||
+                held.localRoot != connection.localRoot
+            ) {
+                held
+            } else {
+                change(held)
+            }
         }
-        store.save(change(held))
     }
 
     /**
@@ -327,10 +336,19 @@ object SyncRunner {
         val dir = File(app.noBackupFilesDir, "sync")
         val old = File(app.filesDir, "sync")
         if (!dir.exists() && old.isDirectory) {
-            runCatching { old.copyRecursively(dir, overwrite = false) }
+            synchronized(migrationLock) {
+                if (!dir.exists() && old.isDirectory) {
+                    // Carried across once — and the old copy deleted, or Auto Backup would
+                    // go on backing it up and a restore would pour it straight back.
+                    runCatching { old.copyRecursively(dir, overwrite = false) }
+                    if (dir.isDirectory) runCatching { old.deleteRecursively() }
+                }
+            }
         }
         return dir
     }
+
+    private val migrationLock = Any()
 
     private suspend fun <T> locked(block: suspend () -> T): T {
         mutex.lock()

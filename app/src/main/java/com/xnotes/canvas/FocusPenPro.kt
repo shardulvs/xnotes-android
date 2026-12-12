@@ -58,8 +58,11 @@ object FocusPenPro {
      */
     fun shouldClaim(keyCode: Int, deviceName: String?, engineSessionActive: Boolean, deviceSources: Int = 0): Boolean {
         if (gestureFor(keyCode) == null) return false
-        val gamepad = deviceSources and
-            (android.view.InputDevice.SOURCE_GAMEPAD or android.view.InputDevice.SOURCE_JOYSTICK) != 0
+        // Full-source comparisons: SOURCE_GAMEPAD carries SOURCE_CLASS_BUTTON, which
+        // keyboards and d-pads carry too, so a bare `and` would call every keyboard a
+        // gamepad and silence the pen on devices that name it something else.
+        val gamepad = (deviceSources and android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD ||
+            (deviceSources and android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK
         if (gamepad && !isPenDevice(deviceName)) return false
         return engineSessionActive || isPenDevice(deviceName)
     }

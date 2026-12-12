@@ -249,8 +249,7 @@ fun DriveSyncPreferences(browseRoot: String?, openDocumentKeys: () -> Set<String
      * the constraint the next period waits under.
      */
     fun changeConnection(change: (DriveConnection) -> DriveConnection) {
-        val held = store.load() ?: return
-        connection = change(held).also { store.save(it) }
+        connection = store.update(change) ?: return
         SyncScheduler.settingsChanged(appContext)
     }
 
@@ -341,11 +340,13 @@ fun DriveSyncPreferences(browseRoot: String?, openDocumentKeys: () -> Set<String
                             // Another library, so nothing the old one left standing — a refusal,
                             // a failure, an attempt — is said about this one, and with no last
                             // sync its first is by hand like any folder's.
-                            connection = held.copy(
-                                localRoot = root, lastSync = null,
-                                guardRefusal = null, guardRefusedAt = 0L, lastAttemptAt = 0L,
-                                lastAutoError = null, lastAutoErrorAt = 0L,
-                            ).also { store.save(it) }
+                            connection = store.update { current ->
+                                current.copy(
+                                    localRoot = root, lastSync = null,
+                                    guardRefusal = null, guardRefusedAt = 0L, lastAttemptAt = 0L,
+                                    lastAutoError = null, lastAutoErrorAt = 0L,
+                                )
+                            } ?: held
                             SyncScheduler.settingsChanged(appContext)
                             report = null
                             failure = null

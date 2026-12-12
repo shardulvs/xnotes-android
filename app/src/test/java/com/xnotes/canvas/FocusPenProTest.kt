@@ -46,6 +46,9 @@ class FocusPenProTest {
         // A gamepad's buttons 8-10 are its own, even while a session is live.
         assertFalse(FocusPenPro.shouldClaim(195, "Xbox Wireless Controller", engineSessionActive = true, deviceSources = android.view.InputDevice.SOURCE_GAMEPAD))
         assertFalse(FocusPenPro.shouldClaim(196, null, engineSessionActive = true, deviceSources = android.view.InputDevice.SOURCE_JOYSTICK))
+        // A keyboard carries SOURCE_CLASS_BUTTON too; it is not a gamepad, and the
+        // session fallback must still claim the pen's keys arriving over it.
+        assertTrue(FocusPenPro.shouldClaim(195, "some keyboard", engineSessionActive = true, deviceSources = android.view.InputDevice.SOURCE_KEYBOARD))
     }
 
     @Test

@@ -155,12 +155,23 @@ object Aurora {
         )
     }
 
+    private var motionCheckedAt = Long.MIN_VALUE
+    private var motionHeld = false
+
     /** Whether the light may move at all: not in battery saver, not when the device has
-     *  animations turned off. */
+     *  animations turned off. Both answers are binder calls, and a screenful of surfaces
+     *  asks on every tick, so the answer is kept for a second — power saver and the
+     *  animation scale do not change faster than that matters. */
     fun motionAllowed(context: Context): Boolean {
-        if (context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true) return false
-        val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-        return scale > 0f
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - motionCheckedAt < 1_000L) return motionHeld
+        motionCheckedAt = now
+        motionHeld = run {
+            if (context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true) return@run false
+            val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+            scale > 0f
+        }
+        return motionHeld
     }
 
     // A few recent desks, not one slot: split view holds two canvases of different sizes,
@@ -192,9 +203,10 @@ object Aurora {
         }
         cached[key] = bitmap
         while (cached.size > DESK_CACHE_ENTRIES) {
-            val eldest = cached.entries.first()
-            cached.remove(eldest.key)
-            eldest.value.recycle()
+            // Evicted, not recycled: a bitmap handed to a canvas can still be referenced
+            // by a recorded display list in another pane, and recycling it from under
+            // that draw is a crash. The garbage collector takes it safely instead.
+            cached.remove(cached.entries.first().key)
         }
         return bitmap
     }
