@@ -100,6 +100,7 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
     private var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
     private var eglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
     private var single = false
+    private var pixelsToRetire = false
     private var contextGen = 0
     private var traced = 0
 
@@ -376,10 +377,7 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
     }
 
     /** Every pixel this stroke has inked, in view pixels, or null if it inked none. */
-    fun strokeBox(): Rect? {
-        val r = Rect(ink.boxLeft, ink.boxTop, ink.boxRight, ink.boxBottom)
-        return if (r.isEmpty) null else r
-    }
+    fun strokeBox(): Rect? = ink.strokeBox()
 
     /**
      * Put [capture], the canvas as it stands under [box], behind the ink already on the pad.
@@ -396,7 +394,11 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
             done()
             return
         }
+        // Seal the batch on the input thread. Waiting for drawCover to set covered
+        // would let a new stroke extend it while the old snapshot is queued for GL.
+        ink.forgetFrozen()
         pad.post {
+            if (generation != surfaceGeneration) return@post
             drawCover(capture, box)
             mainHandler.post { if (generation == surfaceGeneration) done() }
         }
@@ -550,6 +552,7 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         // The surface counts up from the bottom and the box counts down from the top.
         GLES30.glViewport(box.left, surfaceH - box.bottom, box.width(), box.height())
         painter.drawUnder(coverTex)
+        pixelsToRetire = true
         GLES30.glFlush()
         covered = true
     }
@@ -574,6 +577,7 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         if (eglSurface == EGL14.EGL_NO_SURFACE) return fail("eglCreateWindowSurface ${EGL14.eglGetError()}")
         if (!EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) return fail("eglMakeCurrent")
         contextGen++
+        pixelsToRetire = false
         ink.onContextCreated(contextGen)
         cover = try {
             GlWetPadCover(contextGen)
@@ -700,6 +704,7 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
             }
             return
         }
+        pixelsToRetire = true
         samplePresent()
         // The whole publish step: nothing is queued and nobody is waited on. Some devices only
         // composite this layer when another one queues a buffer, so the host keeps posting frames
@@ -724,7 +729,15 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
     private fun clearSurface() {
         if (!ready) return
         ink.clearSurface()
-        GLES30.glFlush()
+        // Layer visibility is a separate transaction with no GL fence. Finish the
+        // old batch's clear before disabling refresh or showing this buffer again.
+        // Normally this happens in the delayed wipe while hidden, never on MOVE.
+        if (pixelsToRetire) {
+            GLES30.glFinish()
+            pixelsToRetire = false
+        } else {
+            GLES30.glFlush()
+        }
     }
 
     /**

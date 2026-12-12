@@ -173,6 +173,15 @@ class FrontInk(
         settle()
     }
 
+    /**
+     * Erasing or moving the page invalidates the pad's screen-space pixels, even if the
+     * next pen down has exactly the same transform. Retire the capture before the edit.
+     * Leave an already scheduled release alone when there is nothing left to hand over.
+     */
+    fun finishHeldInk() {
+        if (holds.isNotEmpty() && !live) finish()
+    }
+
     /** A layer edit changes composition even while the last completed stroke awaits handover. */
     fun layersChanged() {
         abandon()
@@ -223,7 +232,7 @@ class FrontInk(
         val scrollX = -(rect.left + insets.left + origin.x / zoom)
         val scrollY = -(rect.top + insets.top + origin.y / zoom)
         val clip = paperClip(rect)
-        if (join(scrollX, scrollY, zoom, clip)) return
+        if (join(page, scrollX, scrollY, zoom, clip)) return
         // Nothing joined, so the pad has to be taken over, and anything it was showing has to be on
         // the canvas first. Settling is not that: the canvas has the ink, but the frame carrying it
         // may still be out, and a handover a moment ago is exactly when it is, since giving a long
@@ -246,8 +255,17 @@ class FrontInk(
      * a run first because the joining stroke's own tail replaces it. Nothing is captured, nothing is
      * wiped, and one handover at the end of the run covers every stroke in it.
      */
-    private fun join(scrollX: Double, scrollY: Double, zoom: Double, clip: PixelRect): Boolean {
-        if (holds.isEmpty() || !roomToJoin()) return false
+    private fun join(page: Page, scrollX: Double, scrollY: Double, zoom: Double, clip: PixelRect): Boolean {
+        val held = holds
+        if (held.isEmpty() || !roomToJoin()) return false
+        // Undo or another pane can remove ink without an eraser event here. Only reuse
+        // the batch while its committed strokes are still the same suffix of this page.
+        var index = page.items.lastIndex
+        for (i in held.indices.reversed()) {
+            val h = held[i]
+            if (h.page == null) continue // fading ink
+            if (h.page !== page || page.items.getOrNull(index--) !== h.item) return false
+        }
         if (!pad.extendStroke(scrollX, scrollY, zoom, clip)) return false
         // The capture the last stroke started is of a box this one is about to grow past.
         handoffGen++
@@ -294,6 +312,8 @@ class FrontInk(
         zoom: Double,
         clip: PixelRect,
     ) {
+        // A short stroke can end while waiting for the previous batch's canvas frame.
+        if (owner !== stroke) return pad.release()
         // Already down, which is every stroke that starts after any sort of pause: take it here so
         // the caller's own present is the first one, rather than re-entering it.
         if (!pad.showing) {

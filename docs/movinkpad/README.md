@@ -192,6 +192,7 @@ AI 对话、供应商、联网、PDF 读取与模板生成。
 - 2026-11-08 [无限画布侧栏黑块与图层闪烁修复](rendering/canvas-flicker-fix-2026-11-08.md)
 - 2026-11-08 [无限画布侧栏黑块与图层闪烁：成因与渲染方案调研](rendering/canvas-flicker-research-2026-11-08.md)
 - 2026-11-08 [进入无限画布时的黑屏闪烁](rendering/canvas-open-flash-2026-11-08.md)
+- 2026-12-12 [PDF 擦除后再次落笔出现固定残影](rendering/pdf-erased-ink-2026-12-12.md)
 
 ## 界面（`ui/`）
 

@@ -45,7 +45,11 @@ class GlWetPadInk {
         /** Where the stroke is allowed to show, in view pixels: a page's paper, or the surface. */
         val clip: PixelRect,
         val lightBlackInk: Boolean,
-    )
+    ) {
+        // Only this session's draws may enlarge its capture. A short stroke can end
+        // before its first GL draw, while the previous session is still rendering.
+        val painted = PixelRect()
+    }
 
     /** Triangles handed over, already meshed. A run is appended once; the tail replaces the last. */
     private class Batch(val serial: Long, val parts: List<MeshPart>, val settled: Boolean)
@@ -98,36 +102,18 @@ class GlWetPadInk {
     private val damage = PixelRect()
     private val lastTail = PixelRect()
 
-    /** The union of every damage this stroke has had, which is what the handover captures. */
-    private val strokeBox = PixelRect()
-
     /** What the last present drew, in view pixels, for the debug readout. */
     @Volatile
     var lastDamage = ""
         private set
 
-    /**
-     * Every pixel this stroke has put ink on, in view pixels, read from the main thread.
-     *
-     * Four numbers rather than a rectangle because the render thread writes them and the handover
-     * reads them: each is written once per present and read once per stroke, and a box that is a
-     * pixel stale in either direction only widens what gets captured.
-     */
-    @Volatile
-    var boxLeft = 0
-        private set
-
-    @Volatile
-    var boxTop = 0
-        private set
-
-    @Volatile
-    var boxRight = 0
-        private set
-
-    @Volatile
-    var boxBottom = 0
-        private set
+    /** Snapshot all four bounds together, without waiting on GL work. */
+    fun strokeBox(): android.graphics.Rect? {
+        val box = (session ?: frozen)?.painted ?: return null
+        return synchronized(box) {
+            if (box.isEmpty) null else android.graphics.Rect(box.left, box.top, box.right, box.bottom)
+        }
+    }
 
     /** Why the last present drew nothing, for the trace. */
     @Volatile
@@ -326,11 +312,7 @@ class GlWetPadInk {
             GLES30.GL_COLOR_BUFFER_BIT, GLES30.GL_NEAREST,
         )
         lastDamage = "${dw}x$dh"
-        strokeBox.union(damage)
-        boxLeft = strokeBox.left
-        boxTop = strokeBox.top
-        boxRight = strokeBox.right
-        boxBottom = strokeBox.bottom
+        synchronized(s.painted) { s.painted.union(damage) }
         damage.clear()
         return true
     }
@@ -357,11 +339,6 @@ class GlWetPadInk {
         tailPieces = emptyList()
         lastTail.clear()
         damage.clear()
-        strokeBox.clear()
-        boxLeft = 0
-        boxTop = 0
-        boxRight = 0
-        boxBottom = 0
     }
 
     /**

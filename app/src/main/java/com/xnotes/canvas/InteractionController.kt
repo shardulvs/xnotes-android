@@ -1756,6 +1756,7 @@ class InteractionController(
     private fun areaErase(): Boolean = configFor(Tool.ERASER).eraseMode == EraseMode.AREA
 
     private fun beginErase(vx: Double, vy: Double) {
+        frontInk?.finishHeldInk()
         eraseRemovals.clear()
         eraseSnapshots.clear()
         eraseMarkups.clear()
@@ -4350,6 +4351,7 @@ class InteractionController(
     private fun pinchPanAllowed(): Boolean = !(state.zoomLocked && zoomLockPan == "none")
 
     private fun beginPan(vx: Double, vy: Double, fromPenButton: Boolean = false) {
+        frontInk?.finishHeldInk()
         mode = PointerMode.PAN
         panDownViewport = Pt(vx, vy)
         panFromPenButton = fromPenButton
@@ -4831,6 +4833,7 @@ class InteractionController(
 
     private fun beginPinch(e: MotionEvent) {
         abandonStroke()
+        frontInk?.finishHeldInk()
         dropTapeDraft()
         cancelDwell() // a second finger turns the gesture into a zoom; don't snap a shape mid-pinch
         dwellEligible = false
