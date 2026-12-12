@@ -169,6 +169,9 @@ class EditorActivity : ComponentActivity() {
     private val pencilEngine by lazy { com.xnotes.platform.XiaomiPencilEngine(this) }
     // A PDF or markdown file handed to us by another app ("Open with" / Share); consumed once the editor is ready.
     private var pendingImport by mutableStateOf<Uri?>(null)
+    // The inbound intent's own mime type, kept because a provider's getType can come back null
+    // or generic for a uri the intent itself typed precisely (a file:// VIEW, a share-sheet SEND).
+    private var pendingImportType by mutableStateOf<String?>(null)
     // Whether the editor has composed; the first frame, and with it the system splash, waits for it.
     private var launched = false
 
@@ -183,7 +186,10 @@ class EditorActivity : ComponentActivity() {
         // The intent that started the task comes back whenever Android rebuilds it, from a saved state
         // or from Recents after the process died or the app was updated; it was handled the first time.
         val rebuilt = savedInstanceState != null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
-        if (!rebuilt) pendingImport = importUri(intent)
+        if (!rebuilt) {
+            pendingImport = importUri(intent)
+            pendingImportType = if (pendingImport != null) intent?.type else null
+        }
         // An editor that a destroyed activity left behind may still be saving. This activity's is
         // built once that is done; on a cold start nothing is pending and the content is set at once.
         lifecycleScope.launch {
@@ -242,7 +248,8 @@ class EditorActivity : ComponentActivity() {
                                 fullscreen = ed.fullscreen,
                                 onToggleFullscreen = ed::toggleFullscreen,
                                 importUri = pendingImport,
-                                onImportConsumed = { pendingImport = null },
+                                importType = pendingImportType,
+                                onImportConsumed = { pendingImport = null; pendingImportType = null },
                             )
                             SideEffect { launched = true }
                         }
@@ -304,15 +311,18 @@ class EditorActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        importUri(intent)?.let { pendingImport = it }
+        importUri(intent)?.let { pendingImport = it; pendingImportType = intent.type }
     }
 
     // The PDF or markdown uri carried by an inbound VIEW ("Open with") or SEND ("Share") intent, else null.
     private fun importUri(intent: Intent?): Uri? = when (intent?.action) {
         // Only the import filters take VIEW, but a task started by another build's filters keeps its intent.
-        Intent.ACTION_VIEW -> intent.data?.takeIf { (intent.type ?: runCatching { contentResolver.getType(it) }.getOrNull()) in IMPORT_TYPES }
+        Intent.ACTION_VIEW -> intent.data?.takeIf {
+            val type = intent.type ?: runCatching { contentResolver.getType(it) }.getOrNull()
+            type in IMPORT_TYPES || isImageType(type)
+        }
         Intent.ACTION_SEND ->
-            if (intent.type in IMPORT_TYPES)
+            if (intent.type in IMPORT_TYPES || isImageType(intent.type))
                 IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
             else null
         else -> null
@@ -412,6 +422,7 @@ private fun EditorScreen(
     fullscreen: Boolean,
     onToggleFullscreen: () -> Unit,
     importUri: Uri? = null,
+    importType: String? = null,
     onImportConsumed: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -1105,15 +1116,21 @@ private fun EditorScreen(
     // and land on the backstage so its name dialog appears, exactly like the in-app "Import PDF"
     // button. With no folder chosen yet, fall back to App storage so the explorer renders and the
     // note autosaves. A markdown file becomes a new note whose text it is.
-    LaunchedEffect(importUri) {
+    LaunchedEffect(importUri, importType) {
         val src = importUri ?: return@LaunchedEffect
         onImportConsumed() // consume once; the body has no suspend point so it runs to completion
         val name = displayNameOf(resolver, src)
-        val markdown = runCatching { resolver.getType(src) }.getOrNull() in MARKDOWN_TYPES ||
-            name?.substringAfterLast('.', "")?.lowercase() in MARKDOWN_EXTENSIONS
+        // The provider's type wins when it names something importable; the intent's own type is
+        // the fallback, since getType is null for file:// uris and generic
+        // (application/octet-stream) for some share-sheet providers.
+        val resolved = runCatching { resolver.getType(src) }.getOrNull()
+        val type = resolved?.takeIf { it in IMPORT_TYPES || isImageType(it) } ?: importType
+        val image = isImageType(type)
+        val markdown = !image && (type in MARKDOWN_TYPES ||
+            name?.substringAfterLast('.', "")?.lowercase() in MARKDOWN_EXTENSIONS)
         val stem = com.xnotes.core.util.Paths.stem(name ?: "Document")
         if (editor.browseRoot == null) editor.useInternalStorage()
-        editor.requestImport(stem, src.toString(), markdown)
+        editor.requestImport(stem, src.toString(), markdown, image)
         backstageView = com.xnotes.ui.BackstageView.HOME
         goHome()
     }
@@ -1448,7 +1465,11 @@ private fun EditorScreen(
         val batch = importer.importProgress
         if (batch != null) PdfImportBatchDialog(batch.done, batch.total) { importer.cancelImportInProgress() }
         else PdfImportDialog(
-            label = importer.busyWith ?: if (importer.pendingImport?.markdown == true) R.string.importing_markdown else R.string.importing_pdf,
+            label = importer.busyWith ?: when {
+                importer.pendingImport?.markdown == true -> R.string.importing_markdown
+                importer.pendingImport?.image == true -> R.string.importing_image
+                else -> R.string.importing_pdf
+            },
             onCancel = { importer.cancelImportInProgress() }, // the stream-copy stops at its next buffer
         )
     }
@@ -2107,6 +2128,9 @@ private val MARKDOWN_EXTENSIONS = setOf("md", "markdown")
 
 /** What the import filters take: a PDF becomes a note on its pages, markdown a note of its text. */
 private val IMPORT_TYPES = MARKDOWN_TYPES + "application/pdf"
+
+/** Mime types an inbound share/open may carry a picture in; the image mime family, by prefix. */
+private fun isImageType(type: String?): Boolean = type != null && type.startsWith("image/", ignoreCase = true)
 
 private fun displayNameOf(resolver: android.content.ContentResolver, uri: Uri): String? = runCatching {
     resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->

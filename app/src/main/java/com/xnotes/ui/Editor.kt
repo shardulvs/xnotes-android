@@ -201,7 +201,7 @@ class TrashItem(val wrapperDocId: String, val entry: BrowseEntry, val path: List
 class RecentEntry(val entry: BrowseEntry, val opened: Long, val where: String?)
 
 /** A picked PDF awaiting a name before it's imported into the explorer's current folder. */
-data class PendingImport(val defaultName: String, val uri: String, val markdown: Boolean = false)
+data class PendingImport(val defaultName: String, val uri: String, val markdown: Boolean = false, val image: Boolean = false)
 
 /** How far a multi-file PDF import has got; drives the count in the import dialog. */
 data class ImportProgress(val done: Int, val total: Int)
@@ -2724,12 +2724,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val pr = state.pageRects.getOrNull(index)
         // A photo stands the way its camera's EXIF data says, turned in place rather than re-encoded.
         val turn = com.xnotes.platform.ImageDecoder.exifTurn(file.path)
-        val (iw, ih) = if (turn % 180 != 0) size.height to size.width else size.width to size.height
-        val maxW = page.width * 0.6
-        val maxH = page.height * 0.6
-        val scale = minOf(1.0, maxW / iw, maxH / ih)
-        val w = iw * scale
-        val h = ih * scale
+        // One placement rule for every picture that lands centred on a page, imports included.
+        val placed = com.xnotes.core.util.ImagePlacement.centered(page.width, page.height, size.width, size.height, turn)
+        val w = placed.w
+        val h = placed.h
         // Placed anywhere on the paper, margins included, but never hanging off it.
         val cover = state.footprint(page)
         val rect = if (atContent != null && pr != null) {
@@ -2739,7 +2737,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                 w, h,
             )
         } else {
-            Rect((page.width - w) / 2.0, (page.height - h) / 2.0, w, h)
+            placed
         }
         val item = ImageItem(ImageData(file, size.width, size.height), rect, orientation = turn)
         page.items.add(item)
@@ -5350,6 +5348,33 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return createNoteFile(treeUri, parentDocId, name) { codec.write(doc, it) { importCancelled.get() } }
     }
 
+    /** A new note whose first page holds the picture in [staged], centred and scaled to sit
+     *  inside the page the way [insertImageAt] places one. The staged bytes are copied into the
+     *  note's own image keeping, so the source app can let its copy go. IO. */
+    fun createImageNoteFile(treeUri: String, parentDocId: String, rawName: String, staged: java.io.File): String? {
+        val size = imageCodec.probeFile(staged.path) ?: return null
+        if (size.width <= 0 || size.height <= 0) return null
+        val turn = com.xnotes.platform.ImageDecoder.exifTurn(staged.path)
+        val doc = blankDocument().also { stampNewNoteDefaults(it) }
+        val page = doc.pages.firstOrNull() ?: return null
+        val kept = runCatching { java.io.File.createTempFile("img", null, imageDir) }.getOrNull() ?: return null
+        try {
+            try {
+                staged.copyTo(kept, overwrite = true)
+            } catch (e: java.io.IOException) {
+                return null // the copy failed; the finally below drops the partial temp
+            }
+            val rect = com.xnotes.core.util.ImagePlacement.centered(page.width, page.height, size.width, size.height, turn)
+            page.items.add(ImageItem(ImageData(kept, size.width, size.height), rect, orientation = turn))
+            val name = uniqueDocumentName(treeUri, parentDocId, rawName, com.xnotes.core.util.DocumentKind.NOTE)
+            return createNoteFile(treeUri, parentDocId, name) { codec.write(doc, it) { importCancelled.get() } }
+        } finally {
+            // The write above embeds the picture's bytes into the note package, so the temp copy
+            // is never the note's keeping — drop it on success, failure and cancellation alike.
+            kept.delete()
+        }
+    }
+
     /** The text of the markdown file at [uri], or null when it cannot be read or is too big to be one. IO. */
     private fun readMarkdown(uri: String): String? = runCatching {
         appContext.contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { input ->
@@ -5397,8 +5422,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** A picked PDF (referenced by content [uri]) now awaits a name before being saved into the
      *  folder. The file is deliberately **not** copied yet — that happens at [commitImport], under the
      *  import loader — so the name dialog can appear instantly instead of after a big copy. */
-    fun requestImport(defaultName: String, uri: String, markdown: Boolean = false) {
-        pendingImport = PendingImport(defaultName, uri, markdown)
+    fun requestImport(defaultName: String, uri: String, markdown: Boolean = false, image: Boolean = false) {
+        pendingImport = PendingImport(defaultName, uri, markdown, image)
     }
 
     /** Discards a pending import (the user cancelled the name prompt). Nothing was copied yet. */
@@ -5414,6 +5439,16 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val uri = if (pending.markdown) {
             lastImportError = null
             readMarkdown(pending.uri)?.let { createMarkdownNoteFile(treeUri, parentDocId, rawName, it) }
+        } else if (pending.image) {
+            lastImportError = null
+            val staged = runCatching {
+                appContext.contentResolver.openInputStream(android.net.Uri.parse(pending.uri))?.let { stageImport(it) }
+            }.getOrNull()
+            if (staged == null) null else try {
+                createImageNoteFile(treeUri, parentDocId, rawName, staged)
+            } finally {
+                staged.delete()
+            }
         } else if (asPdf && isUnderTree(pending.uri, treeUri)) {
             lastImportError = null
             pending.uri // already a PDF in the folder: there is nothing to copy
