@@ -155,7 +155,9 @@ object Aurora {
         )
     }
 
-    private var motionCheckedAt = Long.MIN_VALUE
+    // -1000, not a Long.MIN_VALUE sentinel: uptime minus MIN_VALUE overflows back
+    // negative, which reads as "checked just now" forever and freezes the light.
+    private var motionCheckedAt = -1_000L
     private var motionHeld = false
 
     /** Whether the light may move at all: not in battery saver, not when the device has

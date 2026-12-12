@@ -252,7 +252,7 @@ class DriveConnectionStore(syncDir: File) {
     fun update(change: (DriveConnection) -> DriveConnection): DriveConnection? = synchronized(lock) {
         val held = loadUnlocked() ?: return@synchronized null
         val next = change(held)
-        saveUnlocked(next)
+        if (next != held) saveUnlocked(next)
         next
     }
 }

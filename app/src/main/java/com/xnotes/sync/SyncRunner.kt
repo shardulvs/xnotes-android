@@ -92,14 +92,16 @@ object SyncRunner {
         onProgress: (SyncProgress) -> Unit = {},
     ): SyncOutcome {
         val app = context.applicationContext
+        var ran = false
         try {
             return locked {
+                ran = true
                 runLocked(app, connection, token, allowMassDeletion, fullRescan, protectedKeys, automatic = false, onProgress)
             }
         } finally {
-            // In a finally, not after: a caller cancelled while the sync travelled still
-            // owes whatever the sync left queued behind it.
-            SyncScheduler.syncFinished(app)
+            // Only the run that held the lock settles what queued behind it — and it
+            // settles even when its caller was cancelled on the way out.
+            if (ran) SyncScheduler.syncFinished(app)
         }
     }
 
@@ -112,12 +114,15 @@ object SyncRunner {
      */
     suspend fun automatic(context: Context, trigger: SyncTrigger): AutoRunResult {
         val app = context.applicationContext
+        var ran = false
         try {
-            val result = tryLocked { automaticLocked(app, trigger) }
-                ?: return AutoRunResult(AutoRunKind.SKIPPED, skip = AutoSkip.ALREADY_RUNNING)
+            val result = tryLocked {
+                ran = true
+                automaticLocked(app, trigger)
+            } ?: return AutoRunResult(AutoRunKind.SKIPPED, skip = AutoSkip.ALREADY_RUNNING)
             return result
         } finally {
-            SyncScheduler.syncFinished(app)
+            if (ran) SyncScheduler.syncFinished(app)
         }
     }
 
@@ -211,7 +216,7 @@ object SyncRunner {
         // a grant Google wants granted again. Cancellation still stops a sync that has
         // not started; one under way finishes and is written down.
         val outcome = withContext(NonCancellable + Dispatchers.IO) {
-            SyncEngine(
+            val result = SyncEngine(
                 local = SafLocalFiles(app.contentResolver, connection.localRoot),
                 remote = DriveClient(token, reauthorize = { stale -> auth.reauthorize(connection.account, stale) }),
                 ledger = SyncLedger(syncDir, SyncLedgerKey(connection.account, connection.localRoot, connection.driveRootId)),
@@ -227,27 +232,30 @@ object SyncRunner {
                     onProgress = onProgress,
                 ),
             )
-        }
-        val now = System.currentTimeMillis()
-        update(store, connection) { held ->
-            when (outcome) {
+            // Written down in here, with the sync: a recording left outside this stretch
+            // is one cancelled caller away from a finished sync nobody has a record of.
+            val now = System.currentTimeMillis()
+            update(store, connection) { held ->
+                when (result) {
                 is SyncOutcome.Done -> held.copy(
-                    lastSync = LastSync(outcome.report),
+                    lastSync = LastSync(result.report),
                     needsReauthorization = false,
                     guardRefusal = null,
                     guardRefusedAt = 0L,
                     lastAutoError = null,
                     lastAutoErrorAt = 0L,
                 )
-                is SyncOutcome.Refused -> held.copy(guardRefusal = outcome.reason, guardRefusedAt = now)
+                is SyncOutcome.Refused -> held.copy(guardRefusal = result.reason, guardRefusedAt = now)
                 is SyncOutcome.NeedsReauthorization -> held.copy(needsReauthorization = true)
                 // By hand, these are shown on the screen somebody is looking at and need no
                 // second life in the settings; on its own, the settings are where they wait.
                 is SyncOutcome.LedgerCorrupt ->
-                    if (automatic) held.withAutoError(app.getString(R.string.pref_drive_sync_corrupt, outcome.reason), now) else held
+                    if (automatic) held.withAutoError(app.getString(R.string.pref_drive_sync_corrupt, result.reason), now) else held
                 is SyncOutcome.Failed ->
-                    if (automatic) held.withAutoError(outcome.reason, now) else held
+                    if (automatic) held.withAutoError(result.reason, now) else held
+                }
             }
+            result
         }
         return outcome
     }
@@ -335,15 +343,24 @@ object SyncRunner {
     fun syncDirOf(app: Context): File {
         val dir = File(app.noBackupFilesDir, "sync")
         val old = File(app.filesDir, "sync")
-        if (!dir.exists() && old.isDirectory) {
-            synchronized(migrationLock) {
-                if (!dir.exists() && old.isDirectory) {
-                    // Carried across once — and the old copy deleted, or Auto Backup would
-                    // go on backing it up and a restore would pour it straight back.
-                    runCatching { old.copyRecursively(dir, overwrite = false) }
-                    if (dir.isDirectory) runCatching { old.deleteRecursively() }
-                }
+        if (dir.exists() || !old.isDirectory) return dir
+        synchronized(migrationLock) {
+            if (dir.exists() || !old.isDirectory) return dir
+            // Carried across once, staged beside its home and renamed into place only
+            // when the copy is whole — and the old copy retired only after that, or a
+            // copy that failed halfway would leave the wreck in charge and the one
+            // intact set of ledgers deleted. Until a clean carry lands, the old folder
+            // keeps serving: backed up a while longer, which beats losing it.
+            val staging = File(app.noBackupFilesDir, "sync-migrating")
+            val carried = runCatching {
+                staging.deleteRecursively()
+                old.copyRecursively(staging, overwrite = false) && staging.renameTo(dir)
+            }.getOrDefault(false)
+            if (!carried) {
+                runCatching { staging.deleteRecursively() }
+                return old
             }
+            runCatching { old.deleteRecursively() }
         }
         return dir
     }
