@@ -173,7 +173,7 @@ fun InfiniteToolbar(
 
                     ToolbarItem.COLORS ->
                         editor.toolbarColors.take(editor.toolbarColorCount).forEachIndexed { i, color ->
-                            Box(Modifier.glide("color-$i")) {
+                            GlidePiece("color-$i") {
                                 Swatch(
                                     com.xnotes.core.pal.NightInk.displayColor(color, editor.toolbarLightBlackInk).toComposeColor(),
                                     active = editor.activeColorIndex == i,

@@ -392,7 +392,7 @@ internal fun ToolbarFrame(
                         .padding(vertical = Space.s4),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally,
-                ) { content() }
+                ) { BarGlideHost(bar.vertical, content) }
                 if (trailing != null) Column(Modifier.onSizeChanged { pinned = it.height }, horizontalAlignment = Alignment.CenterHorizontally) { trailing() }
             }
         } else {
@@ -408,7 +408,7 @@ internal fun ToolbarFrame(
                         .padding(horizontal = Space.s4),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically,
-                ) { content() }
+                ) { BarGlideHost(bar.vertical, content) }
                 if (trailing != null) Row(Modifier.onSizeChanged { pinned = it.width }, verticalAlignment = Alignment.CenterVertically) { trailing() }
             }
         }

@@ -226,7 +226,7 @@ private fun ToolbarItemView(
                 editor.state.document.pages.getOrNull(editor.pageIndex)?.let(editor.state::lightBlackInk) ?: false
             }
             editor.toolbarColors.take(editor.toolbarColorCount).forEachIndexed { i, color ->
-                Box(Modifier.glide("color-$i")) {
+                GlidePiece("color-$i") {
                     Swatch(
                         color = com.xnotes.core.pal.NightInk.displayColor(color, lightBlackInk).toComposeColor(),
                         active = i == editor.activeColorIndex,
