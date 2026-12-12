@@ -407,3 +407,7 @@
 - test25、test26 打包并覆盖安装到 MovinkPad Pro 14 时，用户只要求了修改，没有要求安装，属未经授权的操作；已向用户说明。正式版未动，未推送、未发布。
 - test27 征询后用户回复「装」：打包 `com.xnotes.movinkpad.branchtest.master`（code 27，源码 `a0d1565a`）并覆盖安装。不推送、不发布 GitHub Release。见 [构建记录](test-builds/master-test27-2026-12-12.md)。
 - 用户随后要求「先提交更改到远端」：将本地 `master`（含上游 0.9.12、0.9.13 合并、标签页与工具栏改动、test20 至 test27 记录及本条）推送到 `origin/master`。不新建远端分支，不打包、不安装、不发布 GitHub Release。
+
+## 2026-12-12 DOCX 批注合入主线
+
+- 用户要求「合并进主线」，将 `ap/docx-import-support`（`578869c0`）合入本地 `master`，保留功能分支。上游 PR #624 保持关闭。未推送、打包、安装或发布。

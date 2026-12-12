@@ -35,6 +35,8 @@
         android:largeHeap="true"
         android:supportsRtl="false"
         android:theme="@style/Theme.Xnotes">
+        <service android:name=".platform.DocxService" android:exported="false"
+            android:isolatedProcess="true" android:process=":docx" />
         <activity
             android:name=".EditorActivity"
             android:exported="true"
@@ -43,18 +45,20 @@
             android:hardwareAccelerated="true"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|density|uiMode"
             android:windowSoftInputMode="adjustResize">
-            <!-- "Open with" a PDF from a file manager: import it into a new note. -->
+            <!-- "Open with" a PDF or DOCX from a file manager: import it into a new note. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
             </intent-filter>
-            <!-- "Share" a PDF to xnotes: same import. -->
+            <!-- "Share" a PDF or DOCX to xnotes: same import. -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/pdf" />
+                <data android:mimeType="application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
             </intent-filter>
             <!-- "Open with" or "Share" a markdown file: import it into a new note as its text. -->
             <intent-filter>
