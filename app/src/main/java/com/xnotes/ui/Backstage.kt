@@ -2029,7 +2029,8 @@ private fun ExplorerSection(
         if (pendingImports.isNotEmpty()) {
             val n = editor.commitImportsAsync(root, currentDocId)
             listAgain()
-            if (n > 0) editor.message = context.resources.getQuantityString(R.plurals.imported_pdfs, n, n)
+            if (editor.failedImports > 0) editor.message = context.getString(R.string.import_partial, n, editor.failedImports)
+            else if (n > 0) editor.message = context.resources.getQuantityString(R.plurals.imported_pdfs, n, n)
         }
     }
 
@@ -2089,13 +2090,19 @@ private fun ExplorerSection(
             onConfirm = { n ->
                 when {
                     pendingImport != null -> scope.launch {
-                        // Land the import in the current folder; it opens only when the user taps it.
                         // commitImportAsync drives the "Importing…" dialog and runs the copy off-thread.
                         val uri = editor.commitImportAsync(root, currentDocId, n)
                         when {
-                            uri != null -> listAgain()
+                            uri != null -> {
+                                listAgain()
+                                if (pendingImport.format == ImportFormat.DOCX) callsNow.value.openFile(uri)
+                            }
                             editor.pendingImport != null -> fieldError = context.getString( // genuine failure; keep the prompt
-                                if (editor.lastImportError == PdfOpenError.PASSWORD) R.string.err_pdf_password else R.string.err_save_that_note,
+                                when {
+                                    pendingImport.format == ImportFormat.DOCX && editor.docxConversionFailed -> R.string.err_docx_import
+                                    editor.lastImportError == PdfOpenError.PASSWORD -> R.string.err_pdf_password
+                                    else -> R.string.err_save_that_note
+                                },
                             )
                             // else: cancelled — the prompt already dismissed (pendingImport cleared)
                         }

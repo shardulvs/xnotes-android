@@ -525,7 +525,10 @@
     <string name="about">About</string>
     <string name="new_note_menu">New note</string>
     <string name="new_canvas_menu">New canvas</string>
-    <string name="import_pdf">Import PDF</string>
+    <string name="import_pdf">Import PDF or DOCX</string>
+    <string name="importing_docx">Converting DOCX…</string>
+    <string name="err_docx_import">Couldn’t convert this DOCX. Check for damage or password protection, or export it as a PDF from Word and import that instead.</string>
+    <string name="import_partial">Imported %1$d files. Failed to import %2$d.</string>
     <string name="create_new">New</string>
     <string name="choose_folder_hint">Choose a folder to keep and browse your notes in.</string>
     <string name="choose_folder">Choose folder</string>
@@ -693,7 +696,7 @@
     <string name="pdf_alt_drawing">Handwritten notes and drawings</string>
     <string name="pdf_alt_image">Image</string>
     <string name="importing_pdf">Importing PDF…</string>
-    <string name="importing_pdfs">Importing PDFs…</string>
+    <string name="importing_pdfs">Importing files…</string>
     <string name="pasting_pages">Pasting pages…</string>
     <string name="making_note">Making the note…</string>
     <string name="extract_to_new_note">Extract to new note…</string>
@@ -735,14 +738,14 @@
     <string name="drag_to_reorder">Drag to reorder</string>
     <string name="err_paste_pages">Couldn’t paste the pages.</string>
     <string name="importing_markdown">Importing Markdown…</string>
-    <string name="import_progress">%1$d of %2$d imported</string>
+    <string name="import_progress">%1$d of %2$d processed</string>
     <plurals name="import_pdfs_title">
-        <item quantity="one">Import %d PDF</item>
-        <item quantity="other">Import %d PDFs</item>
+        <item quantity="one">Import %d file</item>
+        <item quantity="other">Import %d files</item>
     </plurals>
     <plurals name="imported_pdfs">
-        <item quantity="one">Imported %d PDF</item>
-        <item quantity="other">Imported %d PDFs</item>
+        <item quantity="one">Imported %d file</item>
+        <item quantity="other">Imported %d files</item>
     </plurals>
     <string name="unlock_zoom">Unlock zoom</string>
     <string name="lock_zoom_fit_width">Lock zoom at fit width</string>

@@ -9,6 +9,7 @@
 - **思维导图**：在画布里直接建导图，节点内可手写，可链接到笔记页面或整张画布。
 - **图层**：分页笔记、PDF 和画布都有常驻图层侧栏，可排序、显隐、锁定，带缩略图。
 - **PDF 批注**：导入 PDF 直接书写，可加宽页边留出旁注空间，支持文字高亮、下划线、删除线与评论。
+- **Word 批注**：导入 DOCX 后在本机转换为固定页面，直接手写，原文件保持不变。缺少字体或排版复杂时，分页可能与 Word 有差异。
 - **双窗格**：并排打开两份笔记或 PDF，也可同时看同一份文档的两个位置。
 - **Pro Pen 3 与其他手写笔按键**：录入实体按键，绑定工具、撤销或重做；支持按住临时使用、按一下切换和双击动作。
 - **Zotero 文献库**：连上自己的 Zotero（含 WebDAV 同步的 PDF），在分类树里浏览、搜索，点一篇就打开它的 PDF 写批注，笔记按 Zotero 分类存放；再点回到同一本笔记。
@@ -33,11 +34,12 @@
 
 ## 从源码构建
 
-需要 JDK 21、Android SDK 36、NDK 27.0.12077973 和 CMake 3.22.1，在未提交的 `local.properties` 中设置 `sdk.dir`。
+需要 JDK 21、Android SDK 36、NDK 27.0.12077973、CMake 3.22.1 和 Rust 1.100（含 Cargo），在未提交的 `local.properties` 中设置 `sdk.dir`。
 
 ```bash
 git clone https://github.com/Hshevin/xnotes-android.git
 cd xnotes-android
+rustup target add aarch64-linux-android
 JAVA_HOME=/path/to/jdk-21 ./gradlew assembleDebug
 ```
 

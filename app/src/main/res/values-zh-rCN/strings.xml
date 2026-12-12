@@ -419,7 +419,10 @@
     <string name="about">关于</string>
     <string name="new_note_menu">新建笔记</string>
     <string name="new_canvas_menu">新建画布</string>
-    <string name="import_pdf">导入 PDF</string>
+    <string name="import_pdf">导入 PDF 或 DOCX</string>
+    <string name="importing_docx">正在转换 DOCX…</string>
+    <string name="err_docx_import">无法转换此 DOCX。请检查文件是否损坏或受密码保护，也可以先用 Word 导出为 PDF 再导入。</string>
+    <string name="import_partial">已导入 %1$d 个文件，%2$d 个失败。</string>
     <string name="create_new">新建</string>
     <string name="choose_folder_hint">选择一个用于保存和浏览笔记的文件夹。</string>
     <string name="choose_folder">选择文件夹</string>
@@ -1089,11 +1092,11 @@
     <string name="custom_size_range">每边介于 %1$s 和 %2$s 毫米之间</string>
 
     <!-- Import progress -->
-    <string name="importing_pdfs">正在导入 PDF…</string>
+    <string name="importing_pdfs">正在导入文件…</string>
     <string name="importing_markdown">正在导入 Markdown…</string>
-    <string name="import_progress">已导入 %1$d / %2$d</string>
+    <string name="import_progress">已处理 %1$d / %2$d</string>
     <plurals name="imported_pdfs">
-        <item quantity="other">已导入 %d 个 PDF</item>
+        <item quantity="other">已导入 %d 个文件</item>
     </plurals>
 
     <!-- Images, bookmarks and paging -->
@@ -1191,7 +1194,7 @@
     <string name="material_lime">青柠绿</string>
     <string name="material_aqua">水蓝</string>
     <plurals name="import_pdfs_title">
-        <item quantity="other">导入 %d 个 PDF</item>
+        <item quantity="other">导入 %d 个文件</item>
     </plurals>
     <string name="legacy_map_unsupported">不再支持旧思维导图和导图分屏。</string>
     <string name="map_title">思维导图</string>

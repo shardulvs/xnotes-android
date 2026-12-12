@@ -112,6 +112,8 @@ import com.xnotes.R
 import com.xnotes.canvas.StylusButtonLatch
 import com.xnotes.ui.DialogButton
 import com.xnotes.ui.Editor
+import com.xnotes.ui.PendingImport
+import com.xnotes.ui.ImportFormat
 import com.xnotes.ui.Toolbar
 import com.xnotes.ui.ReadingIslands
 import com.xnotes.ui.ToolbarAround
@@ -201,8 +203,8 @@ class EditorActivity : ComponentActivity() {
     }
     internal val documentEditor:Editor? get()=editor
     internal val presentationBootstrap by lazy { androidx.lifecycle.ViewModelProvider(this)[com.xnotes.ui.ColdPresentationBootstrap::class.java] }
-    // A PDF or markdown file handed to us by another app ("Open with" / Share); consumed once the editor is ready.
-    private var pendingImport by mutableStateOf<Uri?>(null)
+    // A PDF, DOCX or markdown file handed to us by another app ("Open with" / Share); consumed once the editor is ready.
+    private var pendingImport by mutableStateOf<Pair<Uri, String?>?>(null)
     // Whether the editor has composed; the first frame, and with it the system splash, waits for it.
     private var launched = false
 
@@ -379,8 +381,8 @@ class EditorActivity : ComponentActivity() {
         importUri(intent)?.let { documentPresentation?.retireIntent();pendingImport = it }
     }
 
-    // The PDF or markdown uri carried by an inbound VIEW ("Open with") or SEND ("Share") intent, else null.
-    private fun importUri(intent: Intent?): Uri? = when (intent?.action) {
+    // The document URI and declared type carried by an inbound VIEW ("Open with") or SEND ("Share") intent, else null.
+    private fun importUri(intent: Intent?): Pair<Uri, String?>? = when (intent?.action) {
         // Only the import filters take VIEW, but a task started by another build's filters keeps its intent.
         Intent.ACTION_VIEW -> intent.data?.takeIf { (intent.type ?: runCatching { contentResolver.getType(it) }.getOrNull()) in IMPORT_TYPES }
         Intent.ACTION_SEND ->
@@ -388,7 +390,7 @@ class EditorActivity : ComponentActivity() {
                 IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
             else null
         else -> null
-    }
+    }?.let { it to intent?.type }
 
     // uiMode is in configChanges, so a system dark/light flip lands here instead of recreating us.
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
@@ -450,7 +452,7 @@ private fun EditorScreen(
     editor: Editor,
     fullscreen: Boolean,
     onToggleFullscreen: () -> Unit,
-    importUri: Uri? = null,
+    importUri: Pair<Uri, String?>? = null,
     onImportConsumed: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -586,7 +588,7 @@ private fun EditorScreen(
         }
     }
 
-    // "Import PDF" takes one file or many. One keeps the old flow: remember the pick and show the name
+    // "Import PDF or DOCX" takes one file or many. One keeps the old flow: remember the pick and show the name
     // dialog at once, with the (possibly large) copy happening at Save under the "Importing PDF…" loader.
     // Many skips naming altogether (each note takes its source file's name) and the explorer imports
     // them one at a time, so the picked list never becomes a list of open PDFs.
@@ -595,11 +597,11 @@ private fun EditorScreen(
         val destination = importPdfPane ?: editor
         val embedded = importPdfPane != null
         importPdfPane = null
-        fun stemOf(u: android.net.Uri) = com.xnotes.core.util.Paths.stem(displayNameOf(resolver, u) ?: "Document")
-        when {
-            uris.isEmpty() -> Unit
-            uris.size == 1 -> destination.requestImport(stemOf(uris[0]), uris[0].toString())
-            else -> destination.requestImports(uris.map { com.xnotes.ui.PendingImport(stemOf(it), it.toString()) })
+        val picks = uris.map { pickedImport(resolver, it) }
+        when (picks.size) {
+            0 -> Unit
+            1 -> destination.requestImport(picks.single())
+            else -> destination.requestImports(picks)
         }
         if (uris.isNotEmpty() && !embedded) {
             backstageView = com.xnotes.ui.BackstageView.HOME
@@ -1443,20 +1445,17 @@ private fun EditorScreen(
         }
     }
 
-    // A PDF or markdown file opened from another app ("Open with"/Share): set up a pending import
-    // and land on the backstage so its name dialog appears, exactly like the in-app "Import PDF"
+    // A PDF, DOCX or markdown file opened from another app ("Open with"/Share): set up a pending import
+    // and land on the backstage so its name dialog appears, exactly like the in-app "Import PDF or DOCX"
     // button. With no folder chosen yet, fall back to App storage so the explorer renders and the
     // note autosaves. A markdown file becomes a new note whose text it is.
     LaunchedEffect(importUri) {
-        val src = importUri ?: return@LaunchedEffect
-        onImportConsumed() // consume once; the body has no suspend point so it runs to completion
-        val name = displayNameOf(resolver, src)
-        val markdown = runCatching { resolver.getType(src) }.getOrNull() in MARKDOWN_TYPES ||
-            name?.substringAfterLast('.', "")?.lowercase() in MARKDOWN_EXTENSIONS
-        val stem = com.xnotes.core.util.Paths.stem(name ?: "Document")
+        val (src, type) = importUri ?: return@LaunchedEffect
+        onImportConsumed()
+        val pick = pickedImport(resolver, src, type)
         guardedAll { discarded ->
             if (editor.browseRoot == null) editor.useInternalStorage()
-            editor.requestImport(stem, src.toString(), markdown)
+            editor.requestImport(pick)
             backstageView = com.xnotes.ui.BackstageView.HOME
             editor.goHomeAll(discarded)
         }
@@ -1507,7 +1506,7 @@ private fun EditorScreen(
                     if (export) exportSettingsLauncher.launch("xnotes-settings-${java.time.LocalDate.now()}.zip")
                     else importSettingsLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
                 },
-                onImportPdf = { importPdfPane = target; importPdfLauncher.launch(arrayOf("application/pdf")) },
+                onImportPdf = { importPdfPane = target; importPdfLauncher.launch(arrayOf("application/pdf", DOCX_TYPE)) },
                 onOpenFile = { uri ->
                     val kind=kindOf(uri)
                     if(kind==com.xnotes.core.util.DocumentKind.SPLIT) openArrangement(uri)
@@ -1852,7 +1851,11 @@ private fun EditorScreen(
         val batch = importer.importProgress
         if (batch != null) PdfImportBatchDialog(batch.done, batch.total) { importer.cancelImportInProgress() }
         else PdfImportDialog(
-            label = importer.busyWith ?: if (importer.pendingImport?.markdown == true) R.string.importing_markdown else R.string.importing_pdf,
+            label = importer.busyWith ?: when (importer.pendingImport?.format) {
+                ImportFormat.MARKDOWN -> R.string.importing_markdown
+                ImportFormat.DOCX -> R.string.importing_docx
+                else -> R.string.importing_pdf
+            },
             onCancel = { importer.cancelImportInProgress() }, // the stream-copy stops at its next buffer
         )
     }
@@ -2801,13 +2804,25 @@ private fun BoxScope.ZoomLockHint(editor: Editor) {
     }
 }
 
-/** Queries the storage provider for a document's user-visible file name, if available. */
 /** The types "Open with" and Share hand over for markdown, and its usual extensions. */
 private val MARKDOWN_TYPES = setOf("text/markdown", "text/x-markdown")
 private val MARKDOWN_EXTENSIONS = setOf("md", "markdown")
 
 /** What the import filters take: a PDF becomes a note on its pages, markdown a note of its text. */
-private val IMPORT_TYPES = MARKDOWN_TYPES + "application/pdf"
+private const val DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+private val IMPORT_TYPES = MARKDOWN_TYPES + "application/pdf" + DOCX_TYPE
+
+private fun pickedImport(resolver: android.content.ContentResolver, uri: Uri, intentType: String? = null): PendingImport {
+    val name = displayNameOf(resolver, uri)
+    val type = intentType ?: runCatching { resolver.getType(uri) }.getOrNull()
+    val extension = name?.substringAfterLast('.', "")?.lowercase()
+    val format = when {
+        type == DOCX_TYPE || extension == "docx" -> ImportFormat.DOCX
+        type in MARKDOWN_TYPES || extension in MARKDOWN_EXTENSIONS -> ImportFormat.MARKDOWN
+        else -> ImportFormat.PDF
+    }
+    return PendingImport(com.xnotes.core.util.Paths.stem(name ?: "Document"), uri.toString(), format)
+}
 
 private fun displayNameOf(resolver: android.content.ContentResolver, uri: Uri): String? = if(uri.scheme=="file") uri.lastPathSegment else runCatching {
     resolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->

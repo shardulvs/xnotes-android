@@ -219,10 +219,12 @@ class TrashItem(val wrapperDocId: String, val entry: BrowseEntry, val path: List
 /** A document from Recent as the explorer shows it: the file now, when it was opened and the folder it sits in. */
 class RecentEntry(val entry: BrowseEntry, val opened: Long, val where: String?)
 
-/** A picked PDF awaiting a name before it's imported into the explorer's current folder. */
-data class PendingImport(val defaultName: String, val uri: String, val markdown: Boolean = false)
+enum class ImportFormat { PDF, DOCX, MARKDOWN }
 
-/** How far a multi-file PDF import has got; drives the count in the import dialog. */
+/** A picked document awaiting a name before it's imported into the explorer's current folder. */
+data class PendingImport(val defaultName: String, val uri: String, val format: ImportFormat)
+
+/** How far a multi-file import has got; drives the count in the import dialog. */
 data class ImportProgress(val done: Int, val total: Int)
 
 /** Per-folder colour sidecar: a hidden ".xnote" dir holding "colors.json" (item name -> hex). */
@@ -839,13 +841,13 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     /** Views set in a single folder, by folder key; consulted only while views are per folder. */
     var folderViews by mutableStateOf(settings.folderViews)
         private set
-    /** A picked PDF awaiting a name before it's imported into the explorer; drives the inline name field. */
+    /** A picked document awaiting a name before it's imported into the explorer; drives the inline name field. */
     var pendingImport by mutableStateOf<PendingImport?>(null)
         private set
     /** True while a committed import is being written off-thread; drives the "Importing…" dialog. */
     var importing by mutableStateOf(false)
         private set
-    /** PDFs picked together, awaiting a batch import into the current folder; each keeps its own name. */
+    /** Documents picked together, awaiting a batch import into the current folder; each keeps its own name. */
     var pendingImports by mutableStateOf<List<PendingImport>>(emptyList())
         private set
     /** Files finished so far in a batch import; null for a single-file import. */
@@ -6694,11 +6696,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** A picked PDF (referenced by content [uri]) now awaits a name before being saved into the
+    /** A picked document (referenced by content URI) now awaits a name before being saved into the
      *  folder. The file is deliberately **not** copied yet — that happens at [commitImport], under the
      *  import loader — so the name dialog can appear instantly instead of after a big copy. */
-    fun requestImport(defaultName: String, uri: String, markdown: Boolean = false) {
-        pendingImport = PendingImport(defaultName, uri, markdown)
+    fun requestImport(item: PendingImport) {
+        pendingImport = item
     }
 
     /** Discards a pending import (the user cancelled the name prompt). Nothing was copied yet. */
@@ -6711,23 +6713,48 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     fun commitImport(treeUri: String, parentDocId: String, rawName: String): String? {
         val pending = pendingImport ?: return null
         importCancelled.set(false)
-        val uri = if (pending.markdown) {
+        val uri = if (pending.format == ImportFormat.MARKDOWN) {
             lastImportError = null
             readMarkdown(pending.uri)?.let { createMarkdownNoteFile(treeUri, parentDocId, rawName, it) }
         } else {
-            val staged = runCatching {
-                appContext.contentResolver.openInputStream(android.net.Uri.parse(pending.uri))?.let { stageImport(it) }
-            }.getOrNull()
-            if (staged == null) null else try {
-                createPdfNoteFile(treeUri, parentDocId, rawName, staged)
-            } finally {
-                staged.delete()
-            }
+            importPagedFile(pending, treeUri, parentDocId, rawName)
         }
         if (uri != null || importCancelled.get()) {
             pendingImport = null
         }
         return uri
+    }
+
+    var failedImports = 0
+        private set
+    var docxConversionFailed = false
+        private set
+
+    private fun importPagedFile(item: PendingImport, tree: String, parent: String, name: String): String? {
+        lastImportError = null
+        docxConversionFailed = false
+        val source = runCatching {
+            appContext.contentResolver.openInputStream(android.net.Uri.parse(item.uri))?.use { stageImport(it) }
+        }.getOrNull() ?: return null
+        try {
+            if (item.format != ImportFormat.DOCX) return createPdfNoteFile(tree, parent, name, source)
+            val pdf = runCatching { java.io.File.createTempFile("docx", ".tmp", pdfDir) }.getOrNull() ?: return null
+            try {
+                val converted = runCatching {
+                    com.xnotes.platform.renderDocx(appContext, source, pdf, importCancelled::get)
+                }.getOrDefault(false)
+                if (importCancelled.get()) return null
+                if (!converted) {
+                    docxConversionFailed = true
+                    return null
+                }
+                return createPdfNoteFile(tree, parent, name, pdf)
+            } finally {
+                pdf.delete()
+            }
+        } finally {
+            source.delete()
+        }
     }
 
     /** Commits the pending import off the main thread while driving the "Importing…" dialog via
@@ -6745,12 +6772,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Queues a multi-file PDF pick; the explorer commits it into whichever folder it is showing. */
+    /** Queues a multi-file pick; the explorer commits it into whichever folder it is showing. */
     fun requestImports(items: List<PendingImport>) {
         pendingImports = items
     }
 
-    /** Imports every queued PDF into [parentDocId] one at a time; returns how many landed. Each file
+    /** Imports every queued document into [parentDocId] one at a time; returns how many landed. Each file
      *  is staged to its own temp, written into its `.xnote`, then dropped before the next is opened,
      *  so a batch costs the same memory as a single import however long the list is. Names come from
      *  the source files. Cancel stops after the file in flight, discarding only that one; whatever
@@ -6760,23 +6787,16 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         if (items.isEmpty()) return 0
         importCancelled.set(false)
         importing = true
+        failedImports = 0
         importProgress = ImportProgress(0, items.size)
         return try {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 var done = 0
                 for (item in items) {
                     if (importCancelled.get()) break
-                    val staged = runCatching {
-                        appContext.contentResolver.openInputStream(android.net.Uri.parse(item.uri))?.let { stageImport(it) }
-                    }.getOrNull()
-                    if (staged != null) {
-                        try {
-                            if (createPdfNoteFile(treeUri, parentDocId, item.defaultName, staged) != null) done++
-                        } finally {
-                            staged.delete()
-                        }
-                    }
-                    importProgress = ImportProgress(done, items.size)
+                    if (importPagedFile(item, treeUri, parentDocId, item.defaultName) != null) done++
+                    else if (!importCancelled.get()) failedImports++
+                    importProgress = ImportProgress(done + failedImports, items.size)
                 }
                 done
             }

@@ -1,5 +1,4 @@
-# Two shared libraries from sources vendored at pinned commits (see THIRD_PARTY);
-# nothing is fetched at build time, keeping the F-Droid build reproducible.
+# Tree-sitter and PDFium are vendored. Cargo resolves the pinned DOCX dependencies.
 cmake_minimum_required(VERSION 3.22.1)
 project(xnotests C CXX)
 
@@ -90,3 +89,32 @@ set(XNOTESPDF_EXPORTS ${CMAKE_CURRENT_SOURCE_DIR}/pdf_jni.map)
 target_link_options(xnotespdf PRIVATE ${XNOTES_LINK_OPTIONS}
     "-Wl,--version-script=${XNOTESPDF_EXPORTS}")
 set_target_properties(xnotespdf PROPERTIES LINK_DEPENDS ${XNOTESPDF_EXPORTS})
+
+# Keep the Word renderer out of the editor process and its PDF library.
+if(ANDROID_ABI STREQUAL "arm64-v8a")
+    set(RUST_TARGET aarch64-linux-android)
+elseif(ANDROID_ABI STREQUAL "x86_64")
+    set(RUST_TARGET x86_64-linux-android)
+else()
+    message(FATAL_ERROR "Unsupported DOCX renderer ABI: ${ANDROID_ABI}")
+endif()
+find_program(CARGO cargo HINTS "$ENV{HOME}/.cargo/bin" REQUIRED)
+set(DOCX_DIR ${CMAKE_CURRENT_SOURCE_DIR}/docx)
+set(DOCX_LIB ${CMAKE_CURRENT_BINARY_DIR}/cargo/${RUST_TARGET}/release/libxnotes_docx.a)
+string(REPLACE "-" "_" CC_TARGET "${RUST_TARGET}")
+file(GLOB DOCX_FONTS CONFIGURE_DEPENDS "${DOCX_DIR}/fonts/*")
+set(DOCX_BUILD ${CMAKE_CURRENT_BINARY_DIR}/docx)
+add_custom_command(OUTPUT ${DOCX_LIB}
+    COMMAND ${CMAKE_COMMAND} -DOUT=${DOCX_BUILD} -P ${DOCX_DIR}/prepare.cmake
+    COMMAND ${CMAKE_COMMAND} -E env
+        "CC_${CC_TARGET}=${CMAKE_C_COMPILER} --target=${RUST_TARGET}26"
+        "AR_${CC_TARGET}=${CMAKE_AR}"
+        "DOCX_FONTS=${DOCX_DIR}/fonts"
+        ${CARGO} build --release --locked --target ${RUST_TARGET}
+        --manifest-path ${DOCX_BUILD}/Cargo.toml --target-dir ${CMAKE_CURRENT_BINARY_DIR}/cargo
+    WORKING_DIRECTORY ${DOCX_DIR}
+    DEPENDS ${DOCX_FONTS} docx/prepare.cmake docx/docxide-pdf-0.23.0.crate docx/src/lib.rs docx/Cargo.lock docx/Cargo.toml
+    VERBATIM)
+add_library(xnotesdocx SHARED docx_jni.c ${DOCX_LIB})
+target_link_libraries(xnotesdocx PRIVATE ${DOCX_LIB} dl m log)
+target_link_options(xnotesdocx PRIVATE ${XNOTES_LINK_OPTIONS} -Wl,--exclude-libs,ALL)

@@ -79,3 +79,11 @@ pdfium/third_party/zlib/           https://chromium.googlesource.com/chromium/sr
                   commit 285e94b8fa95ad3b7d16b80798ec8dce6febb8c8
                   version 1.3.2 (Zlib)
 --- end pdfium ---
+
+DOCX import (libxnotesdocx)
+  docxide-pdf 0.23.0 https://crates.io/crates/docxide-pdf/0.23.0 (Apache-2.0)
+  Vendored Cargo source archive. prepare.cmake checks its checksum and adapts
+  font fallback in the build directory. Cargo downloads locked dependencies.
+  Noto Serif CJK SC Regular (OFL) https://github.com/notofonts/noto-cjk/tree/main/Serif/OTF/SimplifiedChinese
+  Liberation Serif 2.1.5 (OFL) https://deb.debian.org/debian/pool/main/f/fonts-liberation2/fonts-liberation2_2.1.5-1_all.deb
+  Notices: ../assets/licenses/{docxide-pdf,docx-dependencies,noto-serif-cjk,liberation-serif}.txt
