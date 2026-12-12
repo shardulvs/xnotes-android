@@ -38,8 +38,8 @@ android {
         minSdk = 26
         targetSdk = 36
         testInstrumentationRunner = "com.xnotes.pen.PenTestRunner"
-        versionCode = if (aiPreview) 3 else if (splitPreview) 79 else 105
-        versionName = "0.9.9beta4"
+        versionCode = if (aiPreview) 3 else if (splitPreview) 79 else 106
+        versionName = "0.9.14beta1"
         ndk {
             // This preview targets the ARM64 MovinkPad and ARM64 test emulator.
             abiFilters += listOf("arm64-v8a")
