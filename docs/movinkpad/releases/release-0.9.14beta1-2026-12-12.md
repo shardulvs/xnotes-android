@@ -1,8 +1,8 @@
 # 0.9.14beta1 本地正式版（2026-12-12）
 
-用户要求：「我觉得可以打包一个正式版了，然后你总结一下和上次正式版比，多了哪些功能」；版本号由用户定为 `0.9.14beta1`。
-状态：Release JVM 单元测试（`:app` 4,124 项、`:shared` 2,737 项，全部通过，失败／错误／跳过各 0）、R8、资源压缩、`lintVitalRelease`、APK 验签与 16 KiB 对齐均已通过；仅本地交付 APK，未安装到设备、未推送远端、未发布 GitHub Release。仪器测试未运行；平板上的 DOCX 离线批注、标签页／分屏交互与 PDF 擦除后前缓冲表现待真机确认。
-本轮边界：本地打包正式版 APK 并记录构建与核验结果；不安装、不推送、不发布 GitHub Release。
+用户要求：「我觉得可以打包一个正式版了，然后你总结一下和上次正式版比，多了哪些功能」；版本号由用户定为 `0.9.14beta1`。随后要求「安装到平板」。
+状态：Release JVM 单元测试（`:app` 4,124 项、`:shared` 2,737 项，全部通过，失败／错误／跳过各 0）、R8、资源压缩、`lintVitalRelease`、APK 验签与 16 KiB 对齐均已通过；已通过 `adb -s 6el21u1000425 install -r` 覆盖安装到 MovinkPad Pro 14（`DTHA140` / Android 15，原 `0.9.9beta4` / code 105，首次安装时间 `2026-10-30 16:39:54` 保持不变，测试版 `com.xnotes.movinkpad.branchtest.master` code 28 未动）；未推送远端、未发布 GitHub Release。仪器测试未运行；平板上的 DOCX 离线批注、标签页／分屏交互与 PDF 擦除后前缓冲表现待真机确认。
+本轮边界：本地打包正式版 APK 并覆盖安装到 MovinkPad Pro 14；不推送、不发布 GitHub Release。
 
 ## 源码与版本
 

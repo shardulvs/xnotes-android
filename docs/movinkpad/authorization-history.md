@@ -419,3 +419,4 @@
 ## 2026-12-12 本地正式版 0.9.14beta1 打包
 
 - 用户要求「我觉得可以打包一个正式版了，然后你总结一下和上次正式版比，多了哪些功能」，并选定版本号为 `0.9.14beta1`：将正式版递增至 `0.9.14beta1`（`versionCode=106`），清理 `lintVitalRelease` 检出的 5 条未使用中文 `material_*` 翻译（`86abea02`），在隔离工作树构建 ARM64 Release APK `build/xnotes/XNotes-0.9.14beta1-arm64.apk`（`com.xnotes.movinkpad`，R8 与资源压缩、关闭 debuggable、沿用历史签名、16 KiB 对齐通过），`:app` 4,124 项与 `:shared` 2,737 项 Release JVM 单元测试全部通过。仅本地交付与提交记录，未安装到设备、未推送远端、未发布 GitHub Release。见 [打包记录](releases/release-0.9.14beta1-2026-12-12.md)。
+- 用户随后要求「安装到平板」：已通过 `adb -s 6el21u1000425 install -r` 将 `XNotes-0.9.14beta1-arm64.apk` 覆盖安装到 MovinkPad Pro 14（原 `0.9.9beta4` / code 105，首次安装时间 `2026-10-30 16:39:54` 保持不变，测试版 code 28 未动）。未推送、未发布 GitHub Release。
