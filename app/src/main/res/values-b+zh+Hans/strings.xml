@@ -1131,13 +1131,9 @@
     <string name="material_system_fallback">在此设备上使用默认强调色。</string>
     <string name="material_custom_colour">选择自定义颜色</string>
     <string name="material_tone">颜色模式</string>
-    <string name="material_single_tone">单色调</string>
-    <string name="material_dual_tone">双色调</string>
     <string name="material_surface_colour">界面底色</string>
     <string name="material_colour_presets">颜色预设</string>
     <string name="material_custom">自定义</string>
-    <string name="material_indigo">靛蓝</string>
-    <string name="material_amber">琥珀</string>
     <string name="material_morning">清晨</string>
     <string name="material_evening">黄昏</string>
     <string name="material_sea">海洋</string>
@@ -1191,7 +1187,6 @@
     <string name="eyedropper">从屏幕取色</string>
     <string name="eyedropper_hint">轻触屏幕上的颜色即可取色</string>
     <string name="material_bubblegum">泡泡糖粉</string>
-    <string name="material_rose">玫瑰红</string>
     <string name="material_lime">青柠绿</string>
     <string name="material_aqua">水蓝</string>
     <plurals name="import_pdfs_title">
