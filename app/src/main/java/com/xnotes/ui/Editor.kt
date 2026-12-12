@@ -2721,12 +2721,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val pr = state.pageRects.getOrNull(index)
         // A photo stands the way its camera's EXIF data says, turned in place rather than re-encoded.
         val turn = com.xnotes.platform.ImageDecoder.exifTurn(file.path)
-        val (iw, ih) = if (turn % 180 != 0) size.height to size.width else size.width to size.height
-        val maxW = page.width * 0.6
-        val maxH = page.height * 0.6
-        val scale = minOf(1.0, maxW / iw, maxH / ih)
-        val w = iw * scale
-        val h = ih * scale
+        // One placement rule for every picture that lands centred on a page, imports included.
+        val placed = com.xnotes.core.util.ImagePlacement.centered(page.width, page.height, size.width, size.height, turn)
+        val w = placed.w
+        val h = placed.h
         // Placed anywhere on the paper, margins included, but never hanging off it.
         val cover = state.footprint(page)
         val rect = if (atContent != null && pr != null) {
@@ -2736,7 +2734,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                 w, h,
             )
         } else {
-            Rect((page.width - w) / 2.0, (page.height - h) / 2.0, w, h)
+            placed
         }
         val item = ImageItem(ImageData(file, size.width, size.height), rect, orientation = turn)
         page.items.add(item)
@@ -5356,13 +5354,20 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val turn = com.xnotes.platform.ImageDecoder.exifTurn(staged.path)
         val doc = blankDocument().also { stampNewNoteDefaults(it) }
         val page = doc.pages.firstOrNull() ?: return null
-        val kept = runCatching {
-            java.io.File.createTempFile("img", null, imageDir).also { f -> staged.copyTo(f, overwrite = true) }
-        }.getOrNull() ?: return null
-        val rect = com.xnotes.core.util.ImagePlacement.centered(page.width, page.height, size.width, size.height, turn)
-        page.items.add(ImageItem(ImageData(kept, size.width, size.height), rect, orientation = turn))
-        val name = uniqueDocumentName(treeUri, parentDocId, rawName, com.xnotes.core.util.DocumentKind.NOTE)
-        return createNoteFile(treeUri, parentDocId, name) { codec.write(doc, it) { importCancelled.get() } }
+        val kept = runCatching { java.io.File.createTempFile("img", null, imageDir) }.getOrNull() ?: return null
+        try {
+            staged.copyTo(kept, overwrite = true)
+            val rect = com.xnotes.core.util.ImagePlacement.centered(page.width, page.height, size.width, size.height, turn)
+            page.items.add(ImageItem(ImageData(kept, size.width, size.height), rect, orientation = turn))
+            val name = uniqueDocumentName(treeUri, parentDocId, rawName, com.xnotes.core.util.DocumentKind.NOTE)
+            return createNoteFile(treeUri, parentDocId, name) { codec.write(doc, it) { importCancelled.get() } }
+        } catch (e: Exception) {
+            return null // the copy failed; the finally below drops the partial temp
+        } finally {
+            // The write above embeds the picture's bytes into the note package, so the temp copy
+            // is never the note's keeping — drop it on success, failure and cancellation alike.
+            kept.delete()
+        }
     }
 
     /** The text of the markdown file at [uri], or null when it cannot be read or is too big to be one. IO. */

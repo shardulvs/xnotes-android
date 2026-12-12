@@ -1939,7 +1939,7 @@ private fun ExplorerSection(
     if ((createMode == CreateMode.CANVAS || createMode == CreateMode.FOLDER || pendingImport != null) && !editor.importing) {
         val isFolder = pendingImport == null && createMode == CreateMode.FOLDER
         // A PDF coming in is asked whether it stays a PDF unless Preferences already says; text only ever becomes a note.
-        val pdfIn = pendingImport != null && !pendingImport.markdown
+        val pdfIn = pendingImport != null && !pendingImport.markdown && !pendingImport.image
         val keepPdf = pdfIn && prefs.importPdfAs == "pdf"
         val default = when {
             pendingImport != null -> pendingImport.defaultName // import names default to the source file
