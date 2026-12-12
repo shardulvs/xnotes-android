@@ -2117,7 +2117,7 @@ private val MARKDOWN_EXTENSIONS = setOf("md", "markdown")
 /** What the import filters take: a PDF becomes a note on its pages, markdown a note of its text. */
 private val IMPORT_TYPES = MARKDOWN_TYPES + "application/pdf"
 
-/** Mime types an inbound share/open may carry a picture in; `image/*` by prefix. */
+/** Mime types an inbound share/open may carry a picture in; the image mime family, by prefix. */
 private fun isImageType(type: String?): Boolean = type != null && type.startsWith("image/")
 
 private fun displayNameOf(resolver: android.content.ContentResolver, uri: Uri): String? = runCatching {
