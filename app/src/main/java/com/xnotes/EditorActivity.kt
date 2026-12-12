@@ -188,7 +188,7 @@ class EditorActivity : ComponentActivity() {
         val rebuilt = savedInstanceState != null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
         if (!rebuilt) {
             pendingImport = importUri(intent)
-            pendingImportType = intent?.type
+            pendingImportType = if (pendingImport != null) intent?.type else null
         }
         // An editor that a destroyed activity left behind may still be saving. This activity's is
         // built once that is done; on a cold start nothing is pending and the content is set at once.
@@ -1120,9 +1120,11 @@ private fun EditorScreen(
         val src = importUri ?: return@LaunchedEffect
         onImportConsumed() // consume once; the body has no suspend point so it runs to completion
         val name = displayNameOf(resolver, src)
-        // The provider's type wins when it has one; the intent's own type is the fallback, since
-        // getType is null for file:// uris and generic for some share-sheet providers.
-        val type = runCatching { resolver.getType(src) }.getOrNull() ?: importType
+        // The provider's type wins when it names something importable; the intent's own type is
+        // the fallback, since getType is null for file:// uris and generic
+        // (application/octet-stream) for some share-sheet providers.
+        val resolved = runCatching { resolver.getType(src) }.getOrNull()
+        val type = resolved?.takeIf { it in IMPORT_TYPES || isImageType(it) } ?: importType
         val image = isImageType(type)
         val markdown = !image && (type in MARKDOWN_TYPES ||
             name?.substringAfterLast('.', "")?.lowercase() in MARKDOWN_EXTENSIONS)

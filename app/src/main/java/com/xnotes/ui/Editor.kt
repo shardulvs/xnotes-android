@@ -5356,13 +5356,15 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val page = doc.pages.firstOrNull() ?: return null
         val kept = runCatching { java.io.File.createTempFile("img", null, imageDir) }.getOrNull() ?: return null
         try {
-            staged.copyTo(kept, overwrite = true)
+            try {
+                staged.copyTo(kept, overwrite = true)
+            } catch (e: java.io.IOException) {
+                return null // the copy failed; the finally below drops the partial temp
+            }
             val rect = com.xnotes.core.util.ImagePlacement.centered(page.width, page.height, size.width, size.height, turn)
             page.items.add(ImageItem(ImageData(kept, size.width, size.height), rect, orientation = turn))
             val name = uniqueDocumentName(treeUri, parentDocId, rawName, com.xnotes.core.util.DocumentKind.NOTE)
             return createNoteFile(treeUri, parentDocId, name) { codec.write(doc, it) { importCancelled.get() } }
-        } catch (e: Exception) {
-            return null // the copy failed; the finally below drops the partial temp
         } finally {
             // The write above embeds the picture's bytes into the note package, so the temp copy
             // is never the note's keeping — drop it on success, failure and cancellation alike.
