@@ -63,7 +63,11 @@ class ToolsTest {
 
     @Test fun stabilizationSlidersMapToTheirSettings() {
         val pen = ToolDefaults.configFor(Tool.PEN)
-        assertEquals(false, pen.stabilize)
+        assertEquals(true, pen.stabilize)
+        for (tool in listOf(Tool.CALLIGRAPHY, Tool.SPEED, Tool.TAPER)) {
+            assertEquals(true, ToolDefaults.configFor(tool).stabilize)
+        }
+        assertEquals(false, ToolDefaults.configFor(Tool.HIGHLIGHTER).stabilize)
         assertEquals(50.0, ToolConversions.trailToStrength(pen.stabilizeTrail), 1e-9)
         assertEquals(50.0, ToolConversions.dpPerSToCrossover(pen.stabilizeCrossover), 1e-9)
         assertEquals(24.0, ToolConversions.strengthToTrail(100.0), 1e-9)

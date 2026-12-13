@@ -179,8 +179,8 @@ fun SidePanel(
             AnimatedContent(
                 targetState = tab,
                 transitionSpec = {
-                    (fadeIn(tween(160)) + slideInHorizontally(tween(180)) { it / 12 }) togetherWith
-                        (fadeOut(tween(120)) + slideOutHorizontally(tween(150)) { -it / 12 })
+                    (fadeIn(tween(210)) + slideInHorizontally(tween(210)) { it / 5 }) togetherWith
+                        (fadeOut(tween(180)) + slideOutHorizontally(tween(200)) { -it / 4 })
                 },
                 label = "sidePanelTab",
             ) { panelTab ->

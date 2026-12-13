@@ -594,8 +594,8 @@ private fun BackstageMain(
             AnimatedContent(
                 targetState = view,
                 transitionSpec = {
-                    (fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 30 }) togetherWith
-                        (fadeOut(tween(130)) + slideOutVertically(tween(150)) { -it / 30 })
+                    (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 8 }) togetherWith
+                        (fadeOut(tween(190)) + slideOutVertically(tween(210)) { -it / 4 })
                 },
                 label = "backstagePane",
             ) { pane ->
@@ -889,7 +889,11 @@ private fun CreateButton(
                 text = { Text(exportLabel) },
                 icon = {
                     Crossfade(exporting, label = "createButtonIcon") { e ->
-                        Icon(if (e) XnotesIcons.pdfFile else XnotesIcons.edit, if (e) exportLabel else createLabel, Modifier.size(24.dp))
+                        if (e) {
+                            Icon(XnotesIcons.pdfFile, exportLabel, Modifier.size(24.dp))
+                        } else {
+                            CupertinoIcon(CupertinoGlyph.CREATE, createLabel, Modifier.size(24.dp))
+                        }
                     }
                 },
                 onClick = { if (exporting) onExport() else menuOpen = true },
