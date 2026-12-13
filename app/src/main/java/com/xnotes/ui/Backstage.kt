@@ -895,7 +895,7 @@ private fun CreateButton(
                 onClick = { if (exporting) onExport() else menuOpen = true },
                 expanded = exporting,
                 shape = CircleShape,
-                colors = FloatingActionButtonDefaults.extendedFabColors(containerColor = Color.Transparent),
+                containerColor = Color.Transparent,
             )
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
