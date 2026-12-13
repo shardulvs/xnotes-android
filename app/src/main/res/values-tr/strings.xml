@@ -349,7 +349,7 @@
     <string name="tab_not_in_folder">Bu dosya klasörünüzde değil</string>
     <string name="tab_open_mark">Sekmede aç</string>
     <string name="tab_cap_closed">%2$d sekmeyi açık tutmak için “%1$s” kapatıldı</string>
-    <string name="tab_unload_body">Bellek açmak için xnotes en az kullanılan sekmeleri bellekten boşaltır. Sırada “%1$s” var ve değişiklikleri dosyasına kaydedilmemiş.</string>
+    <string name="tab_unload_body">Bellek açmak için SM Notes en az kullanılan sekmeleri bellekten boşaltır. Sırada “%1$s” var ve değişiklikleri dosyasına kaydedilmemiş.</string>
     <string name="paste_image">Görseli yapıştır</string>
     <string name="insert_image_ellipsis">Görsel ekle…</string>
     <string name="stickers">Çıkartmalar</string>
@@ -399,15 +399,15 @@
     <string name="recording_channel">Kayıtlar</string>
     <string name="pdf_export_channel">PDF kaydetme</string>
     <string name="pdf_changed_title">Bu PDF başka bir uygulamada değiştirildi</string>
-    <string name="pdf_changed_body">xnotes içinde son düzenlemenizden bu yana başka bir uygulama bu PDF\'yi değiştirdi. Hangi sürümün korunacağını seçin.</string>
+    <string name="pdf_changed_body">SM Notes\'ta son düzenlemenizden bu yana başka bir uygulama bu PDF\'yi değiştirdi. Hangi sürümün korunacağını seçin.</string>
     <string name="pdf_changed_keep_theirs">Diğer uygulamanın değişikliklerini koru</string>
     <string name="pdf_changed_keep_theirs_detail">Mürekkebiniz, şekilleriniz ve metniniz sayfalarda kalır ancak artık bunları düzenleyemez veya silemezsiniz.</string>
-    <string name="pdf_changed_keep_ours">xnotes içinde düzenlemeye devam et</string>
-    <string name="pdf_changed_keep_ours_detail">xnotes bu PDF\'yi bir sonraki kaydedişinde diğer uygulamanın değişiklikleri kaldırılır.</string>
+    <string name="pdf_changed_keep_ours">SM Notes\'ta düzenlemeye devam et</string>
+    <string name="pdf_changed_keep_ours_detail">SM Notes bu PDF\'yi bir sonraki kaydedişinde diğer uygulamanın değişiklikleri kaldırılır.</string>
     <string name="pdf_changed_some_title">Bu PDF\'lerden bazıları başka bir uygulamada değiştirildi</string>
-    <string name="pdf_changed_note_body">xnotes içinde son düzenlemenizden bu yana başka bir uygulama bu PDF\'yi değiştirdi. Notun hangi sürümden oluşturulacağını seçin.</string>
-    <string name="pdf_changed_notes_body">xnotes içinde son düzenlemenizden bu yana başka bir uygulama bunları değiştirdi. Notların hangi sürümden oluşturulacağını seçin.</string>
-    <string name="pdf_changed_note_ours">xnotes sürümünü koru</string>
+    <string name="pdf_changed_note_body">SM Notes\'ta son düzenlemenizden bu yana başka bir uygulama bu PDF\'yi değiştirdi. Notun hangi sürümden oluşturulacağını seçin.</string>
+    <string name="pdf_changed_notes_body">SM Notes\'ta son düzenlemenizden bu yana başka bir uygulama bunları değiştirdi. Notların hangi sürümden oluşturulacağını seçin.</string>
+    <string name="pdf_changed_note_ours">SM Notes sürümünü koru</string>
     <string name="pdf_changed_note_ours_detail">Her şey düzenlenebilir kalır ve diğer uygulamanın değişiklikleri notun dışında bırakılır.</string>
     <string name="pdf_export_saving">PDF kaydediliyor</string>
     <string name="recording_chip">Kayıt, %1$s</string>
@@ -540,6 +540,18 @@
     <!-- Home screen and explorer -->
     <string name="collapse_sidebar">Kenar çubuğunu daralt</string>
     <string name="home">Ana sayfa</string>
+    <string name="greeting_night_shift">Gece mesaisi mi?</string>
+    <string name="greeting_still_awake">Zihin hâlâ ayakta</string>
+    <string name="greeting_dawn">Gün ağarıyor</string>
+    <string name="greeting_morning">Günaydın</string>
+    <string name="greeting_late_morning">Tünaydın</string>
+    <string name="greeting_good_day">İyi günler</string>
+    <string name="greeting_work_well">İyi çalışmalar</string>
+    <string name="greeting_winding_down">Günü toparlama vakti</string>
+    <string name="greeting_evening">İyi akşamlar</string>
+    <string name="greeting_quiet_evening">Akşam sakinliği</string>
+    <string name="greeting_good_night">İyi geceler</string>
+    <string name="home_month_summary">%1$s içinde %2$d not oluşturuldu • %3$s</string>
     <string name="new_note">Yeni not</string>
     <string name="close_new_note">Oluşturmadan kapat</string>
     <string name="cover">Kapak</string>
@@ -641,7 +653,7 @@
     <string name="save">Kaydet</string>
     <string name="create">Oluştur</string>
     <string name="err_save_that_note">Bu not kaydedilemedi.</string>
-    <string name="err_pdf_password">Bu PDF parola korumalı olduğu için xnotes açamıyor.</string>
+    <string name="err_pdf_password">Bu PDF parola korumalı olduğu için SM Notes açamıyor.</string>
     <string name="err_create_folder">Bu klasör oluşturulamadı.</string>
     <string name="err_create_canvas">Tuval oluşturulamadı.</string>
     <string name="err_create_note">Not oluşturulamadı.</string>
@@ -787,7 +799,7 @@
     <string name="settings_exported">Ayarlar dışa aktarıldı.</string>
     <string name="settings_imported">Ayarlar içe aktarıldı.</string>
     <string name="err_export_settings">Ayarlar dışa aktarılamadı.</string>
-    <string name="err_import_settings">Bu dosya xnotes ayarı içermiyor.</string>
+    <string name="err_import_settings">Bu dosya SM Notes ayarı içermiyor.</string>
     <string name="replace">Değiştir</string>
     <string name="crop">Kırp</string>
     <string name="group">Gruplandır</string>
@@ -824,7 +836,7 @@
     <string name="err_clipboard_no_image">Panoda yapıştırılacak görsel yok.</string>
     <string name="err_read_sticker">Çıkartma okunamadı.</string>
     <string name="err_open_that_note">Bu not açılamadı.</string>
-    <string name="err_not_xnotes">Bir xnotes belgesi değil.</string>
+    <string name="err_not_xnotes">Bir SM Notes belgesi değil.</string>
     <string name="err_open_note">Not açılamadı.</string>
     <string name="note_forked">Bu not başka bir yerde değiştirildi. Düzenlemeleriniz artık “%1$s” içinde.</string>
     <string name="canvas_forked">Bu tuval başka bir yerde değiştirildi. Düzenlemeleriniz artık “%1$s” içinde.</string>
@@ -917,11 +929,11 @@
     <!-- About -->
     <string name="app_tagline">Android için el yazısı not alma ve eskiz uygulaması</string>
     <string name="copy_version">Sürümü kopyala</string>
-    <string name="help_make_better">xnotes\'u geliştirmeye yardımcı olun</string>
+    <string name="help_make_better">SM Notes\'u geliştirmeye yardımcı olun</string>
     <string name="report_bug">Hata bildir</string>
     <string name="request_feature">Özellik iste</string>
     <string name="sponsor">Sponsor ol</string>
-    <string name="enjoying_xnotes">"xnotes\'tan memnun musunuz? "</string>
+    <string name="enjoying_xnotes">"SM Notes\'tan memnun musunuz? "</string>
     <string name="star_on_github">GitHub\'da yıldız verin</string>
     <string name="mit_license">MIT Lisansı</string>
     <string name="version_n">Sürüm %1$s</string>

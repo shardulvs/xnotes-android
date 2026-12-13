@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">xnotes</string>
+    <string name="app_name" translatable="false">SM Notes</string>
 
     <!-- Tools and toolbar items -->
     <string name="tool_pen">Pen</string>
@@ -349,7 +349,7 @@
     <string name="tab_not_in_folder">That file is not in your folder</string>
     <string name="tab_open_mark">Open in a tab</string>
     <string name="tab_cap_closed">Closed “%1$s” to keep %2$d tabs open</string>
-    <string name="tab_unload_body">To free memory, xnotes unloads the tabs used least recently. “%1$s” is next, and its changes are not saved to its file.</string>
+    <string name="tab_unload_body">To free memory, SM Notes unloads the tabs used least recently. “%1$s” is next, and its changes are not saved to its file.</string>
     <string name="paste_image">Paste image</string>
     <string name="insert_image_ellipsis">Insert image…</string>
     <string name="stickers">Stickers</string>
@@ -399,15 +399,15 @@
     <string name="recording_channel">Recordings</string>
     <string name="pdf_export_channel">Saving PDFs</string>
     <string name="pdf_changed_title">This PDF was changed in another app</string>
-    <string name="pdf_changed_body">Another app has changed this PDF since you last edited it in xnotes. Choose which version to keep.</string>
+    <string name="pdf_changed_body">Another app has changed this PDF since you last edited it in SM Notes. Choose which version to keep.</string>
     <string name="pdf_changed_keep_theirs">Keep the other app\'s changes</string>
     <string name="pdf_changed_keep_theirs_detail">Your ink, shapes and text stay on the pages, but you can no longer edit or erase them.</string>
-    <string name="pdf_changed_keep_ours">Keep editing in xnotes</string>
-    <string name="pdf_changed_keep_ours_detail">The other app\'s changes are removed the next time xnotes saves this PDF.</string>
+    <string name="pdf_changed_keep_ours">Keep editing in SM Notes</string>
+    <string name="pdf_changed_keep_ours_detail">The other app\'s changes are removed the next time SM Notes saves this PDF.</string>
     <string name="pdf_changed_some_title">Some of these PDFs were changed in another app</string>
-    <string name="pdf_changed_note_body">Another app has changed this PDF since you last edited it in xnotes. Choose which version the note is made from.</string>
-    <string name="pdf_changed_notes_body">Another app has changed them since you last edited them in xnotes. Choose which version their notes are made from.</string>
-    <string name="pdf_changed_note_ours">Keep the xnotes version</string>
+    <string name="pdf_changed_note_body">Another app has changed this PDF since you last edited it in SM Notes. Choose which version the note is made from.</string>
+    <string name="pdf_changed_notes_body">Another app has changed them since you last edited them in SM Notes. Choose which version their notes are made from.</string>
+    <string name="pdf_changed_note_ours">Keep the SM Notes version</string>
     <string name="pdf_changed_note_ours_detail">Everything stays editable, and the other app\'s changes are left out of the note.</string>
     <string name="pdf_export_saving">Saving PDF</string>
     <string name="recording_chip">Recording, %1$s</string>
@@ -540,6 +540,18 @@
     <!-- Home screen and explorer -->
     <string name="collapse_sidebar">Collapse sidebar</string>
     <string name="home">Home</string>
+    <string name="greeting_night_shift">Working late?</string>
+    <string name="greeting_still_awake">Still going strong</string>
+    <string name="greeting_dawn">The day is dawning</string>
+    <string name="greeting_morning">Good morning</string>
+    <string name="greeting_late_morning">Good late morning</string>
+    <string name="greeting_good_day">Good day</string>
+    <string name="greeting_work_well">Happy working</string>
+    <string name="greeting_winding_down">Time to wrap up</string>
+    <string name="greeting_evening">Good evening</string>
+    <string name="greeting_quiet_evening">A quiet evening</string>
+    <string name="greeting_good_night">Good night</string>
+    <string name="home_month_summary">%2$d notes created in %1$s • %3$s</string>
     <string name="new_note">New note</string>
     <string name="close_new_note">Close without creating</string>
     <string name="cover">Cover</string>
@@ -641,7 +653,7 @@
     <string name="save">Save</string>
     <string name="create">Create</string>
     <string name="err_save_that_note">Couldn’t save that note.</string>
-    <string name="err_pdf_password">That PDF is password-protected, which xnotes can’t open.</string>
+    <string name="err_pdf_password">That PDF is password-protected, which SM Notes can’t open.</string>
     <string name="err_create_folder">Couldn’t create that folder.</string>
     <string name="err_create_canvas">Couldn’t create the canvas.</string>
     <string name="err_create_note">Couldn’t create the note.</string>
@@ -787,7 +799,7 @@
     <string name="settings_exported">Settings exported.</string>
     <string name="settings_imported">Settings imported.</string>
     <string name="err_export_settings">Couldn’t export the settings.</string>
-    <string name="err_import_settings">That file holds no xnotes settings.</string>
+    <string name="err_import_settings">That file holds no SM Notes settings.</string>
     <string name="replace">Replace</string>
     <string name="crop">Crop</string>
     <string name="group">Group</string>
@@ -824,7 +836,7 @@
     <string name="err_clipboard_no_image">The clipboard has no image to paste.</string>
     <string name="err_read_sticker">Could not read the sticker.</string>
     <string name="err_open_that_note">Could not open that note.</string>
-    <string name="err_not_xnotes">Not an xnotes document.</string>
+    <string name="err_not_xnotes">Not an SM Notes document.</string>
     <string name="err_open_note">Could not open the note.</string>
     <string name="note_forked">This note changed elsewhere. Your edits are now in “%1$s”.</string>
     <string name="canvas_forked">This canvas changed elsewhere. Your edits are now in “%1$s”.</string>
@@ -917,11 +929,11 @@
     <!-- About -->
     <string name="app_tagline">A handwriting notes and sketching app for Android</string>
     <string name="copy_version">Copy version</string>
-    <string name="help_make_better">Help make xnotes better</string>
+    <string name="help_make_better">Help make SM Notes better</string>
     <string name="report_bug">Report a bug</string>
     <string name="request_feature">Request a feature</string>
     <string name="sponsor">Sponsor</string>
-    <string name="enjoying_xnotes">"Enjoying xnotes? "</string>
+    <string name="enjoying_xnotes">"Enjoying SM Notes? "</string>
     <string name="star_on_github">Star it on GitHub</string>
     <string name="mit_license">MIT License</string>
     <string name="version_n">Version %1$s</string>
