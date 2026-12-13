@@ -405,7 +405,7 @@ private fun PageNumber(index: Int, count: Int, onClick: () -> Unit) {
         Modifier
             .widthIn(min = NUMBER_W)
             .height(LocalBar.current.button)
-            .clip(MaterialTheme.shapes.extraSmall)
+            .iosGlassButton(shape = MaterialTheme.shapes.extraSmall)
             .clickable(role = Role.Button, onClickLabel = stringResource(R.string.title_go_to_page), onClick = onClick)
             .padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.Center,
@@ -463,8 +463,7 @@ private fun GoButton(onClick: () -> Unit) {
         Modifier
             .padding(end = 4.dp)
             .height(LocalBar.current.circle)
-            .clip(CircleShape)
-            .background(palette.accent.toComposeColor())
+            .iosGlassButton(shape = CircleShape, selected = true, tint = palette.accent.toComposeColor())
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp),
         contentAlignment = Alignment.Center,

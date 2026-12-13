@@ -659,10 +659,13 @@ class SettingsTest {
         assertFalse(Preferences().toJson().has("toolbar_floating"))
     }
 
-    @Test fun liquidGlassIsOffByDefaultAndRoundTrips() {
-        assertFalse(Preferences().liquidGlass)
+    @Test fun liquidGlassIsOnByDefaultAndCanBeTurnedOff() {
+        assertTrue(Preferences().liquidGlass)
         assertEquals(Preferences.GLASS_DEFAULT, Preferences().glassIntensity)
-        assertFalse(Preferences().toJson().has("liquid_glass"))
+        assertTrue(Preferences().toJson().optBoolean("liquid_glass"))
+        assertTrue(Preferences.fromJson(JSONObject()).liquidGlass)
+        assertFalse(Preferences.fromJson(JSONObject().put("liquid_glass", false)).liquidGlass)
+        assertFalse(Preferences(liquidGlass = false).toJson().optBoolean("liquid_glass", true))
         assertFalse(Preferences().toJson().has("glass_intensity"))
         for (intensity in listOf(0, 37, 50, 100)) {
             val p = Preferences(liquidGlass = true, glassIntensity = intensity)

@@ -24,7 +24,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -226,7 +225,7 @@ private fun Toggle(label: String, description: String, on: Boolean, onToggle: ()
 private fun StepButton(icon: ImageVector, description: String, enabled: Boolean, shortcut: String, onClick: () -> Unit) {
     val palette = LocalPalette.current
     Tooltip(description, shortcut = shortcut) {
-        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(36.dp)) {
+        IOSGlassIconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(36.dp)) {
             Icon(icon, description, tint = (if (enabled) palette.text else palette.textDim).toComposeColor(), modifier = Modifier.size(18.dp))
         }
     }

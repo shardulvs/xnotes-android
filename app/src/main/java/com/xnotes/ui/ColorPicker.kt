@@ -203,8 +203,7 @@ private fun EyedropperButton(onClick: () -> Unit) {
         Box(
             Modifier
                 .size(36.dp)
-                .clip(MaterialTheme.shapes.small)
-                .background(panelColors().card)
+                .iosGlassButton(shape = MaterialTheme.shapes.small)
                 .clickable(role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {

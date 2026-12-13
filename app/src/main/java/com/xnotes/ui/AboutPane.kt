@@ -193,9 +193,7 @@ private fun RowScope.AboutButton(icon: ImageVector, label: String, onClick: () -
         Modifier
             .weight(1f)
             .fillMaxHeight()
-            .clip(MaterialTheme.shapes.medium)
-            .background(if (pressed) palette.selectionBackground.toComposeColor() else Color.Transparent)
-            .border(1.dp, if (pressed) accent else palette.border.toComposeColor(), MaterialTheme.shapes.medium)
+            .iosGlassButton(shape = MaterialTheme.shapes.medium, selected = pressed)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(vertical = 14.dp, horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

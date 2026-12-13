@@ -313,7 +313,7 @@ private fun WaypointsPage(editor: InfiniteEditor, onJumped: () -> Unit, onBack: 
 private fun WaypointRow(w: Waypoint, onJump: () -> Unit, onRemove: () -> Unit) {
     val palette = LocalPalette.current
     Row(
-        Modifier.fillMaxWidth().height(52.dp).clickable(role = Role.Button, onClick = onJump).padding(start = 16.dp, end = 4.dp),
+        Modifier.fillMaxWidth().height(52.dp).iosGlassButton(shape = MaterialTheme.shapes.medium).clickable(role = Role.Button, onClick = onJump).padding(start = 16.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(XnotesIcons.bookmark, null, tint = palette.accent.toComposeColor(), modifier = Modifier.size(18.dp))
@@ -322,7 +322,7 @@ private fun WaypointRow(w: Waypoint, onJump: () -> Unit, onRemove: () -> Unit) {
         Text("${Math.round(w.zoom * 100)}%", color = palette.textDim.toComposeColor(), fontSize = 12.sp)
         val remove = stringResource(R.string.remove)
         Tooltip(remove) {
-            Box(Modifier.size(40.dp).clip(MaterialTheme.shapes.small).clickable(role = Role.Button, onClick = onRemove), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).iosGlassButton(shape = MaterialTheme.shapes.small).clickable(role = Role.Button, onClick = onRemove), contentAlignment = Alignment.Center) {
                 Icon(XnotesIcons.close, remove, tint = palette.textDim.toComposeColor(), modifier = Modifier.size(16.dp))
             }
         }

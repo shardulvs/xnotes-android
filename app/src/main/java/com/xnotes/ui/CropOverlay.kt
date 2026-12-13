@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -136,8 +135,8 @@ fun CropOverlay(host: CropHost) {
                 .floatingBar()
                 .padding(horizontal = BAR_END),
         ) {
-            TextButton(onClick = { host.finishCrop(null) }) { Text(stringResource(R.string.cancel)) }
-            TextButton(onClick = { host.finishCrop(part) }) { Text(stringResource(R.string.done)) }
+            IOSGlassTextButton(onClick = { host.finishCrop(null) }) { Text(stringResource(R.string.cancel)) }
+            IOSGlassTextButton(onClick = { host.finishCrop(part) }) { Text(stringResource(R.string.done)) }
         }
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -187,11 +188,16 @@ internal fun SheetButton(
         kind == ButtonKind.DISCARD -> card to palette.danger.toComposeColor()
         else -> card to palette.text.toComposeColor()
     }
+    val shape = RoundedCornerShape(percent = 50)
     Box(
         modifier
             .height(44.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .background(fill)
+            .iosGlassButton(
+                shape = shape,
+                selected = kind == ButtonKind.CONFIRM || kind == ButtonKind.CHOICE || kind == ButtonKind.DESTROY,
+                enabled = enabled,
+                tint = fill,
+            )
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,

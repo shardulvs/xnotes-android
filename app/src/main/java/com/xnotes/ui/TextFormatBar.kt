@@ -38,7 +38,6 @@ import androidx.compose.material.icons.filled.FormatUnderlined
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -324,7 +323,7 @@ private fun BarIcon(
         else -> palette.textDim.toComposeColor()
     }
     Tooltip(contentDescription, shortcut = shortcut) {
-        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(44.dp)) {
+        IOSGlassIconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(44.dp)) {
             Icon(icon, contentDescription = contentDescription, tint = tint, modifier = Modifier.size(22.dp))
         }
     }

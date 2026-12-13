@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -98,7 +97,7 @@ internal fun TrashPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () -
             Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!sidebarOpen) {
                     Tooltip(stringResource(R.string.show_sidebar)) {
-                        IconButton(onClick = onShowSidebar) {
+                        IOSGlassIconButton(onClick = onShowSidebar) {
                             Icon(XnotesIcons.menu, stringResource(R.string.show_sidebar), tint = palette.text.toComposeColor(), modifier = Modifier.size(24.dp))
                         }
                     }
@@ -299,7 +298,7 @@ private fun TrashRow(
             var menu by remember { mutableStateOf(false) }
             Box {
                 Tooltip(stringResource(R.string.more)) {
-                    IconButton(onClick = { menu = true }, modifier = Modifier.size(40.dp)) {
+                    IOSGlassIconButton(onClick = { menu = true }, modifier = Modifier.size(40.dp)) {
                         Icon(XnotesIcons.more, stringResource(R.string.more_for, label(item)), tint = dim, modifier = Modifier.size(17.dp))
                     }
                 }

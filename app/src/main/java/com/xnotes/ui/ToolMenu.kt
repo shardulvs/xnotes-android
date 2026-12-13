@@ -231,7 +231,7 @@ internal fun ParamSlider(
                 val tip = stringResource(R.string.use_default)
                 Tooltip(tip) {
                     Box(
-                        Modifier.size(28.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onReset),
+                        Modifier.size(28.dp).iosGlassButton().clickable(role = Role.Button, onClick = onReset),
                         contentAlignment = Alignment.Center,
                     ) {
                         Box(Modifier.size(22.dp).background(panelColors().raised, CircleShape), contentAlignment = Alignment.Center) {
@@ -340,7 +340,7 @@ private fun StepperEnd(icon: ImageVector, label: String, enabled: Boolean, onCli
     val palette = LocalPalette.current
     Tooltip(label) {
         Box(
-            Modifier.width(36.dp).fillMaxHeight().clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            Modifier.width(36.dp).fillMaxHeight().iosGlassButton(shape = CircleShape, enabled = enabled).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, label, tint = (if (enabled) palette.textDim else palette.disabled).toComposeColor(), modifier = Modifier.size(16.dp))
@@ -378,8 +378,7 @@ internal fun MenuAction(label: String, icon: ImageVector, modifier: Modifier = M
     Row(
         modifier
             .height(44.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .background(panelColors().card)
+            .iosGlassButton(shape = MaterialTheme.shapes.medium)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -21,7 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -126,9 +125,7 @@ private fun ChipBody(
     Row(
         modifier
             .height(32.dp)
-            .clip(MaterialTheme.shapes.small)
-            .background(if (on) palette.selectionBackground.toComposeColor() else palette.surface.toComposeColor())
-            .border(1.dp, if (on) palette.accent.toComposeColor() else palette.border.toComposeColor(), MaterialTheme.shapes.small)
+            .iosGlassButton(shape = MaterialTheme.shapes.small, selected = on)
             .clickable(onClick = onClick)
             .padding(start = if (icon != null) 8.dp else 12.dp, end = if (trailing != null || !labelled) 8.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -227,7 +224,7 @@ internal fun LayoutSwitcher(layouts: List<ExplorerLayout>, current: ExplorerLayo
 internal fun ExplorerIcon(icon: ImageVector, desc: String, tint: Color? = null, enabled: Boolean = true, onClick: () -> Unit) {
     val palette = LocalPalette.current
     Tooltip(desc) {
-        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(40.dp)) {
+        IOSGlassIconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(40.dp)) {
             Icon(
                 icon, desc,
                 tint = (tint ?: palette.text.toComposeColor()).copy(alpha = if (enabled) 1f else 0.35f),
@@ -593,8 +590,7 @@ private fun SortDirectionButton(key: ExplorerSortKey, descending: Boolean, onFli
         Box(
             Modifier
                 .size(DIRECTION_BUTTON)
-                .clip(MaterialTheme.shapes.small)
-                .background(panelColors().raised)
+                .iosGlassButton(shape = MaterialTheme.shapes.small)
                 .clickable(role = Role.Button, onClick = onFlip),
             contentAlignment = Alignment.Center,
         ) {
