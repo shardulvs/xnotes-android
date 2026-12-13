@@ -163,7 +163,7 @@ internal fun FittedChipRow(modifier: Modifier = Modifier, content: @Composable R
 }
 
 /** Height of the explorer's header, which floats over the files once they scroll under it. */
-internal val EXPLORER_HEADER = 56.dp
+internal val EXPLORER_HEADER = 120.dp
 
 /** Keeps a pointer from reaching whatever lies under this element, without consuming it. */
 private val BlockPointer = Modifier.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }

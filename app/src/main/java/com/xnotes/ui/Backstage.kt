@@ -56,6 +56,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -144,6 +145,8 @@ import androidx.compose.ui.input.pointer.positionChanged
 import com.xnotes.settings.ExplorerSortKey
 import com.xnotes.settings.PinnedFolder
 import com.xnotes.ui.icons.XnotesIcons
+import com.xnotes.ui.glass.LocalGlassLook
+import com.xnotes.ui.glass.glass
 import com.xnotes.ui.theme.ColorMath
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.nested
@@ -155,6 +158,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.time.LocalDate
+import java.time.LocalTime
 import kotlin.math.roundToInt
 
 /** Which pane the backstage shows on the right. */
@@ -464,7 +469,7 @@ private fun BackstageSidebar(modifier: Modifier, nav: SidebarNav, onCollapse: ()
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 2.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("xnotes", color = palette.text.toComposeColor(), fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            Text(stringResource(R.string.app_name), color = palette.text.toComposeColor(), fontWeight = FontWeight.Bold, fontSize = 18.sp)
             Spacer(Modifier.weight(1f))
             Tooltip(stringResource(R.string.collapse_sidebar)) {
                 IconButton(onClick = onCollapse) {
@@ -858,6 +863,21 @@ private fun HomePane(
     }
 }
 
+private fun greetingResource(hour: Int): Int = when (hour) {
+    in 0..1 -> R.string.greeting_night_shift
+    in 2..3 -> R.string.greeting_still_awake
+    in 4..5 -> R.string.greeting_dawn
+    in 6..8 -> R.string.greeting_morning
+    in 9..11 -> R.string.greeting_late_morning
+    in 12..13 -> R.string.greeting_good_day
+    in 14..15 -> R.string.greeting_work_well
+    in 16..17 -> R.string.greeting_winding_down
+    in 18..19 -> R.string.greeting_evening
+    in 20..21 -> R.string.greeting_quiet_evening
+    in 22..23 -> R.string.greeting_good_night
+    else -> error("Hour must be between 0 and 23")
+}
+
 /** The explorer's quick-create button, the ⋮ menu's New block; while items are picked it stretches into an Export PDF pill. */
 @Composable
 private fun CreateButton(
@@ -865,6 +885,7 @@ private fun CreateButton(
     onCreateMode: (CreateMode) -> Unit,
     onImportPdf: () -> Unit,
     onExport: () -> Unit,
+    liquidGlass: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -874,15 +895,24 @@ private fun CreateButton(
         // One button throughout, so the pill grows out of the circle instead of replacing it.
         Tooltip(if (exporting) exportLabel else createLabel) {
             ExtendedFloatingActionButton(
-                text = { Text(exportLabel) },
+                text = {
+                    if (liquidGlass) Text(exportLabel, color = Color(0xFF121316)) else Text(exportLabel)
+                },
                 icon = {
                     Crossfade(exporting, label = "createButtonIcon") { e ->
-                        Icon(if (e) XnotesIcons.pdfFile else XnotesIcons.edit, if (e) exportLabel else createLabel, Modifier.size(24.dp))
+                        val icon = if (e) XnotesIcons.pdfFile else XnotesIcons.edit
+                        val desc = if (e) exportLabel else createLabel
+                        if (liquidGlass) {
+                            Icon(icon, desc, Modifier.size(24.dp), tint = Color(0xFF121316))
+                        } else {
+                            Icon(icon, desc, Modifier.size(24.dp))
+                        }
                     }
                 },
                 onClick = { if (exporting) onExport() else menuOpen = true },
                 expanded = exporting,
                 shape = CircleShape,
+                containerColor = if (liquidGlass) Color(0xFFCDA956) else FloatingActionButtonDefaults.containerColor,
             )
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
@@ -905,6 +935,16 @@ private fun ExplorerSection(
     link: ExplorerLink,
 ) {
     val palette = LocalPalette.current
+    val liquidGlass = LocalGlassLook.current.on
+    val glassAvailable = LocalGlassLook.current.shown
+    var currentHour by remember { mutableIntStateOf(LocalTime.now().hour) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val now = LocalTime.now()
+            currentHour = now.hour
+            delay((60 - now.minute) * 60_000L - now.second * 1_000L)
+        }
+    }
     val root = editor.browseRoot
     val nav = link.nav
     if (root == null) {
@@ -918,7 +958,7 @@ private fun ExplorerSection(
                         }
                     }
                     Spacer(Modifier.width(4.dp))
-                    Text("xnotes", color = palette.text.toComposeColor(), fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Text(stringResource(R.string.app_name), color = palette.text.toComposeColor(), fontWeight = FontWeight.Bold, fontSize = 20.sp)
                 }
             }
             Column(Modifier.weight(1f).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1677,11 +1717,46 @@ private fun ExplorerSection(
         }
         // The header floats over the files; its controls take on their own backing once files slide under them.
         Column(Modifier.fillMaxWidth()) {
-            // Header: where we are, then search, the layout switcher, View options and ⋮.
+            // Header: time-based greeting and activity first, then the current folder and view controls.
             BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val wide = maxWidth >= 760.dp
-                val headerWidth = maxWidth
-                Row(Modifier.fillMaxWidth().height(EXPLORER_HEADER), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.fillMaxWidth().height(EXPLORER_HEADER)) {
+                    Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (!sidebarOpen) Spacer(Modifier.width(48.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                stringResource(greetingResource(currentHour)),
+                                color = palette.text.toComposeColor(),
+                                fontSize = 23.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val localDate = LocalDate.now()
+                            val locale = LocalConfiguration.current.locales[0]
+                            val monthName = remember(localDate.month, locale) {
+                                java.time.format.DateTimeFormatter.ofPattern("MMMM", locale).format(localDate)
+                                    .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
+                            }
+                            val dateLabel = remember(localDate, locale) {
+                                java.time.format.DateTimeFormatter.ofPattern("d MMMM EEEE", locale).format(localDate)
+                                    .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
+                            }
+                            val month = YearMonth.from(localDate)
+                            val monthlyNotes = entries.orEmpty().count { entry ->
+                                !entry.isDir && entry.created > 0 &&
+                                    YearMonth.from(java.time.Instant.ofEpochMilli(entry.created).atZone(ZoneId.systemDefault())) == month
+                            }
+                            Text(
+                                stringResource(R.string.home_month_summary, monthName, monthlyNotes, dateLabel),
+                                color = Color(0xFF8E9299),
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     if (!sidebarOpen) {
                         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                             Tooltip(stringResource(R.string.show_sidebar)) {
@@ -1736,7 +1811,6 @@ private fun ExplorerSection(
                         }
                     }
                     Spacer(Modifier.width(8.dp))
-                    ExplorerSearchField(query, { query = it }, expandedWidth = if (wide) 320.dp else (headerWidth - 144.dp).coerceAtLeast(160.dp), lift = liftNow)
                     if (wide && switcherLayouts.size > 1) {
                         Spacer(Modifier.width(8.dp))
                         LayoutSwitcher(switcherLayouts, layout, liftNow) { setView(view.copy(layout = it)); columnsPick = null }
@@ -1773,12 +1847,11 @@ private fun ExplorerSection(
                             MenuItem(stringResource(R.string.forget_folder), XnotesIcons.close, onClick = { moreOpen = false; editor.clearBrowseRoot() })
                         }
                     }
+                    }
                 }
             }
             // While items are picked, the selection bar stays pinned where the chip row starts.
             if (selection.isNotEmpty()) Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.CenterStart) {
-                // Registered when the bar appears, after the search field's, so Back clears the picks first.
-                BackHandler { selection.clear() }
                 SelectionBar(selection.size, onClear = { selection.clear() }, onSelectAll = { selection.clear(); selection.addAll(arranged.orEmpty()) }) {
                     val files = selection.filterNot { it.isDir }
                     val fg = palette.selectionForeground.toComposeColor()
@@ -1857,18 +1930,49 @@ private fun ExplorerSection(
                 }
             }
         }
-        CreateButton(
-            exporting = selection.isNotEmpty(),
-            onCreateMode = onCreateMode,
-            onImportPdf = calls.importPdf,
-            onExport = {
-                val picked = selection.toList()
-                // A lone folder zips under its own name, anything else under the folder it was picked in.
-                val name = picked.singleOrNull()?.takeIf { it.isDir }?.name ?: stack.lastOrNull()?.second ?: rootName ?: context.getString(R.string.folder)
-                calls.exportPdfs(picked, name) { selection.clear() }
-            },
-            modifier = Modifier.align(Alignment.BottomEnd).padding(20.dp),
-        )
+        val barAccent = if (liquidGlass) Color(0xFFCDA956) else palette.accent.toComposeColor()
+        val barSurface = if (liquidGlass) Color(0xFF121316) else palette.surface.toComposeColor()
+        val barEdge = if (liquidGlass) Color(0x66CDA956) else palette.border.toComposeColor()
+        Row(
+            Modifier.align(Alignment.BottomCenter).imePadding().padding(horizontal = 12.dp, vertical = 16.dp)
+                .clip(CircleShape)
+                .then(
+                    if (glassAvailable) Modifier.background(barSurface, CircleShape).glass(CircleShape, sheet = true)
+                    else Modifier.background(barSurface, CircleShape).border(1.dp, barEdge, CircleShape)
+                )
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ExplorerIcon(XnotesIcons.home, stringResource(R.string.home), barAccent) {
+                stack.clear()
+                colorFilter = null
+                kindFilter = null
+                showRecent = false
+                query = ""
+                selection.clear()
+            }
+            CreateButton(
+                exporting = selection.isNotEmpty(),
+                onCreateMode = onCreateMode,
+                onImportPdf = calls.importPdf,
+                onExport = {
+                    val picked = selection.toList()
+                    val name = picked.singleOrNull()?.takeIf { it.isDir }?.name ?: stack.lastOrNull()?.second ?: rootName ?: context.getString(R.string.folder)
+                    calls.exportPdfs(picked, name) { selection.clear() }
+                },
+                liquidGlass = liquidGlass,
+            )
+            ExplorerSearchField(
+                query, { query = it },
+                expandedWidth = (
+                    screenWidthDp.dp - if (selection.isNotEmpty()) 220.dp else 176.dp
+                ).coerceIn(100.dp, 320.dp),
+                lift = liftNow,
+                liquidGlass = liquidGlass,
+            )
+        }
+        // Registered after the floating search field, so Back clears the picks before closing search.
+        if (selection.isNotEmpty()) BackHandler { selection.clear() }
     }
 
     // A multi-file pick gets no name prompt: it imports straight into the folder on screen, one file
@@ -2103,7 +2207,13 @@ private val SEARCH_HEIGHT = 40.dp
  * and so does Back once the keyboard is down; the keyboard's Search key only hides the keyboard.
  */
 @Composable
-internal fun ExplorerSearchField(query: String, onQueryChange: (String) -> Unit, expandedWidth: Dp, lift: () -> Float = { 0f }) {
+internal fun ExplorerSearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    expandedWidth: Dp,
+    lift: () -> Float = { 0f },
+    liquidGlass: Boolean = false,
+) {
     val palette = LocalPalette.current
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -2119,8 +2229,8 @@ internal fun ExplorerSearchField(query: String, onQueryChange: (String) -> Unit,
         animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
         label = "searchOpen",
     )
-    val surface = palette.surface.toComposeColor()
-    val border = palette.border.toComposeColor()
+    val surface = if (liquidGlass) Color(0xFF1E2025) else palette.surface.toComposeColor()
+    val border = if (liquidGlass) Color(0x66CDA956) else palette.border.toComposeColor()
     LaunchedEffect(active) { if (active) runCatching { focus.requestFocus() } }
     // Back exits the search
     BackHandler(enabled = expanded) { focusManager.clearFocus() }
@@ -2137,7 +2247,7 @@ internal fun ExplorerSearchField(query: String, onQueryChange: (String) -> Unit,
     ) {
         Icon(
             XnotesIcons.search, stringResource(R.string.search_notes),
-            tint = lerp(palette.text.toComposeColor(), palette.textDim.toComposeColor(), open),
+            tint = if (liquidGlass) Color(0xFFCDA956) else lerp(palette.text.toComposeColor(), palette.textDim.toComposeColor(), open),
             modifier = Modifier.size(lerp(20.dp, 18.dp, open)),
         )
         if (expanded) {
@@ -2146,8 +2256,8 @@ internal fun ExplorerSearchField(query: String, onQueryChange: (String) -> Unit,
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
-                textStyle = TextStyle(color = palette.text.toComposeColor(), fontSize = 14.sp),
-                cursorBrush = SolidColor(palette.accent.toComposeColor()),
+                textStyle = TextStyle(color = if (liquidGlass) Color(0xFFF4F1E8) else palette.text.toComposeColor(), fontSize = 14.sp),
+                cursorBrush = SolidColor(if (liquidGlass) Color(0xFFCDA956) else palette.accent.toComposeColor()),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
                 modifier = Modifier.weight(1f)
@@ -2165,7 +2275,7 @@ internal fun ExplorerSearchField(query: String, onQueryChange: (String) -> Unit,
             if (query.isNotEmpty()) {
                 Icon(
                     XnotesIcons.close, stringResource(R.string.clear_search),
-                    tint = palette.textDim.toComposeColor(),
+                    tint = if (liquidGlass) Color(0xFF8E9299) else palette.textDim.toComposeColor(),
                     modifier = Modifier.size(16.dp).clip(CircleShape)
                         .clickable { onQueryChange(""); focusManager.clearFocus() },
                 )
