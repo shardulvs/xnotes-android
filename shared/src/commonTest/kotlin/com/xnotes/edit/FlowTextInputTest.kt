@@ -13,7 +13,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * W4-B contract (docs/movinkpad/process/ipados-wave4-contracts-2026-11-24.md, "W4-B"): the bridge between the
+ * iPadOS flow text input contract: the bridge between the
  * iPad keyboard (UITextInput, including Chinese marked text) and a TextFlow. Offsets are UTF-16 code units, as
  * UIKit counts them. Composition never enters the undo history; what it settles into is one step.
  */

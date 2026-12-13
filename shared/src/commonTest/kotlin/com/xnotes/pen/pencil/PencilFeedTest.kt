@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * W3-D contract (docs/movinkpad/process/ipados-wave3-contracts-2026-11-24.md, "W3-D"): the queue between Apple
+ * Apple Pencil feed contract: the queue between Apple
  * Pencil touches and the shared stroke capture. A sample whose force is still an estimate waits a short while
  * for its update, so the saved stroke carries the corrected pressure; the wet ink never waits.
  */

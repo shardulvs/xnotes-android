@@ -32,7 +32,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * Save simplification (docs/movinkpad/storage/save-slim-2026-11-22.md).
+ * Save simplification and pause-only recovery (docs/movinkpad/storage/pause-only-recovery-2026-11-23.md).
  *
  * Only a file save encodes a document. A saved (clean, workspace-bound) document keeps no recovery
  * working copy at all: the pause record reopens it from its file (docs/movinkpad/storage/pause-only-recovery-2026-11-23.md).

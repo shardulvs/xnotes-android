@@ -17,7 +17,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
- * W4-C contract (docs/movinkpad/process/ipados-wave4-contracts-2026-11-24.md, "W4-C"): page management on the iPad.
+ * iPadOS page operations contract: page management on the iPad.
  * Each operation is applied, returned as one command for History, and keeps the permanent page id rules
  * (AGENTS.md: 删页后显示已删除、不改指；复制取得新页编号).
  */

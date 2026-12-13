@@ -6,7 +6,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * W2-3 contract (docs/movinkpad/process/ipados-wave2-contracts-2026-11-24.md, "W2-3"): the iPad app's Info.plist
+ * iPadOS app manifest contract: the iPad app's Info.plist
  * and project settings carry the decisions in the migration plan. Plain-text checks so they run on the JVM.
  */
 class IosAppManifestTest {

@@ -13,7 +13,7 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 /**
- * W3-B contract (docs/movinkpad/process/ipados-wave3-contracts-2026-11-24.md, "W3-B"): the pen-to-stroke
+ * Shared paged stroke capture contract: the pen-to-stroke
  * capture that Android's InteractionController does today, lifted into shared code so the iPad and Android
  * build strokes the same way. Behaviour must match the Android code at commit 73f664f0 exactly.
  */

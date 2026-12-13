@@ -8,7 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * W3-A contract (docs/movinkpad/process/ipados-wave3-contracts-2026-11-24.md, "W3-A"): CoreText measuring and
+ * iOS CoreText contract: CoreText measuring and
  * drawing behind core/pal, so flow text, labels and Chinese notes show on the iPad.
  */
 class CgTextTest {

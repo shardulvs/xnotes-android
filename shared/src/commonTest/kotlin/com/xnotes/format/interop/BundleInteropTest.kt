@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * W2-1 contract (docs/movinkpad/process/ipados-wave2-contracts-2026-11-24.md, "W2-1"): note and canvas
+ * Cross-platform bundle interop contract: note and canvas
  * bundles written by the Android app decode identically on every platform, and a save without edits keeps
  * every entry's content.
  *

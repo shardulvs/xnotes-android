@@ -27,7 +27,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * W3-C contract (docs/movinkpad/process/ipados-wave3-contracts-2026-11-24.md, "W3-C"): the lean save protocol the
+ * iPadOS direct storage contract (docs/movinkpad/process/ipados-direct-storage-2026-11-27.md): the lean save protocol the
  * iPad uses for notes in its own Documents folder. Runs on the JVM and on the iOS simulator.
  */
 class LiteStoreTest {

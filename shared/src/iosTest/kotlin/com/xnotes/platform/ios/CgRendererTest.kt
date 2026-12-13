@@ -12,7 +12,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * W2-4 contract (docs/movinkpad/process/ipados-wave2-contracts-2026-11-24.md, "W2-4"): the CoreGraphics
+ * iOS CoreGraphics renderer contract: the CoreGraphics
  * implementation of core/pal draws what the Android renderer draws. Pixel checks sample the middle of shapes
  * and well outside them, never anti-aliased edges.
  */

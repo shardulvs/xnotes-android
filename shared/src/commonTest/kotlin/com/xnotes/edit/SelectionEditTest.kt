@@ -15,7 +15,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * W4-A contract (docs/movinkpad/process/ipados-wave4-contracts-2026-11-24.md, "W4-A"): a live move / scale / rotate
+ * Shared selection edit contract: a live move / scale / rotate
  * of selected items. Previews never touch history; cancelling puts every item back exactly; a commit is one
  * undo step (AGENTS.md: 选择移动／缩放／旋转等未确认预览在取消…前恢复原几何…不产生内容历史).
  */

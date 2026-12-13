@@ -8,7 +8,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * W2-4 contract (docs/movinkpad/process/ipados-wave2-contracts-2026-11-24.md, "W2-4"): the Metal pipeline draws
+ * iOS Metal ink renderer contract: the Metal pipeline draws
  * core/infinite meshes. Rendered off screen so it runs on the simulator; the on-screen layer, wet ink and
  * latency are verified on the iPad.
  */
