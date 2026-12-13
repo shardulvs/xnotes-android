@@ -12,7 +12,7 @@ import org.json.JSONObject
  * field falls back to its default if missing or malformed.
  */
 data class Preferences(
-    val uiAppearance: String = "system", // "system" (follows OS dark/light) | "dark" | "light" | "oled"
+    val uiAppearance: String = "dark", // "system" (follows OS dark/light) | "dark" | "light" | "oled"
     val materialMode: MaterialColourMode = MaterialColourMode.CUSTOM,
     val materialAccent: Rgba = DEFAULT_MATERIAL_ACCENT,
     val materialStyle: MaterialStyle = MaterialStyle.TONAL_SPOT,
@@ -20,10 +20,14 @@ data class Preferences(
     val materialContrast: Double = 0.0,
     /** The surface seed; null takes the surfaces from the accent. */
     val materialSurface: Rgba? = DEFAULT_MATERIAL_SURFACE,
-    val cornerStyle: CornerStyle = CornerStyle.ROUNDED,
-    val toolbarLook: ToolbarLook = ToolbarLook(),
+    val cornerStyle: CornerStyle = CornerStyle.SOFT,
+    val toolbarLook: ToolbarLook = ToolbarLook(
+        position = ToolbarPosition.BOTTOM,
+        size = ToolbarSize.COMPACT,
+        floating = true,
+    ),
     /** Whether the chrome is drawn as liquid glass; off unless turned on. */
-    val liquidGlass: Boolean = false,
+    val liquidGlass: Boolean = true,
     /** How tinted the glass is, from 0 (more clear) through [GLASS_DEFAULT] to 100 (more tinted). */
     val glassIntensity: Int = GLASS_DEFAULT,
     val hideWindowDecoration: Boolean = false,
@@ -144,226 +148,4 @@ data class Preferences(
 
     fun toJson(): JSONObject = JSONObject()
         .put("ui_appearance", uiAppearance)
-        .put("hide_window_decoration", hideWindowDecoration)
-        .put("page_color", pageColor?.let { Rgba.toHex(it) } ?: JSONObject.NULL)
-        .put("page_template_pdf", pageTemplatePdf ?: JSONObject.NULL)
-        .put("default_template", defaultTemplate)
-        .put("default_page_size", defaultPageSize.displayName)
-        .put("new_note_name_template", newNoteNameTemplate)
-        .put("default_page_orientation", defaultPageOrientation.toName())
-        .put("custom_page_width_mm", customPageWidthMm)
-        .put("custom_page_height_mm", customPageHeightMm)
-        .put("finger_draws", fingerDraws)
-        .put("zoom_lock_pan", zoomLockPan)
-        .put("detect_shapes", detectShapes)
-        .put("pen_button_tool", penButtonTool)
-        .put("pen_button_2_tool", penButton2Tool)
-        .put("pen_button_hover", penButtonHover)
-        .put("two_finger_tap", twoFingerTap)
-        .put("three_finger_tap", threeFingerTap)
-        .put("four_finger_tap", fourFingerTap)
-        .put("stylus_double_tap", stylusDoubleTap)
-        .put("stylus_button_tap", stylusButtonTap)
-        .put("stylus_button_2_tap", stylusButton2Tap)
-        .put("volume_keys_turn_pages", volumeKeysTurnPages)
-        .put("side_margin", sideMargin)
-        .put("hide_page_borders", hidePageBorders)
-        .put("min_zoom_enabled", minZoomEnabled)
-        .put("min_zoom_percent", minZoomPercent)
-        .put("max_zoom_enabled", maxZoomEnabled)
-        .put("max_zoom_percent", maxZoomPercent)
-        .put("canvas_min_zoom_percent", canvasMinZoomPercent)
-        .put("canvas_max_zoom_percent", canvasMaxZoomPercent)
-        .put("cache_memory_mb", cacheMemoryMb)
-        .put("tab_memory_mb", tabMemoryMb)
-        .put("disable_front_buffering", disableFrontBuffering)
-        .apply {
-            // Saved in the single and dual tone shape older versions read: no surface is single tone.
-            val custom = materialMode == MaterialColourMode.CUSTOM
-            if (custom) put("material_mode", if (materialSurface == null) "single" else "dual")
-            if (custom || materialAccent != DEFAULT_MATERIAL_ACCENT) {
-                put("material_single_seed", Rgba.toHex(materialAccent)).put("material_dual_seed", Rgba.toHex(materialAccent))
-            }
-            if (custom) put("material_seed", Rgba.toHex(materialAccent))
-            if (custom && materialSurface != null) put("material_dual_tone", true)
-            if (materialStyle != MaterialStyle.TONAL_SPOT) put("material_style", materialStyle.id)
-            if (materialContrast != 0.0) put("material_contrast", materialContrast)
-            if (materialSurface == null) put("material_surface_auto", true)
-            else if (custom || materialSurface != DEFAULT_MATERIAL_SURFACE) put("material_surface_seed", Rgba.toHex(materialSurface))
-            if (cornerStyle != CornerStyle.ROUNDED) put("corner_style", cornerStyle.id)
-            if (toolbarLook.position != ToolbarPosition.TOP) put("toolbar_position", toolbarLook.position.id)
-            if (toolbarLook.size != ToolbarSize.REGULAR) put("toolbar_size", toolbarLook.size.id)
-            if (toolbarLook.floating) put("toolbar_floating", true)
-            if (liquidGlass) put("liquid_glass", true)
-            if (glassIntensity != GLASS_DEFAULT) put("glass_intensity", glassIntensity)
-            startFullscreen?.let { put("start_fullscreen", it) }
-            if (openInTabs) put("open_in_tabs", true)
-            if (keepScreenOn) put("keep_screen_on", true)
-            if (!scrollMomentum) put("scroll_momentum", false)
-            codeThemePath?.let { put("code_theme_path", it) }
-            codeThemeName?.let { put("code_theme_name", it) }
-            put("default_code_language", defaultCodeLanguage)
-            lastCodeLanguage.takeIf { it.isNotEmpty() }?.let { put("last_code_language", it) }
-            put("markdown_input", markdownInput)
-            put("slash_commands", slashCommands)
-        }
-        .put("switcher_layouts", org.json.JSONArray().apply { switcherLayouts.forEach { put(it.id) } })
-        .put("sidebar_recent", sidebarRecent)
-        .put("sidebar_pinned", sidebarPinned)
-        .put("sidebar_colours", sidebarColours)
-        .put("sidebar_trash", sidebarTrash)
-        .put("home_opens_to", homeOpensTo)
-        .put("date_style", dateStyle)
-        .put("tap_previews", tapPreviews)
-        .put("import_pdf_as", importPdfAs)
-        .put("trash_days", trashDays)
-        .put("per_folder_views", perFolderViews)
-        .put("show_folder_counts", showFolderCounts)
-        .put("show_extensions", showExtensions)
-        .put("pdf_heading_bookmarks", pdfHeadingBookmarks)
-        .put("autoscroll_speed", autoScrollSpeed)
-
-    companion object {
-        /** The accent a two-tone setting saved without a seed of its own has always loaded as. */
-        val LEGACY_ACCENT = Rgba(0, 230, 118, 255)
-        /** Bubblegum, the default theme: the launcher icon's pink over its violet. */
-        val DEFAULT_MATERIAL_ACCENT = Rgba(255, 107, 154, 255)
-        val DEFAULT_MATERIAL_SURFACE = Rgba(122, 92, 255, 255)
-
-        /** The accent a single-tone setting saved without a seed of its own loads as. */
-        private val SINGLE_TONE_ACCENT = Rgba(244, 67, 54, 255)
-
-        /** Morning, the default two-tone theme before Bubblegum. */
-        private val MORNING_ACCENT = Rgba(154, 124, 66, 255)
-        private val MORNING_SURFACE = Rgba(61, 117, 230, 255)
-
-        /** [glassIntensity] at the middle of its slider, where it starts. */
-        const val GLASS_DEFAULT = 50
-
-        /** [trashDays] for keeping deleted items until Trash is emptied by hand. */
-        const val TRASH_FOREVER = -1
-
-        /** [autoScrollSpeed] bounds and default, in tenths of a mm per second. */
-        const val AUTOSCROLL_MIN = 1
-        const val AUTOSCROLL_MAX = 100
-        const val AUTOSCROLL_DEFAULT = 20
-
-        /** Settable range of the min/max zoom limits, in percent (within the hard zoom bounds). */
-        const val ZOOM_LIMIT_MIN_PCT = 20
-        const val ZOOM_LIMIT_MAX_PCT = 1600
-
-        fun fromJson(o: JSONObject?): Preferences {
-            if (o == null) return Preferences()
-            val appearance = o.optString("ui_appearance", "system")
-                .let { if (it == "dark" || it == "light" || it == "oled") it else "system" }
-            val template = o.optString("default_template", "color").let { if (it == "pdf") "pdf" else "color" }
-            val zoomLockPan = o.optString("zoom_lock_pan", "single").let { if (it == "double" || it == "none") it else "single" }
-            val tapActions = setOf("none", "undo", "redo", "toggle_pan", "toggle_eraser", "toggle_lasso", "toggle_previous", "hide_tabs", "debug")
-            fun tapAction(key: String, default: String = "none") = o.optString(key, default).let { if (it in tapActions) it else default }
-            val legacySeed = Rgba.fromHex(o.optString("material_seed"))
-            val legacyDual = o.optBoolean("material_dual_tone", false)
-            val savedMode = o.optString("material_mode").takeIf { it == "system" || it == "single" || it == "dual" }
-            // Single and dual tone are one custom mode now: single tone is the one without a surface colour.
-            val singleTone = savedMode == "single" || (savedMode == null && !legacyDual && legacySeed != null)
-            val materialMode = when {
-                savedMode != null -> if (savedMode == "system") MaterialColourMode.SYSTEM else MaterialColourMode.CUSTOM
-                legacyDual || legacySeed != null -> MaterialColourMode.CUSTOM
-                else -> MaterialColourMode.SYSTEM
-            }
-            val legacyDualAccent = legacySeed ?: Rgba.fromHex(o.optString("accent_color")) ?: LEGACY_ACCENT
-            var dualSeed = Rgba.fromHex(o.optString("material_dual_seed"))
-                ?: if (legacyDual) legacyDualAccent else DEFAULT_MATERIAL_ACCENT
-            var surfaceSeed = Rgba.fromHex(o.optString("material_surface_seed"))
-                ?: if (legacyDual && !o.has("material_mode")) Rgba(33, 150, 243, 255) else DEFAULT_MATERIAL_SURFACE
-            // Settings that kept Morning while it was the default never wrote its accent; they move to Bubblegum.
-            if (!o.has("material_dual_seed") && dualSeed == MORNING_ACCENT && surfaceSeed == MORNING_SURFACE) {
-                dualSeed = DEFAULT_MATERIAL_ACCENT
-                surfaceSeed = DEFAULT_MATERIAL_SURFACE
-            }
-            return Preferences(
-                uiAppearance = appearance,
-                materialMode = materialMode,
-                materialAccent = if (!singleTone) dualSeed
-                else Rgba.fromHex(o.optString("material_single_seed")) ?: legacySeed ?: SINGLE_TONE_ACCENT,
-                materialStyle = MaterialStyle.fromId(o.optString("material_style")),
-                materialContrast = o.optDouble("material_contrast", 0.0).takeIf { it in -1.0..1.0 } ?: 0.0,
-                materialSurface = surfaceSeed.takeUnless { singleTone || o.optBoolean("material_surface_auto", false) },
-                cornerStyle = CornerStyle.fromId(o.optString("corner_style")),
-                toolbarLook = ToolbarLook(
-                    position = ToolbarPosition.fromId(o.optString("toolbar_position")),
-                    size = ToolbarSize.fromId(o.optString("toolbar_size")),
-                    floating = o.optBoolean("toolbar_floating", false),
-                ),
-                liquidGlass = o.optBoolean("liquid_glass", false),
-                glassIntensity = o.optInt("glass_intensity", GLASS_DEFAULT).coerceIn(0, 100),
-                hideWindowDecoration = o.optBoolean("hide_window_decoration", false),
-                pageColor = if (o.isNull("page_color")) null else Rgba.fromHex(o.optString("page_color")),
-                pageTemplatePdf = if (o.isNull("page_template_pdf")) null else o.optString("page_template_pdf").ifEmpty { null },
-                defaultTemplate = template,
-                defaultPageSize = PageSize.fromName(o.optString("default_page_size", "A4")),
-                newNoteNameTemplate = o.optString("new_note_name_template", NameTemplate.DEFAULT)
-                    .ifBlank { NameTemplate.DEFAULT },
-                defaultPageOrientation = Orientation.fromName(o.optString("default_page_orientation", "portrait")),
-                customPageWidthMm = o.optDouble("custom_page_width_mm", 210.0)
-                    .coerceIn(PageSize.CUSTOM_MIN_MM, PageSize.CUSTOM_MAX_MM),
-                customPageHeightMm = o.optDouble("custom_page_height_mm", 297.0)
-                    .coerceIn(PageSize.CUSTOM_MIN_MM, PageSize.CUSTOM_MAX_MM),
-                fingerDraws = o.optBoolean("finger_draws", false),
-                zoomLockPan = zoomLockPan,
-                detectShapes = o.optBoolean("detect_shapes", true),
-                penButtonTool = o.optString("pen_button_tool", "eraser").ifEmpty { "eraser" },
-                penButton2Tool = o.optString("pen_button_2_tool", "pan").ifEmpty { "pan" },
-                penButtonHover = o.optBoolean("pen_button_hover", false),
-                twoFingerTap = tapAction("two_finger_tap"),
-                threeFingerTap = tapAction("three_finger_tap"),
-                fourFingerTap = tapAction("four_finger_tap", "debug"),
-                stylusDoubleTap = tapAction("stylus_double_tap"),
-                // Redmi's first button had its own setting before it became the first button's tap.
-                stylusButtonTap = tapAction("stylus_button_tap").takeIf { it != "none" } ?: tapAction("stylus_button_1_tap"),
-                stylusButton2Tap = tapAction("stylus_button_2_tap"),
-                volumeKeysTurnPages = o.optBoolean("volume_keys_turn_pages", false),
-                sideMargin = o.optDouble("side_margin", 16.0).coerceIn(0.0, 80.0),
-                hidePageBorders = o.optBoolean("hide_page_borders", false),
-                minZoomEnabled = o.optBoolean("min_zoom_enabled", false),
-                minZoomPercent = o.optInt("min_zoom_percent", 50).coerceIn(ZOOM_LIMIT_MIN_PCT, ZOOM_LIMIT_MAX_PCT),
-                maxZoomEnabled = o.optBoolean("max_zoom_enabled", false),
-                maxZoomPercent = o.optInt("max_zoom_percent", 400).coerceIn(ZOOM_LIMIT_MIN_PCT, ZOOM_LIMIT_MAX_PCT),
-                canvasMinZoomPercent = o.optInt("canvas_min_zoom_percent", 2).coerceIn(1, 100),
-                canvasMaxZoomPercent = o.optInt("canvas_max_zoom_percent", 6400).coerceIn(200, 100000),
-                cacheMemoryMb = o.optInt("cache_memory_mb", 0).let {
-                    if (it <= 0) 0 else it.coerceIn(com.xnotes.canvas.CacheBudget.MIN_MB, com.xnotes.canvas.CacheBudget.MAX_MB)
-                },
-                tabMemoryMb = o.optInt("tab_memory_mb", 0).let { if (it <= 0) 0 else it.coerceAtLeast(com.xnotes.core.tabs.TabBudget.MIN_MB) },
-                disableFrontBuffering = o.optBoolean("disable_front_buffering", false),
-                startFullscreen = if (o.has("start_fullscreen")) o.getBoolean("start_fullscreen") else null,
-                openInTabs = o.optBoolean("open_in_tabs", false),
-                keepScreenOn = o.optBoolean("keep_screen_on", false),
-                scrollMomentum = o.optBoolean("scroll_momentum", true),
-                codeThemePath = o.optString("code_theme_path").ifEmpty { null },
-                codeThemeName = o.optString("code_theme_name").ifEmpty { null },
-                defaultCodeLanguage = o.optString("default_code_language", "cpp")
-                    .lowercase().trim().ifEmpty { "cpp" },
-                lastCodeLanguage = o.optString("last_code_language").lowercase().trim(),
-                markdownInput = o.optBoolean("markdown_input", true),
-                slashCommands = o.optBoolean("slash_commands", true),
-                switcherLayouts = o.optJSONArray("switcher_layouts")?.let { a ->
-                    (0 until a.length()).mapNotNull { ExplorerLayout.fromId(a.optString(it)) }.distinct()
-                } ?: ExplorerLayout.entries,
-                sidebarRecent = o.optBoolean("sidebar_recent", true),
-                sidebarPinned = o.optBoolean("sidebar_pinned", true),
-                sidebarColours = o.optBoolean("sidebar_colours", true),
-                sidebarTrash = o.optBoolean("sidebar_trash", true),
-                homeOpensTo = o.optString("home_opens_to", "top").let { if (it == "last" || it == "shelves") it else "top" },
-                dateStyle = o.optString("date_style", "day").let { if (it == "relative" || it == "date") it else "day" },
-                tapPreviews = o.optBoolean("tap_previews", false),
-                importPdfAs = o.optString("import_pdf_as", "ask").let { if (it == "pdf" || it == "note") it else "ask" },
-                trashDays = o.optInt("trash_days", 30).let { if (it == TRASH_FOREVER || it in 0..365) it else 30 },
-                perFolderViews = o.optBoolean("per_folder_views", false),
-                showFolderCounts = o.optBoolean("show_folder_counts", true),
-                showExtensions = o.optBoolean("show_extensions", false),
-                pdfHeadingBookmarks = o.optBoolean("pdf_heading_bookmarks", true),
-                autoScrollSpeed = o.optInt("autoscroll_speed", AUTOSCROLL_DEFAULT).coerceIn(AUTOSCROLL_MIN, AUTOSCROLL_MAX),
-            )
-        }
-    }
-}
+        .put("hide
