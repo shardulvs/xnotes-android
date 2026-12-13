@@ -1,6 +1,12 @@
 package com.xnotes.ui
 
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -268,8 +274,21 @@ fun PreferencesPane(
             }
             // Below Android 12 nothing can blur behind the chrome, so glass is not offered there.
             if (Build.VERSION.SDK_INT >= 31) {
-                CheckRow(stringResource(R.string.pref_liquid_glass), prefs.liquidGlass) { updateHome(prefs.copy(liquidGlass = it)) }
-                if (prefs.liquidGlass) GlassIntensity(prefs.glassIntensity) { updateHome(prefs.copy(glassIntensity = it)) }
+                Column(Modifier.animateContentSize()) {
+                    CheckRow(
+                        stringResource(R.string.pref_liquid_glass),
+                        prefs.liquidGlass,
+                        onChange = { updateHome(prefs.copy(liquidGlass = it)) },
+                        badge = stringResource(R.string.beta),
+                    )
+                    AnimatedVisibility(
+                        visible = prefs.liquidGlass,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
+                        GlassIntensity(prefs.glassIntensity) { updateHome(prefs.copy(glassIntensity = it)) }
+                    }
+                }
             }
             CheckRow(stringResource(R.string.pref_start_fullscreen), editor.fullscreen) { editor.setFullscreenPref(it) }
             CheckRow(stringResource(R.string.pref_open_in_tabs), prefs.openInTabs) { update(prefs.copy(openInTabs = it)) }
@@ -1105,11 +1124,25 @@ internal fun PageColorGridPopup(initial: Rgba?, onDismiss: () -> Unit, onPick: (
 }
 
 @Composable
-private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit, badge: String? = null) {
+    val palette = LocalPalette.current
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { onChange(!checked) }) {
         Checkbox(checked = checked, onCheckedChange = onChange)
         Spacer(Modifier.width(2.dp))
-        Text(label, color = LocalPalette.current.text.toComposeColor(), fontSize = 14.sp)
+        Text(label, color = palette.text.toComposeColor(), fontSize = 14.sp)
+        if (badge != null) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                badge,
+                color = palette.accent.toComposeColor(),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(palette.accent.toComposeColor().copy(alpha = 0.14f))
+                    .padding(horizontal = 7.dp, vertical = 3.dp),
+            )
+        }
     }
 }
 
