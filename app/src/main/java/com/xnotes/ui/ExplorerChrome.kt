@@ -87,7 +87,6 @@ internal fun sortLabel(k: ExplorerSortKey): String = when (k) {
     ExplorerSortKey.SIZE -> stringResource(R.string.sort_size)
 }
 
-/** Which way a sort runs, in words that fit its field: A to Z, Newest first, Largest first. */
 @Composable
 internal fun directionLabel(k: ExplorerSortKey, descending: Boolean): String = when (k) {
     ExplorerSortKey.NAME -> if (descending) stringResource(R.string.sort_z_to_a) else stringResource(R.string.sort_a_to_z)
@@ -95,7 +94,6 @@ internal fun directionLabel(k: ExplorerSortKey, descending: Boolean): String = w
     else -> if (descending) stringResource(R.string.newest_first) else stringResource(R.string.oldest_first)
 }
 
-/** A toggle or menu chip in the explorer's chip row and View options; [on] fills it with the accent, and without [labelled] only its icons show. */
 @Composable
 internal fun ExplorerChip(
     label: String,
@@ -141,7 +139,6 @@ private fun ChipBody(
     }
 }
 
-/** A chip row that shows labels only when they all fit, icons alone when they don't, and scrolls if even those overflow. */
 @Composable
 internal fun FittedChipRow(modifier: Modifier = Modifier, content: @Composable RowScope.(labelled: Boolean) -> Unit) {
     BoxWithConstraints(modifier) {
@@ -163,13 +160,10 @@ internal fun FittedChipRow(modifier: Modifier = Modifier, content: @Composable R
     }
 }
 
-/** Height of the explorer's header, which floats over the files once they scroll under it. */
 internal val EXPLORER_HEADER = 56.dp
 
-/** Keeps a pointer from reaching whatever lies under this element, without consuming it. */
 private val BlockPointer = Modifier.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
 
-/** A floating control's own surface and edge, faded in by [lift] (0 to 1) while files scroll under it. */
 internal fun Modifier.floatingBacking(lift: () -> Float, shape: Shape, fill: Color, edge: Color): Modifier = this
     .drawWithCache {
         val outline = shape.createOutline(size, layoutDirection, this)
@@ -184,14 +178,12 @@ internal fun Modifier.floatingBacking(lift: () -> Float, shape: Shape, fill: Col
     }
     .then(BlockPointer)
 
-/** Side padding that grows from nothing to [pad] with [lift], giving a floating pill room for its rounded ends. */
 internal fun Modifier.liftPadding(lift: () -> Float, pad: Dp): Modifier = layout { measurable, constraints ->
     val p = (pad.toPx() * lift()).roundToInt()
     val placeable = measurable.measure(constraints.offset(horizontal = -2 * p))
     layout(placeable.width + 2 * p, placeable.height) { placeable.place(p, 0) }
 }
 
-/** The header's segmented control for jumping between layouts. */
 @Composable
 internal fun LayoutSwitcher(layouts: List<ExplorerLayout>, current: ExplorerLayout, lift: () -> Float = { 0f }, onPick: (ExplorerLayout) -> Unit) {
     val palette = LocalPalette.current
@@ -218,7 +210,6 @@ internal fun LayoutSwitcher(layouts: List<ExplorerLayout>, current: ExplorerLayo
     }
 }
 
-/** A plain icon button in the explorer's header and bars, named by a tooltip. */
 @Composable
 internal fun ExplorerIcon(icon: ImageVector, desc: String, tint: Color? = null, enabled: Boolean = true, onClick: () -> Unit) {
     val palette = LocalPalette.current
@@ -233,7 +224,6 @@ internal fun ExplorerIcon(icon: ImageVector, desc: String, tint: Color? = null, 
     }
 }
 
-/** A heading over one group of items: its name (with the colour's dot when grouped by colour) and how many it holds. */
 @Composable
 internal fun GroupHeader(label: String, count: Int, color: Rgba? = null, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
@@ -244,11 +234,9 @@ internal fun GroupHeader(label: String, count: Int, color: Rgba? = null, modifie
     }
 }
 
-/** A colour code as drawn on the explorer's chrome: as stored in the dark themes, deepened in the light one. */
 internal fun codeTint(c: Rgba, palette: Palette): Color =
     (if (palette.isDark) c else com.xnotes.ui.theme.ColorMath.darkenForLight(c)).toComposeColor()
 
-/** The bar that replaces the chip row while items are selected. */
 @Composable
 internal fun SelectionBar(
     count: Int,
@@ -302,7 +290,6 @@ internal fun SelectionBar(
     }
 }
 
-/** A hairline in the selection bar, setting the destructive action apart from the rest. */
 @Composable
 internal fun SelectionDivider() {
     val palette = LocalPalette.current
@@ -312,7 +299,6 @@ internal fun SelectionDivider() {
     )
 }
 
-/** A small label pinned over a thumbnail: the kind of note, or its page count. */
 @Composable
 internal fun TileBadge(icon: ImageVector, text: String, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
@@ -332,7 +318,6 @@ internal fun TileBadge(icon: ImageVector, text: String, modifier: Modifier = Mod
     }
 }
 
-/** The select-mode circle on a tile, filled with a check once the tile is picked. */
 @Composable
 internal fun CheckRing(selected: Boolean, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
@@ -348,7 +333,6 @@ internal fun CheckRing(selected: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** A square checkbox for list rows in select mode. */
 @Composable
 internal fun RowCheck(selected: Boolean, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
@@ -365,15 +349,10 @@ internal fun RowCheck(selected: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** Every value control in the View menu is this wide, so their edges line up down a card. */
 private val PICKER_WIDTH = 148.dp
 
 private val DIRECTION_BUTTON = 36.dp
 
-/**
- * The explorer's View menu: every setting of [view] its layout uses, applied as it's tapped.
- * [everyFolder] is whether one view serves every folder; off, each folder keeps its own.
- */
 @Composable
 internal fun ViewOptionsMenu(
     view: ExplorerView,
@@ -520,7 +499,6 @@ internal fun ViewOptionsMenu(
     }
 }
 
-/** The sort field's word for each key; its list spells the dates out. */
 @Composable
 private fun shortSortLabel(k: ExplorerSortKey): String = when (k) {
     ExplorerSortKey.NAME -> stringResource(R.string.sort_name)
@@ -529,7 +507,6 @@ private fun shortSortLabel(k: ExplorerSortKey): String = when (k) {
     ExplorerSortKey.SIZE -> stringResource(R.string.sort_size)
 }
 
-/** A View menu setting whose [value] sits on a field that opens [items] under it, with room [beside] it for one more button. */
 @Composable
 private fun ViewPicker(
     label: String,
@@ -558,7 +535,6 @@ private fun ViewPicker(
     }
 }
 
-/** A value on a raised field, ringed in the accent while its list is open. */
 @Composable
 private fun PickerField(value: String, icon: ImageVector?, open: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val palette = LocalPalette.current
@@ -580,7 +556,6 @@ private fun PickerField(value: String, icon: ImageVector?, open: Boolean, modifi
     }
 }
 
-/** Turns the sort round; its arrow points the way the order runs. */
 @Composable
 private fun SortDirectionButton(key: ExplorerSortKey, descending: Boolean, onFlip: () -> Unit) {
     val palette = LocalPalette.current
@@ -599,13 +574,11 @@ private fun SortDirectionButton(key: ExplorerSortKey, descending: Boolean, onFli
     }
 }
 
-/** A thin rule across the explorer, like the one under the Columns header. */
 @Composable
 internal fun Hairline(modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().height(1.dp).background(LocalPalette.current.border.toComposeColor()))
 }
 
-/** Dim, centred text filling an empty explorer body. */
 @Composable
 internal fun EmptyNote(text: String, modifier: Modifier = Modifier) {
     Box(modifier.heightIn(min = 160.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {

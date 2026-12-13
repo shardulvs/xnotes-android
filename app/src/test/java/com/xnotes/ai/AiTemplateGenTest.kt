@@ -12,7 +12,6 @@ class AiTemplateGenTest {
     private val page = """{"xtemplate":1,"name":"Lines","items":[{"type":"repeat","axis":"y","step":"8mm","children":[{"type":"line","x1":"0","y1":"0","x2":"W","y2":"0"}]}]}"""
     private val cover = """{"xtemplate":1,"kind":"cover","name":"Frame","items":[{"type":"rect","x":"0","y":"0","w":"W","h":"H"},{"type":"rect","x":"12mm","y":"12mm","w":"W - 24mm","h":"H - 24mm"}]}"""
 
-    /** A provider scripted reply by reply, recording what each request carried. */
     private class Model(val replies: List<String>) : AiTransport {
         val requests = mutableListOf<Pair<AiConfig, List<AiMessage>>>()
         override fun cancel() {}
@@ -84,7 +83,6 @@ class AiTemplateGenTest {
         assertNull(AiTemplateGen.extract("没有 JSON"))
     }
 
-    /** The checks must not refuse the templates the format's own examples are. */
     @Test fun everyBundledPlainTemplatePassesTheCheck() {
         val files = listOf("src/main/assets/templates", "src/main/assets/templates/examples")
             .flatMap { File(it).listFiles()?.toList() ?: emptyList() }

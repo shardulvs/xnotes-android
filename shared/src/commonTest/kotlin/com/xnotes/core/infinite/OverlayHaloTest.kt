@@ -7,15 +7,9 @@ import com.xnotes.core.testkit.assertEquals
 import com.xnotes.core.testkit.assertTrue
 import kotlin.test.Test
 
-/**
- * The infinite canvas mixes black night paper with imported white PDFs, so every overlay mark is
- * drawn over a wider copy of itself in the opposite tone. These check the edge comes first, is the
- * opposite tone, and reaches further than the mark it backs.
- */
 class OverlayHaloTest {
 
     private val white = Rgba(255, 255, 255)
-    /** Night mode's ink shader repaints exactly (0, 0, 0) white, so the dark edge is one step off it. */
     private val black = Rgba(1, 1, 1)
     private val tolerance = StrokeTessellator.DEFAULT_TOLERANCE
 
@@ -51,7 +45,6 @@ class OverlayHaloTest {
     @Test fun selectionPairsEveryMarkWithAHalo() {
         val box = com.xnotes.core.geometry.Obb.fromAabb(Rect(0.0, 0.0, 80.0, 50.0))
         val parts = OverlayTessellator.selection(box, 1.0, white, tolerance, vertexDots = listOf(Pt(0.0, 0.0)))
-        // Outline, handles and vertex dots each come as halo then mark; the dot core comes last.
         assertEquals(listOf(black, white, black, white, black, white, black), parts.map { it.color })
     }
 }

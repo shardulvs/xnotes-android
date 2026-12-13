@@ -34,7 +34,6 @@ import com.xnotes.ui.theme.toComposeColor
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/** The page size menu: every named size and Custom, after an [unset] choice (picking null) when one is named. */
 @Composable
 internal fun SizeDropdown(size: PageSize?, unset: String? = null, onSelect: (PageSize?) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
@@ -64,16 +63,13 @@ internal fun SizeDropdown(size: PageSize?, unset: String? = null, onSelect: (Pag
     }
 }
 
-/** A typed side of a custom page in millimetres, or null unless it parses inside the settable range. */
 internal fun parseMm(raw: String): Double? =
     raw.trim().toDoubleOrNull()?.takeIf { it in PageSize.CUSTOM_MIN_MM..PageSize.CUSTOM_MAX_MM }
 
-/** A side to 0.01 mm without trailing zeros, so "210" not "210.0", and px round-trip noise never shows. */
 internal fun formatMm(v: Double): String =
     if (!v.isFinite()) v.toString()
     else java.math.BigDecimal.valueOf(Math.round(v * 100)).movePointLeft(2).stripTrailingZeros().toPlainString()
 
-/** Page size…: a named size turned either way, or Custom's sides, for the pages it was opened on. */
 @Composable
 internal fun PageSizeDialog(initial: PageSizeChoice, onApply: (PageSizeChoice) -> Unit, onDismiss: () -> Unit) {
     var choice by remember { mutableStateOf(initial) }

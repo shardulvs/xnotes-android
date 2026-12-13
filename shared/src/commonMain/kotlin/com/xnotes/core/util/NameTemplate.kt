@@ -1,33 +1,17 @@
 package com.xnotes.core.util
 
-/**
- * The user's filename template for new notes, e.g. `note_YYYY-MM-DD_HH-mm`.
- *
- * Date/time tokens ([TOKENS]) expand against the creation moment; `#` expands to the sequence
- * number that makes the name free in its folder. A token is only recognized where it stands
- * apart from ordinary words — the character on either side has to be a non-letter or another
- * token — so a literal like `summary` keeps its `mm` instead of turning into a timestamp.
- */
 object NameTemplate {
 
     const val DEFAULT = "untitled_#"
 
-    /** The sequence placeholder: replaced by the number that makes the name unique. */
     const val SEQUENCE = "#"
 
-    /** Recognized tokens, longest first so `YYYY` wins over `YY`. */
     private val TOKENS = listOf("YYYY", "YY", "MM", "DD", "HH", "mm", "ss")
 
-    /** True when [template] carries a sequence placeholder. */
     fun hasSequence(template: String): Boolean = template.contains(SEQUENCE)
 
-    /** Substitute the sequence placeholder in an already date-expanded name. */
     fun withSequence(expanded: String, n: Int): String = expanded.replace(SEQUENCE, n.toString())
 
-    /**
-     * Expand [template]'s date/time tokens against the given wall-clock fields, leaving any
-     * sequence placeholder in place. The result is sanitized, so it is always a usable file stem.
-     */
     fun expand(
         template: String,
         year: Int,
@@ -55,11 +39,6 @@ object NameTemplate {
         return sanitize(out.toString())
     }
 
-    /**
-     * Strip anything a file name can't hold (path separators, the characters FAT/SAF reject,
-     * control codes) and trim leading/trailing dots and spaces. Falls back to `untitled` when
-     * nothing usable is left, so a bad template can never produce an unnamed file.
-     */
     fun sanitize(name: String): String {
         val cleaned = buildString(name.length) {
             for (c in name) {
@@ -76,7 +55,6 @@ object NameTemplate {
     private fun tokenAt(s: String, i: Int): String? =
         TOKENS.firstOrNull { s.startsWith(it, i) }
 
-    /** A token counts only where a word doesn't run into it: neighbours are non-letters, or tokens. */
     private fun standsAlone(s: String, i: Int, len: Int, prevWasToken: Boolean): Boolean {
         val leftOk = i == 0 || prevWasToken || !s[i - 1].isLetter()
         val j = i + len

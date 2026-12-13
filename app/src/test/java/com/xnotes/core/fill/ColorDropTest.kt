@@ -27,7 +27,6 @@ class ColorDropTest {
     private val ink = Rgba(10, 10, 10, 255)
     private val blue = Rgba(30, 90, 220, 255)
 
-    /** A pen line through [pts], sampled every 2 px so the smoothing keeps to it. */
     private fun stroke(vararg pts: Pt, tool: Tool = Tool.PEN, width: Double = 3.0): Stroke {
         val samples = ArrayList<Sample>()
         for (k in 0 until pts.size - 1) {
@@ -40,7 +39,6 @@ class ColorDropTest {
         return Stroke(tool, ToolConfig(baseWidth = width, rgba = ink), samples)
     }
 
-    /** A box drawn with the pen, run on past its start so it closes. */
     private fun loop(l: Double, t: Double, r: Double, b: Double, tool: Tool = Tool.PEN) =
         stroke(Pt(l, t), Pt(r, t), Pt(r, b), Pt(l, b), Pt(l, t), Pt(l + 30.0, t), tool = tool)
 

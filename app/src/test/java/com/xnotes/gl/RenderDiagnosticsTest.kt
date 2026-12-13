@@ -94,7 +94,6 @@ class RenderDiagnosticsTest {
         d.layoutChanged(100, 80)
         d.surfaceCreated()
         d.surfaceChanged(100, 80)
-        // The UI can mark the Surface lost before GLThread delivers onSurfaceCreated.
         d.surfaceDestroyed()
         val context = d.contextCreated()
         assertNotNull(context)
@@ -104,7 +103,6 @@ class RenderDiagnosticsTest {
         assertEquals(context!!.contextId, waiting.contextId)
         assertEquals(context.attachmentId, waiting.attachmentId)
 
-        // GLSurfaceView may preserve that context and only deliver onSurfaceChanged here.
         d.surfaceCreated()
         d.surfaceChanged(100, 80)
         val target = d.rendererResized(context, 100, 80)
@@ -127,7 +125,6 @@ class RenderDiagnosticsTest {
         val waiting = d.snapshot()
 
         assertNull(d.rendererResized(context, 100, 80))
-        // Even matching observed identities do not make an unavailable Surface drawable.
         val unavailableTarget = RenderDiagnostics.TargetToken(context!!, waiting.surfaceRevision)
         assertFalse(d.frameDrawn(unavailableTarget, 100, 80))
         assertEquals(waiting, d.snapshot())
@@ -168,7 +165,6 @@ class RenderDiagnosticsTest {
     @Test fun lateResizeCannotClaimTheLatestSurfaceRevision() {
         val d = RenderDiagnostics()
         val old = ready(d)
-        // GLThread can have copied the old dimensions before the UI publishes another resize.
         d.surfaceChanged(200, 80)
         val late = d.rendererResized(old.context, 100, 80)
         assertNull(late)

@@ -14,27 +14,14 @@ import java.io.InterruptedIOException
 import java.io.OutputStream
 import kotlin.math.abs
 
-/**
- * Joins a second PDF onto the end of a note's source PDF, so a note embeds one PDF however many it
- * took in. Appending keeps every page already in the source at its index, which is what the note's
- * pages, markups and the Contents tab point at.
- */
 object PdfJoin {
 
-    /** Cap on PdfBox's in-RAM scratch while joining; the rest spills to temp files. */
     private const val SCRATCH_MAIN_MEM_BYTES = 32L * 1024 * 1024
 
-    /** Write buffer between PdfBox and the output file. */
     private const val WRITE_BUFFER = 1 shl 16
 
-    /** How far two reads of one page's size may differ, in points, and still be the same page. */
     private const val SIZE_SLACK = 0.01f
 
-    /**
-     * Writes [base]'s pages then [extra]'s to [out], with their bookmarks and form fields merged.
-     * True only when PDFium reads [out] back as [baseSizes] then [extraSizes] (width, height pairs
-     * in points), so no page of [base] moved. [isCancelled] fails the write part way. IO.
-     */
     fun append(
         context: Context,
         base: File,
@@ -60,10 +47,6 @@ object PdfJoin {
         return written && !isCancelled() && readsAs(out, baseSizes + extraSizes)
     }
 
-    /**
-     * Writes the pages of [source] at [indices], in that order, to [out], with the outline entries
-     * that open one of them. True when PDFium reads [out] back with that many pages. IO.
-     */
     fun subset(context: Context, source: File, indices: List<Int>, out: File): Boolean {
         PDFBoxResourceLoader.init(context.applicationContext)
         val mem = MemoryUsageSetting.setupMixed(SCRATCH_MAIN_MEM_BYTES).setTempDir(context.cacheDir)
@@ -94,7 +77,6 @@ object PdfJoin {
         }
     }
 
-    /** True when PDFium reads [file] as exactly the pages sized [sizes]. */
     private fun readsAs(file: File, sizes: FloatArray): Boolean {
         val source = PdfSource.open(file)
         try {
@@ -105,7 +87,6 @@ object PdfJoin {
         }
     }
 
-    /** Fails the write at its next token once [isCancelled]. */
     private class Cancellable(private val out: OutputStream, private val isCancelled: () -> Boolean) : OutputStream() {
         override fun write(b: Int) { stopIfCancelled(); out.write(b) }
         override fun write(b: ByteArray, off: Int, len: Int) { stopIfCancelled(); out.write(b, off, len) }

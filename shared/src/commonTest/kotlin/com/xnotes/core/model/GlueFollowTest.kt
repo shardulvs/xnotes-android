@@ -17,7 +17,6 @@ class GlueFollowTest {
 
     private fun rect(l: Double, t: Double, r: Double, b: Double) = ShapeItem(ShapeKind.RECTANGLE, Pt(l, t), Pt(r, b), ink)
 
-    /** A right-middle to left-middle elbow from [a] to [b], stepping at x = [mid]. */
     private fun joining(a: ShapeItem, b: ShapeItem, mid: Double) = ConnectorItem(
         Routing.ELBOW, ConnectorEnd(Glue.point(a, 5)!!.at, a, 5), ConnectorEnd(Glue.point(b, 7)!!.at, b, 7), ink, 2.0,
     ).apply { elbow = Elbow(Axis.H, doubleArrayOf(mid)) }
@@ -128,7 +127,6 @@ class GlueFollowTest {
         val turn = Affine.rotateAbout(b.box.center, PI / 2.0)
         b.applyTransform(turn)
         follow.follow(turn)
-        // The left middle now faces up, so the route arrives from above.
         val pts = c.elbow.points(c.start.at, c.end.at)
         val last = pts[pts.size - 2]
         assertEquals(c.end.at.x, last.x, 1e-9)
@@ -156,7 +154,6 @@ class GlueFollowTest {
         val tee = ConnectorItem(Routing.STRAIGHT, ConnectorEnd(Pt(350.0, 400.0)), ConnectorEnd(Glue.points(c)[last].at, c, last), ink)
         val all = listOf(a, b, c, tee)
         val follow = GlueFollow.of(listOf(c), all, { it in all }, rigid = false, pin = false)
-        // The step flattens away, so the connector keeps fewer points than the tee's number.
         c.elbow = Elbow(Axis.H, DoubleArray(0))
         b.translate(0.0, -100.0)
         c.end = c.end.at(Glue.point(b, 7)!!.at)

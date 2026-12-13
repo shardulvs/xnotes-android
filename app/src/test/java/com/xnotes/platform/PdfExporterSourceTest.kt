@@ -11,7 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** How an export loads the PDF a note annotates. */
 class PdfExporterSourceTest {
 
     private fun protectedPdf(aes: Boolean): File {
@@ -19,7 +18,6 @@ class PdfExporterSourceTest {
         PDDocument().use { doc ->
             doc.addPage(PDPage())
             doc.addPage(PDPage())
-            // An owner password and no user password: it opens for anyone, with restrictions.
             val policy = StandardProtectionPolicy("owner", "", AccessPermission().apply { setCanPrint(false) })
             policy.encryptionKeyLength = 128
             policy.isPreferAES = aes
@@ -35,7 +33,7 @@ class PdfExporterSourceTest {
 
             PdfExporter.loadSource(protectedPdf(aes), MemoryUsageSetting.setupMainMemoryOnly())!!.use { src ->
                 assertTrue(src.isEncrypted)
-                src.save(out) // PdfBox refuses this while the protection stays on
+                src.save(out)
             }
 
             PDDocument.load(out).use {

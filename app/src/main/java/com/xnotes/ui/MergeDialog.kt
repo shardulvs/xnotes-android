@@ -42,13 +42,8 @@ import kotlin.math.roundToInt
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/** A note's row in the merge list. */
 private val ROW = 44.dp
 
-/**
- * Merge's review: the notes picked, in pick order, each draggable by its handle into the order
- * they go in, and the new note's name, the first note's to start with.
- */
 @Composable
 internal fun MergeDialog(picked: List<BrowseEntry>, onDismiss: () -> Unit, onMerge: (List<BrowseEntry>, String) -> Unit) {
     val palette = LocalPalette.current

@@ -19,7 +19,6 @@ class ImageCropTest {
     }
 
     @Test fun aTurnedPictureCropsInItsOwnFrame() {
-        // Turned a quarter clockwise, the picture's bottom shows on the box's left.
         assertEquals(Rect.ltrb(0.0, 100.0, 100.0, 200.0), ImageCrop.sourceRect(picture(orientation = 90), 100, 200, Rect.ltrb(0.0, 0.0, 0.5, 1.0)))
         assertEquals(Rect.ltrb(0.0, 0.0, 100.0, 100.0), ImageCrop.sourceRect(picture(orientation = 270), 100, 200, Rect.ltrb(0.0, 0.0, 0.5, 1.0)))
         assertEquals(Rect.ltrb(25.0, 0.0, 75.0, 100.0), ImageCrop.sourceRect(picture(orientation = 180), 100, 200, bottomHalfOfLeft))
@@ -32,7 +31,6 @@ class ImageCropTest {
 
     @Test fun theBoxShrinksToThePartAndKeepsItsTurn() {
         assertEquals(Rect(25.0, 100.0, 50.0, 100.0), ImageCrop.croppedRect(picture(), bottomHalfOfLeft))
-        // A quarter turn clockwise carries the part's offset below the centre over to its left.
         val turned = ImageCrop.croppedRect(picture(angle = Math.PI / 2), bottomHalfOfLeft)
         assertEquals(-25.0, turned.x, 1e-9)
         assertEquals(50.0, turned.y, 1e-9)

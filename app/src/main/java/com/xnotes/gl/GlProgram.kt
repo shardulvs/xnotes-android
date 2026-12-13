@@ -3,14 +3,8 @@ package com.xnotes.gl
 import android.opengl.GLES30
 import android.util.Log
 
-/** Thrown when a shader will not compile or link, so the caller can fall back rather than crash. */
 class GlShaderException(message: String) : Exception(message)
 
-/**
- * A compiled and linked GLES program plus its uniform locations. Every GL object dies with its EGL
- * context, so a program records the [contextGen] it was built under and [GlRenderer] rebuilds
- * anything stale rather than binding a dangling name.
- */
 class GlProgram private constructor(val id: Int, val contextGen: Int) {
 
     private val uniforms = HashMap<String, Int>()
@@ -18,7 +12,6 @@ class GlProgram private constructor(val id: Int, val contextGen: Int) {
 
     fun use() = GLES30.glUseProgram(id)
 
-    /** Cached `glGetUniformLocation`; -1 for a uniform the compiler optimized away. */
     fun uniform(name: String): Int = uniforms.getOrPut(name) { GLES30.glGetUniformLocation(id, name) }
 
     fun attrib(name: String): Int = attribs.getOrPut(name) { GLES30.glGetAttribLocation(id, name) }
@@ -29,7 +22,6 @@ class GlProgram private constructor(val id: Int, val contextGen: Int) {
     fun set(name: String, x: Float, y: Float, z: Float, w: Float) =
         GLES30.glUniform4f(uniform(name), x, y, z, w)
 
-    /** A 2x2 in column-major order: the columns are (a, b) and (c, d). */
     fun setMat2(name: String, a: Float, b: Float, c: Float, d: Float) =
         GLES30.glUniformMatrix2fv(uniform(name), 1, false, floatArrayOf(a, b, c, d), 0)
 
@@ -40,7 +32,6 @@ class GlProgram private constructor(val id: Int, val contextGen: Int) {
     companion object {
         private const val TAG = "xnotes.gl"
 
-        /** Compile and link, or throw [GlShaderException] with the driver's log attached. */
         fun build(vertexSrc: String, fragmentSrc: String, contextGen: Int): GlProgram {
             val vs = compile(GLES30.GL_VERTEX_SHADER, vertexSrc)
             val fs = try {
@@ -86,7 +77,6 @@ class GlProgram private constructor(val id: Int, val contextGen: Int) {
             return shader
         }
 
-        /** Log any pending GL error under [where]; cheap enough to leave on debug paths only. */
         fun checkError(where: String) {
             var err = GLES30.glGetError()
             while (err != GLES30.GL_NO_ERROR) {

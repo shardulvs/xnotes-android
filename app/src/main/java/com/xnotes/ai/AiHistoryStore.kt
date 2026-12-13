@@ -11,21 +11,12 @@ data class AiDraft(val text: String = "", val images: List<String> = emptyList()
 
 data class AiTurn(val user: AiMessage, val answer: String = "", val state: String = "生成中", val error: String = "",
                   val progress: String = "", val steps: List<String> = emptyList(), val rawError: String = "",
-                  /** Tokens this answer's requests were billed, tool rounds included; null before any reported. */
                   val usage: AiUsage? = null)
 data class AiChat(val id: String = UUID.randomUUID().toString(), val title: String = "新会话", val source: String = "", val updated: Long = System.currentTimeMillis(), val turns: List<AiTurn> = emptyList(), val sourceUri: String = "", val draft: AiDraft = AiDraft(), val sourceDocumentId: String = "",
-    /**
-     * The model and thinking level picked in this chat; blank / null follow the settings defaults.
-     * [provider] is the ID of the provider [model] goes through; blank in chats from before providers.
-     */
     val model: String = "", val effort: String? = null, val provider: String = "",
-    /** Other documents' keys whose screenshots joined this chat (split screen); the chat stays with its source. */
     val relatedDocuments: List<String> = emptyList(),
-    /** When the chat was moved to Trash; 0 while it is in history. */
     val trashedAt: Long = 0L) {
-    /** The key the chat's source document is known by: registry ID, else URI, else title — as editors compute it. */
     val documentKey: String get() = sourceDocumentId.ifBlank { sourceUri.ifBlank { source } }
-    /** What this chat sends with: its own picks over the defaults in [config]. */
     fun settings(config: AiConfig): AiConfig {
         val effort = effort ?: config.effort
         val route = when {
@@ -37,20 +28,14 @@ data class AiChat(val id: String = UUID.randomUUID().toString(), val title: Stri
         val routed = config.route(route.first, route.second)
         return routed.copy(effort = AiThinking.normalizeEffort(effort, routed.availableEfforts()))
     }
-    /** False when this chat's picked provider has been deleted, so it must pick again before sending. */
     fun routable(config: AiConfig): Boolean = config.providers.isEmpty() || config.providerOf(settings(config).provider) != null
     fun context(): List<AiMessage> = turns.filter { it.state == "已完成" }.flatMap { listOf(it.user, AiMessage("assistant", it.answer)) }
     fun recover(): AiChat = copy(turns = turns.map { if (it.state == "生成中") it.copy(state = "已中断", error = AiText.t(AiMsg.RECOVERED_INTERRUPTED)) else it })
-    /**
-     * Shown in [owner]'s history: started from that document (its registry ID, or for older/unsaved ones
-     * its URI or title), or holding a screenshot taken from it.
-     */
     fun belongsTo(owner: String): Boolean = owner.isNotBlank() &&
         (sourceDocumentId == owner || sourceDocumentId.isBlank() && (sourceUri == owner || sourceUri.isBlank() && source == owner) || owner in relatedDocuments)
     fun matches(query: String): Boolean = title.contains(query, true) || source.contains(query, true) || turns.any { it.user.text.contains(query, true) || it.answer.contains(query, true) }
 }
 
-/** Each chat is one atomically replaced file, including its image attachments. No API credentials. */
 class AiHistoryStore(private val directory: File, private val resources: com.xnotes.storage.PdfResources? = null) {
     private var referencesReady = false
     private fun file(id: String): File {
@@ -118,7 +103,6 @@ class AiHistoryStore(private val directory: File, private val resources: com.xno
     fun forgetDeleted(id: String) { resources?.pin("undo:$id", emptySet()); if(referencesReady) resources?.collect() }
 }
 
-/** Records before multi-screenshot questions kept one optional `image`; both forms load. */
 private fun readImages(json: JSONObject): List<String> = json.optJSONArray("images")?.let { list -> (0 until list.length()).map { list.getString(it) } }
     ?: listOfNotNull(json.opt("image") as? String)
 private fun pdfJson(pdf: AiPdf?): Any = pdf?.let { JSONObject().put("name", it.name).put("id", it.id).put("pageCount", it.pageCount).put("text", it.text).put("pages", JSONArray(it.pageImages)) } ?: JSONObject.NULL

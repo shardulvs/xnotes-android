@@ -3,7 +3,6 @@ package com.xnotes.core.shapes
 import com.xnotes.core.geometry.Flip
 import com.xnotes.core.geometry.Pt
 
-/** A chip in the shape picker: a kind, with its own point count, knob values and heads. */
 class ShapePreset(
     val key: String,
     val kind: ShapeKind,
@@ -11,25 +10,19 @@ class ShapePreset(
     val adj: DoubleArray = kind.defaultAdj,
     val headStart: Head = kind.defaultHeadStart,
     val headEnd: Head = kind.defaultHeadEnd,
-    /** For a free kind, the outline its chip shows, normalized to the icon's box. */
     val iconPath: List<com.xnotes.core.vector.VectorContour>? = null,
-    /** The flips a drag toward the left or upward gives what this chip draws. */
     val dragFlips: Flip = kind.dragFlips,
 ) {
-    /** True when the picker offers a minus/plus for this chip's point or side count. */
     val counted: Boolean get() = kind.nRange != null
 }
 
-/** One page of the picker: a family's caption key and up to [ShapePresets.ROWS] rows of chips. */
 class ShapePage(val key: String, val presets: List<ShapePreset>)
 
-/** The chips the shape picker offers, page by page. */
 object ShapePresets {
 
     const val ROWS = 4
     const val COLUMNS = 6
 
-    /** The key of the chip that places a polygon corner by corner rather than by dragging a box. */
     const val FREE_POLYGON = "free_polygon"
 
     val basic = ShapePage(
@@ -161,9 +154,7 @@ object ShapePresets {
 
     fun byKey(key: String?): ShapePreset? = key?.let { byKey[it] }
 
-    /** The chip a setting written before chips existed names by its bare kind. */
     fun forKind(kind: ShapeKind): ShapePreset = all.firstOrNull { it.kind == kind } ?: byKey.getValue("rectangle")
 
-    /** The page [preset] sits on. */
     fun pageOf(preset: ShapePreset): Int = pages.indexOfFirst { preset in it.presets }.coerceAtLeast(0)
 }

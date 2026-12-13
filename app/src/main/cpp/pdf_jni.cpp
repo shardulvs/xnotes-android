@@ -685,9 +685,6 @@ Java_com_xnotes_platform_PdfiumNative_nativePageText(JNIEnv* env, jclass, jlong 
     return out;
 }
 
-// Page index's characters as nativePageText reads them, without boxes: {int[] codepoints,
-// byte[] flags}. A page the cache lacks is loaded for this read alone, so a search through a book
-// never pushes the pages on screen out of it.
 // Page index's display map, user space to points as displayed with the page turned turn quarter
 // turns, as {a, b, c, d, e, f}, leaving the page cache as it was; null when the page does not load
 // or has no area.
@@ -711,6 +708,9 @@ Java_com_xnotes_platform_PdfiumNative_nativePageGeometry(JNIEnv* env, jclass, jl
     return out;
 }
 
+// Page index's characters as nativePageText reads them, without boxes: {int[] codepoints,
+// byte[] flags}. A page the cache lacks is loaded for this read alone, so a search through a book
+// never pushes the pages on screen out of it.
 extern "C" JNIEXPORT jobjectArray JNICALL
 Java_com_xnotes_platform_PdfiumNative_nativePageChars(JNIEnv* env, jclass, jlong handle, jint index) {
     Doc* doc = FromHandle(handle);

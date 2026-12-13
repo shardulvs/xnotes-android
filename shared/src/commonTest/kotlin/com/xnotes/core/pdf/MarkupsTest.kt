@@ -10,13 +10,10 @@ import kotlin.test.Test
 
 class MarkupsTest {
 
-    /** f0 i1 r2 s3 t4 _5 p6 a7 g8 e9 CR10 LF11 e12 n13 d14 s15 _16 h17 e18 r19 e20 */
     private val one = FakePageText().line("first page", 0f, 0f).line("ends here", 0f, 14f).build()
 
-    /** s0 e1 c2 o3 n4 d5 _6 p7 a8 g9 e10 */
     private val two = FakePageText().line("second page", 0f, 0f).build()
 
-    /** Note page 1 has no PDF. */
     private val texts = mapOf(0 to one, 2 to two)
 
     private val green = Rgba(0, 230, 118, 90)

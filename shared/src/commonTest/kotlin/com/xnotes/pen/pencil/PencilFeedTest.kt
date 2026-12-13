@@ -4,11 +4,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * Apple Pencil feed contract: the queue between Apple
- * Pencil touches and the shared stroke capture. A sample whose force is still an estimate waits a short while
- * for its update, so the saved stroke carries the corrected pressure; the wet ink never waits.
- */
 class PencilFeedTest {
 
     private fun s(x: Double, ms: Double, force: Double = 2.0, index: Long? = null, pending: Boolean = false) =

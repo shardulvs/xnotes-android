@@ -16,13 +16,11 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.dp
 import com.xnotes.iosapp.ui.theme.HomePalette
 
-/** Which picture an empty state shows. */
 internal enum class EmptyArt { PAGES, SEARCH, RECENT, TRASH }
 
 private const val ART_W = 168f
 private const val ART_H = 128f
 
-/** A small line drawing for an empty state, painted from the scheme so it suits every theme. */
 @Composable
 internal fun EmptyIllustration(art: EmptyArt, palette: HomePalette, modifier: Modifier = Modifier) {
     // Android draws these from its monochrome scheme: the blob and pen in the foreground, edges at the outline tone.
@@ -49,7 +47,6 @@ internal fun EmptyIllustration(art: EmptyArt, palette: HomePalette, modifier: Mo
 
 private class ArtInk(val blob: Color, val paper: Color, val edge: Color, val rule: Color, val accent: Color, val spark: Color, val text: Color)
 
-/** A ruled sheet centred on ([cx], [cy]) and turned [degrees]; [written] scribbles a line of ink on it. */
 private fun DrawScope.sheet(ink: ArtInk, u: Float, cx: Float, cy: Float, degrees: Float, written: Boolean = false) {
     val w = 58 * u
     val h = 74 * u
@@ -77,7 +74,6 @@ private fun DrawScope.sheet(ink: ArtInk, u: Float, cx: Float, cy: Float, degrees
     }
 }
 
-/** A four-point twinkle of radius [r] at ([cx], [cy]). */
 private fun DrawScope.spark(ink: ArtInk, u: Float, cx: Float, cy: Float, r: Float) {
     val c = Offset(cx * u, cy * u)
     val path = Path().apply {

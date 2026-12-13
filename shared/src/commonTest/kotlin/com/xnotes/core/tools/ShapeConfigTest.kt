@@ -30,7 +30,6 @@ class ShapeConfigTest {
         assertEquals("rectangle", ShapePresets.forKind(ShapeKind.CURVE).key)
     }
 
-    /** The flip a drag from (100, 100) to [to] gives a shape of chip [key]. */
     private fun dragged(key: String, to: Pt): Flip {
         val c = ShapeConfig().choose(ShapePresets.byKey(key)!!)
         val s = c.startShape(Pt(100.0, 100.0), ink, 2.0)

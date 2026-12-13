@@ -12,7 +12,6 @@ import com.xnotes.core.text.*
 import java.io.IOException
 import kotlin.math.roundToInt
 
-/** The ordinary CPU snapshot painter, shared by recovery and source cards. No live Editor state. */
 internal class NativeDocumentPreview(
     context:Context,
     textMeasurer:TextMeasurer?=null,
@@ -127,7 +126,6 @@ internal class NativeDocumentPreview(
             checkActive();transferred=true;return surface.bitmap
         } finally {if(!transferred) surface.recycle()}
     }
-    /** A Canvas range is a fixed world frame, including blank space beyond current content bounds. */
     fun canvasRegion(doc:InfiniteDocument,region:Rect,maxSidePx:Int,checkActive:()->Unit={}):Bitmap {
         checkOpen();checkActive();require(maxSidePx in 1..2048)
         require(listOf(region.x,region.y,region.w,region.h).all {it.isFinite()} && region.w>0 && region.h>0)
@@ -148,7 +146,6 @@ internal class NativeDocumentPreview(
         } finally {if(!transferred) surface.recycle()}
     }
     override fun close() {if(closed) return;closed=true;closingPdf=pdf;pdf?.close();pdf=null;flowFrame=null;flowDocument=null}
-    /** Range hosts drain their accepted paint work first, then wait before releasing source assets. */
     fun closeAndAwait() {close();closingPdf?.closeAndAwait();closingPdf=null}
     companion object {
         fun footprint(doc:Document,page:Page):Rect=page.insets(doc).let {Rect(-it.left,-it.top,it.left+page.width+it.right,it.top+page.height+it.bottom)}

@@ -3,7 +3,6 @@ package com.xnotes.core.text
 import com.xnotes.core.util.identityMap
 import com.xnotes.core.model.Rgba
 
-/** Which grid lines a table draws. [id] is the stable serialized token. */
 enum class TableBorders(val id: String) {
     ALL("all"),
     OUTER("outer"),
@@ -15,11 +14,6 @@ enum class TableBorders(val id: String) {
     }
 }
 
-/**
- * A table's look as a value. Lengths are points; a null colour follows the
- * theme ([lineColor] the faded text colour, [tint] the accent). [tint] fills
- * the header row, and fainter every other body row when [banded].
- */
 data class TableStyle(
     val paddingPt: Double = DEFAULT_PADDING_PT,
     val lineColor: Rgba? = null,
@@ -29,7 +23,6 @@ data class TableStyle(
     val banded: Boolean = false,
     val tint: Rgba? = null,
 ) {
-    /** The same style with its lengths clamped to the supported ranges. */
     fun clamped(): TableStyle = copy(
         paddingPt = paddingPt.coerceIn(0.0, MAX_PADDING_PT),
         lineWidthPt = lineWidthPt.coerceIn(MIN_LINE_PT, MAX_LINE_PT),
@@ -42,12 +35,10 @@ data class TableStyle(
         const val MIN_LINE_PT = 0.25
         const val MAX_LINE_PT = 6.0
 
-        /** Content px per point: the scale flow fonts are measured at. */
         const val PX_PER_PT = 150.0 / 72.0
     }
 }
 
-/** What the insert dialog starts from and "Default for new tables" saves: grid size plus look. */
 data class TableDefaults(
     val rows: Int = DEFAULT_ROWS,
     val cols: Int = DEFAULT_COLS,
@@ -63,21 +54,10 @@ data class TableDefaults(
     }
 }
 
-/**
- * A table in the flow. Its cell text is ordinary [Paragraph]s in the flow's flat
- * list tagged with this table: each cell opens on a [Paragraph.cellStart]
- * paragraph and cells run in row-major order, so a paragraph's grid position is
- * derived ([CellIndex]), never stored, and the caret, IME mirror and undo work on
- * cell text unchanged. The table itself holds only the grid geometry and look.
- * Mutable and identity-compared; [com.xnotes.core.history.FlowTableEdit] records changes.
- */
 class FlowTable(
-    /** Column widths as fractions of the table width (summing to 1). */
     var widths: List<Double>,
-    /** Per-row minimum heights in points (0 = as tall as the text). */
     var minHeights: List<Double> = emptyList(),
     var style: TableStyle = TableStyle(),
-    /** The table's own width, as a fraction of the text column it sits in. */
     var width: Double = FULL_WIDTH,
 ) {
     val cols: Int get() = widths.size
@@ -89,25 +69,15 @@ class FlowTable(
     fun copy(): FlowTable = FlowTable(widths, minHeights, style, width)
 
     companion object {
-        /** A column never narrows below this fraction of the table. */
         const val MIN_FRACTION = 0.02
 
-        /** A table spanning the whole text column. */
         const val FULL_WIDTH = 1.0
 
-        /** A table never narrows below this fraction of the text column. */
         const val MIN_WIDTH = 0.1
 
-        /** [width] clamped to the supported range; anything unreadable is the full width. */
         fun clampWidth(width: Double): Double =
             if (width.isFinite()) width.coerceIn(MIN_WIDTH, FULL_WIDTH) else FULL_WIDTH
 
-        /**
-         * [width] after the table's right edge is dragged [dx] px from a table
-         * [grabbed] px wide. Both are measured at the grab, since the drag moves
-         * the very width it would otherwise divide by; that way the edge travels
-         * with the finger however far the drag has already gone.
-         */
         fun widthAfterDrag(width: Double, grabbed: Double, dx: Double): Double {
             val was = clampWidth(width)
             return if (grabbed > 0.0) clampWidth(was * (1.0 + dx / grabbed)) else was
@@ -115,7 +85,6 @@ class FlowTable(
 
         fun even(cols: Int): List<Double> = List(cols) { 1.0 / cols }
 
-        /** [widths] scaled to sum to 1 with none below [MIN_FRACTION]; valid input comes back as is. */
         fun normalized(widths: List<Double>): List<Double> {
             if (widths.isEmpty()) return widths
             val floor = minOf(MIN_FRACTION, 1.0 / widths.size)
@@ -139,7 +108,6 @@ class FlowTable(
     }
 }
 
-/** A table's geometry and look at one moment (the undo state of [FlowTable]). */
 data class TableSnapshot(
     val widths: List<Double>,
     val minHeights: List<Double>,
@@ -154,7 +122,6 @@ data class TableSnapshot(
     }
 }
 
-/** One table's paragraph block [first, last] in the flow, its cells in row-major order. */
 class TableBlock(
     val table: FlowTable,
     val ordinal: Int,
@@ -184,7 +151,6 @@ class TableBlock(
 
     fun rowLastPara(row: Int): Int = cellLast[minOf(row * cols + cols, cellCount) - 1]
 
-    /** Grid of the block's paragraphs: rows of cells of paragraphs, read from [paragraphs]. */
     fun grid(paragraphs: List<Paragraph>): MutableList<MutableList<MutableList<Paragraph>>> =
         MutableList(rows) { r ->
             MutableList(cols) { c ->
@@ -197,27 +163,16 @@ class TableBlock(
         }
 }
 
-/** A covered stretch [from, to) of paragraph [para]. */
 data class ParaSpan(val para: Int, val from: Int, val to: Int)
 
-/** How a selection reads once tables are involved ([CellIndex.shapeOf]). */
 sealed class SelShape {
-    /** Ordinary text: inside one cell, or body text with no table in between. */
     object Text : SelShape()
 
-    /** A rectangle of cells inside one table. */
     class Cells(val block: TableBlock, val rows: IntRange, val cols: IntRange) : SelShape()
 
-    /** Body text and table rows together; a table it enters counts in whole rows. */
     object Mixed : SelShape()
 }
 
-/**
- * Where each flow paragraph sits relative to tables: body text, or a cell of a
- * table block. Derived in one pass from the [Paragraph.table] tags and
- * [Paragraph.cellStart] flags and immutable afterwards, so a layout frame can
- * keep the one it was built from.
- */
 class CellIndex(paragraphs: List<Paragraph>) {
     val tables: List<TableBlock>
     private val tableOf = IntArray(paragraphs.size) { -1 }
@@ -258,7 +213,6 @@ class CellIndex(paragraphs: List<Paragraph>) {
 
     fun blockOf(table: FlowTable): TableBlock? = tables.firstOrNull { it.table === table }
 
-    /** Row-major cell number of [para] within its table, or -1 in body text. */
     fun cellAt(para: Int): Int = cellOf.getOrElse(para) { -1 }
 
     fun rowOf(para: Int): Int {
@@ -271,7 +225,6 @@ class CellIndex(paragraphs: List<Paragraph>) {
         return cellOf[para] % b.cols
     }
 
-    /** True when paragraphs [a] and [b] share a cell, or are both body text. */
     fun sameContainer(a: Int, b: Int): Boolean =
         tableOf.getOrElse(a) { -1 } == tableOf.getOrElse(b) { -1 } &&
             cellOf.getOrElse(a) { -1 } == cellOf.getOrElse(b) { -1 }
@@ -295,7 +248,6 @@ class CellIndex(paragraphs: List<Paragraph>) {
         return SelShape.Mixed
     }
 
-    /** The rows of [block] a [SelShape.Mixed] selection over [range] covers. */
     fun mixedRows(block: TableBlock, range: FlowRange): IntRange {
         val r = range.normalized()
         val from = if (r.start.para in block) rowOf(r.start.para) else 0
@@ -303,7 +255,6 @@ class CellIndex(paragraphs: List<Paragraph>) {
         return from..to
     }
 
-    /** Every paragraph stretch [range] covers under its [shapeOf] reading, in flow order. */
     fun spans(paragraphs: List<Paragraph>, range: FlowRange): List<ParaSpan> {
         val r = range.normalized()
         val out = mutableListOf<ParaSpan>()
@@ -343,7 +294,6 @@ class CellIndex(paragraphs: List<Paragraph>) {
         return out
     }
 
-    /** [range]'s text for the clipboard: cells tab-separated, each table row on its own line. */
     fun textOf(paragraphs: List<Paragraph>, range: FlowRange): String {
         val sb = StringBuilder()
         var lastKey: Long? = null
@@ -374,11 +324,6 @@ class CellIndex(paragraphs: List<Paragraph>) {
     }
 }
 
-/**
- * [paras] about to sit between [before] and [after] (null = the flow's edge),
- * padded with empty body paragraphs wherever a table would touch the edge or
- * another table.
- */
 fun withTableSeparators(paras: List<Paragraph>, before: Paragraph?, after: Paragraph?): MutableList<Paragraph> {
     val out = paras.toMutableList()
     if (out.none { it.table != null }) return out
@@ -394,13 +339,6 @@ fun withTableSeparators(paras: List<Paragraph>, before: Paragraph?, after: Parag
     return out
 }
 
-/**
- * Repair table invariants in place (after loading or pasting; not undoable):
- * a block opens on a cell start and fills whole rows, has one width per column
- * and one min height per row, and sits between body paragraphs; cell paragraphs
- * carry no list, code or indent. A table reused by a later separate block gets
- * its own copy. Returns true when anything changed.
- */
 fun normalizeTables(flow: TextFlow): Boolean {
     val src = flow.paragraphs
     if (src.none { it.table != null }) return false

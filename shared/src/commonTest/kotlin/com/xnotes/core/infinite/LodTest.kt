@@ -80,7 +80,6 @@ class LodTest {
     }
 
     @Test fun subPixelAlphaPaysBackTheWidthTheClampAdded() {
-        // A 3px stroke at 0.1x is 0.3px wide: drawn at 1px it must lose 70% of its alpha.
         assertEquals(0.3, Lod.subPixelAlpha(3.0, 0.1), 1e-12)
         val drawnInk = Lod.clampedScreenWidth(3.0, 0.1) * Lod.subPixelAlpha(3.0, 0.1)
         assertEquals("ink laid down must match the true width", 0.3, drawnInk, 1e-12)

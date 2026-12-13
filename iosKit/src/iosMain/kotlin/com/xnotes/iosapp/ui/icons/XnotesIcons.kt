@@ -8,16 +8,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 
-/**
- * The line-icon set (spec 11 §3), built as Compose [ImageVector]s straight from
- * the reference SVG path bodies (Feather/Lucide). Each is a 24x24 viewBox, 2px
- * round-capped stroke, no fill; the stroke colour is a placeholder recoloured by
- * the `Icon` tint at use.
- *
- * [icon] joins its path strings into one path before parsing, so every string after
- * the first must open with an ABSOLUTE moveto. A relative "m" there starts from the
- * previous subpath's current point, not the origin, and the stroke lands off-canvas.
- */
 internal object XnotesIcons {
 
     private fun icon(vararg pathData: String): ImageVector {

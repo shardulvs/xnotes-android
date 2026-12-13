@@ -118,7 +118,6 @@ fun Toolbar(
     var configForTool by remember(editor) { mutableStateOf<Tool?>(null) }
     var switcherIndex by remember(editor) { mutableStateOf<Int?>(null) }
     var renaming by remember(editor) { mutableStateOf(false) }
-    // Pinned outside the scrolling strip so closing a split pane is always one tap away.
     ToolbarFrame(trailing = { SplitControls(onSplitDocument, onToggleSplitDirection, onSwapSides, onExitSplit) }) {
         // The bar is driven by the user-customisable layout; separators sit between non-empty
         // sections, and each item dispatches to its renderer (see ToolbarItemView).
@@ -162,7 +161,6 @@ fun Toolbar(
     }
 }
 
-/** Renders one toolbar item by id, reusing the same controls/popups the bar has always used. */
 @Composable
 private fun ToolbarItemView(
     editor: Editor,
@@ -241,7 +239,6 @@ private fun ToolbarItemView(
     }
 }
 
-/** A stroke/edit tool button: arms the tool, and re-clicking an armed config tool opens its popup. */
 @Composable
 private fun ToolButton(
     editor: Editor,
@@ -284,7 +281,6 @@ private fun ToolButton(
     }
 }
 
-/** The single keys that arm a tool in a note (see [Editor.handleKeyDown]). */
 private val PAGED_TOOL_KEYS = mapOf(
     Tool.PEN to "P",
     Tool.CALLIGRAPHY to "C",
@@ -296,7 +292,6 @@ private val PAGED_TOOL_KEYS = mapOf(
     Tool.TEXT to "T",
 )
 
-/** Renames a note from its tab's menu: a small prefilled text field; the ".xnote" suffix is implicit. */
 @Composable
 internal fun RenameDialog(initial: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf(initial) }
@@ -312,22 +307,17 @@ internal fun RenameDialog(initial: String, onConfirm: (String) -> Unit, onDismis
 
 private const val SELECT_FADE_MS = 150
 
-/** One hop of the glide along the bar: where it set out from and is headed, and how far it may stretch. */
 internal class GlideTrip {
     var from = 0f
     var to = 0f
     var stretch = 0f
-    /** Stretch left over from a hop cut short, let go of over the new one. */
     var carry = 0f
 
-    /** Where the circle's centre is at [t] of the way: eased in and out along a half cosine. */
     fun x(t: Float) = from + (to - from) * (1 - cos(PI * t).toFloat()) / 2
 
-    /** How drawn out it is at [t]: in step with its speed, so it swells and settles smoothly. */
     fun drawnOut(t: Float) = stretch * sin(PI * t).toFloat() + carry * (1 + cos(PI * t).toFloat()) / 2
 }
 
-/** A mark gliding along one axis, read while drawing: how faded in, where its centre is and how drawn out. */
 internal class Glide internal constructor(
     private val trip: GlideTrip,
     private val progress: Animatable<Float, *>,
@@ -337,17 +327,12 @@ internal class Glide internal constructor(
     val center: Float get() = trip.x(progress.value)
     val stretch: Float get() = trip.drawnOut(progress.value)
 
-    /** Where the mark starts along the axis, [length] long before stretching; the leading side takes most of the stretch, so the tail trails. */
     fun start(length: Float): Float {
         val ahead = if (trip.to >= trip.from) GLIDE_LEAD else 1 - GLIDE_LEAD
         return center - length / 2 - stretch * (1 - ahead)
     }
 }
 
-/**
- * Glides to [along] (px) whenever it changes, drawn out in proportion to its speed: the stretch
- * builds slowly, peaks midway and gathers back as it lands. Null fades the mark out.
- */
 @Composable
 internal fun rememberGlide(along: Float?): Glide {
     val density = LocalDensity.current
@@ -373,7 +358,6 @@ internal fun rememberGlide(along: Float?): Glide {
     return remember { Glide(trip, progress, shown) }
 }
 
-/** How long a gliding mark's icon takes to turn, so it changes with the mark's arrival rather than ahead of it. */
 internal const val GLIDE_TINT_MS = 2 * SELECT_FADE_MS
 
 private val GLIDE_MAX_STRETCH = 48.dp
@@ -383,10 +367,6 @@ private const val GLIDE_MS_PER_DP = 0.6f
 private const val GLIDE_BASE_MS = 80f
 private const val GLIDE_MAX_MS = 300
 
-/**
- * A toolbar button, named by a tooltip when the pen hovers it. While [active] it sits in a circle,
- * which comes and goes at once.
- */
 @Composable
 internal fun ToolbarIcon(
     icon: ImageVector,
@@ -429,20 +409,14 @@ internal fun ToolbarIcon(
     }
 }
 
-/** Leaves the split, this pane filling the window. Shown on both toolbars. */
 @Composable
 internal fun ExitSplitButton(onExit: () -> Unit) {
     Rule()
     ToolbarIcon(XnotesIcons.close, stringResource(R.string.exit_split), onClick = onExit)
 }
 
-/** Whether the tab strip is up over this bar, naming the file, so the bar leaves its title out. */
 internal val LocalTabStripShown = androidx.compose.runtime.compositionLocalOf { false }
 
-/**
- * The split's controls pinned at a bar's end: start a split from a lone document, turn the split
- * between side by side and stacked, swap its sides, close this pane. Shown on both toolbars.
- */
 @Composable
 internal fun SplitControls(
     onSplitDocument: (() -> Unit)?,
@@ -457,13 +431,11 @@ internal fun SplitControls(
     if (onSplitDocument != null || onToggleSplitDirection != null || onSwapSides != null || onExitSplit != null) BarEndGap()
 }
 
-/** The air after the pinned end of a bar, matching the scrolling strip's own. */
 @Composable
 internal fun BarEndGap() {
     androidx.compose.foundation.layout.Spacer(if (LocalBar.current.vertical) Modifier.height(4.dp) else Modifier.width(4.dp))
 }
 
-/** A toolbar ink swatch; given a [drag] host and its [ink], it can also be pulled off the bar onto the page to fill. */
 @Composable
 internal fun Swatch(
     color: androidx.compose.ui.graphics.Color,
@@ -487,7 +459,6 @@ internal fun Swatch(
     )
 }
 
-/** The file's name on either bar, tapped to rename; not down a side rail or under a tab strip that already names it. */
 @Composable
 internal fun ToolbarTitle(title: String, onRename: () -> Unit) {
     if (LocalBar.current.vertical || LocalTabStripShown.current) return
@@ -519,7 +490,6 @@ internal fun Separator() {
     Box(Modifier.padding(if (LocalBar.current.vertical) PaddingValues(vertical = Space.s4) else PaddingValues(horizontal = Space.s4))) { Rule() }
 }
 
-/** A hairline across the bar. */
 @Composable
 internal fun Rule() {
     val bar = LocalBar.current
@@ -548,11 +518,6 @@ private fun NoteInsertMenu(editor: Editor, onInsertImage: () -> Unit, onTakePhot
     }
 }
 
-/**
- * The sticker library popup: a grid of saved images that insert with one tap, so a
- * recurring image never needs the gallery round trip. Stickers live on disk (see
- * [Editor.stickers]); each tile decodes its own small preview off the main thread.
- */
 @Composable
 private fun StickersMenu(editor: Editor, onAddStickers: () -> Unit, onDismiss: () -> Unit) {
     val palette = LocalPalette.current
@@ -629,9 +594,6 @@ private fun StickerTile(file: java.io.File, onInsert: () -> Unit, onRemove: () -
     }
 }
 
-
-
-/** Preserve the exact slot of a document-specific control when it is unavailable. */
 @Composable
 internal fun DisabledToolbarItem(item: ToolbarItem) {
     ToolbarIcon(itemIcon(item), stringResource(item.labelRes), enabled = false) {}

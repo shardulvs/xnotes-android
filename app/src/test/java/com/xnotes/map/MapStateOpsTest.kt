@@ -5,7 +5,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
 
-/** Contract in MapStateOps.kt. */
 class MapStateOpsTest {
 
     private val f = EditorFixture()

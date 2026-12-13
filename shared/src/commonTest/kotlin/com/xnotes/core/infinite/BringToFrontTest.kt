@@ -14,12 +14,10 @@ import kotlin.test.Test
 
 class BringToFrontTest {
 
-    /** Identical geometry on purpose: order must follow identity, never equality. */
     private fun stroke() = Stroke(
         Tool.PEN, ToolConfig(), mutableListOf(Sample(0.0, 0.0, 1.0), Sample(10.0, 10.0, 1.0)),
     )
 
-    /** Items never override equals, so a hash set of them already compares by identity. */
     private fun bringToFrontOrder(all: List<CanvasItem>, selected: List<CanvasItem>): List<CanvasItem> {
         val picked = HashSet(selected)
         return arrangeOrder(all, { it in picked }, Arrange.FRONT) { it.bounds() }
@@ -42,7 +40,6 @@ class BringToFrontTest {
         assertOrder(listOf(b, d, e, a, c), bringToFrontOrder(listOf(a, b, c, d, e), listOf(a, c)))
     }
 
-    /** The list order wins, not the order the user happened to select in. */
     @Test
     fun `the moved items keep the list order rather than the selection order`() {
         val a = stroke(); val b = stroke(); val c = stroke()
@@ -70,7 +67,6 @@ class BringToFrontTest {
         val a = stroke(); val b = stroke()
         assertTrue(sameOrder(listOf(a, b), listOf(a, b)))
         assertFalse(sameOrder(listOf(a, b), listOf(b, a)))
-        // Same samples, same config, different objects: still a different list.
         assertFalse(sameOrder(listOf(a), listOf(stroke())))
         assertFalse(sameOrder(listOf(a), listOf(a, b)))
     }

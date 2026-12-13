@@ -67,7 +67,6 @@ class TriangulatorTest {
         val rings = listOf(square(0.0, 0.0, 10.0), square(3.0, 3.0, 4.0))
         val mesh = Triangulator.triangulate(rings, FillRule.NONZERO)
         assertNotNull(mesh)
-        // Both rings fill, and the inner one is covered twice; area is the sum, never 84.
         assertTrue(area(mesh!!) > 100.0 - 1e-6)
     }
 

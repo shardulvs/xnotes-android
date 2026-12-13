@@ -7,7 +7,6 @@ import com.xnotes.ui.theme.Palette
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** A floating toolbar covers an edge of the page view; every page must still be reachable clear of it. */
 class ToolbarCoverTest {
 
     private fun state(pages: Int = 3, verticalScroll: Boolean = true): CanvasState =

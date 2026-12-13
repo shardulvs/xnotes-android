@@ -44,10 +44,6 @@ import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.sin
 
-/**
- * The stroke [tool] draws with [config] as it stands: one canned pen gesture through the real
- * engine and painter, on the paper in view and at the size the nib leaves on screen now.
- */
 @Composable
 internal fun StrokePreview(tool: Tool, config: ToolConfig, host: ToolPopupHost, modifier: Modifier = Modifier) {
     val density = LocalDensity.current.density
@@ -73,17 +69,13 @@ internal fun StrokePreview(tool: Tool, config: ToolConfig, host: ToolPopupHost, 
     }
 }
 
-/** The gesture the preview draws: a wave pressed lightly at its ends and slowed into each of its bends. */
 private object StrokeSample {
     private const val POINTS = 120
 
-    /** The widest the stroke may come out, as a share of the preview's height. */
     private const val FIT = 0.55
 
-    /** The narrowest the stroke may come out, in px. */
     private const val FAINTEST = 1.5
 
-    /** The gesture's speeds in dp/ms: all but still at a bend, just past the default top speed between two. */
     private const val SLOW = 0.05
     private const val FAST = 0.7
 
@@ -146,7 +138,6 @@ private object StrokeSample {
         return out
     }
 
-    /** A line of stand-in words for the highlighter to run over, so its blend shows. */
     private fun paintWords(r: Renderer, cw: Double, ch: Double, dp: Double, paper: Rgba) {
         val ink = (if (paper.luminance() > 0.5) Rgba(0, 0, 0) else Rgba(255, 255, 255)).withAlpha(190)
         val shares = doubleArrayOf(0.16, 0.26, 0.10, 0.22, 0.14)

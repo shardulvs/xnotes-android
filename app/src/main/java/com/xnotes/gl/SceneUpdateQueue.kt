@@ -2,11 +2,6 @@ package com.xnotes.gl
 
 import java.util.concurrent.ConcurrentLinkedQueue
 
-/**
- * One producer stages complete scene updates while a consumer reads only published envelopes.
- * The queue owns its list containers; elements must already obey their own ownership contract.
- * Preparation is producer-only and cannot post or start another batch on this queue.
- */
 internal class SceneUpdateQueue<E : Any>(
     private val prepareBatch: (List<E>) -> List<E> = { it },
 ) {
@@ -31,7 +26,6 @@ internal class SceneUpdateQueue<E : Any>(
     private var staged: Staging<E>? = null
     private var preparing = false
 
-    /** A standalone edit is not passed through [prepareBatch]. */
     fun post(edit: E) {
         checkProducer()
         val current = staged
@@ -47,12 +41,6 @@ internal class SceneUpdateQueue<E : Any>(
         }
     }
 
-    /**
-     * Nested calls share one outer transaction. Any nested failure invalidates the whole batch,
-     * even when the caller catches it. Empty outer batches neither prepare nor run callbacks.
-     * Callbacks are registered at entry, run after publication with staging restored, and never
-     * turn an already published update into a rollback if they fail.
-     */
     fun batch(afterCommit: (() -> Unit)? = null, block: () -> Unit) {
         checkProducer()
         val outer = staged
@@ -94,7 +82,6 @@ internal class SceneUpdateQueue<E : Any>(
         runCallbacks(committedCallbacks)
     }
 
-    /** The consumer can continue reading older updates while the producer prepares another one. */
     fun poll(): Update<E>? = pending.poll()
 
     private fun enqueueFrozen(edits: List<E>) {

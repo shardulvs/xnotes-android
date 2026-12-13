@@ -7,8 +7,6 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
-
-/** Build the wire format independently of the production encoder. */
 internal fun mixedSplitJson():JSONObject {
     val map=JSONObject().put("kind","map").put("documentId",UUID.randomUUID().toString()).put("uri","content://notes/a")
         .put("title","Map").put("camera",JSONObject().put("zoom",1.5).put("panX",-25).put("panY",70)

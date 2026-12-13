@@ -3,35 +3,18 @@ package com.xnotes.core.stroke
 import com.xnotes.core.geometry.Pt
 import kotlin.math.abs
 
-/**
- * Fits a single cubic Bézier to a freehand open stroke: the least-squares step of Schneider's
- * curve fit ("An Algorithm for Automatically Fitting Digitized Curves", Graphics Gems, 1990) with
- * the end tangents held to the stroke and no recursive splitting. One clean curve segment, the
- * smoothest possible snap, reparameterized a few times to tighten the fit.
- *
- * Returns null when one cubic can't follow the stroke within tolerance (a wide arc past a cubic's
- * reach, or a complex scribble), so it is left as ink rather than forced into a wrong curve.
- *
- * Pure and deterministic so it can be unit-tested on the plain JVM, like [StrokeEngine]. The curve
- * comes back as its four control points; [sample] walks it when a polyline is wanted.
- */
 object CubicFit {
 
-    /** Newton-Raphson reparameterization passes used to tighten the fit. */
     private const val REPARAM_ITERS = 4
 
-    /** Fit one cubic to [points] and return it sampled to [samples]+1 points; null when the single
-     *  cubic strays from the stroke by more than [maxError] (leave it as ink). */
     fun fitSampled(points: List<Pt>, maxError: Double, samples: Int): List<Pt>? =
         fit(points, maxError)?.let { sample(it, samples) }
 
-    /** The cubic through [controls] (start, two handles, end) at [samples]+1 even steps of t. */
     fun sample(controls: List<Pt>, samples: Int): List<Pt> {
         val b = Cubic(controls[0], controls[1], controls[2], controls[3])
         return List(samples + 1) { eval(b, it.toDouble() / samples) }
     }
 
-    /** Fit one cubic to [points]: its four control points, or null when it strays past [maxError]. */
     fun fit(points: List<Pt>, maxError: Double): List<Pt>? {
         val pts = dedupe(points)
         if (pts.size < 4) return null
@@ -54,7 +37,6 @@ object CubicFit {
 
     private class Cubic(val p0: Pt, val p1: Pt, val p2: Pt, val p3: Pt)
 
-    /** Least-squares cubic with the two end tangents held fixed (Graphics Gems). */
     private fun generateBezier(pts: List<Pt>, u: DoubleArray, tHat1: Pt, tHat2: Pt): Cubic {
         val n = pts.size
         val p0 = pts.first()
@@ -91,7 +73,6 @@ object CubicFit {
         return Cubic(p0, p0 + tHat1 * alphaL, p3 + tHat2 * alphaR, p3)
     }
 
-    /** One Newton-Raphson step toward the curve parameter nearest [p]. */
     private fun newton(q: Cubic, p: Pt, u: Double): Double {
         val qu = eval(q, u)
         val q1 = arrayOf((q.p1 - q.p0) * 3.0, (q.p2 - q.p1) * 3.0, (q.p3 - q.p2) * 3.0)

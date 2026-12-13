@@ -3,16 +3,8 @@ package com.xnotes.platform
 import com.xnotes.canvas.ViewOverrides
 import org.json.JSONObject
 
-/**
- * Remembers each note's last view — zoom, scroll and its View-menu overrides — keyed by
- * document identity, so a note in the granted folder reopens exactly where (and how) the
- * user left it. Held in memory and mirrored to a small JSON file ([JsonStore.viewStates]);
- * [clear]ed when the user forgets the folder, since the keys are only meaningful for that
- * folder's documents.
- */
 class ViewStateStore(private val store: JsonStore) {
 
-    /** [fitWidth]: the view was riding the fit-width magnet, so a viewport of another width refits rather than reusing [zoom]. */
     class View(val zoom: Double, val scrollX: Double, val scrollY: Double, val overrides: ViewOverrides, val fitWidth: Boolean = false)
 
     private val views: MutableMap<String, View> = load()
@@ -42,19 +34,16 @@ class ViewStateStore(private val store: JsonStore) {
         store.write(toJson())
     }
 
-    /** Forget one note's remembered view (e.g. when its file is deleted). */
     @Synchronized
     fun remove(key: String) {
         if (views.remove(key) != null) store.write(toJson())
     }
 
-    /** Forget the remembered view for every note whose key matches [predicate] — a deleted file, or a deleted folder's whole subtree. */
     @Synchronized
     fun removeMatching(predicate: (String) -> Boolean) {
         if (views.keys.removeAll(predicate)) store.write(toJson())
     }
 
-    /** Carry remembered views across a rename or move that changed the document id, a folder's descendants included. */
     @Synchronized
     fun rekeyTree(from: String, to: String) {
         val moves = views.keys.mapNotNull { k -> com.xnotes.core.util.DocKeys.moved(k, from, to)?.let { k to it } }
@@ -64,7 +53,6 @@ class ViewStateStore(private val store: JsonStore) {
         store.write(toJson())
     }
 
-    /** Forget every remembered view (e.g. when the granted folder is released). */
     @Synchronized
     fun clear() {
         views.clear()

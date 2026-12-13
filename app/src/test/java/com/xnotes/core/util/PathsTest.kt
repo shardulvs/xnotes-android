@@ -9,7 +9,6 @@ class PathsTest {
     }
 
     @Test fun safExternalStorageUri() {
-        // content://.../document/primary%3ADocuments%2FMyNote.xnote
         val uri = "content://com.android.externalstorage.documents/document/primary%3ADocuments%2FMyNote.xnote"
         assertEquals("MyNote", Paths.stem(uri))
     }
@@ -20,7 +19,6 @@ class PathsTest {
     }
 
     @Test fun documentIdSeparatorStripped() {
-        // A bare "primary:Documents" doc id reduces to its trailing segment.
         assertEquals("Documents", Paths.baseName("primary%3ADocuments"))
     }
 

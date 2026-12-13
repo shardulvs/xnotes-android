@@ -15,15 +15,6 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-/**
- * The infinite canvas draws a wet stroke as runs: the settled ones meshed once each, the moving
- * one every frame. That is only sound if the runs together cover exactly what one mesh of the
- * whole stroke covers — a hole at a seam would show as the ink breaking behind the nib.
- *
- * Coverage is checked geometrically rather than by comparing triangle lists, since a run puts its
- * own round ends where the whole stroke would have had none, so the two meshes are deliberately
- * not identical.
- */
 class WetRunMeshTest {
 
     private fun liveStroke(tool: Tool, count: Int): Stroke {
@@ -43,7 +34,6 @@ class WetRunMeshTest {
         return s
     }
 
-    /** The runs a wet stroke of [n] points is meshed in, overlapping by a point at each seam. */
     private fun runsOf(n: Int, step: Int): List<Pair<Int, Int>> {
         val runs = ArrayList<Pair<Int, Int>>()
         var at = 0
@@ -98,11 +88,9 @@ class WetRunMeshTest {
             val stroke = liveStroke(tool, 300)
             val ribbon = stroke.wetRibbon!!
             val whole = listOf(ItemMesher.meshRun(stroke, ribbon, 0, ribbon.pointCount, 0.0)!!.mesh)
-            // Runs deliberately short, so the test crosses many more seams than a real stroke does.
             val runs = meshRuns(stroke, ribbon, step = 11)
             var probed = 0
             for (i in 0 until ribbon.pointCount) {
-                // The centreline, and a point most of the way out to each rail.
                 val probes = listOf(
                     Pt(ribbon.cx(i), ribbon.cy(i)),
                     Pt(
@@ -115,7 +103,7 @@ class WetRunMeshTest {
                     ),
                 )
                 for (p in probes) {
-                    if (!covers(whole, p)) continue // the whole mesh does not claim it either
+                    if (!covers(whole, p)) continue
                     probed++
                     assertTrue("$tool: the runs left a hole at point $i, $p", covers(runs, p))
                 }
@@ -153,7 +141,6 @@ class WetRunMeshTest {
         val gap = 8.0
         val whole = MeshBuilder.dashRuns(path, on, gap, closed = false)
 
-        // Cut the path in two and dash the second half from where the first left off.
         val cut = 25
         val head = path.subList(0, cut + 1)
         val tail = path.subList(cut, path.size)
@@ -162,7 +149,6 @@ class WetRunMeshTest {
         val pieces = MeshBuilder.dashRuns(head, on, gap, closed = false) +
             MeshBuilder.dashRuns(tail, on, gap, closed = false, phase = arc)
 
-        // The same amount of line is painted either way, give or take the dash the cut fell inside.
         assertEquals(inkLength(whole), inkLength(pieces), 1e-6)
     }
 
@@ -176,8 +162,6 @@ class WetRunMeshTest {
 
     @Test fun aPhaseInsideTheGapStartsTheLineLate() {
         val path = (0 until 40).map { Pt(0.0 + it * 5.0, 0.0) }
-        // 14 units into an on-10/off-8 pattern is 4 units into the gap, so the first dash begins
-        // 4 units along rather than at the head.
         val runs = MeshBuilder.dashRuns(path, 10.0, 8.0, closed = false, phase = 14.0)
         assertTrue(runs.isNotEmpty())
         assertEquals(4.0, runs.first().first().x, 1e-9)
@@ -192,7 +176,6 @@ class WetRunMeshTest {
     }
 
     @Test fun theTailAStrokeRemeshesEachFrameStaysBounded() {
-        // What the whole split is for: the run rebuilt per frame must not grow with the stroke.
         val stroke = Stroke(Tool.PEN, ToolDefaults.configFor(Tool.PEN))
         stroke.finished = false
         var meshed = 0
@@ -209,17 +192,14 @@ class WetRunMeshTest {
     }
 
     @Test fun theSettledRunsAreFewEnoughToStayOneDrawCall() {
-        // Each settled run is a buffer slice; too many and the saving goes back out as draw calls.
         val runs = runsOf(4000, 96)
         assertTrue("a 4000-point stroke left ${runs.size} runs", runs.size <= 48)
-        // And they tile the stroke exactly: every segment belongs to one run.
         var covered = 0
         for ((from, count) in runs) covered += count - 1
         assertEquals(4000 - 1, covered)
         assertTrue(abs(runs.first().first) == 0)
     }
 
-    /** Ink written into a mind map node is cut while it is drawn, not only once the pen lifts. */
     @Test fun runsOfACutStrokeShowOnlyInsideItsCuts() {
         for (tool in listOf(Tool.PEN, Tool.DASHED)) {
             val stroke = liveStroke(tool, 300)

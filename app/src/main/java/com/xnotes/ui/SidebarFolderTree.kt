@@ -23,7 +23,6 @@ import com.xnotes.ui.theme.toComposeColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Query one level below visible folders to discover leaves; never scan collapsed subtrees. */
 @Composable
 internal fun SidebarFolderTree(
     editor: Editor, root: String, selectedId: String?, revision: Int,

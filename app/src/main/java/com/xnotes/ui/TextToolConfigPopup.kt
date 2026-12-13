@@ -43,20 +43,10 @@ import kotlin.math.roundToInt
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/**
- * The inline text tool's config popup (re-tap the armed tool): the flow's page
- * margins as millimetre spinfields, plus the document's default face, size and
- * colour (Auto = follow the theme). Changes apply immediately (live reflow) and
- * are not undoable, matching the page-style precedent. Like the styles popup,
- * the config can be saved as the default stamped onto new notes, or Reset.
- * Markdown shortcuts and Slash commands sit apart from all that: they are app
- * preferences, so neither Reset nor the new-note default touches them.
- */
 @Composable
 internal fun TextToolConfigPopup(editor: Editor, onDismiss: () -> Unit) {
     var config by remember { mutableStateOf(editor.flowConfigValue()) }
-    // The new-note row shows once the config differs from the saved default and
-    // stays for the popup session; an all-default config hides it (see StylesPopup).
+    // The new-note row shows once the config differs from the saved default and stays for the session.
     var showNewNoteRow by remember { mutableStateOf(editor.flowConfigValue() != editor.newNoteFlow) }
 
     fun apply(next: FlowDefaults) {
@@ -116,7 +106,6 @@ internal fun TextToolConfigPopup(editor: Editor, onDismiss: () -> Unit) {
     }
 }
 
-/** A font as a field that opens the list of them. */
 @Composable
 internal fun FaceDropdown(current: FontFace, monoOnly: Boolean = false, onPick: (FontFace) -> Unit) {
     val palette = LocalPalette.current
@@ -153,7 +142,6 @@ internal fun FaceDropdown(current: FontFace, monoOnly: Boolean = false, onPick: 
     }
 }
 
-/** One page margin: its edge's name over its millimetres. */
 @Composable
 private fun MarginField(label: String, mm: Double, modifier: Modifier = Modifier, onChange: (Double) -> Unit) {
     Column(modifier) {
@@ -168,7 +156,6 @@ private fun MarginField(label: String, mm: Double, modifier: Modifier = Modifier
     }
 }
 
-/** A whole number stepped by 1 inside [min]..[max]. */
 @Composable
 internal fun SpinField(value: Double, min: Double, max: Double, modifier: Modifier = Modifier, onChange: (Double) -> Unit) {
     MenuStepper(

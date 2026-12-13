@@ -7,14 +7,8 @@ import com.xnotes.core.pal.Renderer
 import com.xnotes.core.vector.VectorContour
 import com.xnotes.core.vector.VectorSeg
 
-/** Stretches of a page's paper in one colour of their own, in page space. */
 class PaperStrips(val rects: List<Rect>, val color: Rgba)
 
-/**
- * The paper of this page in a colour other than its own, in page space and painting order: its
- * margins, then each room through it over them, edge to edge. A room left Default shows [paper]
- * across a coloured margin. Empty when nothing has a colour of its own.
- */
 fun Page.paperStrips(doc: Document, paper: Rgba): List<PaperStrips> {
     val margin = margins.color ?: doc.margins.color
     if (margin == null && rooms.none { it.color != null }) return emptyList()
@@ -33,7 +27,6 @@ fun Page.paperStrips(doc: Document, paper: Rgba): List<PaperStrips> {
     return out
 }
 
-/** Paint [strips] in page space, each colour as one path so strips that meet show no seam. */
 fun paintPaperStrips(r: Renderer, strips: List<PaperStrips>) {
     for (s in strips) {
         val path = s.rects.map { rect ->

@@ -13,13 +13,10 @@ import kotlinx.datetime.minus
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Instant
 
-/** What an explorer entry is, for badges, the kind filter and grouping by kind. */
 enum class EntryKind { FOLDER, NOTE, PDF, CANVAS, MIND_MAP, SPLIT }
 
-/** The plain name of a colour nobody has named, from its hue. */
 enum class Hue { BLACK, WHITE, GREY, RED, ORANGE, YELLOW, GREEN, TEAL, BLUE, PURPLE, PINK }
 
-/** The explorer's wording for dates, counts, kinds and hues; string resources supply it on device. */
 interface ExplorerWords {
     fun month(m: Month): String
     fun shortMonth(m: Month): String
@@ -47,15 +44,12 @@ interface ExplorerWords {
     val noColour: String
 }
 
-/** One heading's worth of entries; [color] is set when grouped by colour. An empty [label] means no heading. */
 class EntryGroup<E : ExplorerEntry>(val key: String, val label: String, val items: List<E>, val color: Rgba? = null)
 
-/** A date heading and the first day it covers, which orders the headings. */
 class DateBucket(val label: String, val start: LocalDate)
 
 private fun dayOf(time: Long, zone: TimeZone): LocalDate = Instant.fromEpochMilliseconds(time).toLocalDateTime(zone).date
 
-/** The heading [time] files under, seen from [now]: Today, Yesterday, this week, last week, earlier this month, then by month. */
 fun dateBucket(w: ExplorerWords, time: Long, now: Long, zone: TimeZone, weekStart: DayOfWeek = DayOfWeek.MONDAY): DateBucket {
     val today = dayOf(now, zone)
     val day = minOf(dayOf(time, zone), today)
@@ -72,11 +66,6 @@ fun dateBucket(w: ExplorerWords, time: Long, now: Long, zone: TimeZone, weekStar
     }
 }
 
-/**
- * Splits [items] (already sorted) under headings. Items keep their order within a heading. Date headings run
- * newest first unless the list is sorted by that date oldest first; they follow the created date when sorting
- * by it and the modified date otherwise.
- */
 fun <E : ExplorerEntry> groupEntries(
     w: ExplorerWords,
     items: List<E>,
@@ -118,7 +107,6 @@ fun <E : ExplorerEntry> groupEntries(
     }
 }
 
-/** A plain name for a colour nobody has named, from its hue. */
 fun hueName(w: ExplorerWords, c: Rgba): String = w.hue(hueOf(c))
 
 fun hueOf(c: Rgba): Hue {
@@ -150,10 +138,6 @@ fun clockText(w: ExplorerWords, t: LocalTime, clock24: Boolean): String =
     if (clock24) "${t.hour.toString().padStart(2, '0')}:${t.minute.toString().padStart(2, '0')}"
     else w.clock12((t.hour + 11) % 12 + 1, t.minute, t.hour >= 12)
 
-/**
- * [time] as the explorer writes it under a tile. [style] is "relative" (2 days ago), "day" (Wed 17:30, the
- * default) or "date" (16 Sep 2026); [withTime] adds the time of day where the style has room for it.
- */
 fun formatWhen(w: ExplorerWords, time: Long, now: Long, style: String, withTime: Boolean, clock24: Boolean, zone: TimeZone): String {
     if (time <= 0) return ""
     val at = Instant.fromEpochMilliseconds(time).toLocalDateTime(zone)
@@ -186,20 +170,17 @@ fun formatWhen(w: ExplorerWords, time: Long, now: Long, style: String, withTime:
     }
 }
 
-/** [time] in full, for details panes: 16 Sep 2026, 17:30. */
 fun formatFull(w: ExplorerWords, time: Long, clock24: Boolean, zone: TimeZone): String {
     if (time <= 0) return ""
     val at = Instant.fromEpochMilliseconds(time).toLocalDateTime(zone)
     return w.withTime(w.dayMonthYear(at.day, at.month, at.year), clockText(w, at.time, clock24))
 }
 
-/** When a document was opened, for Recent: "Opened 25 min ago", "Opened yesterday", "Opened 16 Aug". */
 fun openedLabel(w: ExplorerWords, time: Long, now: Long, zone: TimeZone = TimeZone.currentSystemDefault()): String {
     val rel = formatWhen(w, time, now, "relative", false, true, zone)
     return w.opened(if (rel.firstOrNull()?.isLetter() == true) rel.replaceFirstChar { it.lowercase() } else rel)
 }
 
-/** A file size the way the explorer shows it: 940 KB, 3.4 MB. */
 fun formatSize(bytes: Long): String = when {
     bytes < 1000 -> "$bytes B"
     bytes < 1000L * 1024 -> "${(bytes + 1023) / 1024} KB"
@@ -214,11 +195,9 @@ private fun oneDecimal(value: Double): String {
     return "${tenths / 10}.${tenths % 10}"
 }
 
-/** "1 folder · 18 files", leaving out a count that is zero. */
 fun countsLabel(w: ExplorerWords, folders: Int, files: Int): String = listOfNotNull(
     folders.takeIf { it > 0 }?.let { w.folders(it) },
     files.takeIf { it > 0 }?.let { w.files(it) },
 ).joinToString(" · ")
 
-/** "1 item" or "24 items". */
 fun itemsLabel(w: ExplorerWords, n: Int): String = w.items(n)

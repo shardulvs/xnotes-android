@@ -15,10 +15,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * Contract for the portable IO layer (docs/movinkpad/process/ipados-migration-plan-2026-11-23.md, "W1-A").
- * Runs on the JVM (Android unit tests) and on iosSimulatorArm64; both must pass unchanged.
- */
 class KioContractTest {
 
     private val fs = KFiles.system
@@ -37,13 +33,10 @@ class KioContractTest {
 
     private val fixtureText = "XNotes raw deflate fixture. ".repeat(20).encodeToByteArray()
 
-    /** [fixtureText] compressed by zlib at level 6 with no header, as java.util.zip.Deflater(6, true) writes it. */
     private val jvmDeflated = byteArrayOf(
         -117, -16, -53, 47, 73, 45, 86, 40, 74, 44, 87, 72, 73, 77, -53, 73, 44, 73, 85, 72, -53, -84, 40, 41,
         45, 74, -43, 83, -120, 24, -107, 27, -107, 67, -109, 3, 0,
     )
-
-    // ---- Crc32 ----
 
     @Test
     fun crc32MatchesStandardCheckValue() {
@@ -61,8 +54,6 @@ class KioContractTest {
         crc.update("123456789".encodeToByteArray(), 0, 9)
         assertEquals(0xCBF43926L, crc.value)
     }
-
-    // ---- Sha256 ----
 
     @Test
     fun sha256MatchesKnownVectors() {
@@ -82,8 +73,6 @@ class KioContractTest {
         assertEquals("75d1601f5ffec16e5f09dba2f14fff71be8553cae5e70e5f445c6a79e845f6cd", digest.hex())
     }
 
-    // ---- RawDeflate ----
-
     @Test
     fun inflatesBytesDeflatedOnTheJvm() {
         assertContentEquals(fixtureText, RawDeflate.inflate(jvmDeflated))
@@ -93,7 +82,6 @@ class KioContractTest {
     fun deflateRoundTripsAndIsHeaderless() {
         val packed = RawDeflate.deflate(fixtureText)
         assertTrue(packed.size < fixtureText.size)
-        // A zlib header would start with 0x78; raw DEFLATE from this input does not.
         assertNotEquals(0x78.toByte(), packed[0])
         assertContentEquals(fixtureText, RawDeflate.inflate(packed))
         assertContentEquals(ByteArray(0), RawDeflate.inflate(RawDeflate.deflate(ByteArray(0))))
@@ -104,8 +92,6 @@ class KioContractTest {
         val broken = jvmDeflated.copyOf(jvmDeflated.size - 6)
         assertFailsWith<KioException> { RawDeflate.inflate(broken) }
     }
-
-    // ---- Uuids ----
 
     @Test
     fun randomUuidsAreLowercaseVersion4AndDistinct() {
@@ -121,8 +107,6 @@ class KioContractTest {
         assertFalse(Uuids.isValid("6f9619ff-8b86-d011-b42d-00c04fc964f"))
         assertFalse(Uuids.isValid("not-a-uuid"))
     }
-
-    // ---- atomicWrite ----
 
     @Test
     fun atomicWriteCreatesAndReplaces() {
@@ -158,8 +142,6 @@ class KioContractTest {
         assertTrue(fs.list(dir).isEmpty())
     }
 
-    // ---- fileIdentity ----
-
     @Test
     fun identityFollowsTheFileNotItsName() {
         val a = dir / "a.xnote"
@@ -190,8 +172,6 @@ class KioContractTest {
         assertNull(fileIdentity(dir / "absent.xnote"))
         assertNull(fileIdentity("/definitely/not/here/${Uuids.random()}".toPath()))
     }
-
-    // ---- KFileHandle ----
 
     @Test
     fun fileHandleReadsAndWritesAtPositions() {
@@ -242,5 +222,4 @@ class KioContractTest {
     }
 }
 
-/** Test-only: hard-link [existing] at [link]. Implemented per platform in the test source sets (POSIX `link`). */
 expect fun createHardLinkForTest(existing: Path, link: Path)

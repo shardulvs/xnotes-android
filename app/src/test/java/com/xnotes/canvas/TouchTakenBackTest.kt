@@ -9,7 +9,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** A touch Android takes back, a resting palm say, leaves the view as it found it. */
 class TouchTakenBackTest {
 
     private fun state(): CanvasState =

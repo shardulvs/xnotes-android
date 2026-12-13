@@ -41,7 +41,6 @@ import org.robolectric.annotation.LooperMode
 import org.robolectric.util.ReflectionHelpers
 import java.time.Duration
 
-/** Hold PixelCopy and the pad queue independently. No EGL context or GPU pixels are simulated. */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35], shadows = [FrontInkHandoffTest.Copy::class])
 @LooperMode(LooperMode.Mode.PAUSED)
@@ -67,7 +66,6 @@ class FrontInkHandoffTest {
     private var time = 10L
 
     @Before fun writeOnPdfAndPauseCapture() {
-        // Robolectric leaves EGL's zero-handle constants null.
         fun <T> zero(type: Class<T>): T = ReflectionHelpers.callConstructor(
             type, ReflectionHelpers.ClassParameter.from(java.lang.Long.TYPE, 0L),
         )
@@ -83,7 +81,6 @@ class FrontInkHandoffTest {
         ReflectionHelpers.setField(pad, "showing", false)
         ReflectionHelpers.setField(pad, "surfaceW", 1000)
         ReflectionHelpers.setField(pad, "surfaceH", 1000)
-        // A stopped GL queue lets us run frame timeouts without issuing real GL calls.
         ReflectionHelpers.setField(pad, "handler", object : Handler(Looper.getMainLooper()) {
             override fun sendMessageAtTime(msg: Message, uptimeMillis: Long) = true
         })

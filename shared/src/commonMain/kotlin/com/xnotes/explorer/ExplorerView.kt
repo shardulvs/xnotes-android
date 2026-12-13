@@ -1,9 +1,5 @@
 package com.xnotes.explorer
 
-/**
- * How the in-app explorer orders entries. The chosen key sorts within each group (folders first,
- * then files); [ExplorerView.descending] flips the direction.
- */
 enum class ExplorerSortKey(val id: String) {
     NAME("name"),
     MODIFIED("modified"),
@@ -15,7 +11,6 @@ enum class ExplorerSortKey(val id: String) {
     }
 }
 
-/** The explorer's ways of laying out a folder. */
 enum class ExplorerLayout(val id: String) {
     GRID("grid"),
     GALLERY("gallery"),
@@ -28,7 +23,6 @@ enum class ExplorerLayout(val id: String) {
     }
 }
 
-/** How big the explorer draws its tiles; each step is fewer, larger columns. */
 enum class TileSize(val id: String) {
     S("s"),
     M("m"),
@@ -40,7 +34,6 @@ enum class TileSize(val id: String) {
     }
 }
 
-/** A tile's thumbnail: the top of the first page, cropped square, or the whole first page. */
 enum class ThumbShape(val id: String) {
     TOP("top"),
     PAGE("page");
@@ -50,7 +43,6 @@ enum class ThumbShape(val id: String) {
     }
 }
 
-/** What the explorer puts its items under a heading by. */
 enum class GroupBy(val id: String) {
     NONE("none"),
     DATE("date"),
@@ -62,7 +54,6 @@ enum class GroupBy(val id: String) {
     }
 }
 
-/** Where folders go among the files: in their own row above them, sorted in with them, or left out. */
 enum class FolderPlacement(val id: String) {
     TOP("top"),
     MIXED("mixed"),
@@ -73,7 +64,6 @@ enum class FolderPlacement(val id: String) {
     }
 }
 
-/** Everything the View options popover sets for a folder. Loading is forgiving: anything missing takes its default. */
 data class ExplorerView(
     val layout: ExplorerLayout = ExplorerLayout.GRID,
     val tileSize: TileSize = TileSize.M,
@@ -87,9 +77,7 @@ data class ExplorerView(
     val sortKey: ExplorerSortKey = ExplorerSortKey.MODIFIED,
     val descending: Boolean = true,
     val folders: FolderPlacement = FolderPlacement.TOP,
-    /** List rows without thumbnails, so more fit on screen. */
     val compactRows: Boolean = false,
-    /** The Timeline places files on the day they were created, or else the day they were last saved. */
     val timelineByCreated: Boolean = true,
 ) {
     companion object

@@ -32,7 +32,6 @@ class AffineTest {
         val fixed = t.apply(c)
         assertEquals(c.x, fixed.x, 1e-9)
         assertEquals(c.y, fixed.y, 1e-9)
-        // +x maps to +y (downward = clockwise in screen space) about the origin.
         val r = Affine.rotateAbout(Pt.ZERO, PI / 2).apply(Pt(1.0, 0.0))
         assertEquals(0.0, r.x, 1e-9)
         assertEquals(1.0, r.y, 1e-9)
@@ -48,7 +47,7 @@ class AffineTest {
 
     @Test fun scaleAlongAxesUniformMatchesScaleAbout() {
         val anchor = Pt(5.0, 7.0)
-        val along = Affine.scaleAlongAxes(anchor, 0.9, 2.0, 2.0) // a uniform scale is rotation-invariant
+        val along = Affine.scaleAlongAxes(anchor, 0.9, 2.0, 2.0)
         val about = Affine.scaleAbout(anchor, 2.0, 2.0)
         val p = Pt(11.0, 3.0)
         assertEquals(about.apply(p).x, along.apply(p).x, 1e-9)
@@ -60,7 +59,7 @@ class AffineTest {
         val t = Affine.scaleAlongAxes(anchor, 1.1, 2.0, 3.0)
         assertEquals(anchor.x, t.apply(anchor).x, 1e-9)
         assertEquals(anchor.y, t.apply(anchor).y, 1e-9)
-        assertEquals(6.0, t.determinant, 1e-9) // det = sx*sy regardless of axis angle
+        assertEquals(6.0, t.determinant, 1e-9)
         assertEquals(Math.sqrt(6.0), t.linearScale, 1e-9)
     }
 

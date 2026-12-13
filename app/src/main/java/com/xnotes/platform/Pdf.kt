@@ -57,7 +57,6 @@ import java.io.OutputStream
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** Turns a loaded [PdfSource] into a paged note to annotate (spec 08 §5). */
 object PdfImporter {
     fun import(source: PdfSource, dpi: Int = PageSize.DEFAULT_DPI): Document {
         val doc = Document(dpi = dpi)
@@ -67,11 +66,6 @@ object PdfImporter {
         return doc
     }
 
-    /**
-     * A note page per PDF page sized by [sizes] (width, height pairs in points), showing source
-     * pages from [first] on. A page that doesn't load sizes itself after the page before it,
-     * the first one after [before].
-     */
     fun pages(sizes: FloatArray, first: Int, dpi: Int, before: Page?): List<Page> {
         val out = ArrayList<Page>(sizes.size / 2)
         for (i in 0 until sizes.size / 2) {
@@ -90,52 +84,26 @@ object PdfImporter {
     }
 }
 
-/**
- * Flattens a document into a new PDF (spec 08 §6).
- *
- * The imported PDF background stays **vector** — its pages are copied straight into the output via
- * PdfBox, never rasterized — so a 4 MB source no longer balloons into a 100 MB export. Annotations
- * are drawn on top: ink (the highlighter and translucent ink as transparency groups), shapes and
- * inserted images become real vector/image objects through [PdfBoxRenderer], and the typed flow and
- * text boxes become real, selectable text. Only neon, whose glow is a blur, is rasterized in place,
- * cropped to its own box and drawn at the right z-order.
- *
- * A source page turned by `/Rotate` goes in as it is, with the overlay drawn turned to match
- * ([PageFrame]). If PdfBox cannot parse the source PDF at all we fall back to the framework
- * rasterizer ([exportRasterized]).
- */
 object PdfExporter {
 
-    /**
-     * The flow-text layer of an export: the flow, its layout over the document's pages, and which
-     * of those pages a page of the export is ([indexOf] is null for a page the flow never reached,
-     * or one foreign to the layout). A vector page paints it straight into the PDF renderer, so
-     * it lands as real text; the raster fallbacks paint it into a bitmap canvas.
-     */
     class FlowExport(
         val flow: TextFlow,
         val frame: FlowFrame,
         private val indexOf: (Page) -> Int?,
     ) {
-        /** Paint [page]'s share of the flow, page-local, where it meets [region]; [tagged] splits runs at links. */
         fun paint(page: Page, r: Renderer, region: Rect, tagged: Boolean = false) {
             val i = indexOf(page) ?: return
             FlowPainter.paintPage(r, frame, i, region, if (tagged) breaks else emptyMap())
         }
 
-        /** [page]'s flow extent, or null when there is no flow on it. */
         fun bounds(page: Page): Rect? = indexOf(page)?.let { frame.pageFlowBounds(it) }
 
-        /** The links on [page], line by line. */
         fun links(page: Page): List<PlacedLink> = indexOf(page)?.let { byPage[it] }.orEmpty()
 
-        /** The links in each paragraph. */
         val textLinks: Map<Int, List<TextLink>> by lazy { FlowLinks.find(flow) }
 
-        /** The flow's logical structure, for a tagged export. */
         val structure: FlowStructure.Tree by lazy { FlowStructure.build(flow) }
 
-        /** The headings whose first line is on [page]. */
         fun headings(page: Page): List<Heading> = indexOf(page)?.let { headingsByPage[it] }.orEmpty()
 
         private val headingsByPage: Map<Int, List<Heading>> by lazy { FlowHeadings.find(flow, frame).groupBy { it.page } }
@@ -151,24 +119,10 @@ object PdfExporter {
         }
     }
 
-    /** Write buffer between PdfBox and the output file. */
     private const val WRITE_BUFFER = 1 shl 16
 
-    /** Cap on PdfBox's in-RAM scratch buffers during export; the rest spills to temp files so a large
-     *  source PDF can't exhaust the heap. Small/medium exports stay fully in memory (fast). */
     private const val SCRATCH_MAIN_MEM_BYTES = 32L * 1024 * 1024
 
-    /**
-     * [paperColor] gives each page's paper as it is on screen (e.g. dark-theme `#161616`). It fills a
-     * plain note page whole; an imported PDF page keeps its own background and takes the paper only
-     * where the PDF does not show, in its margins and the room inserted into it.
-     * [onProgress] reports `(pagesDone, totalPages)` (once as `(0, total)` first) and [isCancelled]
-     * is polled per page so a long export can show a dialog and abort before [out] is written. A
-     * plain note is written tagged, titled [title]; a PDF-backed one keeps its source's own make-up.
-     * The source's bookmarks are kept, and [headingBookmarks] adds one per heading of the flow.
-     * [note] is attached to make it an xnotes PDF, its marker left open for [PdfNote.seal] once the
-     * bytes are in a file ([exportWithNote]).
-     */
     fun export(
         context: Context,
         doc: Document,
@@ -211,10 +165,6 @@ object PdfExporter {
         sink.flush()
     }
 
-    /**
-     * [export] as an xnotes PDF: the pages in [to] with [note] inside and the marker stamped. False
-     * when [isCancelled] stopped it. [to] is deleted unless it holds the whole file.
-     */
     fun exportWithNote(
         context: Context,
         doc: Document,
@@ -248,7 +198,6 @@ object PdfExporter {
         }
     }
 
-    /** [exportRasterized] with [note] attached: PdfBox reads the framework's PDF back and writes it out with the note. */
     private fun rasterizedWithNote(
         context: Context,
         doc: Document,
@@ -275,7 +224,6 @@ object PdfExporter {
         }
     }
 
-    /** How a tagged export of [title] reads to a screen reader, in the device's language. */
     internal fun tagSetup(context: Context, title: String): PdfTags.Setup = PdfTags.Setup(
         title = title,
         lang = Locale.getDefault().toLanguageTag().takeIf { it != "und" }.orEmpty(),
@@ -396,7 +344,6 @@ object PdfExporter {
         }
     }
 
-    /** The pages of [out], [doc]'s in order, that show a PDF page with room in it, by their dictionary, with where each was drawn. */
     private fun roomPages(doc: Document, out: PDDocument, frames: Array<PageFrame?>): Map<com.tom_roush.pdfbox.cos.COSDictionary, Pair<Page, PageFrame>> {
         val map = HashMap<com.tom_roush.pdfbox.cos.COSDictionary, Pair<Page, PageFrame>>()
         doc.pages.forEachIndexed { i, page ->
@@ -407,10 +354,6 @@ object PdfExporter {
         return map
     }
 
-    /**
-     * Where the bookmark of each heading on the exported pages opens, in [ctx]'s document, whose
-     * pages are [doc]'s in order and were drawn by [frames]. None unless [on].
-     */
     private fun headingAnchors(doc: Document, flow: FlowExport, ctx: PdfExportContext, frames: Array<PageFrame?>, on: Boolean): List<PdfBookmarks.Anchor> {
         if (!on) return emptyList()
         val out = mutableListOf<PdfBookmarks.Anchor>()
@@ -429,8 +372,6 @@ object PdfExporter {
         return out
     }
 
-    /** True when the note's pages are the source's pages 0..N-1 in order, optionally followed by
-     *  blank note pages: the shape that lets us annotate the source in place. */
     private fun canAnnotateSourceInPlace(doc: Document, srcDoc: PDDocument): Boolean {
         val n = srcDoc.numberOfPages
         if (doc.pages.size < n) return false // a source page was deleted -> rebuild
@@ -443,7 +384,6 @@ object PdfExporter {
         return true
     }
 
-    /** Copy a source page in as vector, then overlay its paper, ruling + annotations; returns where it drew. */
     private fun vectorImportedPage(ctx: PdfExportContext, srcDoc: PDDocument, srcIdx: Int, page: Page, ins: PageInsets, s: Double, paperColor: (Page) -> Rgba, paintRuling: (Page, Renderer) -> Unit, flow: FlowExport): PageFrame {
         val pdfPage = ctx.doc.importPage(srcDoc.getPage(srcIdx))
         ownAnnotations(pdfPage)
@@ -451,25 +391,15 @@ object PdfExporter {
         return annotatePage(ctx, pdfPage, page, ins, s, paperColor, paintRuling, flow)
     }
 
-    /** Turn [pdfPage], a source page in the export, as far past its own /Rotate as the note shows it. */
     private fun turnAsShown(pdfPage: PDPage, page: Page) {
         if (page.pdfTurn != 0) pdfPage.rotation = (pdfPage.rotation + 90 * page.pdfTurn).mod(360)
     }
 
-    /**
-     * Give an imported page an /Annots array of its own. [PDDocument.importPage] copies the page
-     * dictionary shallowly, so two copies of one source page would share it, and an annotation
-     * added to one copy would show on both.
-     */
     private fun ownAnnotations(pdfPage: PDPage) {
         val annots = pdfPage.cosObject.getDictionaryObject(COSName.ANNOTS) as? COSArray ?: return
         pdfPage.cosObject.setItem(COSName.ANNOTS, COSArray().also { it.addAll(annots) })
     }
 
-    /**
-     * Append [page]'s paper round its PDF, its ruling + annotations as a new content stream over an
-     * existing [pdfPage] of the export, then its markups; returns where it drew.
-     */
     internal fun annotatePage(ctx: PdfExportContext, pdfPage: PDPage, page: Page, ins: PageInsets, s: Double, paperColor: (Page) -> Rgba, paintRuling: (Page, Renderer) -> Unit, flow: FlowExport): PageFrame {
         val frame = sourceFrame(pdfPage, s)
         val cover = footprintOf(page, ins)
@@ -493,11 +423,6 @@ object PdfExporter {
         return frame
     }
 
-    /**
-     * Where page space lands on [pdfPage], a source page: its origin is the page's top-left as
-     * displayed, read before the box grows, since the source content keeps its coordinates and the
-     * margins extend the paper around it.
-     */
     private fun sourceFrame(pdfPage: PDPage, s: Double): PageFrame {
         val crop = pdfPage.cropBox
         return PageFrame.of(
@@ -507,7 +432,6 @@ object PdfExporter {
         )
     }
 
-    /** Grow an imported page's boxes out to [cover], its paper with the note's margins and the room inserted into it, on the sides they show on. */
     private fun growPageBox(pdfPage: PDPage, frame: PageFrame, cover: Rect, ins: PageInsets, roomy: Boolean = false) {
         if (ins.isZero && !roomy) return
         val box = frame.toUser(cover)
@@ -516,7 +440,6 @@ object PdfExporter {
         pdfPage.cropBox = grown
     }
 
-    /** A note page with no PDF background: blank page filled with the paper colour, then ruling + annotations and markups; returns where it drew. */
     private fun vectorBlankPage(ctx: PdfExportContext, page: Page, ins: PageInsets, s: Double, paperColor: (Page) -> Rgba, paintRuling: (Page, Renderer) -> Unit, flow: FlowExport): PageFrame {
         val wPts = ((ins.left + page.width + ins.right) * s).toFloat().coerceAtLeast(1f)
         val hPts = ((ins.top + page.height + ins.bottom) * s).toFloat().coerceAtLeast(1f)
@@ -537,10 +460,6 @@ object PdfExporter {
         return frame
     }
 
-    /**
-     * Draw a page's ruling (behind ink), the flow text, then its items in z-order, where [frame] puts
-     * them; [cover] is its paper. A PDF page, drawn already, first gets [paper] round it.
-     */
     private fun paintItems(cs: PDPageContentStream, ctx: PdfExportContext, pdfPage: PDPage, page: Page, frame: PageFrame, cover: Rect, paintRuling: (Page, Renderer) -> Unit, flow: FlowExport, paper: Rgba? = null) {
         val renderer = PdfBoxRenderer(cs, ctx, pdfPage, frame.ox, frame.oy, frame.s, frame.turn)
         renderer.beginMark(Mark.Decoration)
@@ -567,7 +486,6 @@ object PdfExporter {
         renderer.endPage()
     }
 
-    /** Fill the paper [page]'s PDF leaves bare, its margins and the room inserted into it, in [color]. */
     private fun fillPaper(r: Renderer, page: Page, cover: Rect, color: Rgba) {
         val strips = Rooms.paper(cover, page.rooms, page.sourceWidth, page.sourceHeight)
         if (strips.isEmpty()) return
@@ -579,15 +497,9 @@ object PdfExporter {
         r.fillPath(path, color, FillRule.NONZERO)
     }
 
-    /** [page]'s whole paper in page space, margins included (negative on a margined edge). */
     private fun footprintOf(page: Page, ins: PageInsets): Rect =
         Rect(-ins.left, -ins.top, ins.left + page.width + ins.right, ins.top + page.height + ins.bottom)
 
-    /**
-     * Wraps [out] and reports write progress as a 0..999 permille of [estTotal] bytes (throttled to
-     * one call per permille step), so a long PdfBox `save` can drive a moving progress bar. Capped at
-     * 999 so it never reads "100%" before the save actually returns. Does not own [out].
-     */
     private class ProgressOutputStream(
         private val out: OutputStream,
         private val estTotal: Long,
@@ -605,10 +517,6 @@ object PdfExporter {
         }
     }
 
-    /**
-     * Original framework-[PdfDocument] path: rasterizes each page (background + items) to a bitmap.
-     * Kept only as a fallback for source PDFs PdfBox can't parse.
-     */
     private fun exportRasterized(
         doc: Document,
         source: PdfSource?,

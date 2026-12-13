@@ -11,7 +11,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Formulas a typesetter is still setting elsewhere: the room held for them, and what lands after. */
 class FlowPendingMathTest {
 
     private val ts = FakeAsyncTypesetter()
@@ -38,7 +37,6 @@ class FlowPendingMathTest {
         assertTrue(seg.pending)
         val guess = seg.box!!
         assertTrue(guess.width > 0.0)
-        // The caret steps over it whole, as it will over the formula.
         val line = frame.pages[0].lines.single()
         assertEquals(guess.width, line.xs.last() - line.xs.first(), 1e-9)
     }

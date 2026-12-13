@@ -60,7 +60,6 @@ import java.util.zip.DeflaterOutputStream
 import java.util.zip.ZipFile
 import kotlin.concurrent.thread
 
-/** Opt-in host I/O benchmark. Run only in the ignored, identically instrumented source archives. */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest=Config.NONE,sdk=[35])
 class NativeStorageBenchmarkTest {

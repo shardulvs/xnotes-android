@@ -1,6 +1,5 @@
 package com.xnotes.core.util
 
-/** Orders names as people read them: case-insensitive, with runs of digits compared as numbers ("Week 9" before "Week 10"). */
 object NaturalOrder : Comparator<String> {
     override fun compare(a: String, b: String): Int {
         var i = 0

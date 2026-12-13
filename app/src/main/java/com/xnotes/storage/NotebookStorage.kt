@@ -14,7 +14,6 @@ import java.io.File
 import java.util.zip.ZipFile
 import kotlinx.coroutines.ensureActive
 
-/** On-demand, IO-only registration. Never walks storage on startup or a drawing callback. */
 class NotebookStorage internal constructor(private val context:Context,
                                           private val targetOverride:((String)->Target)?=null) {
     internal interface Target {
@@ -30,7 +29,6 @@ class NotebookStorage internal constructor(private val context:Context,
         return if (parsed.scheme == "file") parsed.path?.let(::File) else ownedFile(uri)
     }
 
-    /** Reading identity alone may stop at the first marker on a pipe. */
     fun identity(uri: String, checkActive: () -> Unit = {}): BundleIdentity? =
         metadata(uri, true, checkActive).identity
 
@@ -93,7 +91,6 @@ class NotebookStorage internal constructor(private val context:Context,
         }
         return Metadata(id, anchored, pdf)
     }
-    /** Native bundle publication and recovery must never replace an original PDF. */
     private fun checkBundleName(name: String?) {
         if (name?.endsWith(".pdf", ignoreCase = true) == true)
             error(StorageText.t(StorageMsg.NATIVE_CREATION_TARGET_INVALID))
@@ -126,7 +123,6 @@ class NotebookStorage internal constructor(private val context:Context,
         identity.pdfResource?.let { id -> if(registry.resource(id)!=null) pdfResources.pin("note:${identity.documentId}",pdfResources.references("note:${identity.documentId}")+id) }
         identity
     }
-    /** Pin a verified immutable original before removing its embedded copy. Never re-encode ink. */
     private fun compactPdf(uri: String, identity: BundleIdentity): BundleIdentity {
         val resources = pdfResources
         if (identity.externalPdf) {
@@ -185,7 +181,6 @@ class NotebookStorage internal constructor(private val context:Context,
         } finally { if (local == null) source.delete() }
     }
 
-    /** Consume the completed local candidate or stream it through the provider exactly once. */
     fun writeBundle(uri: String, source: File) {
         val local = ownedFile(uri)
         if (local == null || targetOverride != null) {
@@ -236,7 +231,6 @@ class NotebookStorage internal constructor(private val context:Context,
             } finally { staged.file.delete() }
         } finally { source.delete() }
     }
-    /** Call only on a newly created copy, never the original. */
     fun assignCopy(uri: String) = synchronized(lock) {
         val identity=migrate(uri, copy = true)
         val name=context.contentResolver.query(Uri.parse(uri),arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),null,null,null)?.use { if(it.moveToFirst()) it.getString(0) else "" }.orEmpty()
@@ -244,7 +238,6 @@ class NotebookStorage internal constructor(private val context:Context,
         identity.pdfResource?.let { id -> if(registry.resource(id)!=null) pdfResources.pin("note:${identity.documentId}",setOf(id)) }
         identity
     }
-    /** Explicit user-triggered rediscovery, only inside granted workspace trees, with a bounded scan. */
     suspend fun rediscover(id: String, roots: List<String>): String? {
         require(id.isNotBlank()) { StorageText.t(StorageMsg.SPLIT_MISSING_DOCUMENT_ID) }
         val matches=linkedSetOf<String>()
@@ -302,6 +295,5 @@ class NotebookStorage internal constructor(private val context:Context,
     }
 }
 
-/** ZipFile needs a path to use its ZIP64 central directory reader. Keep the descriptor open. */
 internal fun ParcelFileDescriptor.zipFilePath(): File =
     File(if (File("/proc/self/fd").isDirectory) "/proc/self/fd" else "/dev/fd", fd.toString())

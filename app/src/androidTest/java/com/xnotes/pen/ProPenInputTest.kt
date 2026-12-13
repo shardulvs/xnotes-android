@@ -132,7 +132,6 @@ class ProPenInputTest {
     @Test fun releaseInOtherPaneThenNewPressOnReturnIsNotSwallowed() {
         motion(MotionEvent.ACTION_HOVER_ENTER, 4)
         input.reset()
-        // The other pane observed release; this pane has not seen that sample.
         val returned = event(MotionEvent.ACTION_HOVER_ENTER, 4)
         try { inherit(input, returned, 0); input.motion(returned) } finally { returned.recycle() }
         assertEquals(listOf("undo", "undo"), commands)

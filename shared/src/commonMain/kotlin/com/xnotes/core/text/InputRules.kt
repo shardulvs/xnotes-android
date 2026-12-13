@@ -4,20 +4,10 @@ import com.xnotes.core.history.Command
 import com.xnotes.core.model.Rgba
 import com.xnotes.core.pdf.LinkFinder
 
-/**
- * Markdown shortcuts applied while typing: the markers convert the paragraph and
- * are then deleted, so the flow itself never holds markdown. Detection mirrors
- * [MarkdownParser], so a typed marker lands the same paragraph that pasting it
- * would, and is pure so the caller can flush its typing burst before [apply]
- * mutates anything: the conversion is then its own undo step and one undo puts
- * the markers back as plain text.
- */
 object InputRules {
 
-    /** A rule that matched. Opaque to callers, who only pass it back to [apply]. */
     sealed interface Rule
 
-    /** An applied rule: its command, the caret after it, and the next typing style. */
     class Result(val command: Command?, val caret: FlowPos, val pending: CharStyle? = null)
 
     // Block markers match the whole text before the caret, so they only fire on a
@@ -32,7 +22,6 @@ object InputRules {
     private val RULE = Regex("^ {0,3}([-*_])(?: *\\1){2,} *$")
     private val LINK = Regex("\\[([^\\[\\]]+)]\\(([^()\\s]+)\\)$")
 
-    /** What a marker does to a style; a highlight takes the colour the caller hands over. */
     private enum class Emph(val apply: (CharStyle, Rgba) -> CharStyle) {
         BOLD({ s, _ -> s.copy(bold = true) }),
         ITALIC({ s, _ -> s.copy(italic = true) }),
@@ -41,7 +30,6 @@ object InputRules {
         CODE({ s, _ -> s.copy(code = true) }),
     }
 
-    /** Emphasis markers longest first, so ** is tried before *. */
     private val MARKERS = listOf(
         "**" to Emph.BOLD,
         "__" to Emph.BOLD,
@@ -63,37 +51,24 @@ object InputRules {
 
     private class Inline(val open: Int, val marker: String, val emph: Emph) : Rule
 
-    /** A formula opening at [open]; each of its two markers is [marker] characters long. */
     private class Math(val open: Int, val display: Boolean = false, val marker: Int = if (display) 2 else 1) : Rule
 
     private class Fence(val lang: String) : Rule
 
-    /** `[text](url)` just closed at [open]: [text] links to [uri]. */
     private class LinkUp(val open: Int, val text: String, val uri: String) : Rule
 
-    /** An address typed out over [start, end) gets the link it names. */
     private class AutoLink(val start: Int, val end: Int, val uri: String) : Rule
 
-    /** The shortcode from [start] to the caret just closed: it becomes [emoji]. */
     private class Emoji(val start: Int, val emoji: String) : Rule
 
     private object HRule : Rule
 
-    /** `[!kind] ` typed at the start of a plain quote: the whole quote becomes that callout. */
     private class Callout(val prefix: Int, val kind: CalloutKind) : Rule
 
     private enum class Strip : Rule { BREAK, RULE, CODE, LIST, LIST_EXIT, QUOTE_EXIT, HEADING, QUOTE, INDENT }
 
-    // --- detection ---
-
-    /** Whether [rule] makes something a text box holds: all but code blocks, quotes and callouts. */
     fun fitsBox(rule: Rule): Boolean = rule !is Fence && rule !is Callout && !(rule is Block && rule.quote)
 
-    /**
-     * The rule typing [typed] with the caret now at [pos] triggers, or null. Only
-     * plain typing reaches here: a paste builds its paragraphs through
-     * [MarkdownParser], and a code line takes markers literally.
-     */
     fun forTyped(flow: TextFlow, pos: FlowPos, typed: String): Rule? {
         if (typed.isEmpty() || '\n' in typed) return null
         val para = flow.paragraphs.getOrNull(pos.para) ?: return null
@@ -105,10 +80,6 @@ object InputRules {
         return (if (para.table != null) null else blockRule(para, before)) ?: autoLinkRule(para, before)
     }
 
-    /**
-     * The rule pressing Enter at [pos] triggers, or null. [markdown] off drops the
-     * fence, which is syntax; stepping out of a list is plain list editing and stays.
-     */
     fun forEnter(flow: TextFlow, pos: FlowPos, markdown: Boolean = true): Rule? {
         val para = flow.paragraphs.getOrNull(pos.para) ?: return null
         if (para.table != null) return null
@@ -128,11 +99,6 @@ object InputRules {
         }
     }
 
-    /**
-     * The rule a backspace at the very start of [pos]'s paragraph triggers: strip
-     * one block property (page break, rule, code line, list, heading, quote, then indent) instead of
-     * merging into the line above. Null when the key should just delete.
-     */
     fun forBackspace(flow: TextFlow, pos: FlowPos): Rule? {
         val para = flow.paragraphs.getOrNull(pos.para) ?: return null
         if (para.table != null) return null
@@ -171,7 +137,6 @@ object InputRules {
         return null
     }
 
-    /** Leading whitespace as an indent level (two spaces a step), or null to keep the current one. */
     private fun indentOf(leading: String): Int? =
         if (leading.isEmpty()) null else (leading.replace("\t", "  ").length / 2).coerceAtMost(Paragraph.MAX_INDENT)
 
@@ -191,7 +156,6 @@ object InputRules {
         return null
     }
 
-    /** The `:name:` that just closed, outside code and maths, when it names an emoji. */
     private fun emojiRule(para: Paragraph, before: String): Rule? {
         if (!before.endsWith(":")) return null
         val (start, emoji) = EmojiShortcodes.closedAt(before) ?: return null
@@ -204,7 +168,6 @@ object InputRules {
         return Emoji(start, emoji)
     }
 
-    /** The `[text](url)` that just closed, when the url is an address a link can open. */
     private fun linkRule(before: String): Rule? {
         if (!before.endsWith(")")) return null
         val m = LINK.find(before) ?: return null
@@ -212,10 +175,6 @@ object InputRules {
         return LinkUp(m.range.first, m.groupValues[1], uri)
     }
 
-    /**
-     * The address the space just typed ends, as a link, when it is not one already. Trailing
-     * punctuation stays out of it, so "see www.a.org. " links just the host.
-     */
     private fun autoLinkRule(para: Paragraph, before: String): Rule? {
         val text = before.dropLast(1)
         val l = LinkFinder.find(text).lastOrNull() ?: return null
@@ -229,10 +188,6 @@ object InputRules {
         return AutoLink(l.start, l.end, l.uri)
     }
 
-    /**
-     * The "$...$" that just closed, or null. Doubled markers are tried first, so
-     * "$$x$$" is one display equation and never the inline one hiding inside it.
-     */
     private fun mathRule(before: String): Rule? {
         latexRule(before)?.let { return it }
         if (!before.endsWith("$")) return null
@@ -249,10 +204,6 @@ object InputRules {
         return if (pads(before, open + 1, close)) Math(open) else null
     }
 
-    /**
-     * The "\(...\)" or "\[...\]" that just closed, or null. LaTeX's own
-     * delimiters say maths outright, so unlike a dollar they need no padding rule.
-     */
     private fun latexRule(before: String): Rule? {
         val display = when {
             before.endsWith("\\)") -> false
@@ -265,25 +216,12 @@ object InputRules {
         return Math(open, display, marker = 2)
     }
 
-    /**
-     * Whether the markers around [from], [close) are padded the same on both
-     * sides, which is what tells a formula from a price. "$x$" and "$ x $" are
-     * both somebody writing maths; "$5 and $10" pads only where it closes, which
-     * is somebody writing about money, and the asymmetry is the whole signal.
-     * A span of nothing but spaces is neither.
-     */
     private fun pads(s: String, from: Int, close: Int): Boolean {
         if (from >= close) return false
         if (s[from].isWhitespace() != s[close - 1].isWhitespace()) return false
         return s.substring(from, close).isNotBlank()
     }
 
-    /**
-     * The opening [marker] for a run closing at [close], or null. Emphasis never
-     * opens or closes on whitespace, so arithmetic like "a * b *" is left alone,
-     * and a one-character marker beside its own twin is really half of a
-     * two-character one, so "**bold*" does not fire italic mid-word.
-     */
     private fun findOpen(s: String, close: Int, marker: String): Int? {
         if (close <= 0 || s[close - 1].isWhitespace()) return null
         var i = s.lastIndexOf(marker, close - 1)
@@ -302,9 +240,6 @@ object InputRules {
         return !(marker == "_" && open > 0 && s[open - 1].isLetterOrDigit())
     }
 
-    // --- application ---
-
-    /** Apply [rule], detected at [pos], and return its command, caret and typing style; ==text== takes [highlight]. */
     fun apply(flow: TextFlow, pos: FlowPos, rule: Rule, highlight: Rgba = CharStyle.DEFAULT_HIGHLIGHT): Result = when (rule) {
         is Block -> applyBlock(flow, pos, rule)
         is Inline -> applyInline(flow, pos, rule, highlight)
@@ -372,11 +307,6 @@ object InputRules {
         return Result(ed.combined(cmds), FlowPos(p, end), outside)
     }
 
-    /**
-     * Drop both markers and set what was between them. A display equation alone
-     * on its line draws centred, but the paragraph's own alignment is left as it
-     * was: turning it on here would outlive the equation.
-     */
     private fun applyMath(flow: TextFlow, pos: FlowPos, r: Math): Result {
         val p = pos.para
         val marker = r.marker
@@ -409,7 +339,6 @@ object InputRules {
         return Result(ed.combined(cmds), caret, CharStyle.DEFAULT)
     }
 
-    /** The marker goes and every paragraph of the quote takes one new callout of [r]'s kind. */
     private fun applyCallout(flow: TextFlow, pos: FlowPos, r: Callout): Result {
         val ed = FlowEditor(flow)
         val caret = FlowPos(pos.para, 0)
@@ -425,7 +354,6 @@ object InputRules {
         return Result(ed.combined(cmds), caret)
     }
 
-    /** The brackets and address go, and the text left between them links to it. */
     private fun applyLink(flow: TextFlow, pos: FlowPos, r: LinkUp): Result {
         val p = pos.para
         val ed = FlowEditor(flow)
@@ -439,7 +367,6 @@ object InputRules {
         return Result(ed.combined(cmds), FlowPos(p, end), outside.copy(link = null))
     }
 
-    /** The line becomes a rule and Enter goes on to the line after it, as it would have anyway. */
     private fun applyRule(flow: TextFlow, pos: FlowPos): Result {
         val ed = FlowEditor(flow)
         val start = FlowPos(pos.para, 0)

@@ -13,7 +13,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
-/** Actual Editor on Android; only source compilation has been performed unless the runner is run. */
 class EditorSaveGateDeviceTest : EditorSaveGateContract() {
     override fun runEditorScenario(block: suspend (Editor) -> Unit) = runBlocking {
         val base = PenTestRunner.instance.targetContext

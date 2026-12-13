@@ -37,7 +37,6 @@ object Pdfium {
         }
     }
 
-    /** Reads on demand. The caller keeps the file stable until the document is closed. */
     fun openFile(path: String, password: String? = null): PdfiumDocument? = serialized {
         xn_pdf_open_file(path, password)?.let(::PdfiumDocument)
     }

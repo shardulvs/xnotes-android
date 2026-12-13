@@ -6,7 +6,6 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Actual Android org.json coercion/null contracts; source compilation is not platform execution. */
 class SplitOpenCodecAndroidTest {
     private val mapId="11111111-1111-4111-8111-111111111111"
     private val noteId="22222222-2222-4222-8222-222222222222"

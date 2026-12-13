@@ -11,28 +11,10 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-/**
- * A triangle mesh in content space. Positions are doubles because the canvas is unbounded: a float
- * absolute position has already lost visible precision a million pixels from the origin, and the
- * uploader splits each coordinate into a coarse chunk index plus a small local offset precisely so
- * the GPU never has to hold one. Indices are relative to this mesh's own first vertex.
- */
 class MeshData(
-    /** Interleaved x,y in content space; `positions.size / 2` vertices. */
     val positions: DoubleArray,
-    /**
-     * Interleaved x,y displacement of each vertex from the line it belongs to, zero for a fill.
-     * The renderer uses it to keep a sub-pixel line visible rather than letting it shimmer.
-     */
     val offsets: DoubleArray,
-    /** Triangle list, three indices per triangle, zero-based within this mesh. */
     val indices: IntArray,
-    /**
-     * Packed ARGB per vertex, or null when the whole mesh is one colour and the uploader supplies
-     * it. Set only by a gradient fill, which is per-vertex colour on a subdivided mesh: the vertex
-     * format already carries RGBA and the rasterizer already interpolates it, so a ramp costs
-     * nothing per frame beyond the extra triangles it took to resolve.
-     */
     val colors: IntArray? = null,
 ) {
     val vertexCount: Int get() = positions.size / 2
@@ -44,75 +26,25 @@ class MeshData(
     }
 }
 
-/**
- * Turns a ribbon's points into triangles once, at commit time. Every frame then draws those
- * triangles with the current zoom pushed in as a uniform, so ink is resolution independent: there
- * is no raster to be at the wrong scale, and no blur to resolve when a pinch settles.
- *
- * The silhouette is the paged painter's ([com.xnotes.core.pal.Renderer.fillDiskRibbon]): a brush
- * disc swept down the centreline, each segment the hull of its two end discs. A hull's sides are
- * tangent to both discs, so they lean back where the brush grows and forward where it shrinks. Rails
- * laid square across the centreline miss exactly that lean, which is most of what a calligraphy nib
- * does, and drew its swells thinner and more angular here than on a page.
- *
- * Each hull's straight part is one quad between its four tangent points. Where two meet at a
- * sample their tangent points nearly coincide, so they share one vertex on the disc's rim there,
- * and a smooth stroke costs a quad per segment. Where the edge really kinks, at a turn or where the
- * nib stops widening, each keeps its own and the rim between them is filled. The ends, and a disc
- * that holds its neighbour whole, are drawn as whole discs.
- *
- * Antialiasing comes from multisampling on these triangle edges rather than from coverage computed
- * in a shader, because MSAA is the only one of the two that composes correctly where a stroke
- * overlaps itself: a sample is covered or not, so the same colour written twice is still that
- * colour. That makes the silhouette's fidelity the whole of the quality, which is why the round
- * parts are tessellated to a chord tolerance rather than to a fixed segment count.
- */
 object StrokeTessellator {
 
-    /**
-     * Content-space chord error allowed on a round cap or join. Chosen so a curve stays under half
-     * a device pixel of error at [CanvasViewport.MAX_ZOOM], since geometry is baked once and the
-     * canvas zooms far past what a page ever does.
-     */
     const val DEFAULT_TOLERANCE = 0.5 / CanvasViewport.MAX_ZOOM
 
-    /** Fewest and most segments a full circle is ever cut into. */
     const val MIN_CIRCLE_SEGMENTS = MeshBuilder.MIN_CIRCLE_SEGMENTS
     const val MAX_CIRCLE_SEGMENTS = MeshBuilder.MAX_CIRCLE_SEGMENTS
 
-    /**
-     * Turn angle, in radians, past which a join shows its own disc. Below it the two quads meeting
-     * there share one vertex and cut the rim between them by under half a percent of the radius;
-     * above it the rim is filled. Smoothed handwriting turns a fraction of this per sample.
-     */
     const val JOIN_DISC_ANGLE = 0.18
 
-    /** Edge turn, in radians, past which a join is drawn as the sample's whole disc. */
     private const val WHOLE_DISC_ANGLE = 2.0 * PI / 3.0
 
-    /** Half-widths at or below this contribute nothing and are skipped. */
     private const val MIN_HALF_WIDTH = 1e-6
 
-    /**
-     * [widthScale] narrows the ribbon about its own centreline, which is how neon's white-hot core
-     * is drawn: the same path at a fraction of the width, so it rounds with the body on every pen.
-     */
     fun tessellate(
         g: RibbonPoints,
         tolerance: Double = DEFAULT_TOLERANCE,
         widthScale: Double = 1.0,
     ): MeshData = tessellate(g, 0, g.pointCount, tolerance, widthScale)
 
-    /**
-     * [tessellate] over the [count] points starting at [from]. A stroke still under the pen is
-     * meshed in runs — the settled ones once each, the moving tail every frame — so that what a
-     * frame costs stops growing with the stroke. Consecutive runs are asked to overlap by a point,
-     * which makes the quad bridging them fall to the later run and leaves no gap on the join.
-     *
-     * The discs a run puts at its own two ends are the same discs the sweep would place there, so
-     * they sit inside the ribbon and change nothing about its silhouette. A run reads nothing past
-     * its own points, so a run meshed once stays right however the stroke goes on.
-     */
     fun tessellate(
         g: RibbonPoints,
         from: Int,
@@ -197,15 +129,6 @@ object StrokeTessellator {
         return b.build()
     }
 
-    /**
-     * Where the two quads meeting at sample [k] attach to its disc, and the rim between them.
-     *
-     * A side whose edge turns less than [JOIN_DISC_ANGLE], or by less than [tolerance] of rim, gets
-     * one vertex both quads share, half way round. Otherwise each quad keeps its own tangent point
-     * and the rim between them is filled as one fan. The fan's points all lie on the disc, so it
-     * never paints outside the ink, and from back left round the front to back right it covers the
-     * notch on whichever side the stroke turns away from.
-     */
     private fun join(
         b: MeshBuilder,
         x: Double,
@@ -266,11 +189,9 @@ object StrokeTessellator {
         fan(backR[k])
     }
 
-    /** Whether one vertex can stand for both quads' tangent points on a side whose edge turns [turn]. */
     private fun shares(r: Double, turn: Double, tolerance: Double): Boolean =
         abs(turn) <= JOIN_DISC_ANGLE || r * (1.0 - cos(turn / 2.0)) <= tolerance
 
-    /** The rim points strictly between normal ([nx], [ny]) and that normal turned by [sweep]. */
     private inline fun arc(
         b: MeshBuilder,
         x: Double,
@@ -291,7 +212,6 @@ object StrokeTessellator {
         }
     }
 
-    /** Signed angle from the normal at [a] to the one at [c], both packed x, y in [normals]. */
     private fun turn(normals: DoubleArray, a: Int, c: Int): Double {
         val ax = normals[a]
         val ay = normals[a + 1]
@@ -300,11 +220,9 @@ object StrokeTessellator {
         return atan2(ax * cy - ay * cx, ax * cx + ay * cy)
     }
 
-    /** A vertex on the rim of disc ([x], [y], [r]) along unit normal ([nx], [ny]), carrying its offset. */
     private fun rim(b: MeshBuilder, x: Double, y: Double, r: Double, nx: Double, ny: Double): Int =
         b.vertex(x + r * nx, y + r * ny, r * nx, r * ny)
 
-    /** The rim vertex half way between the normals at [a] and [c] in [normals]. */
     private fun midRim(b: MeshBuilder, x: Double, y: Double, r: Double, normals: DoubleArray, a: Int, c: Int): Int {
         val mx = normals[a] + normals[c]
         val my = normals[a + 1] + normals[c + 1]
@@ -312,14 +230,6 @@ object StrokeTessellator {
         return rim(b, x, y, r, mx / len, my / len)
     }
 
-    /**
-     * The dashed pen: the smoothed centreline cut into on/off runs, each drawn as a constant-width
-     * ribbon with round ends. Same runs, same width and same round caps the paged renderer's dashed
-     * pen paints, so a dashed stroke breaks in the same places on either canvas.
-     *
-     * A stroke too short to have a line is left to [tessellate], which draws it as the dot the paged
-     * painter falls back to.
-     */
     fun tessellateDashed(
         g: RibbonPoints,
         dashLength: Double,
@@ -332,11 +242,6 @@ object StrokeTessellator {
         return tessellateDashed(g, 0, n, dashLength, dashGap, halfWidth, 0.0, tolerance)
     }
 
-    /**
-     * [tessellateDashed] over a run, picking the pattern up [phase] units in. Splitting a dashed
-     * line into runs would otherwise restart its rhythm at every seam; the phase is the arc the
-     * runs before it spent, so the dashes land where an unbroken line would have put them.
-     */
     fun tessellateDashed(
         g: RibbonPoints,
         from: Int,
@@ -358,10 +263,6 @@ object StrokeTessellator {
         return b.build()
     }
 
-    /**
-     * The ribbon at a fraction of its width, built from the centreline and scaled half-widths
-     * rather than from the rails, since the rails only exist at full width.
-     */
     private fun scaledRibbon(g: RibbonPoints, from: Int, count: Int, tolerance: Double, widthScale: Double): MeshData {
         val end = from + count
         val b = MeshBuilder(estimateVertices(count), estimateIndices(count))
@@ -390,7 +291,6 @@ object StrokeTessellator {
         return b.build()
     }
 
-    /** Segments a circle of [radius] needs to stay within [tolerance] of true. */
     fun circleSegments(radius: Double, tolerance: Double): Int =
         MeshBuilder.circleSegments(radius, tolerance)
 

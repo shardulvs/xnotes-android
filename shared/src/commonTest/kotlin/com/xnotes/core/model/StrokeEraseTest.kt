@@ -10,7 +10,6 @@ import com.xnotes.core.testkit.assertSame
 import com.xnotes.core.testkit.assertTrue
 import kotlin.test.Test
 
-/** Area-erase split ([Stroke.erasedBy]): partitioning a stroke's samples around an eraser circle. */
 class StrokeEraseTest {
 
     private fun stroke(vararg pts: Pair<Double, Double>): Stroke =
@@ -18,7 +17,7 @@ class StrokeEraseTest {
 
     @Test fun untouchedReturnsNull() {
         val s = stroke(0.0 to 0.0, 10.0 to 0.0, 20.0 to 0.0)
-        assertNull(s.erasedBy(100.0, 100.0, 5.0)) // far away -> bbox reject -> null
+        assertNull(s.erasedBy(100.0, 100.0, 5.0))
     }
 
     @Test fun emptyStrokeReturnsNull() {
@@ -27,13 +26,12 @@ class StrokeEraseTest {
 
     @Test fun fullCoverReturnsEmpty() {
         val s = stroke(0.0 to 0.0, 1.0 to 0.0, 2.0 to 0.0)
-        val frags = s.erasedBy(1.0, 0.0, 10.0) // every sample inside -> whole-removal signal
+        val frags = s.erasedBy(1.0, 0.0, 10.0)
         assertNotNull(frags)
         assertTrue(frags!!.isEmpty())
     }
 
     @Test fun endTouchTrimsToOneFragment() {
-        // x = 0,10,20,30,40,50; circle at (5,0) r=8 covers samples 0 and 1, the rest survive.
         val s = stroke(0.0 to 0.0, 10.0 to 0.0, 20.0 to 0.0, 30.0 to 0.0, 40.0 to 0.0, 50.0 to 0.0)
         val frags = s.erasedBy(5.0, 0.0, 8.0)!!
         assertEquals(1, frags.size)
@@ -41,23 +39,21 @@ class StrokeEraseTest {
     }
 
     @Test fun midHoleSplitsInTwo() {
-        // circle at (25,0) r=8 covers samples at x=20 and x=30 (indices 2,3) -> two fragments.
         val s = stroke(0.0 to 0.0, 10.0 to 0.0, 20.0 to 0.0, 30.0 to 0.0, 40.0 to 0.0, 50.0 to 0.0)
         val frags = s.erasedBy(25.0, 0.0, 8.0)!!
         assertEquals(2, frags.size)
-        assertEquals(listOf(0.0, 10.0), frags[0].samples.map { it.x }) // order preserved
+        assertEquals(listOf(0.0, 10.0), frags[0].samples.map { it.x })
         assertEquals(listOf(40.0, 50.0), frags[1].samples.map { it.x })
     }
 
     @Test fun multipleHolesProduceThreeFragments() {
-        // A path that crosses the eraser circle (origin, r=5) twice: samples 1 and 4 are inside.
         val s = stroke(
-            10.0 to 0.0,   // out
-            0.0 to 0.0,    // in  (erased)
-            -10.0 to 0.0,  // out
-            -10.0 to 1.0,  // out
-            0.0 to 1.0,    // in  (erased)
-            10.0 to 1.0,   // out
+            10.0 to 0.0,
+            0.0 to 0.0,
+            -10.0 to 0.0,
+            -10.0 to 1.0,
+            0.0 to 1.0,
+            10.0 to 1.0,
         )
         val frags = s.erasedBy(0.0, 0.0, 5.0)!!
         assertEquals(3, frags.size)
@@ -65,7 +61,6 @@ class StrokeEraseTest {
     }
 
     @Test fun singleSurvivingSamplesAreKept() {
-        // Erase the middle of three collinear samples -> two single-sample dots survive (not dropped).
         val s = stroke(0.0 to 0.0, 10.0 to 0.0, 20.0 to 0.0)
         val frags = s.erasedBy(10.0, 0.0, 5.0)!!
         assertEquals(2, frags.size)
@@ -81,29 +76,28 @@ class StrokeEraseTest {
         )
         for (frag in orig.erasedBy(0.0, 0.0, 5.0)!!) {
             assertEquals(Tool.HIGHLIGHTER, frag.tool)
-            assertSame(cfg, frag.config) // same config reference, not a copy
+            assertSame(cfg, frag.config)
             assertEquals(2.5, frag.speedScale, 1e-12)
         }
     }
 
     @Test fun fragmentsAreIndependentCopies() {
         val orig = stroke(0.0 to 0.0, 10.0 to 0.0, 20.0 to 0.0)
-        val frag = orig.erasedBy(0.0, 0.0, 5.0)!!.first() // survivors: x=10,20
+        val frag = orig.erasedBy(0.0, 0.0, 5.0)!!.first()
         val sizeBefore = frag.samples.size
-        orig.setSamples(emptyList()) // mutating the original must not disturb the fragment's copy
+        orig.setSamples(emptyList())
         assertEquals(sizeBefore, frag.samples.size)
         assertEquals(10.0, frag.samples.first().x, 1e-12)
     }
 
     @Test fun agreesWithIntersectsCircle() {
-        // The load-bearing invariant: erasedBy(..) != null  <=>  intersectsCircle(..) == true.
         val s = stroke(0.0 to 0.0, 10.0 to 0.0, 20.0 to 10.0, 30.0 to 10.0)
         val cases = listOf(
-            Triple(5.0, 0.0, 6.0),     // hits sample 0
-            Triple(100.0, 100.0, 5.0), // far miss (bbox reject)
-            Triple(20.0, 10.0, 4.0),   // hits sample 2
-            Triple(15.0, 5.0, 2.0),    // inside bbox but reaches no sample
-            Triple(25.0, 10.0, 50.0),  // covers everything
+            Triple(5.0, 0.0, 6.0),
+            Triple(100.0, 100.0, 5.0),
+            Triple(20.0, 10.0, 4.0),
+            Triple(15.0, 5.0, 2.0),
+            Triple(25.0, 10.0, 50.0),
         )
         for ((cx, cy, r) in cases) {
             assertEquals(

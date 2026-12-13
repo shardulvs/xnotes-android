@@ -23,7 +23,6 @@ internal fun validName(name: String): Boolean = name.isNotBlank() && !name.start
 
 internal fun Path.within(dir: Path) = generateSequence(this) { it.parent }.any { it == dir }
 
-/** Only descendants of a trusted, real root are addressed. Check each component before its children. */
 internal class LibraryFiles(val fs: FileSystem, val root: Path) {
     init { require(root.isAbsolute && root == root.normalized()) }
 
@@ -65,7 +64,6 @@ internal class LibraryFiles(val fs: FileSystem, val root: Path) {
     fun pins() = json(root / SIDECAR / PINS)?.let(SidecarJson::pins).orEmpty()
     fun relative(path: Path) = path.relativeTo(root).segments.joinToString("/")
 
-    /** APFS can resolve different case or Unicode spellings to the same file or ancestor. */
     fun withinEntry(path: Path, ancestor: Path): Boolean {
         if (path.within(ancestor)) return true
         if (checked(ancestor, hidden = true) == null) {
@@ -94,7 +92,6 @@ internal class LibraryFiles(val fs: FileSystem, val root: Path) {
         }
     }
 
-    /** Reserve a new name before rename(2), which otherwise replaces an existing file or empty directory. */
     fun moveNew(source: Path, destination: Path) {
         val sourceInfo = checked(source, hidden = true) ?: refuse(LibraryFailure.NOT_FOUND)
         if (checked(destination, hidden = true) != null) refuse(LibraryFailure.NAME_CONFLICT)
@@ -116,7 +113,6 @@ internal class LibraryFiles(val fs: FileSystem, val root: Path) {
     }
 }
 
-/** Sidecar edits precede the final payload rename. Undo only writes that actually succeeded, in reverse order. */
 internal class LibraryEdit(private val files: LibraryFiles) {
     private val fs = files.fs
     private val undo = mutableListOf<() -> Unit>()

@@ -18,7 +18,6 @@ import okio.Path
 import okio.blackholeSink
 import okio.use
 
-/** A snapshot of the templates offered in a notes folder. Package images stay on disk. */
 class TemplateCatalog(entries: Collection<Entry>) {
     enum class Source { BUILT_IN, BUNDLED, IMPORTED, NOTE }
 
@@ -32,8 +31,6 @@ class TemplateCatalog(entries: Collection<Entry>) {
     fun all(): List<Entry> = byKey.values.toList()
     fun entry(key: String): Entry? = byKey[key]
 
-    /** Packages get a document-owned copy in [assets]. Without a directory, the caller owns the
-     * temporary file returned in doc.templatePackages until the document is saved or discarded. */
     fun embed(doc: Document, key: String?, assets: Path? = KFiles.tempDirectory()): Boolean {
         if (key == null || key == PageTemplates.NONE || PageTemplates.isBuiltIn(key)) return true
         if (key in doc.templates || key in doc.templatePackages) return true
@@ -76,7 +73,6 @@ class TemplateCatalog(entries: Collection<Entry>) {
             return Entry(rulingId ?: keyOf(text), TemplateReader.read(text), text, source)
         }
 
-        /** [knownKey] can be supplied for a previously hashed, immutable bundled package. */
         fun packaged(path: Path, source: Source, knownKey: String? = null): Entry {
             val file = path.asAssetFile()
             val text = TemplatePackage.readJson(file)
@@ -90,7 +86,6 @@ class TemplateCatalog(entries: Collection<Entry>) {
             return plain(bytes.decodeToString(), source, rulingId)
         }
 
-        /** The resource folder has the same layout on both platforms: three rulings and examples/. */
         fun bundled(directory: Path): List<Entry> =
             PageTemplates.BUILT_IN.mapNotNull { id ->
                 runCatching { read(directory / (id + EXT), Source.BUILT_IN, id) }.getOrNull()

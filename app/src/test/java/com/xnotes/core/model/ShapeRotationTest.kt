@@ -24,7 +24,6 @@ class ShapeRotationTest {
         assertEquals("y of $got", want.y, got.y, eps)
     }
 
-    /** Every vertex of [want] matches one of [got], in any order. */
     private fun assertSameCorners(want: List<Pt>, got: List<Pt>) {
         assertEquals(want.size, got.size)
         for (w in want) assertTrue("missing $w in $got", got.any { it.distanceTo(w) < 1e-6 })

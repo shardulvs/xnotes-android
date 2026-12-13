@@ -27,7 +27,7 @@ class NightInkTest {
         assertEquals(listOf(black, white, stored[2], black.copy(a = 83)), stored)
         val day = stored.map { NightInk.displayColor(it, enabled = false) }
         assertEquals(stored, day)
-        assertEquals(white, day[1]) // A separately chosen white is still white.
+        assertEquals(white, day[1])
         assertEquals(black, NightInk.displayColor(black, NightInk.enabled(true, black, pdf = true)))
         assertEquals(black, NightInk.displayColor(black, NightInk.enabled(true, white)))
     }

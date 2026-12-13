@@ -11,21 +11,14 @@ import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** A point a connector can glue to, and the ways out of the shape there (one per edge it sits on). */
 class ConnectionPoint(val at: Pt, val normals: List<Pt>)
 
-/**
- * Everything a kind builds from its box and parameters, in the shape's unturned frame: the paths
- * it draws, where its vertex dots go (none for a smooth shape), where connectors may glue, and
- * where a typed label wraps.
- */
 class ShapeGeometry(
     val paths: List<ShapePath>,
     val corners: List<Pt> = emptyList(),
     val connections: List<ConnectionPoint> = emptyList(),
     val textRect: Rect,
 ) {
-    /** This geometry mirrored by [flip] inside [box]; the text rect moves but stays a rect, so labels read as ever. */
     fun flipped(flip: Flip, box: Rect): ShapeGeometry {
         if (flip == Flip.NONE) return this
         val f = { p: Pt -> flip.map(p, box) }
@@ -38,102 +31,62 @@ class ShapeGeometry(
     }
 }
 
-/**
- * One of a kind's knobs (PowerPoint's yellow adjust handles): where it sits for the given box and
- * parameters, and the knob values a drag of it to a point makes. Both work in the unturned frame;
- * [drag] clamps to what the kind can draw. A knob with [reframe] sizes the shape itself instead:
- * a drag gives the new box, about the same centre, and leaves the knob values alone.
- */
 class KnobDef(
     val position: (box: Rect, adj: DoubleArray, n: Int) -> Pt,
     val drag: (to: Pt, box: Rect, adj: DoubleArray, n: Int) -> DoubleArray,
     val reframe: ((to: Pt, box: Rect) -> Rect)? = null,
 )
 
-/** What a kind builds from beside its box: knob values, a count, a free outline and the line width. */
 class ShapeParams(
     val adj: DoubleArray = DoubleArray(0),
     val n: Int = 0,
-    /** A free kind's outline, normalized to the box; null for every other kind. */
     val path: List<VectorContour>? = null,
-    /** The outline's width, which sizes any arrowheads a kind draws itself. */
     val width: Double = 2.0,
 )
 
-/** What a kind's minus/plus counts, which names it in the picker. */
 enum class CountKind { SIDES, POINTS, TICKS, CELLS }
 
-/**
- * A kind of shape: how it draws inside its box, and what it offers the editor. Every kind lives in
- * [all] and a file names it by [id], so a kind is never renamed. The nine kinds the first versions
- * wrote are [isLegacy]: those readers draw any other id as a rectangle, so the codecs hand them a
- * polygon stand-in instead.
- */
 abstract class ShapeKind internal constructor(val id: String) {
 
-    /** Closed kinds fill and stroke a ring; open kinds are only stroked. */
     abstract val isClosed: Boolean
     val isOpen: Boolean get() = !isClosed
 
-    /** Line and arrow: two endpoints rather than a box. */
     open val isEndpointShape: Boolean get() = false
 
-    /** Polygon, polyline and curve: the outline is stored with the shape rather than built. */
     open val isFree: Boolean get() = false
 
-    /** Whether a selected shape of this kind shows dots its points can be dragged by. */
     open val pointEditable: Boolean get() = true
 
-    /** Whether a shape of this kind takes a typed label: a closed one in its text area, an open one on its line. */
     open val takesLabel: Boolean get() = true
 
-    /** Square and circle: a corner drag keeps them as wide as they are tall. */
     open val keepsAspect: Boolean get() = false
 
-    /** The width-to-height its picker glyph is drawn at. */
     open val iconAspect: Double get() = 1.0
 
-    /** The width-to-height the shape tool's Perfect switch draws it at: square, or its regular form's. */
     open fun perfectAspect(n: Int): Double = 1.0
 
-    /** True when nothing the kind draws reaches outside its box, so the box bounds it. */
     open val staysInBox: Boolean get() = true
 
     open val defaultAdj: DoubleArray get() = NO_ADJ
     open val defaultN: Int get() = 0
 
-    /** The point or side counts a minus/plus may set, for a star or a polygon; null for the rest. */
     open val nRange: IntRange? get() = null
 
-    /** What the minus/plus counts: a polygon's sides, a star's points, an axis's ticks, a grid's cells. */
     open val countKind: CountKind get() = CountKind.SIDES
 
-    /** The heads a new shape of this open kind starts with: an arrow ends in a chevron. */
     open val defaultHeadStart: Head get() = Head.NONE
     open val defaultHeadEnd: Head get() = Head.NONE
 
-    /** The knobs a shape of this kind shows; none for most. */
     open val knobs: List<KnobDef> get() = emptyList()
 
-    /**
-     * The flips a shape of this kind carries: those that change how it draws for some knob or
-     * count. None where it is symmetric both ways, and none for line, arrow and free outlines,
-     * which mirror by moving their own points.
-     */
     open val flips: Flip get() = Flip.XY
 
-    /**
-     * The flips a drag toward the left or upward gives a new shape, its chip being what a drag
-     * down and right draws. Shapes with a natural upright (a heart, a star) keep it.
-     */
     open val dragFlips: Flip get() = flips
 
-    /** Knob value [i] out of [adj], falling back to the default for one a file left out. */
     fun adjOf(adj: DoubleArray, i: Int): Double = adj.getOrNull(i)?.takeIf { it.isFinite() } ?: defaultAdj[i]
 
     val isLegacy: Boolean get() = id in LEGACY_IDS
 
-    /** The kind's geometry inside [box] (the unturned frame). Endpoint kinds draw from their ends instead. */
     abstract fun build(box: Rect, p: ShapeParams): ShapeGeometry
 
     override fun toString(): String = id
@@ -168,16 +121,10 @@ abstract class ShapeKind internal constructor(val id: String) {
         val PIE: ShapeKind = SliceKind("pie", pie = true)
         val ARC: ShapeKind = SliceKind("arc", pie = false)
 
-        /** A label an eraser left behind as drawn text: its letters as filled outlines. */
         val GLYPHS: ShapeKind = GlyphsKind("glyphs")
 
-        /** A dropped colour's area: the rings it fills, never stroked. */
         val FILL: ShapeKind = FillKind("fill")
 
-        /**
-         * Every kind, in a stable order. Lazy, because the page families are objects whose own
-         * kinds initialize this class: whichever loads first, the list is only read once both have.
-         */
         val all: List<ShapeKind> by lazy {
             listOf(
                 LINE, ARROW, RECTANGLE, ELLIPSE, CIRCLE, TRIANGLE, POLYGON, POLYLINE, CURVE,
@@ -188,21 +135,17 @@ abstract class ShapeKind internal constructor(val id: String) {
 
         private val byId: Map<String, ShapeKind> by lazy { all.associateBy { it.id } }
 
-        /** Kinds the shape tool offers; polygon/polyline/curve arrive only from recognition. */
         val DRAW_TOOL_KINDS = listOf(LINE, ARROW, RECTANGLE, ELLIPSE, CIRCLE, TRIANGLE)
 
         fun fromId(id: String?): ShapeKind = fromIdOrNull(id) ?: RECTANGLE
 
-        /** The kind [id] names, or null for one this version does not know. */
         fun fromIdOrNull(id: String?): ShapeKind? = id?.let { byId[it] }
 
-        /** A box's inner area a label wraps in: inset by a little of its shorter side. */
         internal fun inset(box: Rect, frac: Double = 0.06): Rect {
             val d = minOf(box.w, box.h) * frac
             return Rect(box.x + d, box.y + d, (box.w - 2 * d).coerceAtLeast(0.0), (box.h - 2 * d).coerceAtLeast(0.0))
         }
 
-        /** Connection points at a closed polygon's corners and edge middles, with outward normals. */
         internal fun polygonConnections(corners: List<Pt>): List<ConnectionPoint> {
             val n = corners.size
             if (n < 3) return corners.map { ConnectionPoint(it, emptyList()) }
@@ -218,7 +161,6 @@ abstract class ShapeKind internal constructor(val id: String) {
             return out
         }
 
-        /** The unit normal of edge [a]->[b] pointing out of a ring wound with signed [area]. */
         internal fun edgeNormal(a: Pt, b: Pt, area: Double): Pt {
             val dx = b.x - a.x
             val dy = b.y - a.y
@@ -240,7 +182,6 @@ abstract class ShapeKind internal constructor(val id: String) {
     }
 }
 
-/** Line and arrow: drawn from their two ends by [com.xnotes.core.model.ShapeItem], never from a box. */
 private class EndpointKind(id: String, override val defaultHeadEnd: Head) : ShapeKind(id) {
     override val isClosed get() = false
     override val isEndpointShape get() = true
@@ -277,7 +218,6 @@ private class EllipseKind(id: String, override val keepsAspect: Boolean) : Shape
     }
 }
 
-/** Apex on the top edge, at the fraction of its width the one knob sets (the middle by default); base along the bottom. */
 private class TriangleKind(id: String) : ShapeKind(id) {
     override val isClosed get() = true
     override val iconAspect get() = 1.2
@@ -301,7 +241,6 @@ private class TriangleKind(id: String) : ShapeKind(id) {
     }
 }
 
-/** Letter outlines stored like a free outline, filled and never stroked; too many points to drag one by one. */
 private class GlyphsKind(id: String) : ShapeKind(id) {
     override val isClosed get() = true
     override val isFree get() = true
@@ -312,7 +251,6 @@ private class GlyphsKind(id: String) : ShapeKind(id) {
         ShapeGeometry(listOf(ShapePath(FreePath.place(p.path.orEmpty(), box), PathRole.FILL_ONLY, FillRule.NONZERO)), textRect = box)
 }
 
-/** A dropped colour's rings stored like a free outline, filled by parity so holes stay open, and never stroked. */
 private class FillKind(id: String) : ShapeKind(id) {
     override val isClosed get() = true
     override val isFree get() = true
@@ -323,7 +261,6 @@ private class FillKind(id: String) : ShapeKind(id) {
         ShapeGeometry(listOf(ShapePath(FreePath.place(p.path.orEmpty(), box), PathRole.FILL_ONLY, FillRule.EVEN_ODD)), textRect = box)
 }
 
-/** Polygon, polyline, curve: the shape's own stored outline, placed in its box. */
 private class FreeKind(id: String, private val closed: Boolean) : ShapeKind(id) {
     override val isClosed get() = closed
     override val isFree get() = true

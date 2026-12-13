@@ -10,28 +10,11 @@ import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/**
- * Renders a handful of cases whose answers are known, reads the pixels back, and says whether the
- * GPU agreed. Runs once when a context comes up, never per frame.
- *
- * The unit tests cover none of this layer and cannot: there is no GL in a JVM test. So everything
- * from the vertex format through the shaders to the blend equations is verified only by someone
- * looking at the screen, and the failures it hides are not exceptions. A uniform left unset
- * multiplies to zero and the canvas is blank. A factor applied twice puts the halo in the corner.
- * Compositing straight alpha through an intermediate layer scales the colour twice and the halo
- * fades to nothing. Every one of those drew perfectly happily.
- *
- * Each check below is one of those bugs, turned into a question with a numeric answer.
- *
- * It is not a proof. It holds the pipeline to my model of what the pipeline should do, so where the
- * model is wrong the check agrees with the bug. It catches regressions and typos, not design errors.
- */
 class GlSelfCheck {
 
     class Result(val failures: List<String>, val notes: List<String>) {
         val ok: Boolean get() = failures.isEmpty()
 
-        /** One line for the debug readout. */
         val summary: String
             get() = if (ok) "ok${if (notes.isEmpty()) "" else " (${notes.joinToString(", ")})"}"
             else failures.joinToString("; ")
@@ -40,10 +23,8 @@ class GlSelfCheck {
     private val pixels: ByteBuffer =
         ByteBuffer.allocateDirect(SIZE * SIZE * 4).order(ByteOrder.nativeOrder())
 
-    /** The check's own buffer, so a pass that wandered off to a glow buffer can come back. */
     private var framebuffer = 0
 
-    /** Run every check against the live context. Never throws; a broken driver is a Result. */
     fun run(contextGen: Int): Result {
         val startedNs = System.nanoTime()
         val failures = ArrayList<String>()
@@ -121,11 +102,6 @@ class GlSelfCheck {
         return result
     }
 
-    /**
-     * What the driver actually gave us, as opposed to what was asked for. Multisampling is not
-     * checked here: the config chooser walks a ladder down to none on purpose, and the count it
-     * settled on is already on the readout.
-     */
     private fun checkCapabilities(failures: MutableList<String>, notes: MutableList<String>) {
         drainErrors()
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
@@ -140,16 +116,6 @@ class GlSelfCheck {
         drainErrors()?.let { failures += "GL error before the first frame: $it" }
     }
 
-    /**
-     * Does a vertex land where the arithmetic says it lands?
-     *
-     * The quad is placed a million pixels out and straddles a chunk boundary, so the chunk index,
-     * the local offset and the camera's own chunk all have to be handled for it to come out square.
-     * The whole buffer is read back and the covered region compared against [CanvasProjection],
-     * which is the same formula the vertex shader states in GLSL. A factor applied twice halves
-     * that region and moves it into a corner, which is exactly what a halo drifting away from its
-     * stroke looked like.
-     */
     private fun checkProjection(
         ink: InkShader,
         store: GeometryStore,
@@ -197,18 +163,6 @@ class GlSelfCheck {
         store.free(slice)
     }
 
-    /**
-     * Does a known colour survive the shader?
-     *
-     * Three draws: the baked vertex colour, the override neon paints its body with, and the vertex
-     * colour again once the override is cleared. The blank canvas was a uniform that no longer had
-     * an initializer, so every fragment came out transparent black while the geometry, the buffers
-     * and the projection were all perfect.
-     *
-     * The three go into three bands of one buffer and come back in one read. A readback stalls
-     * until the GPU has caught up, which on a tile-based part means resolving the tile, and it is
-     * far and away the most expensive thing here.
-     */
     private fun checkColor(
         ink: InkShader,
         store: GeometryStore,
@@ -242,30 +196,16 @@ class GlSelfCheck {
         store.free(slice)
     }
 
-    /** Restrict drawing to one of the three horizontal bands the colour cases share. */
     private fun scissorBand(index: Int) {
         val height = SIZE / 3
         GLES30.glScissor(0, SIZE - (index + 1) * height, SIZE, height)
     }
 
-    /** The readback row at the middle of band [index]; rows arrive bottom up. */
     private fun bandCentre(index: Int): Int {
         val height = SIZE / 3
         return SIZE - 1 - (index * height + height / 2)
     }
 
-    /**
-     * Does a halo still weigh what it should after the trip through the glow buffers?
-     *
-     * The field is partly covered, and that is the whole test. A halo reaches the composite as
-     * colour already scaled by coverage alongside the coverage itself, which is what premultiplied
-     * means, and the two ways of compositing only part company where coverage is below one. At full
-     * coverage they agree exactly, so a solid field would have passed the bug straight through.
-     *
-     * Straight alpha scales the colour by the coverage a second time. That took a halo at 0.42 down
-     * to roughly a seventh of its weight, once per hop, and read on screen as the halo not being
-     * there at all.
-     */
     private fun checkComposite(
         ink: InkShader,
         glow: GlowShader,
@@ -315,12 +255,9 @@ class GlSelfCheck {
         store.free(slice)
     }
 
-    // --- helpers ---
-
     private fun over(source: Int, backdrop: Int, hiding: Double): Int =
         (source * HALO_ALPHA + backdrop * (1.0 - hiding)).roundToInt().coerceIn(0, 255)
 
-    /** Bind the ink program for a view, leaving whichever buffer the caller chose bound. */
     private fun beginInk(
         ink: InkShader,
         store: GeometryStore,
@@ -341,7 +278,6 @@ class GlSelfCheck {
         store.bindAttributes(ink)
     }
 
-    /** Point drawing back at the check's own 64x64 buffer after a glow pass took it away. */
     private fun bindSelf() {
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, framebuffer)
         GLES30.glViewport(0, 0, SIZE, SIZE)
@@ -357,24 +293,17 @@ class GlSelfCheck {
         GLES30.glReadPixels(0, 0, SIZE, SIZE, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixels)
     }
 
-    /**
-     * A quad far larger than the buffer, so the checks that ask about colour still cover the pixel
-     * they read even when the projection is the thing that is broken. One failure reporting itself
-     * as three is a worse readout than one.
-     */
     private fun fullBuffer(): MeshData {
         val reach = (SIZE * 4).toDouble()
         return quad(-reach, -reach, SIZE + reach, SIZE + reach)
     }
 
-    /** A filled rectangle in content space, with no spine, so the sub-pixel rule leaves it alone. */
     private fun quad(left: Double, top: Double, right: Double, bottom: Double) = MeshData(
         doubleArrayOf(left, top, right, top, right, bottom, left, bottom),
         DoubleArray(8),
         intArrayOf(0, 1, 2, 0, 2, 3),
     )
 
-    /** Read the centre pixel and compare it against what the arithmetic says it should be. */
     private fun compareCentre(
         what: String,
         expected: Rgba,
@@ -385,7 +314,6 @@ class GlSelfCheck {
         compare(what, SIZE / 2, expected, failures, tolerance)
     }
 
-    /** Compare the middle of readback row [row] against [expected]; the pixels are already read. */
     private fun compare(
         what: String,
         row: Int,
@@ -403,7 +331,6 @@ class GlSelfCheck {
         }
     }
 
-    /** Bounding box of anything that is not the clear colour, in device pixels with y down. */
     private fun coveredBox(): IntArray? {
         var minX = SIZE
         var minY = SIZE
@@ -424,7 +351,6 @@ class GlSelfCheck {
         return intArrayOf(minX, minY, maxX, maxY)
     }
 
-    /** True when the box's middle row has a hole in it, which a mishandled chunk would leave. */
     private fun hasGapAcross(box: IntArray): Boolean {
         val row = SIZE - 1 - (box[1] + box[3]) / 2
         if (row !in 0 until SIZE) return false
@@ -440,7 +366,6 @@ class GlSelfCheck {
         return r + g + b > 24
     }
 
-    /** Drain and report any pending GL error, so the next check starts from a clean slate. */
     private fun drainErrors(): String? {
         var seen: String? = null
         var err = GLES30.glGetError()
@@ -454,22 +379,16 @@ class GlSelfCheck {
     companion object {
         private const val TAG = "xnotes.gl"
 
-        /** Edge of the check's own buffer. Small enough to read back in microseconds. */
         private const val SIZE = 64
 
-        /** Device pixels an edge may drift before it counts as misplaced. */
         private const val EDGE_TOLERANCE = 1.0
 
-        /** Eight-bit channels round trip exactly, so anything past this is a real error. */
         private const val COLOR_TOLERANCE = 2
 
-        /** The glow path rounds through three eight-bit buffers and a mediump blur. */
         private const val COMPOSITE_TOLERANCE = 5
 
-        /** The ES 3.0 floor; below it the driver is not the API it claims to be. */
         private const val MIN_TEXTURE_SIZE = 2048
 
-        /** A chunk boundary a long way out, so the split is genuinely exercised. */
         private const val CHUNK_BOUNDARY = 245 * CanvasProjection.CHUNK_SIZE
 
         private const val HALO_ALPHA = 0.42
@@ -478,11 +397,6 @@ class GlSelfCheck {
         private val MARK = Rgba(37, 121, 214, 255)
         private val OVERRIDE = Rgba(214, 87, 37, 255)
 
-        /**
-         * A neon halo at half coverage, as the blur hands it over: the colour already scaled by the
-         * coverage, and the coverage in the alpha. Half rather than full precisely so the two ways
-         * of compositing it disagree.
-         */
         private val HALO_PREMULTIPLIED = Rgba(12, 116, 65, 128)
         private val BACKDROP = Rgba(20, 20, 20, 255)
     }

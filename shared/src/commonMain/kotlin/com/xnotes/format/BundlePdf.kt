@@ -5,7 +5,6 @@ import com.xnotes.core.pal.assetPath
 import com.xnotes.kio.KFiles
 import okio.*
 
-/** Byte-preserving PDF packaging; an independent copy also receives fresh document/page IDs. */
 expect abstract class PdfStreamAdapters()
 
 object BundlePdf : PdfStreamAdapters() {

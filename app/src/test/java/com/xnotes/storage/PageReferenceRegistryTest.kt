@@ -23,7 +23,6 @@ class PageReferenceRegistryTest {
         val context=object:ContextWrapper(RuntimeEnvironment.getApplication()) {override fun getNoBackupFilesDir()=root}
         try {block(context,root)} finally {root.deleteRecursively()}
     }
-    // Historical v1 schema fixture, independent of the new helper's onCreate/onUpgrade.
     private val v1=listOf(
         "CREATE TABLE documents(id TEXT PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL)",
         "CREATE TABLE locations(uri TEXT PRIMARY KEY, location_key TEXT NOT NULL UNIQUE, document_id TEXT NOT NULL REFERENCES documents(id), available INTEGER NOT NULL DEFAULT 1)",

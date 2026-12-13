@@ -130,7 +130,6 @@ class LegacySessionStoreCheckedTest {
             val result=if(isCanvas) canvas.saveChecked(InfiniteDocument(dpi=257),canvasMeta())
                 else note.saveChecked(Document.blank(5),noteMeta())
             assertEquals(LegacySessionWrite.FAILED,result)
-            // Legacy has two files: publishing the body does not promise sidecar publication.
             if(isCanvas) assertEquals(257,canvas.load()!!.dpi) else assertEquals(5,note.load()!!.document.pages.size)
         }
     }

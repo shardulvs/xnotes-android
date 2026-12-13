@@ -1,16 +1,7 @@
 package com.xnotes.format
 
-
-
-/** Thrown when the stream is not well-formed JSON. */
 class JsonPullException(message: String) : Exception(message)
 
-/**
- * Minimal streaming JSON pull parser (android.util.JsonReader-style API, usable in
- * plain-JVM tests). Exists so a dense note's manifest is decoded token-by-token
- * straight off the zip stream: the old org.json DOM held a boxed wrapper for every
- * number, which cost a 58 MB manifest ~150 MB of heap and tens of seconds to open.
- */
 class JsonPull(private val reader: JsonChars,val strict:Boolean=false,private val tokenLimit:Int=1_048_576) {
 
     constructor(text: String, strict: Boolean = false, tokenLimit: Int = 1_048_576) : this(StringChars(text), strict, tokenLimit)
@@ -22,7 +13,6 @@ class JsonPull(private val reader: JsonChars,val strict:Boolean=false,private va
     private var limit = 0
     private var eof = false
     private var consumedBeforeBuffer=0L
-    /** Consumed UTF-16 units, excluding Reader prefetch; valid across short reads and EOF. */
     val position:Long get()=consumedBeforeBuffer+pos
 
     private var stack = BooleanArray(32) // true = object, false = array
@@ -109,14 +99,6 @@ class JsonPull(private val reader: JsonChars,val strict:Boolean=false,private va
         }
     }
 
-    /**
-     * `buf[from until to]` as a double, or null when that is not a plain fixed-point number this
-     * can read exactly.
-     *
-     * Exactly is the whole point: an integer mantissa under 2^53 and a power of ten up to 1e22 are
-     * both exact doubles, so one IEEE division of the two is correctly rounded, which is the same
-     * double [String.toDouble] returns. Outside that range it declines rather than approximate.
-     */
     private fun fixedPoint(from: Int, to: Int): Double? {
         var i = from
         if (i >= to) return null
@@ -154,17 +136,6 @@ class JsonPull(private val reader: JsonChars,val strict:Boolean=false,private va
         return if (negative) -v else v
     }
 
-    /**
-     * One stroke sample, `[x,y,p]` or `[x,y,p,t]`, into [out], returning how many numbers it held.
-     * Slots that held nothing readable come back as NaN, so the caller can tell an absent channel
-     * from a zero one.
-     *
-     * Its own method for the same reason [JsonWrite.samplePoint] is: samples are nearly all of a
-     * manifest, and reading one through the general token machinery costs about fifteen calls per
-     * point. The fast path takes the whole element in one scan of the buffer, and declines (having
-     * consumed nothing) whenever it is not the plain shape or does not lie whole in the buffer,
-     * leaving the general path below to read it.
-     */
     fun nextSample(out: DoubleArray): Int {
         expect(Token.BEGIN_ARRAY)
         for (i in out.indices) out[i] = Double.NaN
@@ -196,11 +167,6 @@ class JsonPull(private val reader: JsonChars,val strict:Boolean=false,private va
         return n
     }
 
-    /**
-     * `[` number (`,` number)* `]` starting at [pos], read straight into [out]. Returns how many
-     * numbers it read and leaves [pos] past the `]`, or -1 having touched nothing: whitespace,
-     * anything but plain fixed-point numbers, or an element running past what is buffered.
-     */
     private fun scanTuple(out: DoubleArray): Int {
         var i = pos
         if (i >= limit || buf[i] != '[') return -1
@@ -239,7 +205,6 @@ class JsonPull(private val reader: JsonChars,val strict:Boolean=false,private va
         }
     }
 
-    /** Exact schema discriminator; callers can compare without Double rounding or legacy int coercion. */
     fun nextNumberLiteral():String {
         expect(Token.NUMBER)
         val value=scanNumber()
@@ -304,7 +269,6 @@ class JsonPull(private val reader: JsonChars,val strict:Boolean=false,private va
         }
     }
 
-    /** Records that a value began: the enclosing container now needs a ',' before its next entry. */
     private fun startValue() {
         if (depth > 0) {
             had[depth - 1] = true
@@ -374,7 +338,6 @@ class JsonPull(private val reader: JsonChars,val strict:Boolean=false,private va
         else -> throw JsonPullException("Unexpected character '$c'")
     }
 
-    /** Reads a string literal whose opening quote is at [pos]. */
     private fun readStringBody(): String {
         pos++
         sb.setLength(0)
@@ -449,10 +412,8 @@ class JsonPull(private val reader: JsonChars,val strict:Boolean=false,private va
     }
 
     private companion object {
-        /** Largest integer every double can hold exactly, 2^53. */
         private const val MAX_EXACT_MANTISSA = 9007199254740992L
 
-        /** Powers of ten that are themselves exact doubles; past 1e22 they are not. */
         private val POW10 = DoubleArray(23) { "1e$it".toDouble() }
         private val JSON_NUMBER=Regex("-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")
     }

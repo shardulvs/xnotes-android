@@ -21,7 +21,6 @@ import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 import com.xnotes.ui.theme.MinTouchTarget
 
-/** Serializable registry identity, never authority to publish a document or reuse an old owner. */
 internal data class DestinationPickerRequest(val key:String,val kind:String,val name:String,val owner:String="")
 internal data class InterruptedDestination(val request:DestinationPickerRequest,val uri:String)
 
@@ -54,7 +53,6 @@ internal class DestinationPickerState {
 @Composable
 internal fun rememberDestinationPickerState()=rememberSaveable(saver=DestinationPickerState.Saver) {DestinationPickerState()}
 
-/** A missing runtime owner cannot be reconstructed from a filename. Preserve and expose its result. */
 @Composable
 internal fun InterruptedDestinationNotice(state:DestinationPickerState) {
     val result=state.interrupted ?: return

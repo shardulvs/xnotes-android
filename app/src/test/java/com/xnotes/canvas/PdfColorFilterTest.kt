@@ -11,7 +11,6 @@ import org.junit.Test
 
 class PdfColorFilterTest {
 
-    /** Apply a 4x5 ColorMatrix-layout matrix to an rgb triple (alpha assumed 255, no clamping). */
     private fun apply(m: FloatArray, r: Float, g: Float, b: Float): Triple<Float, Float, Float> {
         fun row(i: Int) = m[i * 5] * r + m[i * 5 + 1] * g + m[i * 5 + 2] * b + m[i * 5 + 3] * 255f + m[i * 5 + 4]
         return Triple(row(0), row(1), row(2))
@@ -33,7 +32,6 @@ class PdfColorFilterTest {
     }
 
     @Test fun halfInvertMeetsInTheMiddle() {
-        // CSS invert(50%) maps every channel to 127.5.
         val (r, g, b) = apply(PdfColorFilter.matrix(100, 50, 100, 0), 255f, 0f, 40f)
         assertEquals(127.5f, r, 1e-3f)
         assertEquals(127.5f, g, 1e-3f)
@@ -48,9 +46,9 @@ class PdfColorFilterTest {
     @Test fun contrastPivotsOnMidGrey() {
         val m = PdfColorFilter.matrix(200, 0, 100, 0)
         val (mid, _, _) = apply(m, 127.5f, 127.5f, 127.5f)
-        assertEquals(127.5f, mid, 1e-3f) // mid-grey is the fixed point
+        assertEquals(127.5f, mid, 1e-3f)
         val (r, _, _) = apply(m, 100f, 100f, 100f)
-        assertEquals(72.5f, r, 1e-3f) // (100 - 127.5) * 2 + 127.5
+        assertEquals(72.5f, r, 1e-3f)
     }
 
     @Test fun fullSepiaMatchesTheSpecMatrix() {
@@ -61,7 +59,6 @@ class PdfColorFilterTest {
     }
 
     @Test fun sepiaPastFullKeepsPushingTheTint() {
-        // CSS clamps sepia at 100%; 200% extrapolates the same matrix, so mid-grey goes warmer.
         val (r1, _, b1) = apply(PdfColorFilter.matrix(100, 0, 100, 100), 128f, 128f, 128f)
         val (r2, _, b2) = apply(PdfColorFilter.matrix(100, 0, 100, 200), 128f, 128f, 128f)
         assertTrue(r2 > r1)
@@ -73,7 +70,7 @@ class PdfColorFilterTest {
         val (r, g, b) = apply(m, 200f, 200f, 200f)
         assertEquals(200f, r, 1e-3f)
         assertEquals(200f, g, 1e-3f)
-        assertEquals(0f, b, 1e-3f) // blue channel multiplied by 0
+        assertEquals(0f, b, 1e-3f)
     }
 
     @Test fun multiplyLeavesWhiteAloneAndBlackBlack() {
@@ -81,11 +78,11 @@ class PdfColorFilterTest {
         val (wr, wg, wb) = apply(m, 255f, 255f, 255f)
         assertEquals(255f, wr, 1e-3f)
         assertEquals(230f, wg, 1e-3f)
-        assertEquals(120f, wb, 1e-3f) // white takes the blend colour, like a highlighter on paper
+        assertEquals(120f, wb, 1e-3f)
         val (br, bg, bb) = apply(m, 0f, 0f, 0f)
         assertEquals(0f, br, 1e-3f)
         assertEquals(0f, bg, 1e-3f)
-        assertEquals(0f, bb, 1e-3f) // black ink stays readable
+        assertEquals(0f, bb, 1e-3f)
     }
 
     @Test fun screenIsTheInverseHighlighter() {
@@ -93,15 +90,14 @@ class PdfColorFilterTest {
         val (br, bg, bb) = apply(m, 0f, 0f, 0f)
         assertEquals(40f, br, 1e-3f)
         assertEquals(80f, bg, 1e-3f)
-        assertEquals(160f, bb, 1e-3f) // black takes the blend colour
+        assertEquals(160f, bb, 1e-3f)
         val (wr, wg, wb) = apply(m, 255f, 255f, 255f)
         assertEquals(255f, wr, 1e-3f)
         assertEquals(255f, wg, 1e-3f)
-        assertEquals(255f, wb, 1e-3f) // white is unreachable by SCREEN
+        assertEquals(255f, wb, 1e-3f)
     }
 
     @Test fun screenMatchesTheBlendFormula() {
-        // out = 255 - (255 - in)(255 - c) / 255
         val m = PdfColorFilter.matrix(100, 0, 100, 0, screen = Rgba(64, 64, 64))
         val (r, _, _) = apply(m, 128f, 128f, 128f)
         assertEquals(255f - (255f - 128f) * (255f - 64f) / 255f, r, 1e-3f)
@@ -122,12 +118,10 @@ class PdfColorFilterTest {
     }
 
     @Test fun blendAlphaIsIgnored() {
-        // A blend colour's alpha is meaningless; a translucent white must still read as "off".
         assertTrue(PdfColorFilter.isIdentity(100, 0, 100, 0, multiply = Rgba(255, 255, 255, 7)))
     }
 
     @Test fun multiplyAppliesAfterInvert() {
-        // invert(100%) turns 255 into 0, so a later multiply cannot bring it back.
         val (r, _, _) = apply(
             PdfColorFilter.matrix(100, 100, 100, 0, multiply = Rgba(255, 0, 0)),
             255f, 255f, 255f,
@@ -136,7 +130,6 @@ class PdfColorFilterTest {
     }
 
     @Test fun screenAppliesAfterMultiply() {
-        // Multiply by black kills the page; screen then lifts it to exactly the screen colour.
         val m = PdfColorFilter.matrix(
             100, 0, 100, 0, multiply = Rgba(0, 0, 0), screen = Rgba(30, 60, 90),
         )
@@ -147,7 +140,6 @@ class PdfColorFilterTest {
     }
 
     @Test fun contrastAppliesBeforeInvert() {
-        // contrast(200%) turns 100 into 72.5; invert(100%) then yields 182.5.
         val (r, _, _) = apply(PdfColorFilter.matrix(200, 100, 100, 0), 100f, 100f, 100f)
         assertEquals(182.5f, r, 1e-3f)
     }
@@ -159,7 +151,6 @@ class PdfColorFilterTest {
     }
 
     @Test fun imagesStampRawUnderAnyFilter() {
-        // "Don't filter images" exempts them from the whole chain, not just the invert.
         val inverted = PdfPageFilter.of(100, 100, 100, 0, keepImages = true)
         assertNotNull(inverted.pageMatrix)
         assertTrue(inverted.stampImages)

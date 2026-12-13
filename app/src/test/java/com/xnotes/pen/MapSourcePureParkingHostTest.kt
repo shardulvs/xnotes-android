@@ -23,7 +23,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Actual native owners and input/edit controllers. Pure map navigation never ends their edits. */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest=Config.NONE,sdk=[35])
 class MapSourcePureParkingHostTest {
@@ -62,8 +61,6 @@ class MapSourcePureParkingHostTest {
     @Test fun emptyAndChangedTextDraftsBlockPureParkingAndCancellingOnlyRetiresThatWaiter()=runParkingScenario {f->
         dirtyPanes(f)
         withContext(Dispatchers.Main) {
-            // The preceding real secondary pen stroke owns focus. Settle that intentional
-            // handoff before arming Text, otherwise focusForPenInput copies its Pen tool back.
             f.editor.focusPane(Pane.PRIMARY)
             f.editor.selectTool(Tool.TEXT_BOX)
             parkingPen(f.editor,MotionEvent.ACTION_DOWN,Pt(220.0,220.0))
@@ -82,7 +79,6 @@ class MapSourcePureParkingHostTest {
             withContext(Dispatchers.Main) {
                 assertSame(draft.third,f.editor.controller.activeTextItem());assertTrue(f.editor.controller.isEditingText)
                 assertEquals(draft.first,f.editor.state.document.bodyRevision);assertSame(draft.second,f.editor.history.nextUndo)
-                // The existing explicit/default parking contract still commits the user's text.
                 assertNotNull(f.editor.awaitHostParking())
                 assertFalse(f.editor.controller.isEditingText)
                 assertEquals("keep the unconfirmed native draft",f.editor.state.document.pages.first().items.filterIsInstance<TextItem>().single().text)

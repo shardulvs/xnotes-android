@@ -2,23 +2,6 @@ package com.xnotes.gl
 
 import android.opengl.GLES30
 
-/**
- * Puts the canvas's own pixels underneath the ink already on the front buffer.
- *
- * This is what makes the handover free. While a stroke is live the pad is transparent and the
- * canvas shows through it, so the two layers together are what the eye sees. Hiding the pad then
- * has to be timed against the canvas drawing the committed stroke, and the two are latched
- * independently: one refresh either way is a blink or a doubled antialiased edge.
- *
- * So at pen up the canvas underneath is captured and drawn *below* the ink, in the pad, in one
- * front-buffer present. After that the pad holds what the screen was already showing, opaquely, and
- * the canvas beneath it can change without being seen. Hiding it later shows the same picture on
- * whichever refresh it happens to land.
- *
- * Drawn with the destination over the source, which is the whole trick: the ink is already there
- * at its own coverage and the capture fills in behind it, so an edge at half alpha ends up at half
- * alpha over the page rather than composited twice.
- */
 class GlWetPadCover(contextGen: Int) {
 
     private val program = GlProgram.build(VERTEX_SRC, FRAGMENT_SRC, contextGen)
@@ -27,7 +10,6 @@ class GlWetPadCover(contextGen: Int) {
 
     fun release() = program.release()
 
-    /** Fill the current viewport with [texture], behind whatever is already there. */
     fun drawUnder(texture: Int) {
         program.use()
         GLES30.glEnable(GLES30.GL_BLEND)

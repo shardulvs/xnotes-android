@@ -81,7 +81,6 @@ class CanvasMapCodecTest {
     private fun stroke(vararg s: Sample) =
         Stroke(Tool.PEN, ToolConfig(3.0, true, 0.4, 0.6, Rgba(10, 20, 30, 255)), s.toList())
 
-    /** Two trees with every kind of field set. */
     private fun richState(): MapState {
         val b = StateBuilder()
         val r = b.root("r", Pt(10.5, -20.25), LayoutKind.ORG)
@@ -132,14 +131,11 @@ class CanvasMapCodecTest {
             assertEquals(n.ink.strokes.size, m.ink.strokes.size)
             n.ink.strokes.zip(m.ink.strokes).forEach { (x, y) ->
                 assertEquals(x.samples.size, y.samples.size)
-                // node ink reads back exactly like the same stroke as a plain canvas item
                 val asItem = roundTrip(InfiniteDocument().apply { add(Stroke(x.tool, x.config, x.samples)) }).items.single() as Stroke
                 assertEquals(asItem.config, y.config)
             }
         }
     }
-
-    // ---- format marker ----
 
     @Test fun plainCanvasKeepsThePlainFormatAndNoMapEntry() {
         val bytes = bytesOf(InfiniteDocument())
@@ -157,7 +153,6 @@ class CanvasMapCodecTest {
     }
 
     @Test fun releasedReadersRefuseACanvasWithMaps() {
-        // Release 98 and earlier accept only this exact format string.
         assertFalse(manifestFormat(bytesOf(docWith(richState()))) == "xcanvas")
     }
 
@@ -185,8 +180,6 @@ class CanvasMapCodecTest {
         bundleFormat(ByteArrayInputStream(manifest))
     }
 
-    // ---- round trip ----
-
     @Test fun everyFieldSurvivesARoundTrip() {
         val state = richState()
         val back = roundTrip(docWith(state)).map.state
@@ -198,10 +191,8 @@ class CanvasMapCodecTest {
         val original = state.nodes.getValue(NodeId("a")).ink.strokes.single()
         val once = roundTrip(docWith(state))
         val back = once.map.state.nodes.getValue(NodeId("a")).ink.strokes.single()
-        // exactly as the same stroke comes back as a plain canvas item (same sample encoding)
         val asItem = roundTrip(InfiniteDocument().apply { add(stroke(*original.samples.toTypedArray())) }).items.single() as Stroke
         assertEquals(asItem.samples, back.samples)
-        // and saving again never drifts: no re-encoding on later saves
         val twice = roundTrip(once).map.state.nodes.getValue(NodeId("a")).ink.strokes.single()
         assertEquals(back.samples, twice.samples)
     }
@@ -253,8 +244,6 @@ class CanvasMapCodecTest {
         assertFalse(roundTrip(docWith(richState())).dirty)
     }
 
-    // ---- refusals ----
-
     private fun withMapJson(json: String): ByteArray {
         val e = entries(bytesOf(docWith(richState())))
         e[MapJson.ENTRY] = json.toByteArray()
@@ -304,8 +293,6 @@ class CanvasMapCodecTest {
         e.remove(MapJson.ENTRY)
         assertThrows(XCanvasFormatException::class.java) { read(rezip(e)) }
     }
-
-    // ---- document hook ----
 
     @Test fun mapChangesMarkTheDocumentDirty() {
         val b = StateBuilder()

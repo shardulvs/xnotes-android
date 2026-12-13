@@ -13,10 +13,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.sin
 
-/** A speed stroke works its widths out once, at pen-up, and nothing done to it afterwards reshapes them. */
 class SpeedWidthsTest {
 
-    /** A wide speed stroke drawn live, sample by sample, with its speed swinging and a pause in it. */
     private fun drawn(): Stroke {
         val cfg = ToolDefaults.configFor(Tool.SPEED).copy(baseWidth = 20.0, pressureEnabled = false)
         val s = Stroke(Tool.SPEED, cfg, speedScale = 160.0 / 280.0)
@@ -31,7 +29,6 @@ class SpeedWidthsTest {
         return s
     }
 
-    /** The original's sample index holding the same moment as [piece]'s sample [k]. */
     private fun sameMoment(s: Stroke, piece: Stroke, k: Int): Int =
         (0 until s.sampleCount).first { s.tAt(it) == piece.tAt(k) }
 
@@ -96,7 +93,6 @@ class SpeedWidthsTest {
             for (k in 0..8) w = maxOf(w, kotlin.math.abs(whole.sampleAt(cut + k).widthFactor - y.sampleAt(k).widthFactor))
             return w
         }
-        // Each piece smooths its own centreline from the bridge, so a trace of the cut stays in the blur.
         val stitched = worst(a, b)
         assertTrue("stitched $stitched", stitched < 0.02)
         assertTrue("each piece alone ${worst(alone[0], alone[1])}", worst(alone[0], alone[1]) > 5 * stitched)

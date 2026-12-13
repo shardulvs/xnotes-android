@@ -36,7 +36,7 @@ class ModelItemsTest {
 
     @Test fun strokeEraserCircleUsesRawSamples() {
         val s = horizontalStroke()
-        assertTrue(s.intersectsCircle(20.0, 0.0, 2.0)) // raw sample at (20,0)
+        assertTrue(s.intersectsCircle(20.0, 0.0, 2.0))
         assertFalse(s.intersectsCircle(20.0, 40.0, 2.0))
     }
 
@@ -52,9 +52,6 @@ class ModelItemsTest {
     }
 
     @Test fun everyPenStrokeGetsRoundCapsFromTheSweptDisc() {
-        // Calligraphy ended flat (butt) before; the swept-disc brush stamps a disc at every sample,
-        // so even a previously flat-capped pen now paints round caps/joins (fillCircle) plus the
-        // bridging body (fillPolygon).
         val s = Stroke(Tool.CALLIGRAPHY, ToolDefaults.configFor(Tool.CALLIGRAPHY))
         s.addSample(Sample(0.0, 0.0, 1.0))
         s.addSample(Sample(10.0, 0.0, 1.0))
@@ -78,7 +75,7 @@ class ModelItemsTest {
         val img = ImageItem(ImageData(com.xnotes.core.testkit.asset("test-image"),64, 48), Rect(10.0, 10.0, 64.0, 48.0))
         assertTrue(img.contains(Pt(20.0, 20.0)))
         assertFalse(img.contains(Pt(200.0, 200.0)))
-        assertTrue(img.intersectsCircle(8.0, 12.0, 5.0)) // just left of the rect
+        assertTrue(img.intersectsCircle(8.0, 12.0, 5.0))
         img.translate(5.0, 5.0)
         assertEquals(Rect(15.0, 15.0, 64.0, 48.0), img.geometry().let { (it as RectHandle).rect })
     }
@@ -91,7 +88,6 @@ class ModelItemsTest {
         assertEquals(300.0, t.textRect().w, 1e-9)
         assertEquals(3 * lh, t.textRect().h, 1e-9)
         assertEquals(3 * lh + 2 * TextItem.PAD_Y, t.bounds().h, 1e-9)
-        // Empty text still measures one line tall.
         t.text = ""
         assertEquals(1 * lh, t.textRect().h, 1e-9)
     }
@@ -109,8 +105,8 @@ class ModelItemsTest {
 
     @Test fun unfilledRectangleOnlyHitsOutline() {
         val s = ShapeItem(ShapeKind.RECTANGLE, Pt(0.0, 0.0), Pt(100.0, 60.0), Rgba(0, 0, 0), 3.0, fillRgba = null)
-        assertFalse(s.contains(Pt(50.0, 30.0)))    // interior misses
-        assertTrue(s.contains(Pt(0.0, 30.0)))       // on the left edge
+        assertFalse(s.contains(Pt(50.0, 30.0)))
+        assertTrue(s.contains(Pt(0.0, 30.0)))
     }
 
     @Test fun lineShapeHitTolerance() {

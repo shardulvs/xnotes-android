@@ -16,17 +16,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The paper an export gives a PDF page where its PDF does not show. */
 class PdfExporterPaperTest {
 
     private val paper = Rgba(22, 33, 44, 255)
 
-    // A Letter page at two px a point, so a page px is half a point.
     private val w = 1224.0
     private val h = 1584.0
     private val s = 0.5
 
-    /** [page] exported over a Letter source page: its box, and what it fills in [paper], in user space. */
     private fun exported(page: Page, ins: PageInsets): Pair<PDRectangle, List<Rect>> = PDDocument().use { doc ->
         val pd = PDPage(PDRectangle(612f, 792f))
         doc.addPage(pd)
@@ -39,7 +36,6 @@ class PdfExporterPaperTest {
         pd.mediaBox to fills(pd)
     }
 
-    /** The box of every subpath [pd]'s content fills in [paper]. */
     private fun fills(pd: PDPage): List<Rect> {
         val parser = PDFStreamParser(pd)
         parser.parse()
@@ -90,7 +86,6 @@ class PdfExporterPaperTest {
 
         val (box, filled) = exported(page, PageInsets(0.0, 0.0, 0.0, 0.0))
 
-        // The room runs from 200 pt to 300 pt below the top of a page grown 100 pt downward.
         assertEquals(1, filled.size)
         assertRect(Rect(0.0, 492.0, 612.0, 100.0), filled[0])
         assertEquals(-100f, box.lowerLeftY, 0.01f)
@@ -100,7 +95,6 @@ class PdfExporterPaperTest {
     @Test fun theMarginsOfAPdfPageAreFilledWithPaper() {
         val (box, filled) = exported(Page(w, h, pdfPage = 0), PageInsets(20.0, 30.0, 40.0, 50.0))
 
-        // Everything the page's box grew by, and none of the PDF.
         assertEquals(4, filled.size)
         val grown = Rect(box.lowerLeftX.toDouble(), box.lowerLeftY.toDouble(), box.width.toDouble(), box.height.toDouble())
         assertRect(Rect(-10.0, -25.0, 642.0, 832.0), grown)

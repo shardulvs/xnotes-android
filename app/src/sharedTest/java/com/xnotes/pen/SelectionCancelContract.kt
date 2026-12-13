@@ -41,7 +41,6 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
 
-/** The same public MotionEvent streams run on the host and Android, without a GL surface. */
 abstract class SelectionCancelContract {
     protected abstract fun runOnMain(block: () -> Unit)
 
@@ -65,7 +64,6 @@ abstract class SelectionCancelContract {
 
     private fun image() = ImageItem(ImageData(File("selection-cancel-photo.png"), 10, 10), Rect(100.0, 100.0, 200.0, 120.0))
 
-    // Stroke's opaque undo snapshot has identity equality. Compare the actual immutable values.
     private fun inkGeometry(stroke: Stroke): Any = Triple(stroke.samples.toList(), stroke.config, stroke.cuts.toList())
 
     private fun connector(target: CanvasItem): ConnectorItem {
@@ -242,7 +240,6 @@ abstract class SelectionCancelContract {
         f.downMove(from, to)
         assertNotEquals(before, item.snapshotGeometry())
         assertNotEquals(edgeBefore, edge.snapshotGeometry())
-        // Corner handles keep aspect: derive a point actually inside the result, past the old box.
         val previewBounds = item.bounds()
         val previewOnly = Rect(previewBounds.right - 5.0, previewBounds.bottom - 5.0, 1.0, 1.0)
         assertTrue(previewOnly.left > 300.0 || previewOnly.top > 220.0)
@@ -450,7 +447,6 @@ abstract class SelectionCancelContract {
         val expectedRect = item.rect.translate(200.0, 250.0)
         f.downMove(from, to)
         assertEquals(CanvasPointerMode.MOVE, f.interaction.mode)
-        // The photo is renderer-lifted; its joined connector is previewed in the model.
         assertEquals(before[0], item.snapshotGeometry())
         val shownEdge = edge.snapshotGeometry()
         assertNotEquals(before[1], shownEdge)

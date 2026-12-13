@@ -9,15 +9,8 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/**
- * The callout icons, after GitHub's: an "i" in a circle for a note, a bulb for a
- * tip, a speech bubble for important, a warning triangle and a stop octagon, the
- * last three holding a "!". Drawn from outlines and fills in content px, so they
- * stay vector in an exported PDF and scale with the text.
- */
 object CalloutIcons {
 
-    /** [kind]'s icon in the [s]-sided square at ([x], [y]), in [color]. */
     fun paint(r: Renderer, kind: CalloutKind, x: Double, y: Double, s: Double, color: Rgba) {
         val w = (s / 9.0).coerceAtLeast(1.0)
         val pen = Pen(color, w, cosmetic = false)
@@ -60,7 +53,6 @@ object CalloutIcons {
         }
     }
 
-    /** An exclamation mark: its stroke from [top] down [len], its dot centred at [dot]. */
     private fun bang(r: Renderer, cx: Double, top: Double, len: Double, dot: Double, w: Double, color: Rgba) {
         r.fillRect(Rect(cx - w / 2.0, top, w, len), color)
         r.fillCircle(Pt(cx, dot), w * 0.75, color)

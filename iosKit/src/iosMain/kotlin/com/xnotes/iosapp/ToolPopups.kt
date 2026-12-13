@@ -40,7 +40,6 @@ import com.xnotes.iosapp.ui.theme.ToolbarPalette
 import com.xnotes.iosapp.ui.theme.ToolbarSize
 import kotlin.math.roundToInt
 
-/** A tool button: arms the tool, and a second tap on an armed pen, highlighter or eraser opens its settings, as on Android. */
 @Composable
 internal fun ToolButton(editor: InkEditor, button: ToolbarButton, palette: ToolbarPalette) {
     val tool = checkNotNull(button.tool)
@@ -63,7 +62,6 @@ internal fun SettingsButton(editor: InkEditor, palette: ToolbarPalette) {
     }
 }
 
-/** The five ink swatches; the chosen one wears a ring in its own colour. */
 @Composable
 internal fun InkSwatches(editor: InkEditor, palette: ToolbarPalette) {
     ToolSettings.swatches(editor.dark).forEachIndexed { index, ink ->
@@ -116,7 +114,6 @@ private fun ToolPopupCard(editor: InkEditor, popup: ToolPopup, palette: ToolbarP
     }
 }
 
-/** Opens under its anchor, kept [edge] inside the window. */
 private class BelowAnchor(private val edge: Int) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) =
         IntOffset(anchorBounds.left.coerceAtMost(windowSize.width - popupContentSize.width - edge).coerceAtLeast(edge), anchorBounds.bottom)

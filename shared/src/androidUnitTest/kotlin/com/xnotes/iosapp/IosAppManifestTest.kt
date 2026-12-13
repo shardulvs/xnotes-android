@@ -5,10 +5,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/**
- * iPadOS app manifest contract: the iPad app's Info.plist
- * and project settings carry the decisions in the migration plan. Plain-text checks so they run on the JVM.
- */
 class IosAppManifestTest {
 
     private val repo: File = generateSequence(File("").absoluteFile) { it.parentFile }
@@ -33,7 +29,6 @@ class IosAppManifestTest {
     fun theAppIsNamedXNotesAndRunsOnIPadOnly() {
         assertEquals("XNotes", stringKey("CFBundleDisplayName"))
         assertTrue(Regex("PRODUCT_BUNDLE_IDENTIFIER = \"?com\\.xnotes\\.ipad\"?;").containsMatchIn(project))
-        // Device family 2 is iPad; 1 would add iPhone.
         val families = Regex("TARGETED_DEVICE_FAMILY = \"?([0-9,]+)\"?;").findAll(project).map { it.groupValues[1] }.toSet()
         assertEquals(setOf("2"), families)
     }
@@ -54,7 +49,6 @@ class IosAppManifestTest {
 
     @Test
     fun noSigningTeamOrSecretIsCommitted() {
-        // A free Apple ID's team id is personal; signing is chosen locally in Xcode, not committed.
         assertTrue(Regex("DEVELOPMENT_TEAM = \"?\"?;").containsMatchIn(project) || "DEVELOPMENT_TEAM" !in project)
     }
 }

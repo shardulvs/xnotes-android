@@ -1,10 +1,5 @@
 package com.xnotes.core.pdf
 
-/**
- * Builds a [PageText] laid out the way PDFium reads a simple page: each [line] in fixed cells, a
- * generated CR LF between lines unless the line before ends in a hyphen, and `␣` in a line's text
- * standing for a space PDFium generated, which has no box.
- */
 class FakePageText(private val cell: Float = 6f, private val height: Float = 12f) {
     private val codepoints = ArrayList<Int>()
     private val boxes = ArrayList<Float>()
@@ -15,12 +10,6 @@ class FakePageText(private val cell: Float = 6f, private val height: Float = 12f
     private var layout = 0
     private var hyphenEnded = false
 
-    /**
-     * A line of [text] whose first cell's top-left corner is at ([x], [y]), the whole line turned
-     * clockwise about that corner by [angle], a quarter turn. [hyphen] makes its last character a
-     * line-end hyphen. A [vertical] line runs down like one turned by 90 but keeps its glyphs
-     * upright, as CJK set in columns does.
-     */
     fun line(
         text: String, x: Float, y: Float, angle: Int = 0, hyphen: Boolean = false, vertical: Boolean = false,
     ): FakePageText {
@@ -54,7 +43,6 @@ class FakePageText(private val cell: Float = 6f, private val height: Float = 12f
         angles.toFloatArray().takeIf { a -> a.any { it != 0f } },
     )
 
-    /** Characters PDFium infers sit at a point: the pen, where the character before ends. */
     private fun add(codepoint: Int, box: FloatArray?, flag: Int) {
         codepoints += codepoint
         boxes.addAll((box ?: floatArrayOf(pen[0], pen[1], pen[0], pen[1])).toList())
@@ -62,7 +50,6 @@ class FakePageText(private val cell: Float = 6f, private val height: Float = 12f
         angles += angle.toFloat()
     }
 
-    /** The point (u, v) of the unturned line, from its corner ([x], [y]), turned as the line runs. */
     private fun turn(x: Float, y: Float, u: Float, v: Float): FloatArray = when (layout) {
         90 -> floatArrayOf(x - v, y + u)
         180 -> floatArrayOf(x - u, y - v)
@@ -71,7 +58,6 @@ class FakePageText(private val cell: Float = 6f, private val height: Float = 12f
     }
 
     private companion object {
-        /** Where the baseline sits down a cell. */
         const val BASELINE = 0.8f
     }
 }

@@ -32,45 +32,28 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
-/**
- * Highlighters are composited live over the finished page each frame (so their MULTIPLY
- * blend darkens against paper, PDF background and ink alike), never baked into the
- * transparent ink cache that sits above the background — see [CanvasView]. All other
- * ink is cached.
- */
 internal fun CanvasItem.isHighlighterInk(): Boolean = this is Stroke && this.tool == Tool.HIGHLIGHTER
 
-/** A completed band. An empty user-layer band owns no surface. Main thread only once published. */
 class Band(val surface: RasterSurface?) {
-    /** Out of date: drawn until the rebuild asked for lands, never taken as built. */
     var stale = false
 
-    /** A background band's last markup edit held (see [CanvasState.rebakeBackground]). */
     var seq: Int = 0
 }
 
-/**
- * A page layer as cached: the [grid] its raster is cut on, for the footprint and resolution the page
- * had when it was begun, and the bands of it rasterized so far. A margin edit or a zoom gives the
- * page another grid, so a new layer is begun, and this one is drawn where that has nothing yet.
- */
 class PageLayer(val grid: BandGrid) {
     val bands = arrayOfNulls<Band>(grid.count)
 
-    /** For each band, the frame that last wanted it built (see [CanvasState.prefetchAndPrune]). */
     val wantedAt = IntArray(grid.count)
     val cover: Rect get() = grid.cover
     val res: Double get() = grid.res
 
     fun built(): Int = bands.count { it != null }
 
-    /** Give band [k]'s pixels back, if it is built: it has left the caches. */
     fun free(k: Int) {
         bands[k]?.surface?.recycle()
         bands[k] = null
     }
 
-    /** [free] every band: the layer has left the caches. */
     fun free() {
         for (k in bands.indices) free(k)
     }
@@ -82,11 +65,6 @@ class PageLayer(val grid: BandGrid) {
     }
 }
 
-/**
- * A cached highlighter ribbon: its opaque bitmap, the resolution + geometry + opaque colour it
- * was built from (any of which changing rebuilds it), and the page-local content rect it covers
- * (where the frame blits it). See [CanvasState.highlighterCacheFor].
- */
 class HighlighterCacheEntry(
     val surface: RasterSurface,
     val res: Double,
@@ -96,15 +74,6 @@ class HighlighterCacheEntry(
     val cuts: List<com.xnotes.core.model.CutEdge> = emptyList(),
 )
 
-/**
- * Room being opened or closed on [page], drawn before the page's caches hold it. While the pen drags
- * ([live]) the page is untouched, and its layout and drawing take the room on; once the edit is
- * made, the caches built before it are drawn the same way until their rebuilds land. Page space
- * throughout, down the page or across it when [sideways]: what lies before [split] stays, what lay
- * from [resume] on shows [shift] further along, and room opened between them is paper. [anchored]
- * stays put across the cut and is drawn live, [fills] under the ink and the rest over it. [cover]
- * is the footprint the old caches were built for.
- */
 class RoomView(
     val page: Page,
     val sideways: Boolean,
@@ -114,52 +83,26 @@ class RoomView(
     val anchored: List<CanvasItem>,
     val cover: Rect,
     val live: Boolean = true,
-    /** The colour room opening here takes, or null for the page's own. */
     val color: Rgba? = null,
 ) {
-    /** Anchored items drawn under the ink: dropped colour, which lies under the lines it fills. */
     val fills: List<CanvasItem> get() = anchored.filter { it is com.xnotes.core.model.ShapeItem && it.isFill }
 
-    /** Anchored items drawn over the ink. */
     val over: List<CanvasItem> get() = anchored.filter { !(it is com.xnotes.core.model.ShapeItem && it.isFill) }
 }
 
-/** How a freshly opened document's initial view is chosen (see [CanvasState.establishInitialView]). */
 sealed class InitialView {
-    /** Fit the page width and start at the first page. */
     object FitWidth : InitialView()
 
-    /**
-     * Reapply a remembered zoom + scroll. With [fitWidth], the view was riding the fit-width
-     * magnet when remembered, so it refits this viewport's width (keeping the same content under
-     * the top edge) instead of reapplying a zoom recorded in a pane of another width.
-     */
     class Restore(val zoom: Double, val scrollX: Double, val scrollY: Double, val fitWidth: Boolean = false) : InitialView()
 }
 
-/**
- * Owns the view-side state of the canvas (spec 05): document layout in content
- * space, the viewport (scroll + zoom), the content<->viewport transforms, page
- * navigation and the per-page raster cache.
- *
- * Pure of any Android View dependency so it can be unit-/instrument-tested; the
- * [CanvasView] drives it.
- */
 class CanvasState(
     var document: Document,
     private val surfaceFactory: SurfaceFactory,
     palette: Palette,
 ) {
-    /** The chrome palette as the theme sets it. */
     var themePalette: Palette = palette
 
-    /**
-     * What the canvas draws with: the theme palette, except that the accent every tool overlay uses
-     * (marquee, lasso, handles, caret, text selection, guides) is turned to black or white so it
-     * contrasts with the page in view. A PDF page stays white in night mode, where a white accent
-     * would vanish on it; a dark page in the light theme gets the opposite. Paper and backdrop are
-     * untouched. Setting it sets the theme palette.
-     */
     var palette: Palette
         get() {
             // Paper can change in place without changing the document, page index or theme.
@@ -199,10 +142,6 @@ class CanvasState(
     var viewportH: Int = 0
     var renderScale: Double = 1.0
 
-    /**
-     * Viewport px a floating toolbar covers along each edge. The pages still run under it, but the
-     * scroll range and the fits only count the clear area inside, so nothing is stuck beneath it.
-     */
     var insetLeft: Double = 0.0
     var insetTop: Double = 0.0
     var insetRight: Double = 0.0
@@ -210,23 +149,16 @@ class CanvasState(
     val clearW: Double get() = viewportW - insetLeft - insetRight
     val clearH: Double get() = viewportH - insetTop - insetBottom
 
-    /** While true the note is only read, so the view leaves out the affordances that edit it. */
     var readOnly: Boolean = false
 
-    /** The view's top or left edge about to move by a docked bar's thickness, so the pages can stay put on screen. */
     private var edgeMove: EdgeMove? = null
 
     private class EdgeMove(val top: Boolean, val px: Double, val at: Long)
 
-    /** The next resize moves the view's top (else its left) edge by about [px]: scroll with it so the pages keep their place. */
     fun expectEdgeMove(top: Boolean, px: Double) {
         edgeMove = EdgeMove(top, px, System.nanoTime() / 1_000_000L)
     }
 
-    /**
-     * A resize from [oldW] x [oldH] to the viewport now: when it is the edge move expected just
-     * before, scroll by the size change so what shows stays where it was. Any other resize drops it.
-     */
     fun followEdgeMove(oldW: Int, oldH: Int) {
         val m = edgeMove ?: return
         edgeMove = null
@@ -237,80 +169,44 @@ class CanvasState(
         if (!m.top && dh == 0 && abs(abs(dw) - m.px) <= EDGE_MOVE_SLOP) scrollX -= dw
     }
 
-    /** The middle of the clear area, where zoom steps anchor. */
     fun clearCenter(): Pt = Pt(insetLeft + clearW / 2.0, insetTop + clearH / 2.0)
 
-    /** User-set zoom limits (preferences); every zoom path clamps into [minZoom]..[maxZoom]. */
     var minZoom: Double = MIN_ZOOM
     var maxZoom: Double = MAX_ZOOM
 
-    /** Bytes the page caches may hold, as the host has it; unset or 0, they are sized from the viewport ([CacheBudget.automatic]). */
     var cacheLimit: (() -> Long)? = null
 
     fun cacheBudget(): Long = cacheLimit?.invoke()?.takeIf { it > 0 } ?: CacheBudget.automatic(viewportW, viewportH)
 
-    /**
-     * Elastic overscroll past the document's **bottom** end (viewport px, already damped). Positive
-     * lifts the whole content up, opening a gap below the last page where the "pull to add page"
-     * affordance is drawn (see [CanvasView]). Purely visual — it never changes [scrollX]/[scrollY] —
-     * and is sprung back to 0 on release by the interaction layer. The interaction layer owns the
-     * gesture; this field just lets [origin] and the draw loop see the live stretch.
-     */
     var overscrollY: Double = 0.0
 
-    /** Device pixels per dp (display density), set by the view. Lets the speed pen
-     *  measure gesture speed in zoom- and device-independent dp (see [InteractionController]). */
     var devicePxPerDp: Double = 1.0
     var pageColorOverride: Rgba? = null
     var didInitialFit: Boolean = false
 
-    /** The view to install on the next layout for a just-opened document (null ⇒ fit width);
-     *  consumed by [establishInitialView] once the viewport is sized. */
     var pendingInitialView: InitialView? = null
 
-    /** Horizontal margin on each side of the page column (0 ⇒ fit-width fills the viewport). */
     var sideMargin: Double = MARGIN
 
-    /** Whether the hairline outline around each page is drawn (a user preference). */
     var pageBorders: Boolean = true
 
-    /** Gap (content px) between pages — inside a spread, between rows, and between paginated
-     *  rows alike — equal to [sideMargin] so spacing always matches the margin preference. */
     val pageGap: Double get() = sideMargin
 
-    /** Margin (content px) above and below the content: [sideMargin] too, so a page is framed evenly. */
     val vertMargin: Double get() = sideMargin
 
-    /** How pages group into layout rows (Single / Double / Cover); see [rowRanges]. */
     var viewingMode: ViewingMode = ViewingMode.SINGLE
 
-    /**
-     * True = continuous vertical scrolling (rows stack top-down). False = paginated: rows
-     * lay out as a horizontal strip, the scroll window is clamped to [currentRow]'s span,
-     * and the interaction layer flips between rows after a deliberate edge swipe.
-     */
     var verticalScroll: Boolean = true
 
-    /** The row the paginated view is on (its scroll window); moved by flips and [goToPage]. */
     var currentRow: Int = 0
 
-    /**
-     * Paginated horizontal drag (viewport px, positive toward the next row).
-     * [origin] moves the current row with the finger; the renderer draws the
-     * adjacent row using [linkedNeighbourOffset] until release settles the transition.
-     */
     var flipOffsetX: Double = 0.0
-    /**
-     * During a linked-page drag, the adjacent row is drawn beside the current row.
-     * This is visual only: hit testing remains limited to [currentRow] until release.
-     */
     fun linkedNeighbourRow(): Int? {
         if (verticalScroll || flipOffsetX == 0.0) return null
         val target = currentRow + if (flipOffsetX > 0.0) 1 else -1
         return target.takeIf { it in rowRanges().indices }
     }
 
-    /** Extra distance required for the adjacent row to enter from beyond the viewport. */
     fun linkedPageTravel(rowIndex: Int): Double {
         val rows = rowRanges()
         if (rows.isEmpty() || rowIndex !in rows.indices) return viewportW.toDouble()
@@ -322,11 +218,6 @@ class CanvasState(
         return kotlin.math.abs(travel)
     }
 
-    /**
-     * Keep at least 100 dp between the two page edges, while ensuring the entering
-     * page starts outside the viewport. The page-to-page gap is measured on screen,
-     * so zoom and panning cannot cause the pages to overlap.
-     */
     fun linkedNeighbourOffset(rowIndex: Int): Pt {
         val rows = rowRanges()
         val current = rowBounds(rows[currentRow.coerceIn(0, rows.lastIndex)])
@@ -346,7 +237,6 @@ class CanvasState(
         )
     }
 
-    /** The scroll Y a turn to [row] lands at: where the row rests, or the same reading height between two tall pages. */
     private fun flipLandingScrollY(row: Int): Double {
         val rows = rowRanges()
         val before = rowBounds(rows[currentRow.coerceIn(0, rows.lastIndex)])
@@ -359,54 +249,27 @@ class CanvasState(
         return rowClampedScroll(row, scrollX, sy).y
     }
 
-    /** True only while an incoming paginated row or cancelled edge-pull is animating. */
     var pageFlipAnimating: Boolean = false
 
-    /**
-     * Whole-file clockwise page rotation (0/90/180/270), applied by the view: pages lay
-     * out with their rotated footprints ([displayW]/[displayH]) and their page-space
-     * content is painted through [applyPageTransform]. Model/page space never rotates —
-     * caches, items and hit geometry stay in page space and map through
-     * [toPageSpace]/[fromPageSpace] at the display boundary.
-     */
     var rotationDeg: Int = 0
 
-    /**
-     * [page]'s resolved margins in content px (page override -> document -> none). A margin grows
-     * the paper *outside* the page's content box without moving anything on it, so page space keeps
-     * its coordinates and simply starts negative on a margined edge — see [footprint].
-     */
     fun insets(page: Page): PageInsets = page.insets(document)
 
-    /** Page width including its margins (unrotated), and room still being dragged open on it. */
     fun outerW(page: Page): Double = insets(page).let { it.left + page.width + it.right } + roomGrowth(page, true)
 
-    /** Page height including its margins (unrotated), and room still being dragged open on it. */
     fun outerH(page: Page): Double = insets(page).let { it.top + page.height + it.bottom } + roomGrowth(page, false)
 
-    /** Room opening or closing under the pen, or waiting for the caches to catch up with one (see [RoomView]). */
     var roomView: RoomView? = null
 
-    /**
-     * Paints, in page space, the paper the old layers of [RoomView.page] leave bare: on a PDF page
-     * the room, ruled like its margins, and on a plain one the page it grew by. Installed by the host,
-     * which holds the templates.
-     */
     var paintRoomPaper: ((view: RoomView, r: Renderer) -> Unit)? = null
 
-    /** How much the room still under the pen adds to [page] along one axis: none once the page itself has it. */
     private fun roomGrowth(page: Page, sideways: Boolean): Double {
         val v = roomView ?: return 0.0
         return if (v.live && v.page === page && v.sideways == sideways) v.shift else 0.0
     }
 
-    /**
-     * The ink layer to draw room [v] through: the one built for the page as it was. Null with none
-     * to draw, and once the page's own layer has every band [seen] (page space) shows.
-     */
     fun roomInk(page: Page, v: RoomView, seen: Rect): PageLayer? = roomLayer(ink, page, v, seen)
 
-    /** [roomInk] for the background layer. */
     fun roomBackground(page: Page, v: RoomView, seen: Rect): PageLayer? =
         if (hasPageBackground(page)) roomLayer(bg, page, v, seen) else null
 
@@ -422,16 +285,10 @@ class CanvasState(
         return true
     }
 
-    /** True when [page]'s own ink layer has a band built. */
     fun hasInkBuilt(page: Page): Boolean = (ink.now[page]?.built() ?: 0) > 0
 
-    /** True when [page]'s own background layer has a band built. */
     fun hasBackgroundBuilt(page: Page): Boolean = hasPageBackground(page) && (bg.now[page]?.built() ?: 0) > 0
 
-    /**
-     * The room [view] drew has been made: keep its old caches showing it until rebuilds that hold it
-     * land, which the changed footprint schedules, and lay the note out round the page as it now is.
-     */
     fun settleRoom(view: RoomView) {
         if (view.page.layers.entries.size > 1) {
             // Only grids of the page immediately before this cut can stand in for its new geometry.
@@ -446,7 +303,6 @@ class CanvasState(
         relayout()
     }
 
-    /** [page] as the room under the pen shows it: grown or shrunk by it, its rooms as the edit will leave them. */
     fun shownPage(page: Page): Page {
         val v = roomView ?: return page
         if (!v.live || v.page !== page || v.shift == 0.0) return page
@@ -461,7 +317,6 @@ class CanvasState(
         ).also { it.cover = page.cover }
     }
 
-    /** Fill [page]'s paper over [pr]: its own colour, then its margins and room in theirs, laid out as [shown]. */
     fun fillPaper(r: Renderer, page: Page, pr: Rect, shown: Page = shownPage(page)) {
         val paper = paperColor(page)
         r.fillRect(pr, paper)
@@ -475,7 +330,6 @@ class CanvasState(
         r.restore()
     }
 
-    /** True once [page]'s caches hold what a settled [roomView] drew wherever it shows, so it can go. */
     fun roomSettled(page: Page): Boolean {
         val v = roomView ?: return true
         val seen = seenOf(page) ?: return true
@@ -488,7 +342,6 @@ class CanvasState(
         return roomInk(page, v, seen) == null && roomBackground(page, v, seen) == null
     }
 
-    /** The part of [page] on screen, in its page space, or null when none of it is. */
     fun seenOf(page: Page): Rect? {
         val pr = pageRects.getOrNull(indexOfPage[page] ?: return null) ?: return null
         val visible = visibleContentRect()
@@ -496,19 +349,15 @@ class CanvasState(
         return displayRectToPage(page, visible.translate(-pr.left, -pr.top))
     }
 
-    /** The whole paper in page space, margins included: the rect every page-space painter fills. */
     fun footprint(page: Page): Rect {
         val i = insets(page)
         return Rect(-i.left, -i.top, i.left + page.width + i.right, i.top + page.height + i.bottom)
     }
 
-    /** On-screen (display) width of [page]'s footprint under the current rotation. */
     fun displayW(page: Page): Double = if (rotationDeg == 90 || rotationDeg == 270) outerH(page) else outerW(page)
 
-    /** On-screen (display) height of [page]'s footprint under the current rotation. */
     fun displayH(page: Page): Double = if (rotationDeg == 90 || rotationDeg == 270) outerW(page) else outerH(page)
 
-    /** Map a page-local display point (relative to the page rect's top-left) into page space. */
     fun displayToPage(page: Page, p: Pt): Pt {
         val i = insets(page)
         val q = when (rotationDeg) {
@@ -520,7 +369,6 @@ class CanvasState(
         return if (i.isZero) q else Pt(q.x - i.left, q.y - i.top)
     }
 
-    /** Map a page-space point into page-local display coordinates. */
     fun pageToDisplay(page: Page, p: Pt): Pt {
         val i = insets(page)
         val q = if (i.isZero) p else Pt(p.x + i.left, p.y + i.top)
@@ -532,32 +380,26 @@ class CanvasState(
         }
     }
 
-    /** Map a page-local display rect into page space (axis-aligned; corners re-normalize). */
     fun displayRectToPage(page: Page, r: Rect): Rect =
         Rect.fromPoints(displayToPage(page, Pt(r.left, r.top)), displayToPage(page, Pt(r.right, r.bottom)))
 
-    /** A content-space point mapped into page [i]'s page space. */
     fun toPageSpace(i: Int, content: Pt): Pt {
         val pr = pageRects[i]
         return displayToPage(document.pages[i], Pt(content.x - pr.left, content.y - pr.top))
     }
 
-    /** A page-space point of page [i] mapped into content space. */
     fun fromPageSpace(i: Int, p: Pt): Pt {
         val pr = pageRects[i]
         val d = pageToDisplay(document.pages[i], p)
         return Pt(pr.left + d.x, pr.top + d.y)
     }
 
-    /** An axis-aligned content rect mapped into page [i]'s page space (re-normalized). */
     fun toPageSpaceRect(i: Int, r: Rect): Rect =
         Rect.fromPoints(toPageSpace(i, Pt(r.left, r.top)), toPageSpace(i, Pt(r.right, r.bottom)))
 
-    /** An axis-aligned page-space rect of page [i] mapped into content space (re-normalized). */
     fun fromPageSpaceRect(i: Int, r: Rect): Rect =
         Rect.fromPoints(fromPageSpace(i, Pt(r.left, r.top)), fromPageSpace(i, Pt(r.right, r.bottom)))
 
-    /** Rotate a content-space vector (an offset/delta) into page space. */
     fun vectorToPageSpace(v: Pt): Pt = when (rotationDeg) {
         90 -> Pt(v.y, -v.x)
         180 -> Pt(-v.x, -v.y)
@@ -565,11 +407,6 @@ class CanvasState(
         else -> v
     }
 
-    /**
-     * Take [r] — already translated to a page rect's top-left — into page space: the view rotation,
-     * then the page's margins, so page-space painting lands inside the paper's display footprint.
-     * The inverse of [displayToPage].
-     */
     fun applyPageTransform(r: Renderer, page: Page) {
         when (rotationDeg) {
             90 -> { r.translate(outerH(page), 0.0); r.rotate(90.0) }
@@ -580,7 +417,6 @@ class CanvasState(
         if (!i.isZero) r.translate(i.left, i.top)
     }
 
-    /** [pageToDisplay] as an affine (page space → page-local display coords). */
     private fun displayAffine(page: Page): Affine {
         val rot = when (rotationDeg) {
             90 -> Affine(0.0, 1.0, -1.0, 0.0, outerH(page), 0.0)
@@ -592,7 +428,6 @@ class CanvasState(
         return if (i.isZero) rot else rot.compose(Affine(1.0, 0.0, 0.0, 1.0, i.left, i.top))
     }
 
-    /** [displayToPage] as an affine (page-local display coords → page space). */
     private fun pageAffine(page: Page): Affine {
         val rot = when (rotationDeg) {
             90 -> Affine(0.0, -1.0, 1.0, 0.0, 0.0, outerH(page))
@@ -604,10 +439,6 @@ class CanvasState(
         return if (i.isZero) rot else Affine(1.0, 0.0, 0.0, 1.0, -i.left, -i.top).compose(rot)
     }
 
-    /**
-     * Express a content-space affine [world] in page [i]'s page space, so it can be baked
-     * into item geometry: conjugates by the page's display map (translation + rotation + margins).
-     */
     fun affineToPageSpace(i: Int, world: Affine): Affine {
         val local = world.translatedFrame(pageRects[i].topLeft)
         val page = document.pages[i]
@@ -615,95 +446,38 @@ class CanvasState(
         return pageAffine(page).compose(local.compose(displayAffine(page)))
     }
 
-    /** While true (a pinch that has moved the zoom) caches are blitted stale-scaled
-     *  instead of rebuilt every frame; they rebuild at the final resolution when
-     *  the gesture ends. */
     var zoomingInProgress: Boolean = false
 
-    /** When true, zoom is fixed (pinch pans only, zoom buttons/fit are no-ops). */
     var zoomLocked: Boolean = false
-    /** The View menu toggle: pinches never snap to a fit; vertical scroll lets any page edge reach the clear centre, paginated frees up and down. */
     var freeMovement: Boolean = false
 
-    /**
-     * True while the view is sitting at fit-to-width. Set when a pinch snaps to fit-width (or
-     * [fitWidth]/[resetViewToFitWidth] land there), cleared whenever the zoom moves off it. Drives
-     * [reflowFitWidthForResize] so the page re-fits when the usable width changes (e.g. the sidebar
-     * opens) — independent of [zoomLocked], which only freezes user zoom gestures.
-     */
     var fitWidthActive: Boolean = false
 
-    /** Like [fitWidthActive] but for the paginated fit-to-height magnet ([fitHeightZoom]). */
     var fitHeightActive: Boolean = false
 
-    /** Items excluded from the cache (lifted for selection/editing); set by the interaction layer. */
     var isLiftedItem: (CanvasItem) -> Boolean = { false }
 
-    /**
-     * Optional page-background painter (PDF / template). [region] is the page-local content rect
-     * to render — the whole page for the page cache/thumbnails, or just the visible sub-rect for
-     * the sharp viewport — so the painter can rasterize only that slice at full resolution.
-     */
     var paintPageBackground: ((page: Page, renderer: Renderer, res: Double, region: Rect) -> Unit)? = null
 
-    /**
-     * Optional flow-text painter (the document-wide typed text). It paints onto the
-     * transparent ink layer *before* the page items, so ink annotates over text while
-     * text sits over the page background. [region] is the page-local rect being
-     * painted, like [paintPageBackground]. Runs on cache threads: the installed hook
-     * must read only an immutable published layout snapshot, never the live model.
-     */
     var paintFlow: ((page: Page, renderer: Renderer, region: Rect) -> Unit)? = null
 
-    /**
-     * Optional painter for the flow's formulas, which [paintFlow] leaves out of every cache:
-     * [CanvasView] paints them over the background each frame, so one that finishes setting
-     * appears without its page being rebuilt. Like [paintFlow] it reads only the published layout.
-     */
     var paintMath: ((page: Page, renderer: Renderer, region: Rect) -> Unit)? = null
 
-    /** Optional: queue the formulas of a page about to scroll in, to be drawn at [scale] screen px per page px. */
     var prefetchMath: ((page: Page, scale: Double) -> Unit)? = null
 
-    /**
-     * True while a flow-text caret session is live: screen ink caches build WITHOUT
-     * the flow and [CanvasView] paints it immediate-mode each frame instead, so a
-     * keystroke never waits for a cache rebuild. Session start/end must invalidate
-     * the flow-bearing pages so the layers swap cleanly.
-     */
     var flowLifted: Boolean = false
 
-    /**
-     * Per-page caches, split into two layers so an ink edit never re-rasterizes the
-     * (costly) page background: [ink] holds the transparent **ink** layer (the
-     * strokes/shapes/text), [bg] holds the rendered **background** layer (PDF/template),
-     * which a page without one never gets. Both are blitted — background then ink — over
-     * the paper fill. A layer is cut into bands ([BandGrid]): a long page is never one huge
-     * bitmap, and an edit touches only the bands it lands on. A band that leaves the caches
-     * gives its pixels back at once ([PageLayer.free]) rather than when the collector comes
-     * round, so what is held never runs far past the budget. Main thread only.
-     */
     private class Layers(val bandPx: Int, val gutter: Int, val part: InkPart? = null) {
-        /** The layer each page draws from, at the footprint and resolution it shows at. */
         val now = HashMap<Page, PageLayer>()
 
-        /** The layer a page had before its footprint or resolution moved, drawn where [now] has no band yet. */
         val before = HashMap<Page, PageLayer>()
 
-        /** Bands with a build in flight, so none is queued twice. */
         val pending = HashSet<BandKey>()
 
-        /** Where a band was painted on while its build was in flight, to paint again on what the build brings. */
         val meanwhile = HashMap<BandKey, Rect>()
 
-        /**
-         * Bumped by every invalidation. An in-flight async build captures the value at schedule
-         * time and its result is discarded if the generation has since moved on, so an edit (or
-         * zoom) that lands mid-build never gets overwritten by the stale surface.
-         */
         var gen = 0
 
-        /** Let go of [page]'s layers. */
         fun drop(page: Page) {
             now.remove(page)?.free()
             before.remove(page)?.free()
@@ -736,7 +510,6 @@ class CanvasState(
     private fun heldInkStores(page: Page) =
         if (page.layers.entries.size == 1) listOf(ink) else userStores.values.filter { page in it.now || page in it.before }
 
-    /** An abandoned grid can still have a build in flight. Publication checks the grid's identity. */
     private fun forgetObsoleteInk(page: Page, dropHidden: Boolean) {
         if (page.layers.entries.size > 1) ink.drop(page)
         for (store in userStores.values) {
@@ -746,60 +519,25 @@ class CanvasState(
         }
     }
 
-    /** A band the view wants built: how far it is from the screen (viewport px) and what it costs. */
     private class Want(val store: Layers, val page: Page, val layer: PageLayer, val index: Int, val distance: Double, val bytes: Long)
 
-    /** The bands wanted as of the last frame, nearest first, and the number that marks them in [PageLayer.wantedAt]. */
     private var wanted: List<Want> = emptyList()
     private var stamp = 0
 
-    /** The pages those bands are on: the ones whose ribbons and highlighter bitmaps are kept. */
     private var near: Set<Page> = emptySet()
 
-    /** True while a build ahead of the screen is in flight; they run one at a time, so a band the screen needs never queues behind many. */
     private var prefetching = false
     private var pumping = false
 
-    /** Where each page is in the document, as of the last [relayout]. */
     private val indexOfPage = HashMap<Page, Int>()
 
-    /**
-     * Per-highlighter opaque-ribbon bitmaps. Highlighters can't be baked into the ink layer (they
-     * MULTIPLY against the live page, not the transparent ink layer above it), so the draw loop
-     * composites them every frame — but re-tessellating a self-overlapping ribbon each frame stalls
-     * scrolling. Each entry holds the stroke's ribbon rendered once at full opacity; the frame just
-     * blits it with the stroke's alpha + MULTIPLY (see [highlighterCacheFor] and [CanvasView]). Keyed
-     * by stroke identity (model items compare by identity); rebuilt when the stroke's geometry
-     * instance changes (any edit nulls it), its colour changes, or the resolution moves. Touched on
-     * the main thread only and pruned to the visible pages' highlighters each frame.
-     */
     private val hlCaches = HashMap<Stroke, HighlighterCacheEntry>()
 
-    /**
-     * Pages whose strokes have built ribbon geometry ([Stroke.geometry]), so eviction can walk only
-     * the pages that leave the band instead of the whole document every frame.
-     *
-     * Geometry is only ever built as a side effect of rasterizing a page, so its lifetime tracks the
-     * page cache's: a stroke holds its ribbon exactly while its page holds a raster. Left unbounded
-     * it is the second biggest thing in a dense note (54 MB on a 27-page file, ~30 bytes per sample)
-     * and it never came back, because nothing dropped it on scroll.
-     */
     private val geomPages = HashSet<Page>()
 
-    /**
-     * Off-UI-thread plumbing for the *non-blocking* cache path ([cacheForOrSchedule] /
-     * [backgroundForOrSchedule]). The canvas calls those from `onDraw`; when a freshly
-     * scrolled-in page has no current-resolution cache yet, the heavy rasterization runs
-     * on [runAsync] (a background thread) and the finished surface is published back on
-     * [postToMain], which then asks for a repaint via [onCacheReady]. This keeps the
-     * scroll frame from stalling while a new page is rasterized — the page just appears a
-     * frame or two later. The defaults run inline so unit tests stay synchronous.
-     */
     var runAsync: (work: () -> Unit) -> Unit = { it() }
     var postToMain: (work: () -> Unit) -> Unit = { it() }
     var onCacheReady: (() -> Unit)? = null
-
-    // --- sharp viewport (past the resolution cap) ---
 
     // Two layers, like the page cache, so an erase can clear ink in a region without
     // disturbing the (PDF/paper) background underneath: [base] holds window bg + paper +
@@ -812,21 +550,14 @@ class CanvasState(
         val z: Double,
         val gen: Int,
         val row: Int,
-        /** The last markup edit its base layer holds, like [Band.seq]. */
         val seq: Int,
     )
 
     private var sharpFrame: SharpFrame? = null
     private var pendingSharp = false
 
-    /**
-     * Edits landed while a sharp render was in flight (its item snapshot predates them):
-     * page + page-local dirty rect, replayed onto the fresh frame at publish so ink drawn
-     * (or erased) during the build doesn't vanish (or reappear) when the sharp layer settles.
-     */
     private val pendingSharpEdits = ArrayList<Pair<Page, Rect>>()
 
-    /** Bumped on any content/layout change so a stale sharp viewport is discarded. */
     private var sharpGen = 0
 
     private class SharpPageSnap(
@@ -844,13 +575,6 @@ class CanvasState(
     var contentH: Double = 2 * MARGIN
         private set
 
-    // --- layout ---
-
-    /**
-     * Pages grouped into layout rows by [viewingMode], as consecutive page-index ranges:
-     * Single = one page per row, Double = pairs (1-2, 3-4, …), Cover = the first page
-     * alone, then pairs (2-3, 4-5, …) so facing pages line up like a book.
-     */
     fun rowRanges(): List<IntRange> {
         val n = document.pages.size
         if (n == 0) return emptyList()
@@ -868,7 +592,6 @@ class CanvasState(
         }
     }
 
-    /** The layout row containing [pageIndex]. */
     fun rowOf(pageIndex: Int): IntRange {
         val last = document.pages.lastIndex
         val i = pageIndex.coerceIn(0, last)
@@ -933,20 +656,17 @@ class CanvasState(
         clampScroll()
     }
 
-    /** Index (into [rowRanges]) of the row containing [pageIndex]. */
     fun rowIndexOf(pageIndex: Int): Int {
         val first = rowOf(pageIndex).first
         return rowRanges().indexOfFirst { it.first == first }.coerceAtLeast(0)
     }
 
-    /** The union of a row's page rects (content space). */
     fun rowBounds(row: IntRange): Rect {
         var acc: Rect? = null
         for (i in row) pageRects.getOrNull(i)?.let { acc = acc?.union(it) ?: it }
         return acc ?: Rect(0.0, 0.0, 1.0, 1.0)
     }
 
-    /** The paginated scroll target for [rowIndex]: keep the zoom, land centred if the row fits, else at its top. */
     fun rowTargetScroll(rowIndex: Int): Pt {
         val rows = rowRanges()
         if (rows.isEmpty()) return Pt(0.0, 0.0)
@@ -962,7 +682,6 @@ class CanvasState(
         return Pt(sx, sy)
     }
 
-    /** True when the paginated view rests against its row's [next]-side edge (a flip is armed). */
     fun atRowEdge(next: Boolean): Boolean {
         val rows = rowRanges()
         if (rows.isEmpty()) return false
@@ -973,7 +692,6 @@ class CanvasState(
         return if (next) scrollX >= maxX - 1.0 else scrollX <= minX + 1.0
     }
 
-    /** Re-derive [currentRow] from the scroll position (a restored view / fresh layout). */
     fun syncCurrentRowToScroll() {
         if (verticalScroll) return
         val rows = rowRanges()
@@ -993,8 +711,6 @@ class CanvasState(
         }
         currentRow = best
     }
-
-    // --- transforms ---
 
     fun origin(): Pt {
         val cw = contentW * zoom
@@ -1051,7 +767,6 @@ class CanvasState(
         scrollY = scrollY.coerceIn(minScrollY(), maxScrollY())
     }
 
-    /** ([sx], [sy]) clamped into [rowIndex]'s paginated scroll window, without mutating state. */
     fun rowClampedScroll(rowIndex: Int, sx: Double, sy: Double): Pt {
         val rows = rowRanges()
         if (rows.isEmpty()) return Pt(sx, sy)
@@ -1076,7 +791,6 @@ class CanvasState(
         clampScroll()
     }
 
-    /** Scroll so content rect [c] is on screen, [margin] viewport px clear of the edges and any toolbar; not at all if it is. */
     fun scrollIntoView(c: Rect, margin: Double) {
         val tl = contentToViewport(Pt(c.left, c.top))
         val br = contentToViewport(Pt(c.right, c.bottom))
@@ -1090,24 +804,12 @@ class CanvasState(
         if (dx != 0.0 || dy != 0.0) scrollBy(dx, dy)
     }
 
-    // --- pages & navigation ---
-
-    // --- page style resolution (current page -> document "all pages" -> global default) ---
-
-    /** Resolved paper colour for [page], or null to fall back to the theme paper (see [paperColor]). */
     fun effectivePageColor(page: Page): Rgba? = page.resolvedPageColor(document, pageColorOverride)
 
-    /** Resolved page template key for [page] ([PageTemplates.NONE] when nothing in the chain sets one). */
     fun effectiveTemplate(page: Page): String = page.resolvedTemplate(document)
 
     fun paperColor(page: Page): Rgba = effectivePageColor(page) ?: palette.paper
 
-    /**
-     * The pages the view may draw (and touch). Vertical mode shows everything the viewport
-     * reaches. The paginated view shows exactly one row at any moment: [currentRow]
-     * (zooming out must not creep the neighbouring rows into view). An edge pull just
-     * reveals empty background, never the neighbour.
-     */
     fun drawablePageRange(): IntRange {
         val last = document.pages.lastIndex
         if (verticalScroll) return 0..last
@@ -1116,18 +818,12 @@ class CanvasState(
         return rows[currentRow.coerceIn(0, rows.lastIndex)]
     }
 
-    /** Index of the page whose rect contains a content-space point, or null. Hidden paginated
-     *  neighbours never hit, so ink/erases/taps can't land on a page that isn't shown. */
     fun pageIndexAtContent(p: Pt): Int? {
         val drawable = drawablePageRange()
         for (i in pageRects.indices) if (i in drawable && pageRects[i].contains(p)) return i
         return null
     }
 
-    /**
-     * The page under [content], or the nearest shown one (drags cross the gaps between pages),
-     * with the point in its page space clamped to the page.
-     */
     fun pagePointAt(content: Pt): Pair<Int, Pt>? {
         var pi = pageIndexAtContent(content)
         if (pi == null) {
@@ -1149,8 +845,6 @@ class CanvasState(
         return index to Pt(p.x.coerceIn(0.0, page.width), p.y.coerceIn(0.0, page.height))
     }
 
-    /** The current page (spec 05 §4): contains the viewport vertical centre, biased by half a gap.
-     *  Paginated mode reads it from [currentRow] instead (the page under the viewport centre). */
     fun currentPageIndex(): Int {
         if (pageRects.isEmpty()) return 0
         if (!verticalScroll) {
@@ -1167,24 +861,14 @@ class CanvasState(
         return pageRects.size - 1
     }
 
-    /**
-     * True when the bottom edge of the last page is at or above the viewport's bottom — i.e. the
-     * document's end is genuinely on screen. The pull-past-the-end (add-page) elastic keys off this
-     * rather than inferring "at the end" from a rejected downward scroll, so it can never arm while
-     * there is still document below the fold — even when a transient bad scroll/layout state right
-     * after a document opens would make the bottom scroll clamp fire. Computed through the same
-     * [origin]/transform that draws the frame, so it can never disagree with what the user sees.
-     */
     fun isDocumentEndVisible(): Boolean {
         if (pageRects.isEmpty()) return false
         // The last row's lowest edge is contentH - vertMargin whatever the viewing mode.
         return contentToViewport(Pt(0.0, contentH - vertMargin)).y <= viewportH - insetBottom + 1.0
     }
 
-    /** The first page of the row after the one containing [from] (page-nav stepping). */
     fun nextPageIndex(from: Int): Int = min(rowOf(from).last + 1, document.pages.lastIndex.coerceAtLeast(0))
 
-    /** The first page of the row before the one containing [from] (page-nav stepping). */
     fun prevPageIndex(from: Int): Int = rowOf(max(rowOf(from).first - 1, 0)).first
 
     fun goToPage(index: Int) {
@@ -1215,7 +899,6 @@ class CanvasState(
         clampScroll()
     }
 
-    /** After a relayout, scroll by as much as [page] moved from [was], so it stays where it showed. */
     fun keepPageInPlace(page: Page, was: Rect) {
         val i = document.pages.indexOfFirst { it === page }
         val now = pageRects.getOrNull(i) ?: return
@@ -1225,7 +908,6 @@ class CanvasState(
         clampScroll()
     }
 
-    /** End a paginated turn on [row], at the height the slide showed it at. */
     fun landFlip(row: Int) {
         val rows = rowRanges()
         if (row !in rows.indices) return
@@ -1235,8 +917,6 @@ class CanvasState(
         clampScroll()
         clearSharpViewport()
     }
-
-    // --- zoom ---
 
     fun setZoomAnchored(focusViewport: Pt, newZoom: Double) {
         if (zoomLocked) return
@@ -1252,12 +932,10 @@ class CanvasState(
         clampScroll()
     }
 
-    /** The scroll, zoom and fit magnets at one moment, for [restoreView]. */
     class ViewSnapshot(val zoom: Double, val scrollX: Double, val scrollY: Double, val fitWidth: Boolean, val fitHeight: Boolean)
 
     fun snapshotView(): ViewSnapshot = ViewSnapshot(zoom, scrollX, scrollY, fitWidthActive, fitHeightActive)
 
-    /** Put the view back as [v] found it, rebuilding the page caches if the zoom moved. */
     fun restoreView(v: ViewSnapshot) {
         if (abs(v.zoom - zoom) >= 1e-9) {
             zoom = v.zoom
@@ -1275,8 +953,6 @@ class CanvasState(
         setZoomAnchored(clearCenter(), zoom * factor)
     }
 
-    /** Pull the live zoom back inside [minZoom]..[maxZoom] after the limits changed, anchored at
-     *  the viewport centre. Deliberately ignores the zoom lock: a limit edit must always win. */
     fun clampZoomToLimits() {
         val z = zoom.coerceIn(minZoom, maxZoom)
         if (abs(z - zoom) < 1e-9) return
@@ -1332,10 +1008,6 @@ class CanvasState(
         goToPage(cur)
     }
 
-    // --- fit-to-width snapping (spec 05) ---
-
-    /** The zoom at which the page column exactly fills the viewport width, or 0 if not measurable.
-     *  Paginated mode fits the current row (the strip as a whole is never the fit target). */
     fun fitWidthZoom(): Double {
         if (viewportW == 0) return 0.0
         if (!verticalScroll) {
@@ -1348,8 +1020,6 @@ class CanvasState(
         return (clearW / contentW).coerceIn(minZoom, maxZoom)
     }
 
-    /** The zoom at which the current paginated row (plus the vertical margins) exactly fills
-     *  the viewport height. 0 in vertical mode — the height magnet only exists paginated. */
     fun fitHeightZoom(): Double {
         if (verticalScroll || viewportH == 0) return 0.0
         val rows = rowRanges()
@@ -1358,13 +1028,6 @@ class CanvasState(
         return if (h <= 0.0) 0.0 else (clearH / h).coerceIn(minZoom, maxZoom)
     }
 
-    /**
-     * Live magnetic fit for a pinch: within [SNAP_TO_FIT_WIDTH] of fit-to-width the zoom sticks
-     * to exactly fit-width and sets [fitWidthActive]; in paginated mode fit-to-height is a second
-     * magnet with the same band and feel ([fitHeightZoom] / [fitHeightActive]), the nearer target
-     * winning when both grab. Otherwise [raw] passes through and both flags clear. Returns the
-     * zoom the caller applies; the false→true transition of either flag surfaces the lock hint.
-     */
     fun snapZoomToFit(raw: Double): Double {
         if (freeMovement) { // free movement pinches straight past both magnets
             fitWidthActive = false
@@ -1385,12 +1048,6 @@ class CanvasState(
         }
     }
 
-    /**
-     * Re-fit to the available space after a viewport resize (e.g. the sidebar opened/closed), but
-     * only while [fitWidthActive] (or, paginated, [fitHeightActive]). Deliberately ignores
-     * [zoomLocked]: when the usable space changes, staying fit matters more than holding the
-     * exact zoom number.
-     */
     fun reflowFitWidthForResize() {
         if (contentW <= 0.0 || viewportW == 0) return
         if (fitHeightActive && !verticalScroll) {
@@ -1413,13 +1070,6 @@ class CanvasState(
         clampScroll()
     }
 
-    // --- initial view (on opening a document) ---
-
-    /**
-     * Set zoom + scroll directly when opening a document. Unlike [setZoomAnchored] this
-     * ignores the zoom lock — switching documents isn't a user zoom gesture, and the new
-     * document must land at its own view rather than inherit the previous one's.
-     */
     fun setView(newZoom: Double, sx: Double, sy: Double) {
         zoom = newZoom.coerceIn(minZoom, maxZoom)
         scrollX = sx
@@ -1434,7 +1084,6 @@ class CanvasState(
         clampScroll()
     }
 
-    /** Fit page width and scroll to the first page, ignoring the zoom lock (document open). */
     fun resetViewToFitWidth() {
         if (contentW <= 0.0 || viewportW == 0) return
         currentRow = 0 // paginated fit-width targets the first row
@@ -1445,12 +1094,6 @@ class CanvasState(
         goToPage(0)
     }
 
-    /**
-     * Apply [pendingInitialView] (or fit width when it's null/[InitialView.FitWidth]) once the
-     * viewport is sized, and mark the initial fit done. Called when a document is opened and from
-     * the view's first layout; resets the view explicitly so a previous document's zoom/scroll
-     * (or a stale zoom lock) can never carry over.
-     */
     fun establishInitialView() {
         if (viewportW <= 0 || viewportH <= 0) return
         when (val v = pendingInitialView) {
@@ -1461,12 +1104,6 @@ class CanvasState(
         didInitialFit = true
     }
 
-    /**
-     * Restore a view that was at fit width when remembered: fit this viewport's width and scale
-     * the scroll so the same content stays under the top edge. In a pane of the same width this
-     * is exactly the remembered view; in a narrower or wider one (a split pane after a single-pane
-     * session) the page fills the width instead of sitting at an old zoom pinned to one side.
-     */
     private fun restoreFitWidth(v: InitialView.Restore) {
         val fit = fitWidthZoom()
         if (fit <= 0.0 || v.zoom <= 0.0) return setView(v.zoom, v.scrollX, v.scrollY)
@@ -1476,18 +1113,8 @@ class CanvasState(
         clampScroll()
     }
 
-    // --- page cache ---
-
-    /** The width [page]'s footprint shows at: its height when the view turns it a quarter. */
     private fun across(page: Page): Double = footprint(page).let { if (sidewaysBands) it.h else it.w }
 
-    /**
-     * The finest resolution [page] is cached at: where its row fills the viewport's width. A page
-     * however long is then never wider than the screen in its caches, so what they cost follows the
-     * screens of it held, not its size; zoom past this and the sharp viewport renders what shows.
-     * By footprints, not outer sizes: room still under the pen must not resize the caches it is
-     * drawn through.
-     */
     private fun capRes(page: Page): Double {
         if (viewportW <= 0) return Double.MAX_VALUE
         val pages = document.pages
@@ -1499,19 +1126,12 @@ class CanvasState(
 
     private fun clampedRes(page: Page): Double = min(zoom * renderScale, capRes(page)).coerceAtLeast(0.01)
 
-    /** True when the view shows pages a quarter turned, so their bands are cut across the page. */
     private val sidewaysBands: Boolean get() = rotationDeg == 90 || rotationDeg == 270
 
-    /** Whether this layer is cut for [page]'s footprint and resolution as they now are; any resolution serves a pinch. */
     private fun PageLayer.fits(page: Page): Boolean =
         grid.cover == footprint(page) && grid.sideways == sidewaysBands &&
             (zoomingInProgress || abs(grid.res - clampedRes(page)) < 1e-6)
 
-    /**
-     * [page]'s layer in [store] for the footprint and resolution it shows at. When those have moved
-     * a new layer is begun and the one it had is kept to draw from meanwhile; a size gone back to
-     * finds the layer it left, so a margin slider dragged back shows that page at once.
-     */
     private fun layerFor(store: Layers, page: Page): PageLayer {
         val now = store.now[page]
         if (now != null && now.fits(page)) return now
@@ -1532,11 +1152,6 @@ class CanvasState(
         return PageLayer(grid).also { store.now[page] = it }
     }
 
-    /**
-     * The layer of [store] to draw [page] from, if one built for its footprint has a band. A stale
-     * *resolution* is still blitted (scaled) so a pinch never flashes, but a stale *footprint* is
-     * not: stretching a whole page while a margin slider is dragged reads far worse than bare paper.
-     */
     private fun drawable(store: Layers, page: Page): PageLayer? {
         val f = footprint(page)
         val now = store.now[page]
@@ -1544,13 +1159,11 @@ class CanvasState(
         return store.before[page]?.takeIf { it.cover == f && it.grid.sideways == sidewaysBands }
     }
 
-    /** Ask for every band of [page]'s layer in [store] that is missing or out of date. */
     private fun request(store: Layers, page: Page) {
         val layer = layerFor(store, page)
         for (k in layer.bands.indices) if (layer.bands[k]?.stale != false) schedule(store, page, layer, k)
     }
 
-    /** [page]'s whole ink layer, rasterizing on the calling thread every band it lacks. */
     fun cacheFor(page: Page): PageLayer {
         val layer = layerFor(ink, page)
         for (k in layer.bands.indices) {
@@ -1561,17 +1174,11 @@ class CanvasState(
         return layer
     }
 
-    /**
-     * Like [cacheFor] but never rasterizes on the calling (UI) thread: asks for the bands [page]'s
-     * ink lacks on [runAsync] and returns the layer to blit meanwhile (see [drawable]), or null, in
-     * which case the caller draws bare paper until a build lands.
-     */
     fun cacheForOrSchedule(page: Page): PageLayer? {
         request(ink, page)
         return drawable(ink, page)
     }
 
-    /** Rasterize band [k] of [layer] off the calling thread, unless a build of that band of [page] is in flight. */
     private fun schedule(store: Layers, page: Page, layer: PageLayer, k: Int, ahead: Boolean = false) {
         val key = BandKey(page, k)
         if (key in store.pending) return
@@ -1627,7 +1234,6 @@ class CanvasState(
         return page.layers.entries.size > 1 && order(page).layers[part.layerId]?.parts?.contains(part) == true && !isPastResolutionCap()
     }
 
-    /** Start the build of the nearest wanted band that lacks one, if none ahead of the screen is in flight. */
     private fun pump() {
         if (pumping) return
         pumping = true
@@ -1645,13 +1251,8 @@ class CanvasState(
         }
     }
 
-    /** A page's cached ink either side of its typed text (see [PageLayers]). */
     private class InkItems(val under: List<CanvasItem>, val over: List<CanvasItem>)
 
-    /**
-     * The ink a playback fades, read by every painter of a page, off the main thread too; immutable
-     * and swapped whole. Whoever changes it repaints what changed: a fade baked into a cache stays.
-     */
     @Volatile
     var fade: InkFade? = null
 
@@ -1662,10 +1263,8 @@ class CanvasState(
     fun inkRenderer(page: Page?, renderer: Renderer): Renderer =
         if (page != null && lightBlackInk(page)) com.xnotes.core.pal.NightInkRenderer(renderer) else renderer
 
-    /** Live content composed at the active user layer. */
     var paintLayerPreview: ((Page, Renderer) -> Unit)? = null
 
-    /** Paint one item, faint if the playback fades it. */
     fun paintItem(item: CanvasItem, target: Renderer, page: Page) {
         val r = inkRenderer(page, target)
         val f = fade
@@ -1675,11 +1274,6 @@ class CanvasState(
         r.restore()
     }
 
-    /**
-     * Items baked into a page's ink cache: all but lifted items and highlighters ([isHighlighterInk]
-     * — those composite live so they MULTIPLY against the background). While the flow is lifted, so
-     * are the fills under it, which the view then paints live beneath it.
-     */
     private fun cacheItems(page: Page, part: InkPart? = null): InkItems {
         if (part != null) {
             val items = order(page).layers[part.layerId]?.itemsFor(part).orEmpty()
@@ -1692,7 +1286,6 @@ class CanvasState(
         return InkItems(under, over)
     }
 
-    /** Rasterize band [k] of [grid] of [page]'s ink: what of [items] and the flow its surface holds. */
     private fun renderInk(page: Page, grid: BandGrid, k: Int, items: InkItems, includeFlow: Boolean, sparse: Boolean = false): Band {
         val held = grid.held(k)
         if (sparse && items.over.none { it.paintBounds().intersects(held) }) {
@@ -1711,20 +1304,10 @@ class CanvasState(
         return Band(surface)
     }
 
-    /** Record that [page]'s strokes now hold ribbon geometry. Called from the cache threads too, so
-     *  the set is synchronized; it is touched once per page build, never per item. */
     fun noteGeometryBuilt(page: Page) {
         synchronized(geomPages) { geomPages.add(page) }
     }
 
-    /**
-     * Release ribbon geometry for every page outside [keep], and forget it. Only the pages that
-     * actually leave are walked, so a steady scroll pays for one page.
-     *
-     * [Stroke.releaseGeometry] drops the ribbon but keeps the bounds rects: [Stroke.bounds] is built
-     * from the geometry, and band selection reads it across pages it never painted, so discarding it
-     * too would rebuild the whole ribbon just to hand back a rectangle.
-     */
     fun releaseGeometryExcept(keep: Set<Page>) {
         synchronized(geomPages) {
             if (geomPages.isEmpty()) return
@@ -1738,13 +1321,6 @@ class CanvasState(
         }
     }
 
-    /**
-     * The cached opaque-ribbon bitmap for highlighter [stroke] on [page], built lazily and reused
-     * until the stroke is edited (its [Stroke.geometry] instance changes), its colour changes, or the
-     * resolution moves — rebuilt on zoom-settle, while mid-pinch the stale-resolution bitmap is
-     * blitted scaled (like the page caches). The caller composites it with the stroke's alpha and
-     * MULTIPLY so it darkens against the live page; see [CanvasView].
-     */
     fun highlighterCacheFor(stroke: Stroke, page: Page): HighlighterCacheEntry {
         val res = clampedRes(page)
         val g = stroke.geometry()
@@ -1772,21 +1348,10 @@ class CanvasState(
         return HighlighterCacheEntry(surface, res, g, opaque, cover, stroke.cuts)
     }
 
-    /**
-     * Whether [page] has anything in its background layer — a PDF page, a resolved ruling or markups.
-     * Plain colour pages return false so no (large, transparent) background surface is allocated,
-     * even though [paintPageBackground] is always installed for the pattern path.
-     */
     fun hasPageBackground(page: Page): Boolean =
         paintPageBackground != null &&
             (page.pdfPage != null || effectiveTemplate(page) != PageTemplates.NONE || page.markups.isNotEmpty())
 
-    /**
-     * The page's rendered background layer (PDF/template) at the current resolution,
-     * or null when the document has no page background. Built once and reused across
-     * ink edits — rebuilt only when the resolution changes — so erasing/repairing ink
-     * never re-rasterizes the (expensive) background.
-     */
     fun backgroundFor(page: Page): PageLayer? {
         if (!hasPageBackground(page)) return null
         val layer = layerFor(bg, page)
@@ -1798,14 +1363,12 @@ class CanvasState(
         return layer
     }
 
-    /** Non-blocking counterpart to [backgroundFor]; see [cacheForOrSchedule]. */
     fun backgroundForOrSchedule(page: Page): PageLayer? {
         if (!hasPageBackground(page)) return null
         request(bg, page)
         return drawable(bg, page)
     }
 
-    /** Rasterize band [k] of [grid] of [page]'s background. */
     private fun renderBackground(page: Page, grid: BandGrid, k: Int): Band {
         val surface = surfaceFactory.create(grid.surfaceW(k), grid.surfaceH(k), 1.0)
         surface.fill(TRANSPARENT)
@@ -1815,13 +1378,8 @@ class CanvasState(
         return Band(surface)
     }
 
-    /**
-     * Draw [page]'s ink where it shows in [seen] (page space), asking for the bands missing there.
-     * [r] stands in page space. A band not built yet shows what the layer before it holds there.
-     */
     fun drawInk(r: Renderer, page: Page, seen: Rect) = drawLayer(ink, r, page, seen)
 
-    /** Composite in page space, keeping each highlighter and the wet stroke at its layer depth. */
     internal fun drawUserLayers(
         r: Renderer, page: Page, seen: Rect, room: RoomView? = null,
         clipOut: (List<List<Pt>>) -> Unit,
@@ -1876,7 +1434,6 @@ class CanvasState(
         }
     }
 
-    /** [drawInk] for the background layer of a page that has one. */
     fun drawBackground(r: Renderer, page: Page, seen: Rect) {
         if (hasPageBackground(page)) drawLayer(bg, r, page, seen)
     }
@@ -1899,7 +1456,6 @@ class CanvasState(
         }
     }
 
-    /** Draw the built bands of [layer] that show in [seen] (page space), or all of them. [r] stands in page space. */
     fun drawBands(r: Renderer, layer: PageLayer, seen: Rect? = null) {
         val g = layer.grid
         for (k in if (seen == null) layer.bands.indices else g.meeting(seen)) {
@@ -1907,7 +1463,6 @@ class CanvasState(
         }
     }
 
-    /** Ask for the bands of [page]'s layers that show in [seen] (page space) and are missing, without drawing. */
     fun askFor(page: Page, seen: Rect) {
         if (page.layers.entries.size == 1 || !isPastResolutionCap())
             for (store in inkStores(page)) askFor(store, page, seen)
@@ -1919,25 +1474,14 @@ class CanvasState(
         for (k in layer.grid.meeting(seen)) if (layer.bands[k]?.stale != false) schedule(store, page, layer, k)
     }
 
-    /** Markup edits made so far; each background layer and sharp frame records the last one it holds. */
     private var markupSeq = 0
 
     private class Unbaked(val seq: Int, val markup: TextMarkup)
 
-    /** Markups an edit put on a page that a layer on screen may not hold yet, by page. Main thread only. */
     private val unbaked = HashMap<Page, MutableList<Unbaked>>()
 
-    /** A markup edit came in while a sharp render was under way, which may have read the page before it. */
     private var sharpAgain = false
 
-    /**
-     * [page]'s markups changed: its background bands are painted afresh on the cache thread and
-     * swapped in as each is done, the old ones shown meanwhile, and the sharp viewport likewise.
-     * Patching just the region they cover would leave seams: PDFium draws a region's pixels visibly
-     * differently from the same pixels of a whole band, around images near its edges. [added] are
-     * the markups the edit put on; [unbakedMarkups] hands them to the overlay until the layers on
-     * screen hold them, so nothing blinks while the new bands render.
-     */
     fun rebakeBackground(page: Page, added: List<TextMarkup>) {
         backgroundRevision++
         val seq = ++markupSeq
@@ -1950,7 +1494,6 @@ class CanvasState(
         askAgain(bg, page, layer)
     }
 
-    /** Ask for the out-of-date bands of [layer] on screen at once, and the rest in their turn. */
     private fun askAgain(store: Layers, page: Page, layer: PageLayer) {
         if (!layer.fits(page) || !canRequest(store, page)) return // the draw loop begins a layer anew
         val seen = seenOf(page)
@@ -1958,7 +1501,6 @@ class CanvasState(
         pump()
     }
 
-    /** The last markup edit held by every built band of [page]'s background that shows, 0 with none to draw. */
     private fun heldSeq(page: Page): Int {
         val layer = bg.now[page]?.takeIf { it.cover == footprint(page) } ?: return 0
         val seen = seenOf(page)
@@ -1969,7 +1511,6 @@ class CanvasState(
         return if (held == Int.MAX_VALUE) 0 else held
     }
 
-    /** [page]'s markups the layers on screen don't hold yet, for the overlay to draw meanwhile. */
     fun unbakedMarkups(page: Page): List<TextMarkup> {
         val list = unbaked[page] ?: return emptyList()
         var held = heldSeq(page)
@@ -1981,7 +1522,6 @@ class CanvasState(
         return list.map { it.markup }
     }
 
-    /** Append a single just-committed stroke into an existing cache (cheap), else rebuild. */
     fun appendToCache(page: Page, item: CanvasItem) {
         val store = if (page.layers.entries.size > 1) {
             orders.remove(page)
@@ -2013,7 +1553,6 @@ class CanvasState(
         store.before[page]?.let { appendTo(store, it, page, item, bounds) }
     }
 
-    /** Paint [item] onto its built bands, allocating pixels on the first write to an empty band. */
     private fun appendTo(store: Layers, layer: PageLayer, page: Page, item: CanvasItem, bounds: Rect) {
         val g = layer.grid
         for (k in g.meeting(bounds, held = true)) {
@@ -2038,16 +1577,6 @@ class CanvasState(
         if (key in store.pending) store.meanwhile[key] = store.meanwhile[key]?.union(rect) ?: rect
     }
 
-    /**
-     * Repair just [dirtyRect] (page-local content space) of [page]'s ink layer in
-     * place, instead of rebuilding the whole page — used after the eraser removes
-     * strokes from a small area. Clears the region and repaints only the surviving
-     * items overlapping it, so the cost scales with the dirty area, not the page. The
-     * separate background layer is untouched, so this works for PDF pages too.
-     *
-     * Returns false when there is no live cache to repair; the caller should then
-     * [invalidatePage] for a full rebuild.
-     */
     fun repairRegion(page: Page, dirtyRect: Rect): Boolean {
         repairSharpInk(page, dirtyRect) // erase from the sharp ink layer in place, no re-render
         if (pendingSharp) pendingSharpEdits.add(page to dirtyRect)
@@ -2088,7 +1617,6 @@ class CanvasState(
         }
     }
 
-    /** Clear and repaint an edit in this part only. A now-empty band can give all its pixels back. */
     private fun repaintBand(store: Layers, layer: PageLayer, k: Int, page: Page, rect: Rect) {
         val grid = layer.grid
         val band = layer.bands[k] ?: return
@@ -2112,7 +1640,6 @@ class CanvasState(
         noteGeometryBuilt(page) // a repaint builds ribbons too, on a page that may be out of reach by now
     }
 
-    /** Repaint [page]'s cached ink where it meets [region]: the fills under its typed text, the text, then the rest. */
     private fun paintInk(page: Page, target: Renderer, region: Rect) {
         val r = inkRenderer(page, target)
         val visible = page.visibleItems
@@ -2127,10 +1654,6 @@ class CanvasState(
         }) { it.paint(r) }
     }
 
-    /**
-     * Paint the fills under [page]'s typed text that its ink cache leaves out, beneath the cache: all
-     * of them while the flow is lifted (lifted ones go through [paintLiftedUnderText] instead).
-     */
     fun paintUnderText(page: Page, target: Renderer, region: Rect) {
         val r = inkRenderer(page, target)
         val multi = page.layers.entries.size > 1
@@ -2139,7 +1662,6 @@ class CanvasState(
         InkFade.paint(fills, r, fade, { !isLiftedItem(it) && it.paintBounds().intersects(region) }) { it.paint(r) }
     }
 
-    /** True when [item] is one of the fills under [page]'s typed text. */
     fun isUnderText(page: Page, item: CanvasItem): Boolean {
         if (page.layers.entries.size > 1) return item in order(page).underText
         val visible = page.visibleItems
@@ -2148,10 +1670,6 @@ class CanvasState(
         return false
     }
 
-    /**
-     * Paints [page]'s lifted (selected) fills that sit under its typed text, so a selected fill stays
-     * under the ink it is filled in. Called at the page's display origin, before its page transform.
-     */
     var paintLiftedUnderText: ((page: Page, r: Renderer) -> Unit)? = null
 
     fun invalidatePage(page: Page) {
@@ -2163,15 +1681,6 @@ class CanvasState(
         sharpGen++
     }
 
-    /**
-     * Page-style invalidation. The paper colour is filled **live** each frame in [CanvasView] (not
-     * baked into either cached layer), so a colour-only change just needs the sharp viewport — which
-     * *does* bake the paper — to re-render: bump [sharpGen]. A ruling, by contrast, lives in the
-     * background cache, so a pattern/spacing/pattern-colour change must drop that page's background
-     * and let the draw loop rebuild via [backgroundForOrSchedule]. These do **not** early-return on a
-     * missing cache, so a plain page that *gains* a ruling rebuilds correctly; one that loses it stops
-     * drawing a background (see [hasPageBackground]).
-     */
     fun invalidatePaper() {
         sharpGen++
     }
@@ -2193,13 +1702,6 @@ class CanvasState(
         sharpGen++
     }
 
-    /**
-     * Page footprints changed (a margin edit). The surfaces are kept rather than cleared, but they
-     * are not drawn while they are the wrong size (see [cacheForOrSchedule]) — the page shows bare
-     * paper until its rebuild lands. Keeping them means a slider dragged back to a size already
-     * rasterized shows that page again at once, with nothing to rebuild. The size mismatch itself is
-     * what schedules the rebuild (see [layerFor]).
-     */
     fun invalidatePageGeometry() {
         for (store in stores) store.gen++
         sharpGen++
@@ -2221,21 +1723,8 @@ class CanvasState(
         sharpGen++
     }
 
-    /**
-     * The settled part of the stroke under the pen, baked into a raster once and blitted after
-     * (see [WetInkCache]). Held here because the surface factory and the render resolution are, and
-     * because one buffer serves every stroke the note ever draws rather than one per stroke.
-     */
     private val wetInk = WetInkCache(surfaceFactory)
 
-    /**
-     * Paint the live stroke, through the wet cache when it will take it. Called inside the page's
-     * own transform, so everything the cache does is in page space, exactly like the page caches.
-     *
-     * The surface is capped at twice the viewport's pixels: a stroke sweeping a deeply zoomed page
-     * could ask for a buffer many times the screen it is drawn on, and past that cap redrawing the
-     * ribbon is the cheaper of the two.
-     */
     fun paintLiveStroke(target: Renderer, stroke: Stroke, page: Page? = null) {
         val r = inkRenderer(page, target)
         val res = (zoom * renderScale).coerceAtLeast(0.01)
@@ -2243,25 +1732,6 @@ class CanvasState(
         if (!wetInk.paint(r, stroke, res, cap)) stroke.paint(r)
     }
 
-    /**
-     * Rebuild every live page ink cache **off-thread**: the undo/redo path for a command that can't
-     * say what it touched ([com.xnotes.core.history.Command.touched] returned null), so there are no
-     * regions to repair and the whole page has to be re-rendered. Doing that inline is what timed
-     * out input — a full page of ink is the same work [renderInk] does on the cache thread, times
-     * every cached page, on the thread the tap arrived on.
-     *
-     * So it schedules instead: each band stays where it is and keeps being blitted until its
-     * rebuild lands, so the page shows its pre-edit content for a frame or two rather than
-     * blanking (the flicker [invalidateAllCaches] caused). [Band.stale] is what stops a band being
-     * taken as built — an edit changes neither the cover nor the resolution, so nothing else
-     * would notice.
-     *
-     * Bumps the ink generation so a build scheduled before the edit is discarded on publish rather than
-     * overwriting the page with its pre-edit snapshot, and [sharpGen] because the sharp viewport can
-     * only be patched by region ([repairSharpInk]) and there are none: it drops to the soft cache
-     * underneath and re-renders once the view settles. The (PDF/template) background layer is left
-     * untouched — undo/redo never edits it, so it must not flash either.
-     */
     fun refreshAllInk() {
         refreshInk((ink.now.keys + userStores.values.flatMap { it.now.keys } + orders.keys).toSet())
     }
@@ -2271,7 +1741,6 @@ class CanvasState(
         for (store in userStores.values) if (pages.any { it in store.now }) store.gen++
     }
 
-    /** [refreshAllInk] for just [pages]: rebuilt off-thread, their old surfaces blitted meanwhile. */
     fun refreshInk(pages: Collection<Page>) {
         invalidateInkBuilds(pages)
         sharpGen++
@@ -2284,7 +1753,6 @@ class CanvasState(
         }
     }
 
-    /** Visibility, order, name, lock and active layer change composition, not the band's contents. */
     fun layerStackChanged(page: Page) {
         orders.remove(page)
         wanted = wanted.filterNot { it.page === page && it.store !== bg }
@@ -2292,7 +1760,6 @@ class CanvasState(
         if (page.layers.entries.size == 1) refreshInk(listOf(page)) else sharpGen++
     }
 
-    /** Mark [page]'s ink bands that hold [rect] (all of them when null) out of date, to be built again nearest the screen first. */
     private fun staleInk(store: Layers, page: Page, rect: Rect?) {
         store.before[page]?.let { old ->
             for (k in if (rect == null) old.bands.indices else old.grid.meeting(rect, held = true)) old.bands[k]?.stale = true
@@ -2302,11 +1769,6 @@ class CanvasState(
         askAgain(store, page, layer)
     }
 
-    /**
-     * [refreshInk] for a change spread over [regions] (page-local) too wide to repaint inline, as
-     * playback's fade coming or going: the sharp viewport is patched there in place, not dropped,
-     * so a deep zoom stays crisp while the pages rebuild.
-     */
     fun refreshInkRegions(regions: Map<Page, Rect>) {
         if (regions.isEmpty()) return
         invalidateInkBuilds(regions.keys)
@@ -2321,16 +1783,6 @@ class CanvasState(
         }
     }
 
-    /**
-     * The in-place undo/redo repair, confined to the regions the
-     * undone command actually disturbed (see [com.xnotes.core.history.Command.touched]) — surfaces
-     * kept, background layer untouched, sharp viewport patched, minus the full-page re-rasterization
-     * of every cached page that made a single undo tap cost the whole visible band. Rects are unioned
-     * per page, so each page is repainted at most once — and the sharp viewport is patched rather
-     * than dropped, which is what keeps a deep zoom crisp across an undo. A page with no live cache
-     * has nothing to repair and falls out of [repairRegion] on its own, having still patched the
-     * sharp layer. The unbounded fallback is [refreshAllInk].
-     */
     fun repairInkRegions(regions: List<Pair<Page, Rect>>) {
         if (regions.isNotEmpty()) {
             val byPage = LinkedHashMap<Page, Rect>()
@@ -2342,33 +1794,16 @@ class CanvasState(
         ink.gen++
     }
 
-    /**
-     * Invalidate caches after a *zoom* without dropping the surfaces. The old-resolution
-     * bitmaps stay in the maps, so [cacheForOrSchedule]/[backgroundForOrSchedule] keep
-     * blitting them (scaled) for the new zoom until the sharp rebuild lands — avoiding the
-     * one-frame empty-canvas flash that clearing would cause when a pinch ends. A page whose
-     * clamped resolution is unchanged (already at its cap, see [capRes]) matches on res and
-     * is returned as-is, so it is neither flashed nor needlessly rebuilt.
-     *
-     * Bumping the generations discards any in-flight build captured at the previous one, so
-     * a stale-resolution surface can't be published over the maps after the zoom changed. Use
-     * [invalidateAllCaches] instead when page *content* changed — that must rebuild even at the
-     * same resolution.
-     */
     fun invalidateCachesForZoom() {
         for (store in stores) store.gen++
     }
 
-    /** [page]'s ink layer as it stands, built or not. */
     fun inkLayer(page: Page): PageLayer? = ink.now[page]
 
-    /** [page]'s background layer as it stands, built or not. */
     fun backgroundLayer(page: Page): PageLayer? = bg.now[page]
 
-    /** The pages with a band wanted as of the last frame, nearest the screen first. */
     fun wantedPages(): List<Page> = wanted.map { it.page }.distinct()
 
-    /** How far band [k] of [grid], a layer of page [i], is from [view] (content space), in viewport px; 0 when it shows. */
     private fun distance(i: Int, grid: BandGrid, k: Int, view: Rect): Double {
         val at = fromPageSpaceRect(i, grid.onPage(k))
         val dx = max(max(view.left - at.right, at.left - view.right), 0.0)
@@ -2377,13 +1812,6 @@ class CanvasState(
         return Math.round(max(dx, dy) * zoom * 8.0) / 8.0
     }
 
-    /**
-     * The bands to have built, nearest the screen first: those on it, then outward below and above
-     * until [FILL_SHARE] of the budget is spoken for. Paginated, the row shown and then each
-     * neighbour as a turn to it would show it. Sized in bytes and never by a count of pages, which
-     * flips as page edges cross the screen and used to evict what had just been built. Null while
-     * the note is not laid out.
-     */
     private fun plan(visibleUncached: MutableSet<Page>): List<Want>? {
         val pages = document.pages
         val rows = rowRanges()
@@ -2446,11 +1874,6 @@ class CanvasState(
         return if (n == wants.size) wants else ArrayList(wants.subList(0, n))
     }
 
-    /**
-     * Runs after the frame has drawn, and asked for, the bands on screen: builds outward from them
-     * one at a time, and lets go of what the budget cannot hold. A pinch moving the zoom keeps what
-     * is cached but builds nothing ahead.
-     */
     fun prefetchAndPrune() {
         val visibleUncached = HashSet<Page>()
         wanted = plan(visibleUncached) ?: return
@@ -2465,12 +1888,6 @@ class CanvasState(
 
     private class Spare(val layer: PageLayer, val index: Int, val distance: Double, val bytes: Long)
 
-    /**
-     * Let go of what the last [plan] has no use for: the layers of pages that are gone, a page's
-     * old layer once the new one has every band wanted of it, bands out of date and out of reach,
-     * and, over budget, the unwanted bands furthest from the screen. Ribbons and highlighter
-     * bitmaps go with the pages no wanted band is on.
-     */
     private fun prune(wantedPages: Set<Page>? = null) {
         val unfinished = HashSet<PageLayer>()
         for (w in wanted) if (w.layer.bands[w.index] == null) unfinished += w.layer
@@ -2544,11 +1961,6 @@ class CanvasState(
         releaseGeometryExcept(near)
     }
 
-    /**
-     * The pages whose rect intersects the viewport, as a contiguous `first..last` index range
-     * (pages stack vertically, so the visible set is always contiguous), or null when none is
-     * visible. Used for the debug readout.
-     */
     fun visiblePageRange(): IntRange? {
         val visible = visibleContentRect()
         val drawable = drawablePageRange()
@@ -2564,9 +1976,6 @@ class CanvasState(
         return if (first < 0) null else first..last
     }
 
-    // --- sharp viewport ---
-
-    /** True when the current zoom shows a visible page finer than it is cached ([capRes]). */
     fun isPastResolutionCap(): Boolean {
         val target = zoom * renderScale
         val visible = visibleContentRect()
@@ -2579,21 +1988,8 @@ class CanvasState(
         return false
     }
 
-    /**
-     * Ready sharp layers (background then ink) plus the affine transform to blit them at: each is
-     * drawn into `Rect(dx, dy, base.width * scale, base.height * scale)`.
-     */
     class SharpBlit(val base: RasterSurface, val ink: RasterSurface, val scale: Double, val dx: Double, val dy: Double)
 
-    /**
-     * The sharp viewport layers to blit, or null when there isn't a usable one. It stays usable
-     * across a *pan or zoom* (same content): rendered for an earlier view, we re-fit it with a
-     * scale + translate so the content lines up — the part still on screen stays sharp (crisper than
-     * the soft cache even when scaled), and whatever falls outside it uses the soft cache underneath
-     * until the settled re-render lands. Only a non-incremental content edit ([sharpGen] moved)
-     * makes it unusable; writes and erases patch the ink layer directly ([appendToSharpInk] /
-     * [repairSharpInk]) so they keep it valid.
-     */
     fun sharpViewportBlit(): SharpBlit? {
         val f = sharpFrame ?: return null
         // A viewport raster holds complete pixels, including paper/background. Unlike the
@@ -2607,18 +2003,10 @@ class CanvasState(
         return SharpBlit(f.base, f.ink, scale, o.x - scale * o0.x, o.y - scale * o0.y)
     }
 
-    /** Drop the sharp viewport surface (e.g. once the zoom falls back below the cap). */
     fun clearSharpViewport() {
         sharpFrame = null
     }
 
-    /**
-     * Render the current viewport — paper + background + ink for the visible pages — at full zoom
-     * resolution into one viewport-sized surface, off the UI thread, tagged with the exact view it
-     * was rendered for. Used past the resolution cap so a deep zoom stays razor-sharp without
-     * caching whole pages; the result is reused only while the view is unchanged (see
-     * [sharpSurfaceForView]) and re-rendered when the user pans/zooms to a new area.
-     */
     fun requestSharpViewport() {
         if (pendingSharp || zoomingInProgress || pageFlipAnimating || (!verticalScroll && flipOffsetX != 0.0) ||
             viewportW <= 0 || viewportH <= 0) return
@@ -2678,7 +2066,6 @@ class CanvasState(
         }
     }
 
-    /** Paint the [base] (paper/background/labels) and [ink] (flow + strokes) sharp layers. */
     private fun renderSharpFrame(
         base: RasterSurface,
         ink: RasterSurface,
@@ -2719,7 +2106,6 @@ class CanvasState(
         }
     }
 
-    /** Paint a just-committed stroke into the live sharp ink layer so it stays crisp (no re-render). */
     private fun appendToSharpInk(page: Page, item: CanvasItem) {
         val f = sharpFrame ?: return
         val idx = document.pages.indexOf(page)
@@ -2736,7 +2122,6 @@ class CanvasState(
         r.restore()
     }
 
-    /** Repair an erased region of the live sharp ink layer in place (background layer untouched). */
     private fun repairSharpInk(page: Page, dirtyRect: Rect) {
         val f = sharpFrame ?: return
         val idx = document.pages.indexOf(page)
@@ -2771,10 +2156,8 @@ class CanvasState(
         )
     }
 
-    /** One layer's share of the page caches: its bytes, and the screens of it built without a gap above and below the view. */
     class LayerSnapshot(val bytes: Long, val above: Double, val below: Double)
 
-    /** What the page caches hold, for the debug overlay: each layer, and the bytes held in all against the budget. */
     class CacheSnapshot(val ink: LayerSnapshot, val background: LayerSnapshot, val bytes: Long, val budget: Long)
 
     fun cacheSnapshot(): CacheSnapshot {
@@ -2785,10 +2168,6 @@ class CanvasState(
         return CacheSnapshot(inks, background, inks.bytes + background.bytes + highlights, cacheBudget())
     }
 
-    /**
-     * Screens of [store]'s layer built without a gap from the view's edge on, downward or upward.
-     * A page with no such layer is no gap, nor is the end of the note; paginated, the row shown.
-     */
     private fun reach(store: Layers, down: Boolean): Double {
         if (pageRects.size != document.pages.size || viewportH <= 0) return 0.0
         val view = visibleContentRect()
@@ -2811,7 +2190,6 @@ class CanvasState(
         return abs(end - edge) * zoom / viewportH
     }
 
-    /** Where page [i]'s first unbuilt band of [store] past [edge] begins (content space), or null with none. */
     private fun gapPast(store: Layers, i: Int, edge: Double, down: Boolean): Double? {
         val page = document.pages[i]
         if (store === bg && !hasPageBackground(page)) return null
@@ -2839,84 +2217,58 @@ class CanvasState(
         return gap
     }
 
-    /** Last note-open timings (ms), for the debug overlay; -1 until the first open. [lastOpenReadMs]
-     *  is the off-thread file read alone; [lastOpenTotalMs] is the whole open the 160ms spinner sees. */
     var lastOpenReadMs = -1L
     var lastOpenTotalMs = -1L
 
-    /** [lastOpenReadMs] broken into its phases: decompressing the manifest, turning that text into
-     *  the model, streaming the images and PDF out, and re-simplifying ink from an old writer. */
     var lastOpenInflateMs = -1L
     var lastOpenParseMs = -1L
     var lastOpenAssetsMs = -1L
     var lastOpenCompactMs = -1L
 
-    /** Whether the open compacted legacy ink (pre-writer-43 file), for the debug overlay. */
     var lastOpenCompacted = false
 
-    /** The opened file's on-disk size at open time (static) and the size of the most recent
-     *  save/autosave (live); -1 until a file-backed note is open. For the debug overlay. */
     var openFileBytes = -1L
     var lastSaveBytes = -1L
 
-    /** Last note-save timings (ms), for the debug overlay; -1 until the first save.
-     *  [lastSaveTotalMs] is the whole save the editor runs, from snapshot to bookkeeping done;
-     *  the other three are its phases: the model deep copy, the encode+deflate into the temp
-     *  file, and the temp-to-SAF byte copy. Set by the editor's note-save paths only. */
     var lastSaveTotalMs = -1L
     var lastSaveSnapshotMs = -1L
     var lastSaveEncodeMs = -1L
     var lastSaveCopyMs = -1L
 
-    /** [lastSaveEncodeMs] split in two: the deflated manifest against the stored assets (images and
-     *  the embedded PDF) streamed in behind it, which a PDF-backed note re-copies on every save. */
     var lastSaveManifestMs = -1L
     var lastSaveAssetsMs = -1L
 
-    /** Of [lastSaveManifestMs], the part spent compressing rather than generating the JSON, and the
-     *  uncompressed size that went into the deflater. */
     var lastSaveDeflateMs = -1L
     var lastSaveManifestBytes = -1L
 
-    /** Autosave status for the debug overlay, set by the editor: "idle", "pending", "in progress",
-     *  "done" or "failed". */
     var autosaveStatus = "idle"
 
     companion object {
         const val MARGIN = 48.0
 
-        /** How long an expected edge move waits for its resize, and how far off a bar's thickness it may land, in px. */
         private const val EDGE_MOVE_MS = 1000L
         private const val EDGE_MOVE_SLOP = 3.0
         const val MIN_ZOOM = 0.12
         const val MAX_ZOOM = 16.0
         const val ZOOM_STEP = 1.25
 
-        /** While a pinch's zoom is within this fraction of [fitWidthZoom] it sticks to fit-to-width. */
         const val SNAP_TO_FIT_WIDTH = 0.05
         const val CTRL_WHEEL_BASE = 1.01
 
-        /** Rows in an ink band: few, since a pen lift makes every band it drew on upload again. */
         const val INK_BAND_PX = 512
 
-        /** Rows in a background band: about a page, since PDFium pays again for every region asked of it. */
         const val BG_BAND_PX = 2048
 
         const val INK_GUTTER_PX = 1
 
-        /** The share of the budget built ahead of the screen. The rest is what scrolling back finds still there. */
         const val FILL_SHARE = 0.75
 
-        /** Wide enough that a picture a PDF enlarges many times over samples the same either side of a seam. */
         const val BG_GUTTER_PX = 32
 
-        /** Padding (content px) around a highlighter's bounds in its cached bitmap, for AA edges. */
         const val HL_PAD = 2.0
 
-        /** Padding (content px) around a replayed or repaired dirty rect, for AA edges. */
         const val SHARP_EDIT_PAD = 2.0
 
-        /** Gap (viewport px) left above the page top so nothing hides behind the toolbar. */
         const val TOP_GAP = 16.0
         val TRANSPARENT = Rgba(0, 0, 0, 0)
     }

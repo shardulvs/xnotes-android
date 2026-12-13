@@ -34,7 +34,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Actual native source identity, model owners, publication and legacy-session restoration. */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest=Config.NONE,sdk=[35])
 class NativeReferenceHostTest {
@@ -267,7 +266,6 @@ class NativeReferenceHostTest {
         assertNull(saved.embeddedPdfHash)
         assertArrayEquals(bytes,f.storage.pdfResources.resolve(requireNotNull(saved.originalPdfHash)).readBytes())
         assertArrayEquals(bytes,input.readBytes());assertEquals(2,f.writes.get());assertEquals(0,f.deletes.get())
-        // This exercises byte/lease/save contracts, not PDFium painting or target-GPU rendering.
     }
     @Test fun aDetachedSourceWaitsForItsSameSizeActualHostAndStartsItsMarkerLifetimeThere()=runParkingScenario {f->
         withContext(Dispatchers.IO) {f.seed()}
@@ -282,7 +280,6 @@ class NativeReferenceHostTest {
             try {
                 f.editor.openAsync(f.sourceUri,"source.xnote")
                 activity.get().setContentView(holder)
-                // Keep Editor's real canvas/surface hierarchy; GPU drawing is outside this View lifecycle oracle.
                 f.editor.pad.visibility=android.view.View.GONE
                 holder.addView(f.editor.surfaces,android.widget.FrameLayout.LayoutParams(-1,-1));layout()
                 assertTrue("The real native canvas is attached to the actual Window",f.editor.view.isAttachedToWindow)

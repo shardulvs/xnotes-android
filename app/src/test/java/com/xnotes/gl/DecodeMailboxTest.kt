@@ -113,8 +113,6 @@ class DecodeMailboxTest {
     }
 
     @Test fun startedLowResolutionIsDeliveredBeforeAHighResolutionRequest() {
-        // Zooming into an image with no texture yet: each finished size shows, rather than the
-        // image staying blank until the pinch stops and the last decode lands.
         for (stage in listOf("running", "completed", "received")) {
             val f = Fixture()
             val low = f.request(128)
@@ -155,8 +153,6 @@ class DecodeMailboxTest {
     }
 
     @Test fun repeatedFailuresAreRetriedAfterADoublingWaitNotNeverAgain() {
-        // A large photo can fail on a moment of memory pressure; it must not stay invisible
-        // until the GL context happens to be recreated.
         val f = Fixture()
         fun fail() {
             val request = f.request()

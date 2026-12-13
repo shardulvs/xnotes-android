@@ -36,7 +36,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Native Compose text: selectable, no WebView, HTML execution or remote image fetches. */
 @Composable
 internal fun AiMarkdownText(source: String) {
     val palette = LocalPalette.current
@@ -97,27 +96,17 @@ internal fun AiMarkdownText(source: String) {
     }
 }
 
-/** Formulas inked in the text colour on a clear ground, [MathScale] larger than text of [size]. */
 @Composable
 private fun mathConfig(size: TextUnit): LatexConfig {
     val ink = LocalPalette.current.text.toComposeColor()
     return remember(ink, size) { LatexConfig(fontSize = size * TextSize.MathScale, theme = LatexTheme.light(color = ink, backgroundColor = Color.Transparent)) }
 }
 
-/**
- * Whether [latex] can be typeset in this black-and-white UI: something to set, and nothing the
- * library would paint in a colour of its own (`\color`, or the red it marks unknown commands in).
- * Anything else stays as its LaTeX source, which is still readable and copyable.
- */
 private fun typesets(latex: String): Boolean = runCatching {
     val nodes = com.xnotes.platform.LatexInternals.parse(latex)
     nodes.isNotEmpty() && !com.xnotes.platform.LatexInternals.ownColors(nodes)
 }.getOrDefault(false)
 
-/**
- * A `$$…$$` or `\[…\]` equation: centred, scrolling sideways when wider than the answer. While it
- * is still streaming in, or when it will not set, its source shows muted and wrapped instead.
- */
 @Composable
 private fun DisplayMath(latex: String, pending: Boolean, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current

@@ -8,30 +8,14 @@ import com.xnotes.core.pal.Renderer
 import kotlin.math.cos
 import kotlin.math.sin
 
-/**
- * A pasted or inserted bitmap (spec 02 §5.2). Holds the encoded [image] source (decoded on demand
- * by the renderer) and a quarter-turn [orientation]; resize is aspect-locked.
- *
- * A turn is stored, never baked: ink and shapes rotate by moving their own points, but pixels
- * cannot be moved without resampling them, so the rotate handle only advances [angle] and the
- * renderer places the bitmap turned. [rect] therefore stays the image's own upright box, and
- * [bounds] is the box that box sweeps out once turned. A mirror is stored the same way, as [flip].
- *
- * A picture room sliced shows only [part] of its image in [rect], the file untouched, so a slice is
- * instant and loses nothing.
- */
 class ImageItem(
     var image: ImageData,
     var rect: Rect,
     var orientation: Int = 0,
-    /** Free rotation about [rect]'s centre, radians clockwise. */
     var angle: Double = 0.0,
-    /** How the picture is mirrored in [rect], after [orientation] turns it and before [angle] does. */
     var flip: Flip = Flip.NONE,
-    /** The share of [image] that fills [rect], as fractions of the image as stored (left, top, right, bottom); null for all of it. */
     var part: Rect? = null,
 ) : CanvasItem, Resizable {
-
 
     override val kind = KIND
     override val resizable = true
@@ -44,7 +28,6 @@ class ImageItem(
 
     override fun bounds(): Rect = if (angle == 0.0) rect else Rect.bounding(corners())
 
-    /** The turned rect's four corners, in the item's own space. */
     fun corners(): List<Pt> {
         val cs = cos(angle)
         val sn = sin(angle)
@@ -59,7 +42,6 @@ class ImageItem(
         }
     }
 
-    /** [p] brought back into the upright rect's frame, so hit tests stay plain rectangle maths. */
     private fun unturn(p: Pt): Pt {
         if (angle == 0.0) return p
         val cs = cos(angle)
@@ -98,12 +80,6 @@ class ImageItem(
         }
     }
 
-    /**
-     * Scale the upright box about its mapped centre and add the transform's own turn to [angle].
-     * The scale factors are the world axes' — an image already turned is stretched along its own
-     * axes rather than sheared, since a bitmap has no shear to be drawn with. A mirror flips the
-     * picture in its box and turns the box the other way.
-     */
     override fun applyTransform(t: Affine) {
         val c = t.apply(rect.center)
         val w = rect.w * t.scaleX
@@ -123,5 +99,4 @@ class ImageItem(
     }
 }
 
-/** Snapshot of an image's transformable geometry. */
 private data class ImageSnapshot(val rect: Rect, val angle: Double, val flip: Flip, val part: Rect?) : GeometrySnapshot

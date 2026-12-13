@@ -1,6 +1,5 @@
 package com.xnotes.storage
 
-/** Installed identically in ignored benchmark archives only; never copied into production. */
 internal object BenchmarkStorageLockTiming {
     @JvmField @Volatile @PublishedApi internal var observer:((String,Long,Long)->Unit)?=null
     @JvmField @Volatile @PublishedApi internal var entered:((String)->Unit)?=null

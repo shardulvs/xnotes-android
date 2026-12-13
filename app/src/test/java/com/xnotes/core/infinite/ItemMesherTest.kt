@@ -21,8 +21,6 @@ class ItemMesherTest {
     private fun stroke(tool: Tool, config: ToolConfig = ToolDefaults.configFor(tool)): Stroke =
         Stroke(tool, config, mutableListOf(Sample(0.0, 0.0, 1.0), Sample(20.0, 5.0, 1.0), Sample(40.0, 0.0, 1.0)))
 
-    // --- pass selection ---
-
     @Test fun opaqueInkGoesStraightIntoTheBatch() {
         assertEquals(InkPass.OPAQUE, ItemMesher.passFor(stroke(Tool.PEN)))
         assertEquals(InkPass.OPAQUE, ItemMesher.passFor(stroke(Tool.CALLIGRAPHY)))
@@ -47,8 +45,6 @@ class ItemMesherTest {
         val solid = ToolDefaults.configFor(Tool.PEN).copy(rgba = Rgba(20, 30, 40, 255))
         assertEquals(InkPass.OPAQUE, ItemMesher.passFor(stroke(Tool.PEN, solid)))
     }
-
-    // --- meshing ---
 
     @Test fun aStrokeMeshesWithItsRenderColourAndPaintBounds() {
         val s = stroke(Tool.PEN)
@@ -125,8 +121,6 @@ class ItemMesherTest {
         val dot = Stroke(Tool.PEN, ToolDefaults.configFor(Tool.PEN), mutableListOf(Sample(3.0, 4.0, 1.0)))
         assertNotNull(ItemMesher.mesh(dot))
     }
-
-    // --- multiply colour ---
 
     @Test fun aMultiplyColourAtFullAlphaIsTheInkItself() {
         val ink = Rgba(30, 60, 90, 255)

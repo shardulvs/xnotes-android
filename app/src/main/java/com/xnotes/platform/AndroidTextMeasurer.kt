@@ -11,13 +11,10 @@ import com.xnotes.core.pal.TextFlags
 import com.xnotes.core.pal.TextMeasurer
 import com.xnotes.core.vector.VectorContour
 
-/** Measures text with the same layout pipeline the renderer draws with. */
 class AndroidTextMeasurer : TextMeasurer, BoxTextHost {
 
-    /** Text boxes lay out on the main thread and bake off it, so their formulas are set at once. */
     override val math: MathTypesetter get() = MathRendering.Blocking
 
-    /** The colour text following the theme takes in a box, installed by the editor. */
     var autoTextColor: () -> Rgba? = { null }
 
     override fun autoColor(): Rgba? = autoTextColor()

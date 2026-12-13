@@ -6,7 +6,6 @@ import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Both Android and the JVM's JSONObject accept non-JSON syntax. Check the whole document first. */
 internal fun strictJsonContainer(text: String): Any {
     val parser = JsonPull(text.reader(), strict = true)
     val type = parser.peek()

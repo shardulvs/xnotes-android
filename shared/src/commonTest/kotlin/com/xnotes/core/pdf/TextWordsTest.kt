@@ -5,7 +5,6 @@ import kotlin.test.Test
 
 class TextWordsTest {
 
-    /** H0 e1 l2 l3 o4 ,5 _6 b7 i8 g9 _10 w11 o12 r13 l14 d15 */
     private val page = FakePageText().line("Hello, big world", 0f, 0f).build()
 
     @Test

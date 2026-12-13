@@ -104,7 +104,6 @@ class GlueTest {
         assertSame(half[0], loose.start.target)
         assertNull(loose.end.target)
         assertEquals(c.end.at, loose.end.at)
-        // The original is untouched.
         assertSame(b, c.end.target)
     }
 

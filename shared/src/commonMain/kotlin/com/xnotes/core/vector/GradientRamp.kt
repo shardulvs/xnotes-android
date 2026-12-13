@@ -7,14 +7,6 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.sqrt
 
-/**
- * Evaluates a gradient at a point, in the document's own coordinate space.
- *
- * The canvas has no gradient shader and does not need one: the vertex format already carries RGBA
- * and the rasterizer already interpolates it across a triangle. So a ramp becomes per-vertex colour
- * on a mesh subdivided until the interpolation error disappears, and from then on it draws in the
- * same batched call as everything else. See [GradientRefine], which does the subdividing.
- */
 internal class GradientRamp private constructor(
     private val stops: List<GradientStop>,
     private val spread: SpreadMethod,
@@ -23,7 +15,6 @@ internal class GradientRamp private constructor(
 
     fun colorAt(p: Pt): Rgba = sample(wrap(param(p)))
 
-    /** The average of the ramp, used where one colour has to stand in for the whole fill. */
     fun average(): Rgba {
         var r = 0
         var g = 0
@@ -75,7 +66,6 @@ internal class GradientRamp private constructor(
 
     companion object {
 
-        /** A ramp for [paint], or null when it is a flat colour or has no usable stops. */
         fun of(paint: VectorPaint): GradientRamp? = when (paint) {
             is VectorPaint.Solid -> null
             is VectorPaint.Linear -> linear(paint)
@@ -94,11 +84,6 @@ internal class GradientRamp private constructor(
             }
         }
 
-        /**
-         * A radial ramp, as the fraction of the way from the focus to the circle along the ray
-         * through the point. With the focus at the centre that reduces to distance over radius,
-         * which is the case nearly every file uses.
-         */
         private fun radial(g: VectorPaint.Radial): GradientRamp? {
             val stops = normalize(g.stops) ?: return null
             if (g.r <= 1e-12) return GradientRamp(stops, SpreadMethod.PAD) { 1.0 }
@@ -131,7 +116,6 @@ internal class GradientRamp private constructor(
             }
         }
 
-        /** Stops sorted, clamped into `[0, 1]` and forced non-decreasing, or null when unusable. */
         private fun normalize(stops: List<GradientStop>): List<GradientStop>? {
             if (stops.isEmpty()) return null
             var last = 0.0

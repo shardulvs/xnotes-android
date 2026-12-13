@@ -16,7 +16,6 @@ internal fun bundleFormat(input:Source,cancelled:()->Boolean={false}): String {
     return requireNotNull(format)
 }
 
-/** Rewrites metadata without decoding ink. Asset streams go straight from source to destination. */
 internal fun rewriteBundle(
     source: AssetFile, output: Sink, identity: BundleIdentity, cancelled: () -> Boolean,
     activate: Boolean = false, portablePdf: AssetFile? = null, removePdf: Boolean = false, validateCopy: Boolean = false,

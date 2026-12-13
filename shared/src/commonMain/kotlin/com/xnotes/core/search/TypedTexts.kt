@@ -7,7 +7,6 @@ import com.xnotes.core.text.FlowFrame
 import com.xnotes.core.text.FlowPos
 import com.xnotes.core.text.TextFlow
 
-/** A note's typed text to search: the flow's paragraphs as [frame] lays them out, then each page's text boxes and shape labels. */
 object TypedTexts {
     fun of(pages: List<Page>, flow: TextFlow, frame: FlowFrame?): List<TypedText> {
         val out = ArrayList<TypedText>()

@@ -3,7 +3,6 @@ package com.xnotes.pen
 import android.view.KeyEvent
 import android.view.MotionEvent
 
-/** Android recording adapter, shared by the capture View and event contract tests. */
 class PenRecordingInput(val recording: PenRecording = PenRecording()) {
     private val motionByDevice = mutableMapOf<Int, Set<PenTrigger>>()
     private val keysDown = mutableSetOf<Pair<Int, PenTrigger>>()

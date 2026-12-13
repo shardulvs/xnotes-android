@@ -6,32 +6,19 @@ import com.xnotes.core.text.Paragraph
 import com.xnotes.core.text.TableBlock
 import com.xnotes.core.text.TextFlow
 
-/**
- * One element of a tagged PDF's logical structure: a standard type ("P", "H1", "L", "TD", ...)
- * and the elements under it in reading order. What an element shows on the page is recorded by
- * the writer as it paints; this is only the shape a screen reader walks.
- */
 class StructNode(val type: String) {
     val kids = mutableListOf<StructNode>()
 
-    /** Replacement text for a reader, as a figure or formula has. */
     var alt: String? = null
 
-    /** A list's ListNumbering attribute: Disc, Decimal or None. */
     var numbering: String? = null
 
-    /** A header cell's Scope attribute. */
     var scope: String? = null
 
-    /** Stays while its parent does even with nothing in it, so a table keeps a full grid. */
     var keep = false
 
     fun add(type: String): StructNode = StructNode(type).also { kids += it }
 
-    /**
-     * Drop every part of this subtree that shows nothing, by [shows] (whether a node itself holds
-     * content). True when something below or at this node shows.
-     */
     fun prune(shows: (StructNode) -> Boolean): Boolean {
         var any = shows(this)
         val it = kids.iterator()
@@ -43,26 +30,18 @@ class StructNode(val type: String) {
     }
 }
 
-/**
- * The logical structure of a flow: headings, paragraphs, lists nested by indent, code blocks,
- * tables and quotes (a callout's title read first), the way a tagged PDF presents them to a reader.
- */
 object FlowStructure {
 
-    /** The flow's top-level [blocks] in reading order, and where each paragraph's parts belong. */
     class Tree(
         val blocks: List<StructNode>,
         private val text: Array<StructNode?>,
         private val label: Array<StructNode?>,
         private val title: Map<Int, StructNode> = emptyMap(),
     ) {
-        /** The element paragraph [para]'s characters belong to. */
         fun textOf(para: Int): StructNode? = text.getOrNull(para)
 
-        /** The element paragraph [para]'s list marker belongs to: its Lbl, else its own text's. */
         fun labelOf(para: Int): StructNode? = label.getOrNull(para) ?: textOf(para)
 
-        /** The element the title of the callout paragraph [para] opens belongs to. */
         fun titleOf(para: Int): StructNode? = title[para] ?: textOf(para)
     }
 
@@ -130,15 +109,10 @@ object FlowStructure {
         return Tree(top, text, label, title)
     }
 
-    /** A list still taking items: its [indent], [kind], element, and its latest item's body. */
     private class OpenList(val indent: Int, val kind: ListKind, val node: StructNode) {
         var body: StructNode? = null
     }
 
-    /**
-     * List paragraph [p] as an item: of the open list at its indent when the kind matches, else of
-     * a new list, nested in the body of the item above when it is indented deeper than that.
-     */
     private fun item(
         p: Paragraph,
         i: Int,
@@ -167,7 +141,6 @@ object FlowStructure {
         else -> "None"
     }
 
-    /** A table as rows of cells, every row full width; with a header row its cells head their columns. */
     private fun table(block: TableBlock, text: Array<StructNode?>): StructNode {
         val table = StructNode("Table")
         val header = block.table.style.headerRow

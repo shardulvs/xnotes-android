@@ -17,7 +17,6 @@ class FillItemTest {
 
     private fun square(x: Double, y: Double, s: Double) = listOf(Pt(x, y), Pt(x + s, y), Pt(x + s, y + s), Pt(x, y + s))
 
-    /** A 100 px square with a 40 px hole in its middle. */
     private fun ring() = ShapeItem.fill(listOf(square(0.0, 0.0, 100.0), square(30.0, 30.0, 40.0)), red)
 
     @Test fun aFillIsSolidAndNeverStroked() {

@@ -22,12 +22,6 @@ import com.xnotes.platform.MathRendering
 import kotlin.math.ceil
 import kotlin.math.floor
 
-/**
- * The on-screen canvas. Draws the document in immediate mode each frame
- * (spec 05 §6): window background, then visible pages (paper + hairline border +
- * cached background layer + cached ink). Selection overlay, the live stroke and
- * the eraser cursor are layered on top by later interaction code.
- */
 class CanvasView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
@@ -53,37 +47,26 @@ class CanvasView @JvmOverloads constructor(
 
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    /** Single background thread that builds page caches; lives while the view is attached. */
     private var cacheExecutor: ExecutorService? = null
 
-    /** Hook for overlay drawing (selection/live-stroke/eraser), set by the interaction layer. */
     var drawOverlay: ((renderer: AndroidRenderer, canvas: Canvas) -> Unit)? = null
 
-    /** Pointer handler installed by the interaction layer. */
     var input: ((MotionEvent) -> Boolean)? = null
 
-    /** Clean two-finger tap (finger-only, brief, near-stationary), for the configurable gesture. */
     var onTwoFingerTap: (() -> Unit)? = null
 
-    /** Clean three-finger tap (finger-only, brief, near-stationary), for the configurable gesture. */
     var onThreeFingerTap: (() -> Unit)? = null
 
-    /** Clean four-finger tap, for the configurable gesture. */
     var onFourFingerTap: (() -> Unit)? = null
 
-    /** Invoked after the viewport is (re)laid out and the initial fit applied. */
     var afterLayout: (() -> Unit)? = null
 
-    /** Hover handler (stylus/mouse hover) for the eraser cursor. */
     var hover: ((MotionEvent) -> Boolean)? = null
 
-    /** Stylus side-button presses (generic-motion stream), for pens that don't put it in the touch buttonState. */
     var genericMotion: ((MotionEvent) -> Unit)? = null
 
-    /** The inline flow text input surface (IME mirror), installed by the Editor. */
     var flowInput: FlowInput? = null
 
-    /** Hardware keys arriving while this view holds focus (flow text sessions), fed to the Editor. */
     var onKey: ((android.view.KeyEvent) -> Boolean)? = null
 
     override fun onCheckIsTextEditor(): Boolean = flowInput?.sessionActive == true
@@ -97,7 +80,6 @@ class CanvasView @JvmOverloads constructor(
     override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean =
         onKey?.invoke(event) == true || super.onKeyDown(keyCode, event)
 
-    /** Transparent debug HUD (frame rate / cache / heap), toggled by the Show debug menu gesture. */
     val debugOverlay = DebugOverlay()
     fun toggleDebug() {
         debugOverlay.toggle()
@@ -105,10 +87,8 @@ class CanvasView @JvmOverloads constructor(
         requestRender()
     }
 
-    /** Whether the canvas scrollbar is shown (the View menu's per-note toggle). */
     var scrollbarEnabled = false
 
-    /** Invoked after a scrollbar drag moved the view, so the host can refresh (page indicator). */
     var onScrollbarScrolled: (() -> Unit)? = null
 
     // Scrollbar drag state; the thumb is tracked as a fraction so fast drags don't drift.
@@ -127,11 +107,6 @@ class CanvasView @JvmOverloads constructor(
     private val releaseLabel = context.getString(R.string.release_to_add_page)
     private val overscrollArc = RectF()
 
-    /**
-     * Low-rate repaint while the HUD is visible. The canvas only repaints on interaction,
-     * so without this the frame-rate line would freeze at its last value when idle instead
-     * of falling to 0. Runs only while [DebugOverlay.enabled]; costs nothing otherwise.
-     */
     private val debugTick = object : Runnable {
         override fun run() {
             if (!debugOverlay.enabled) return
@@ -141,15 +116,11 @@ class CanvasView @JvmOverloads constructor(
         }
     }
 
-    /** (Re)start the HUD's idle repaint loop when it's showing; safe to call repeatedly. */
     private fun startDebugTick() {
         mainHandler.removeCallbacks(debugTick)
         if (debugOverlay.enabled) mainHandler.postDelayed(debugTick, DEBUG_TICK_MS)
     }
 
-    // --- four-finger-tap recognition (toggles the debug HUD) ---
-
-    // --- two/three-finger-tap recognition (configurable gesture actions) ---
     private val fingerTaps = MultiFingerTap()
 
     init {
@@ -170,15 +141,12 @@ class CanvasView @JvmOverloads constructor(
         return input?.invoke(event) ?: super.onTouchEvent(event)
     }
 
-    // --- canvas scrollbar (View menu toggle; drawn in [onDraw], dragged like the sidebar's) ---
     // Continuous mode: a vertical bar at the right edge mapping the scroll. Paginated mode: a
     // horizontal scrubber along the bottom whose thumb is the current row; dragging snaps per row.
 
-    /** True when the scrollbar has anything to scroll for the current view. */
     private fun scrollbarActive(st: CanvasState): Boolean = scrollbarEnabled &&
         if (st.verticalScroll) st.maxScrollY() > st.minScrollY() else st.rowRanges().size > 1
 
-    /** Thumb length (viewport px): the viewport's share of the content, floored for grabbability. */
     private fun scrollbarThumb(st: CanvasState): Float {
         val minThumb = SCROLLBAR_MIN_THUMB_DP * resources.displayMetrics.density
         if (!st.verticalScroll) {
@@ -191,7 +159,6 @@ class CanvasView @JvmOverloads constructor(
         return (track * share).coerceAtLeast(minThumb).coerceAtMost(track)
     }
 
-    /** The thumb's 0..1 position for the current view. */
     private fun scrollbarFraction(st: CanvasState): Double =
         if (st.verticalScroll) {
             ((st.scrollY - st.minScrollY()) / (st.maxScrollY() - st.minScrollY())).coerceIn(0.0, 1.0)
@@ -200,13 +167,6 @@ class CanvasView @JvmOverloads constructor(
             st.currentRow.toDouble() / last
         }
 
-    /**
-     * Capture and drive a drag that starts on the scrollbar's band (right edge, or the bottom
-     * edge in paginated mode). Deltas accumulate into a locally tracked fraction (seeded from
-     * the current position) and map back onto the scroll — or snap per row in paginated mode —
-     * exactly like the side panel's scrollbar; once a drag is live every event is consumed
-     * until the finger lifts so no ink is drawn under the bar.
-     */
     private fun trackScrollbar(e: MotionEvent): Boolean {
         val st = state ?: return false
         when (e.actionMasked) {
@@ -256,7 +216,6 @@ class CanvasView @JvmOverloads constructor(
         return false
     }
 
-    /** Draw the scrollbar thumb (square, dim; accent while dragged). */
     private fun drawScrollbar(canvas: Canvas, st: CanvasState) {
         if (!scrollbarActive(st)) return
         val d = resources.displayMetrics.density
@@ -276,13 +235,6 @@ class CanvasView @JvmOverloads constructor(
         }
     }
 
-    /**
-     * Watch the touch stream for a clean four-finger tap. Once a 4th finger lands we
-     * cancel whatever gesture the interaction layer began (e.g. a pinch) and swallow the
-     * rest of the gesture; on a quick, near-stationary release with exactly four fingers
-     * we call [onFourFingerTap]. Returns true when the event was consumed here (so the
-     * caller must not forward it to the interaction layer).
-     */
     private val fourFingerTap = com.xnotes.pen.FourFingerTap(16f * resources.displayMetrics.density)
 
     private fun trackFourFingerTap(e: MotionEvent): Boolean {
@@ -294,9 +246,6 @@ class CanvasView @JvmOverloads constructor(
         }
     }
 
-
-
-    /** Forward a synthetic CANCEL so the interaction layer abandons its in-flight gesture. */
     private fun cancelInteraction(e: MotionEvent) {
         val cancel = MotionEvent.obtain(e)
         cancel.action = MotionEvent.ACTION_CANCEL
@@ -304,7 +253,6 @@ class CanvasView @JvmOverloads constructor(
         cancel.recycle()
     }
 
-    /** Fire the configured two/three-finger tap, cancelling the pinch it began; true when consumed. */
     private fun trackMultiFingerTap(e: MotionEvent): Boolean {
         val cb = when (fingerTaps.tapEndedBy(e)) {
             2 -> onTwoFingerTap
@@ -544,10 +492,6 @@ class CanvasView @JvmOverloads constructor(
         if (r.standIns > 0) postInvalidateDelayed(SHIMMER_FRAME_MS)
     }
 
-    /**
-     * One page as its caches hold it: paper, the background bands, what goes live under the ink, then
-     * the ink bands. Bands missing where the page shows in [visible] (content space) are asked for.
-     */
     private fun drawPage(r: AndroidRenderer, st: CanvasState, page: Page, pr: Rect, visible: Rect) {
         st.fillPaper(r, page, pr)
         val seen = st.displayRectToPage(page, visible.translate(-pr.left, -pr.top))
@@ -575,11 +519,6 @@ class CanvasView @JvmOverloads constructor(
         }
     }
 
-    /**
-     * The page room is being drawn through ([CanvasState.roomView]): its old layers cut at the room,
-     * the near part where it was and the far part moved on, with paper ruled where room opens. What
-     * the cut cannot split is drawn live where it stays. A layer rebuilt since is drawn as it is.
-     */
     private fun drawRoomPage(r: AndroidRenderer, st: CanvasState, page: Page, pr: Rect, v: RoomView, visible: Rect) {
         st.fillPaper(r, page, pr)
         val seen = st.displayRectToPage(page, visible.translate(-pr.left, -pr.top))
@@ -620,7 +559,6 @@ class CanvasView @JvmOverloads constructor(
         }
     }
 
-    /** The room page's highlights while the pen drags: each cut at the room like the layers under it. */
     private fun drawRoomHighlighters(r: AndroidRenderer, st: CanvasState, page: Page, pr: Rect, v: RoomView) {
         val far = 1e9
         r.withSave {
@@ -645,10 +583,6 @@ class CanvasView @JvmOverloads constructor(
         }
     }
 
-    /**
-     * What goes live between a page's background and its ink cache: the fills under its typed text
-     * that the cache leaves out, a lifted flow, and the formulas. [r] stands at the page's display origin.
-     */
     private fun paintUnderInk(r: AndroidRenderer, st: CanvasState, page: Page, region: Rect, room: RoomView? = null) {
         r.withSave {
             st.applyPageTransform(r, page)
@@ -668,10 +602,8 @@ class CanvasView @JvmOverloads constructor(
         }
     }
 
-    /** Fires once the view has been still for [SHARP_SETTLE_MS], rendering the sharp viewport. */
     private val sharpDebounce = Runnable { state?.requestSharpViewport() }
 
-    /** Outline [pr] in the device pixel row or column each edge falls in, so zooming never smears or splits it. */
     private fun drawPageBorder(canvas: Canvas, pr: Rect, zoom: Double, origin: Pt) {
         val l = ceil(pr.left * zoom + origin.x).toFloat() - 1f
         val t = ceil(pr.top * zoom + origin.y).toFloat() - 1f
@@ -683,11 +615,6 @@ class CanvasView @JvmOverloads constructor(
         canvas.drawRect(r, t + 1f, r + 1f, b, borderPaint)
     }
 
-    /**
-     * Draw the elastic add-page badge in the gap the pull opens below the last page: an accent
-     * progress ring with a "+" that closes to a full circle once the pull is far enough to release.
-     * Everything fades in with the stretch so a small accidental tug shows almost nothing.
-     */
     private fun drawOverscrollIndicator(canvas: Canvas, st: CanvasState) {
         val over = st.overscrollY
         if (st.pageRects.isEmpty()) return
@@ -703,10 +630,6 @@ class CanvasView @JvmOverloads constructor(
         drawAddPageBadge(canvas, st, cx, cy, radius, progress, over / (InteractionController.OVERSCROLL_TRIGGER * 0.4))
     }
 
-    /**
-     * The same badge for the paginated strip, in the gap the edge-pull opens past the last page.
-     * Only the last row shows it — an earlier row's pull flips to the next page instead.
-     */
     private fun drawFlipAddPageIndicator(canvas: Canvas, st: CanvasState) {
         val pull = st.flipOffsetX
         val rows = st.rowRanges()
@@ -723,7 +646,6 @@ class CanvasView @JvmOverloads constructor(
         drawAddPageBadge(canvas, st, cx, cy, radius, progress, pull / (threshold * 0.4))
     }
 
-    /** The shared add-page badge: progress ring, "+", and the pull/release caption under it. */
     private fun drawAddPageBadge(
         canvas: Canvas,
         st: CanvasState,
@@ -759,7 +681,6 @@ class CanvasView @JvmOverloads constructor(
         canvas.drawText(if (ready) releaseLabel else pullLabel, cx, cy + radius + 16f * d, overscrollText)
     }
 
-    /** A centred "+" glyph (two rounded strokes) for the overscroll badge. */
     private fun drawPlus(canvas: Canvas, cx: Float, cy: Float, half: Float, color: Int, a: Int, w: Float) {
         overscrollStroke.color = color
         overscrollStroke.alpha = a
@@ -768,17 +689,8 @@ class CanvasView @JvmOverloads constructor(
         canvas.drawLine(cx, cy - half, cx, cy + half, overscrollStroke)
     }
 
-    /** Request a vsync-aligned repaint (rides the display refresh while drawing). */
     fun requestRender() = postInvalidateOnAnimation()
 
-    /**
-     * Repaint, and run [action] once that frame has been handed to the compositor.
-     *
-     * The front buffer's handover needs it: the pad may only come down after the canvas has
-     * actually put the committed stroke on screen, and a plain [requestRender] says nothing about
-     * when that happened. A timer backs the callback up rather than replacing it, because a
-     * handover that never finishes leaves the pad holding the last stroke forever.
-     */
     fun publishThen(action: () -> Unit) {
         var done = false
         val once = Runnable {
@@ -794,14 +706,6 @@ class CanvasView @JvmOverloads constructor(
         requestRender()
     }
 
-    /**
-     * Take the pen's samples as the driver produces them rather than batched to the frame the view
-     * tree is about to draw.
-     *
-     * Only while the front buffer has the stroke. There the canvas is not drawing the ink at all,
-     * so a batch is pure delay; on the ordinary path it is doing a job, since one frame's samples
-     * collapse into one repaint and a stroke re-filled per sample gets slower as it grows.
-     */
     fun setUnbufferedStylus(on: Boolean) {
         if (android.os.Build.VERSION.SDK_INT < 30) return
         requestUnbufferedDispatch(
@@ -810,25 +714,18 @@ class CanvasView @JvmOverloads constructor(
     }
 
     companion object {
-        /** How long the view must be still before the sharp viewport is rendered (ms). */
         private const val SHARP_SETTLE_MS = 90L
 
-        /** Repaint interval (ms) while a formula's stand-in shimmers. */
         private const val SHIMMER_FRAME_MS = 33L
 
-        /** Idle repaint interval (ms) while the debug HUD is visible, so its FPS falls to 0. */
         private const val DEBUG_TICK_MS = 250L
 
-        /** Drawn scrollbar thumb width (dp), matching the side panel's. */
         private const val SCROLLBAR_WIDTH_DP = 8f
 
-        /** Touch band width (dp) that grabs the scrollbar — wider than the drawn bar for fingers. */
         private const val SCROLLBAR_TOUCH_DP = 16f
 
-        /** Minimum thumb length (dp), matching the side panel's. */
         private const val SCROLLBAR_MIN_THUMB_DP = 28f
 
-        /** How long [publishThen] waits for a frame before running the action anyway (ms). */
         private const val FRAME_COMMIT_TIMEOUT_MS = 120L
     }
 }

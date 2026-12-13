@@ -21,11 +21,6 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The page caches while a recording's ink fades. The fade coming or going (the player opening or
- * closing, or its pill deleted) must not blank the pages, the flash an invalidation made; and ink
- * the playhead crosses while a page rebuilds must not come back faint when the rebuild lands.
- */
 class PlaybackFadeCacheTest {
 
     private fun ink(x: Double, y: Double, ms: Int): Stroke =
@@ -50,7 +45,7 @@ class PlaybackFadeCacheTest {
         val page = st.document.pages[0]
         val jobs = ArrayDeque<() -> Unit>()
         st.runAsync = { jobs.addLast(it) }
-        st.fade = InkFade(1, 5_000) // paused halfway: the later dot is faint
+        st.fade = InkFade(1, 5_000)
         val faded = st.cacheFor(page).bands[0]!!.surface as FakeRasterSurface
         assertEquals(1, faded.faintRuns())
         val painted = faded.painter.ribbonRuns.size
@@ -78,10 +73,10 @@ class PlaybackFadeCacheTest {
         st.runAsync = { jobs.addLast(it) }
         st.postToMain = { landings.addLast(it) }
 
-        st.fade = InkFade(1, 0) // the player opens at the start: all its ink faint
+        st.fade = InkFade(1, 0)
         st.refreshInkRegions(mapOf(page to Rect(0.0, 0.0, 200.0, 200.0)))
-        jobs.removeFirst().invoke() // the cache thread paints both dots faint
-        st.fade = InkFade(1, 1_500) // and before that lands, the playhead passes the first
+        jobs.removeFirst().invoke()
+        st.fade = InkFade(1, 1_500)
         assertTrue(st.repairRegion(page, first.paintBounds()))
         landings.removeFirst().invoke()
 
@@ -94,7 +89,7 @@ class PlaybackFadeCacheTest {
 
     @Test fun aDeepZoomStaysSharpAsTheFadeComesOrGoes() {
         val late = ink(120.0, 120.0, 9_000)
-        val st = state(ink(20.0, 20.0, 1_000), late, viewW = 100) // a 200px page on a 100px view is past the cap at zoom 1
+        val st = state(ink(20.0, 20.0, 1_000), late, viewW = 100)
         val page = st.document.pages[0]
         val jobs = ArrayDeque<() -> Unit>()
         st.runAsync = { jobs.addLast(it) }

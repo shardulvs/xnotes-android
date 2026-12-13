@@ -7,11 +7,6 @@ import com.xnotes.core.pal.BlendMode
 import com.xnotes.core.pal.Renderer
 import com.xnotes.core.pdf.MarkupPainter
 
-/**
- * Text markups drawn over the page while its layers don't show them: those an edit just made, until
- * the background patch holding them lands ([CanvasState.unbakedMarkups]). Coloured as the page's
- * colour filter will show them once baked, so nothing shifts when they are.
- */
 class MarkupOverlay(private val state: CanvasState, private val filter: () -> PdfPageFilter) {
 
     fun draw(r: Renderer) {
@@ -25,7 +20,6 @@ class MarkupOverlay(private val state: CanvasState, private val filter: () -> Pd
         }
     }
 
-    /** Paints [marks] on note page [index] as its background shows them. */
     fun paintOn(r: Renderer, index: Int, page: Page, marks: List<TextMarkup>) {
         val pr = state.pageRects.getOrNull(index) ?: return
         val m = if (page.pdfPage != null) filter().pageMatrix else null

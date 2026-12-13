@@ -70,94 +70,67 @@ import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.nested
 import com.xnotes.ui.theme.toComposeColor
 
-/** The strip's height, docked across the top of the window. */
 internal val STRIP_H = 40.dp
 
-/** Every tab, lone or half of a pair, runs the strip's full height; the one on screen is drawn from [TAB_TOP] down. */
 private val TAB_H = STRIP_H
 
-/** Air above the tab on screen, whose top corners round off into the strip. */
 private val TAB_TOP = 6.dp
 
-/** The tab on screen's top corners, and the inward curves where it meets the toolbar below. */
 private val TAB_CORNER = 10.dp
 private val TAB_FOOT = 8.dp
 
-/** The hairlines between tabs, and down the middle of a pair, centred on the tabs' own height. */
 private val RULE_TOP = 17.dp
 private val RULE_H = 12.dp
 
-/** The current tab's ✕. */
 private val CLOSE_W = 22.dp
 
-/** A tab dragged down within this far below the strip still drops into it. */
 private val STRIP_SLACK = 24.dp
-
 
 private const val LONG_PRESS_MS = 450L
 private val GLIDE = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 
 private val LAYOUT = StripLayout(start = 8f, gap = 4f, pairPad = 2f, minW = 60f, maxW = 320f)
 
-/** Every tab is this wide while the strip has room, whatever its title; a longer title ends in an ellipsis, and a crowded strip shrinks them toward [StripLayout.minW]. */
 private const val TAB_W = 200f
 
 private val TITLE = TextStyle(fontSize = TextSize.body, fontWeight = FontWeight.Medium)
 
-/** What a drag on the strip carries: a lone tab, a whole pair, or one half pulled out of its pair. */
 internal enum class DragKind { TAB, PAIR, HALF }
 
-/** A drag on the strip: what it carries, where it was caught ([grab] dp in from the unit's left), and the finger, in dp from the strip's top left. */
 internal data class StripDrag(val id: Long, val kind: DragKind, val grab: Float, val x: Float, val y: Float)
 
-/** Where a tab dragged off the strip lands over the panes, in dp, and what dropping it there does. */
 internal class Landing(val x: Float, val y: Float, val w: Float, val h: Float, val label: Int, val icon: ImageVector, val drop: () -> Unit)
 
-/** What the strip and the layer it drags over share. */
 @Stable
 internal class TabBarState {
     var drag by mutableStateOf<StripDrag?>(null)
     var menuFor by mutableStateOf<Long?>(null)
 
-    /** The area the panes and the strip take, in dp, from the drag layer. */
     var areaW by mutableStateOf(0f)
     var areaH by mutableStateOf(0f)
 
-    /** The dragged unit's width, for the ghost. */
     var draggedW by mutableStateOf(0f)
 
-    /** Whether a split lays its panes side by side, as in landscape, rather than stacked. */
     var sideBySide by mutableStateOf(true)
 }
 
-/**
- * Whether the strip shows: not hidden, Home not up, and something to show: two or more tabs, or anything in
- * the tray. With tabs off, two stay up only while tabs off screen are left that turning tabs off could not close.
- */
 internal fun stripShown(tabs: OpenTabs, tray: Tray): Boolean {
     if (tabs.home || tabs.hidden || tabs.strip.order.isEmpty()) return false
     val manyTabs = tabs.strip.order.size >= 2 && (tabs.enabled || tabs.strip.order.size > tabs.strip.shown.size)
     return manyTabs || tray.items.isNotEmpty()
 }
 
-/** One laid-out frame of the strip, for the gestures to read. */
 private class StripFrame(
     val strip: TabStrip,
     val units: List<List<Long>>,
     val widths: Map<Long, Float>,
     val placed: StripLayout.Result,
-    /** Whether the tabs show their ✕, which they do but while a drag is on. */
     val closable: Boolean,
     val scroll: Float,
     val width: Float,
     val overflow: Boolean,
 )
 
-/**
- * The window strip: every open tab, the two of a split view joined into one, docked across the top
- * whatever the toolbar does. A tap shows a tab; a plain drag reorders, a pair moving as one; a
- * long-press opens the tab's menu, and moving on from it pulls that tab out of its pair.
- */
 @Composable
 internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> Unit) {
     val tabs = editor.tabs
@@ -384,7 +357,6 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
     }
 }
 
-/** What a screen reader hears for tab [id]. */
 @Composable
 private fun describe(tabs: OpenTabs, id: Long, cur: Long?, shown: List<Long>, titles: Map<Long, String>): String {
     val title = titles[id].orEmpty()
@@ -397,10 +369,6 @@ private fun describe(tabs: OpenTabs, id: Long, cur: Long?, shown: List<Long>, ti
     }
 }
 
-/**
- * The shape of the tab on screen across this box, which reaches [TAB_FOOT] past the tab on each side:
- * rounded at the top and curving outward at the foot, so it runs into the toolbar under the strip.
- */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawActiveTab(fill: Color) {
     val f = TAB_FOOT.toPx()
     val r = TAB_CORNER.toPx()
@@ -421,7 +389,6 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawActiveTab(fill:
     drawPath(path, fill)
 }
 
-/** One tab: its kind, its title, marks for unsaved edits and a recording, and its ✕. */
 @Composable
 private fun StripTab(
     title: String,
@@ -486,7 +453,6 @@ private fun StripTab(
     }
 }
 
-/** Every tab carries a ✕, but one squeezed narrow off screen gives its room to the title; the current tab always keeps it. */
 private fun hasCross(current: Boolean, width: Float): Boolean = current || width >= 96f
 
 private fun kindIcon(kind: DocumentKind): ImageVector = when (kind) {
@@ -495,7 +461,6 @@ private fun kindIcon(kind: DocumentKind): ImageVector = when (kind) {
     else -> XnotesIcons.file
 }
 
-/** A tab's long-press menu. Close comes first, since only the current tab has a ✕. */
 @Composable
 private fun TabMenu(
     tabs: OpenTabs,
@@ -527,7 +492,6 @@ private const val PRESS_UP = 1
 private const val PRESS_MOVED = 2
 private const val PRESS_GONE = 3
 
-/** Waits out a press: whether it lifted, moved past [slop] from [start], or was taken away. */
 private suspend fun AwaitPointerEventScope.pressOutcome(id: PointerId, start: Offset, slop: Float): Int {
     while (true) {
         val e = awaitPointerEvent()
@@ -540,7 +504,6 @@ private suspend fun AwaitPointerEventScope.pressOutcome(id: PointerId, start: Of
     }
 }
 
-/** Follows pointer [id] to [onMove] until it lifts (true) or is taken away (false). */
 private suspend fun AwaitPointerEventScope.trackUntilUp(id: PointerId, onMove: (Offset) -> Unit): Boolean {
     while (true) {
         val e = awaitPointerEvent()
@@ -551,7 +514,6 @@ private suspend fun AwaitPointerEventScope.trackUntilUp(id: PointerId, onMove: (
     }
 }
 
-/** A drag let go at [d]: in the strip it reorders or pulls a tab out of its pair; over the panes it lands. */
 private fun drop(tabs: OpenTabs, bar: TabBarState, d: StripDrag, f: StripFrame, editor: Editor) {
     if (d.y <= STRIP_H.value + STRIP_SLACK.value) {
         val slot = LAYOUT.insertionIndex(f.units, f.widths, d.x - d.grab + bar.draggedW / 2 + f.scroll)
@@ -564,11 +526,6 @@ private fun drop(tabs: OpenTabs, bar: TabBarState, d: StripDrag, f: StripFrame, 
     landing(tabs, d, bar.areaW, bar.areaH, bar.sideBySide, editor)?.drop?.invoke()
 }
 
-/**
- * Where a tab dragged off the strip would land, or null. A half pulled over the other pane swaps
- * the pair's sides; with a split on screen a lone tab replaces the pane it is over; otherwise the
- * half of the window it is over lights up, and letting go opens it there beside the tab on screen.
- */
 internal fun landing(tabs: OpenTabs, d: StripDrag, w: Float, h: Float, sideBySide: Boolean, editor: Editor): Landing? {
     val strip = tabs.strip
     if (d.y <= STRIP_H.value + STRIP_SLACK.value || d.kind == DragKind.PAIR || w <= 0f) return null
@@ -600,10 +557,6 @@ internal fun landing(tabs: OpenTabs, d: StripDrag, w: Float, h: Float, sideBySid
     }
 }
 
-/**
- * The layer a strip drag moves over, above the strip and the panes: the tab under the finger, and
- * where it would land when let go over the panes.
- */
 @Composable
 internal fun TabDragLayer(editor: Editor, bar: TabBarState) {
     val tabs = editor.tabs

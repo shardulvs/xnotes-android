@@ -10,12 +10,6 @@ import com.xnotes.core.pal.MathSize
 import com.xnotes.core.pal.MathTypesetter
 import com.xnotes.core.pal.TextMeasurer
 
-/**
- * The concrete font a run resolves to: style overrides over the flow defaults,
- * a heading's level sizing its text. Code is mono, and so is maths: a formula
- * sets in its own faces anyway, so this only shows when the LaTeX behind it
- * does, which is exactly when it should not look like the prose around it.
- */
 fun resolveFont(flow: TextFlow, para: Paragraph, style: CharStyle): FontSpec = FontSpec(
     pointSize = style.sizePt ?: para.textSizePt(flow),
     face = if (para.codeLang != null || style.code || style.math) flow.monoFace else style.face ?: flow.defaultFace,
@@ -23,12 +17,6 @@ fun resolveFont(flow: TextFlow, para: Paragraph, style: CharStyle): FontSpec = F
     italic = style.italic,
 )
 
-/**
- * One wrapped line of a paragraph: characters [startChar, endChar) of its plain
- * text. Trailing spaces hang (they are inside the span but excluded from
- * [width]); [spaceCount] is the stretchable interior spaces justify distributes
- * into; [hardBroken] lines (mid-word) never justify.
- */
 class BrokenLine(
     val startChar: Int,
     val endChar: Int,
@@ -41,48 +29,24 @@ class BrokenLine(
     val height: Double get() = ascent + descent
 }
 
-/**
- * Lays the flow out: greedy word wrap per paragraph (cached by paragraph
- * revision and width), then pagination into per-page content rects. Everything
- * here is pure and deterministic against the [TextMeasurer].
- */
 class FlowLayout(private val measurer: TextMeasurer, private val math: MathTypesetter? = null) {
 
-    /**
-     * Derived syntax-highlight colours for a code paragraph (start-sorted char
-     * spans), or null for none. Installed by the host; read at placement time so
-     * highlight results recolour segments on the next republish, never persisting.
-     */
     var codeSpans: (Paragraph) -> List<CodeSpan>? = { null }
 
-    /** The active code theme's block background, read at layout time (null = neutral grey). */
     var codeBackground: () -> Rgba? = { null }
 
-    /** Theme-derived colour for text when the flow sets no explicit default, read at layout time. */
     var autoColor: () -> Rgba? = { null }
 
-    /** The theme accent, which tints a table's header and bands unless the table picks a colour. */
     var accentColor: () -> Rgba? = { null }
 
-    /** The grey a table's rules take unless the table picks a colour (it depends on the paper). */
     var ruleColor: () -> Rgba? = { null }
 
-    /**
-     * Char offset of the math run showing its source because the caret is inside
-     * it, or -1. Installed by the host and read at shaping time, so an equation
-     * turns back into text to be edited and back into a formula on the way out.
-     */
     var revealedMath: (Paragraph) -> Int = { -1 }
 
-    /** What a page break's on-screen mark says, installed by the host so it can be translated. */
     var pageBreakLabel: String = "Page break"
 
-    /** A callout's title, installed by the host so it can be translated. */
     var calloutLabel: (CalloutKind) -> String = { it.title }
 
-    // --- per-paragraph measurement (cached) ---
-
-    /** Advances and per-run fonts/metrics for one paragraph at given flow defaults. */
     private class ParaShape(
         val text: String,
         val adv: DoubleArray,
@@ -91,17 +55,9 @@ class FlowLayout(private val measurer: TextMeasurer, private val math: MathTypes
         val runFonts: Array<FontSpec>,
         val emptyFont: FontSpec,
         val emptyMetrics: LineMetrics,
-        /**
-         * True for characters that *continue* a drawn formula. A line may still
-         * start at one, since the box is a word like any other; it may never
-         * break inside it, which is what these mark.
-         */
         val atom: BooleanArray,
-        /** Per run: how a math run is being shown, or null when it is not one. */
         val mathShow: Array<MathShow?>,
-        /** Per run: the box a formula holds its line open with, its own or a guess while it is pending. */
         val mathBox: Array<MathBox?>,
-        /** The runs holding a guess, asked after again each pass until their own boxes land. */
         val pending: IntArray,
     )
 
@@ -111,17 +67,14 @@ class FlowLayout(private val measurer: TextMeasurer, private val math: MathTypes
         val bold: Boolean,
         val reveal: Int,
         val shape: ParaShape,
-        /** The last [pass] this shape was found current in. */
         var pass: Int,
     )
 
-    /** Lines broken from [shape], which is what they go stale with. */
     private class BreakEntry(val shape: ParaShape, val width: Double, val lines: List<BrokenLine>)
 
     private val shapes = HashMap<Paragraph, ShapeEntry>()
     private val breaks = HashMap<Paragraph, BreakEntry>()
 
-    /** Counts layouts: a guessed shape is checked once a pass, so one pass never reads two shapes. */
     private var pass = 0
 
     private fun defaultsKey(flow: TextFlow): Long =
@@ -129,15 +82,9 @@ class FlowLayout(private val measurer: TextMeasurer, private val math: MathTypes
             (flow.monoFace.id.hashCode().toLong() shl 16) xor
             flow.defaultSizePt.toRawBits()
 
-    /**
-     * The font a math run would take if it were prose: the same size, in the face
-     * the text around it is set in. A formula resolves to mono so its source
-     * reads as source, which is no use for deciding the line it has to sit on.
-     */
     private fun proseFont(flow: TextFlow, para: Paragraph, style: CharStyle, bold: Boolean): FontSpec =
         resolveFont(flow, para, (if (bold) style.copy(bold = true) else style).copy(math = false, code = false))
 
-    /** [bold] forces bold on every run (a table's header row). */
     private fun shapeOf(flow: TextFlow, para: Paragraph, bold: Boolean = false): ParaShape {
         val key = defaultsKey(flow)
         val reveal = if (para.runs.any { it.style.math }) revealedMath(para) else -1
@@ -228,7 +175,6 @@ class FlowLayout(private val measurer: TextMeasurer, private val math: MathTypes
         return shape
     }
 
-    /** Whether [shape]'s guessed formulas are all still pending; asking keeps them queued first. */
     private fun stillPending(para: Paragraph, shape: ParaShape): Boolean {
         val ts = math ?: return true
         for (i in shape.pending) {
@@ -238,15 +184,6 @@ class FlowLayout(private val measurer: TextMeasurer, private val math: MathTypes
         return true
     }
 
-
-    // --- line breaking ---
-
-    /**
-     * Greedy word wrap of [para] at [availWidth]: break opportunities sit after
-     * space runs; a word wider than the line hard-breaks per character (always
-     * placing at least one char so layout progresses). [fromChar] re-breaks a
-     * paragraph remainder when it continues onto a page of different width.
-     */
     fun breakLines(
         flow: TextFlow,
         para: Paragraph,
@@ -356,26 +293,11 @@ class FlowLayout(private val measurer: TextMeasurer, private val math: MathTypes
         return BrokenLine(start, end, width, ascent, descent, spaceCount, hardBroken)
     }
 
-    // --- the magic wand ---
-
-    /**
-     * Column fractions for [table] at [tableWidth] content px that make it as short
-     * as possible, which evens out the cells across each row: a column of long text
-     * widens, a column of short headings narrows. See the grid overload.
-     */
     fun fitColumns(flow: TextFlow, table: FlowTable, tableWidth: Double): List<Double> {
         val block = CellIndex(flow.paragraphs).blockOf(table) ?: return table.widths
         return fitColumns(flow, block.grid(flow.paragraphs), table.style, tableWidth)
     }
 
-    /**
-     * Greedy fit over a grid of cell paragraphs: every column starts at its widest
-     * word; each step gives the column whose extra width removes the most table
-     * height per px (trying doubling increments, since a line only drops at a
-     * threshold); width no column can turn into height is shared by how much
-     * each could still unwrap. Fits that need no wrapping keep the natural widths'
-     * proportions.
-     */
     fun fitColumns(flow: TextFlow, grid: List<List<List<Paragraph>>>, style: TableStyle, tableWidth: Double): List<Double> {
         val rows = grid.size
         val cols = grid.maxOfOrNull { it.size } ?: 0
@@ -441,7 +363,6 @@ class FlowLayout(private val measurer: TextMeasurer, private val math: MathTypes
         return FlowTable.normalized(w.map { it / sum })
     }
 
-    /** The widest run of non-space characters in [shape]. */
     private fun longestWord(shape: ParaShape): Double {
         var best = 0.0
         var cur = 0.0
@@ -456,36 +377,21 @@ class FlowLayout(private val measurer: TextMeasurer, private val math: MathTypes
         return best
     }
 
-    /** How wide [flow] sets with no line wrapped: its widest paragraph, indent and trailing spaces included. */
     fun naturalWidth(flow: TextFlow): Double {
         var widest = 0.0
         for (para in flow.paragraphs) widest = maxOf(widest, indentOf(para) + shapeOf(flow, para).adv.sum())
         return widest
     }
 
-    /** Drop cached measurements for paragraphs no longer in [flow] (call after big splices). */
     fun pruneCaches(flow: TextFlow) {
         val live = HashSet<Paragraph>(flow.paragraphs)
         shapes.keys.retainAll(live)
         breaks.keys.retainAll(live)
     }
 
-    // --- pagination ---
-
-    /** The empty-line slot height at the flow's default font (empty-line fill math). */
     fun defaultSlotHeight(flow: TextFlow): Double =
         measurer.metrics(FontSpec(flow.defaultSizePt, flow.defaultFace)).height
 
-    /**
-     * Lay the whole flow onto [pageBoxes]: break each paragraph at its page's
-     * content width, fill pages top to bottom, re-break a paragraph remainder
-     * when it continues onto a page of different width, and count how many
-     * virtual pages the tail overflowed past the real ones. Past [throughPage]
-     * it stops, for a caller painting only that far: nothing later is shaped.
-     * The flow starts on [firstPage], so a note's cover takes none of it.
-     * The virtual pages are [addedPage], the box a page added now would get,
-     * else the last page's.
-     */
     fun layout(
         flow: TextFlow,
         pageBoxes: List<PageBox>,
@@ -626,12 +532,10 @@ class FlowLayout(private val measurer: TextMeasurer, private val math: MathTypes
         return FlowFrame(pages, flow.rev, extra, defColor, codeBackground(), cells, firstPage.coerceIn(0, pageBoxes.lastIndex))
     }
 
-    /** How far [para]'s text stands in from the column: its quote's bar, its indent and its marker. */
     private fun indentOf(para: Paragraph): Double =
         (if (para.quote != null) QUOTE_INSET_PX else 0.0) + para.indent * INDENT_STEP_PX +
             if (para.list != ListKind.NONE) MARKER_GUTTER_PX else 0.0
 
-    /** The mark for a break whose page's text ends at [y]: just [below] it, or else just above it. */
     private fun breakMark(flow: TextFlow, rect: Rect, y: Double, below: Boolean): BreakMark {
         val font = FontSpec(flow.defaultSizePt * BREAK_LABEL_SCALE, flow.defaultFace)
         val m = measurer.metrics(font)
@@ -643,16 +547,8 @@ class FlowLayout(private val measurer: TextMeasurer, private val math: MathTypes
 
     private class Cursor(var page: Int, var y: Double)
 
-    /** One wrapped line of a cell: [bl] of paragraph [para]. */
     private class CellLine(val para: Int, val bl: BrokenLine, val firstOfPara: Boolean, val lastOfPara: Boolean)
 
-    /**
-     * Lay [block] out as a grid from the cursor: rows stack down the page and move
-     * whole to the next page when they don't fit; only a row taller than a whole
-     * page splits, each cell continuing line by line. The table takes its own
-     * fraction of each page's content width from the left edge, and the columns
-     * their fractions of that.
-     */
     private fun layoutTable(
         flow: TextFlow,
         block: TableBlock,
@@ -933,18 +829,12 @@ class FlowLayout(private val measurer: TextMeasurer, private val math: MathTypes
         )
     }
 
-    /** The font of the run holding character [at], or the empty paragraph's when there is none. */
     private fun lineFont(shape: ParaShape, at: Int): FontSpec {
         if (shape.text.isEmpty()) return shape.emptyFont
         for (r in shape.runEnds.indices) if (at < shape.runEnds[r]) return shape.runFonts[r]
         return shape.runFonts.lastOrNull() ?: shape.emptyFont
     }
 
-    /**
-     * True when this line holds a drawn display equation and nothing else. Such a
-     * line centres itself: a formula set on its own line is display maths, and
-     * that is how display maths is laid out.
-     */
     private fun loneDisplayMath(para: Paragraph, shape: ParaShape, bl: BrokenLine): Boolean {
         var found = false
         var at = 0
@@ -962,8 +852,6 @@ class FlowLayout(private val measurer: TextMeasurer, private val math: MathTypes
         return found
     }
 
-    /** Emit one word's segments, split at highlight-span boundaries with their colours. */
-    /** Nested captures colour innermost first (an escape inside its string), as tree-sitter nests highlights. */
     private fun emitHighlighted(
         shape: ParaShape,
         spans: List<CodeSpan>,
@@ -1015,49 +903,36 @@ class FlowLayout(private val measurer: TextMeasurer, private val math: MathTypes
     }
 
     companion object {
-        /** Indent step per level, content px at 150 dpi (~8 mm). */
         const val INDENT_STEP_PX = 48.0
 
-        /** Gutter reserved left of list paragraphs for bullet/number/checkbox markers. */
         const val MARKER_GUTTER_PX = 40.0
 
-        /** Gap between a marker's right edge and the paragraph text. */
         const val MARKER_GAP = 10.0
 
-        /** A typical face's ascent plus descent in ems, for reading a guess's em off the prose. */
         private const val LINE_PER_EM = 1.17
 
-        /** Layout never wraps narrower than this, however extreme the margins. */
         const val MIN_LINE_WIDTH = 20.0
 
-        /** A content rect is never shorter than this, however extreme the margins. */
         const val MIN_CONTENT_HEIGHT = 16.0
 
-        /** A quote's text stands this far in from its bar's left edge. */
         const val QUOTE_INSET_PX = 24.0
 
-        /** A callout's icon is this much of its title's ascent, and stands this far from the title. */
         private const val ICON_PER_ASCENT = 1.0
         private const val ICON_GAP = 8.0
 
-        /** Room below a callout's title row before its first line. */
         private const val TITLE_GAP = 4.0
 
-        /** A page break's label sets this much smaller than the text. */
         private const val BREAK_LABEL_SCALE = 0.75
 
         const val HEADER_ALPHA = 64
         const val BAND_ALPHA = 26
 
-        /** Tint when neither the table nor the theme names one. */
         val DEFAULT_TINT = Rgba(90, 140, 255, 255)
 
-        /** Rule colour when neither the table nor the host names one. */
         val DEFAULT_RULE = Rgba(128, 128, 128, 255)
 
         private const val EPS = 0.01
 
-        /** The wand hands out the spare width in steps of about this fraction of it. */
         private const val FIT_STEPS = 200.0
     }
 }

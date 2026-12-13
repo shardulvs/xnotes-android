@@ -138,10 +138,6 @@ import kotlin.math.roundToInt
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/**
- * The dialog's own window, made to behave like the activity's: the system bars hidden when the app
- * hides them, and no resizing when the keyboard comes and goes, so neither flashes a bar or jumps.
- */
 @Composable
 private fun MatchActivityWindow() {
     val view = LocalView.current
@@ -166,33 +162,19 @@ private fun MatchActivityWindow() {
     }
 }
 
-/** Which sheet the screen is styling. */
 private enum class Face { PAGES, COVER }
 
-/** New notes are made at the default resolution, so lengths turn into px at it. */
 private const val DPI = PageSize.DEFAULT_DPI
 
-/** On a wide screen: the note's column, the gap either side of it, and the bar above both. */
 private val NOTE_W = 360.dp
 private val GUTTER = 24.dp
 private val TOP_BAR = 72.dp
 
-/** A length in mm as it is typed: no ".0" on a whole number. */
 private fun mmText(v: Double): String =
     if (v == Math.floor(v)) v.toInt().toString() else String.format(java.util.Locale.ROOT, "%.1f", v)
 
-/** The screen's cover part alone, for a note that exists: its page size, its cover's style if any, and where the choice goes. */
 internal class CoverEdit(val pageMm: Pair<Double, Double>, val current: PageStyle?, val onDone: (PageStyle) -> Unit)
 
-/**
- * The full-screen New note. The note sits on the left: its cover and its pages side by side (a tap
- * picks which one to style), their size and orientation, and the picked one's name with Customize,
- * which opens its colours and settings beside it, so the sheets show each change. The gallery sits
- * on the right: Pages or Cover, a filter by tag, and an add menu that imports a template, makes one
- * from an image or opens Generate using AI ([AiTemplateTab]). Narrow screens stack the same parts and
- * open Customize as a bottom sheet. Nothing is written until Create. Given a [coverEdit], it is that
- * note's cover picker instead: the cover alone, and Done.
- */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun NewNoteScreen(
@@ -730,7 +712,6 @@ internal fun NewNoteScreen(
             }
         }
 
-        /** Where the picked tile sits in [f]'s gallery as [gallery] lays it out with no tag chosen, or null. */
         fun pickedIndex(f: Face): Int? {
             fun at(base: Int, list: List<TemplateCatalog.Entry>, key: String?) = list.indexOfFirst { it.key == key }.takeIf { it >= 0 }?.let { base + it }
             if (f == Face.PAGES) {
@@ -862,7 +843,6 @@ internal fun NewNoteScreen(
                         Button(
                             onClick = { create() },
                             shape = MaterialTheme.shapes.medium,
-                            // While the note is written the button stays gold and spins; create() ignores another tap.
                             enabled = if (coverOnly) hasCover else sizeOk,
                             colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = palette.onAccent.toComposeColor()),
                         ) {

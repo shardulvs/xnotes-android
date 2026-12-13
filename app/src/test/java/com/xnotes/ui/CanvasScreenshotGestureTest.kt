@@ -24,11 +24,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/**
- * Unifies infinite-canvas screenshot interaction with paged notes: frozen captures expose 8
- * handles that can be resized or dragged inside by stylus or finger (even with finger-draw off),
- * cancelled adjusts restore the prior capture, and screenshot actions switch back to the prior tool.
- */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35])
 class CanvasScreenshotGestureTest {
@@ -98,7 +93,6 @@ class CanvasScreenshotGestureTest {
         assertEquals(Rect(100.0, 100.0, 200.0, 150.0), input.captureRect)
         assertNotNull(menus.last())
 
-        // Grab bottom-right handle with a finger while fingerDraws is off.
         val br = ResizeMath.boxHandles(input.captureRect!!).first { it.id == com.xnotes.canvas.HandleId.BR }.content
         dispatch(input, event(MotionEvent.ACTION_DOWN, br.x.toFloat(), br.y.toFloat(), MotionEvent.TOOL_TYPE_FINGER, 40L))
         assertNull("menu hides during handle resize", menus.last())
@@ -109,7 +103,6 @@ class CanvasScreenshotGestureTest {
         assertEquals(Rect(100.0, 100.0, 260.0, 220.0), input.captureRect)
         assertEquals(Rect(100.0, 100.0, 260.0, 220.0), menus.last())
 
-        // Dragging right edge past left edge clamps at minimum size instead of flipping.
         val rightMid = ResizeMath.boxHandles(input.captureRect!!).first { it.id == com.xnotes.canvas.HandleId.R }.content
         drag(input, rightMid, Pt(20.0, rightMid.y), MotionEvent.TOOL_TYPE_STYLUS)
         assertTrue(input.captureRect!!.w >= 8.0)
@@ -139,14 +132,12 @@ class CanvasScreenshotGestureTest {
         drag(input, Pt(100.0, 100.0), Pt(260.0, 220.0), MotionEvent.TOOL_TYPE_STYLUS)
         val original = input.captureRect!!
 
-        // Cancel mid-move restores the frozen rect and menu.
         dispatch(input, event(MotionEvent.ACTION_DOWN, 180f, 160f, MotionEvent.TOOL_TYPE_STYLUS, 40L))
         dispatch(input, event(MotionEvent.ACTION_MOVE, 240f, 210f, MotionEvent.TOOL_TYPE_STYLUS, 50L))
         dispatch(input, event(MotionEvent.ACTION_CANCEL, 240f, 210f, MotionEvent.TOOL_TYPE_STYLUS, 60L))
         assertEquals(original, input.captureRect)
         assertEquals(original, menus.last())
 
-        // Finger resize interrupted by second finger (pinch) restores original rect and menu.
         val br = ResizeMath.boxHandles(original).first { it.id == com.xnotes.canvas.HandleId.BR }.content
         dispatch(input, event(MotionEvent.ACTION_DOWN, br.x.toFloat(), br.y.toFloat(), MotionEvent.TOOL_TYPE_FINGER, 70L))
         dispatch(input, event(MotionEvent.ACTION_MOVE, 350f, 320f, MotionEvent.TOOL_TYPE_FINGER, 80L))
@@ -167,7 +158,6 @@ class CanvasScreenshotGestureTest {
         assertEquals(Rect(100.0, 100.0, 220.0, 180.0), input.captureRect)
         assertEquals(Rect(100.0, 100.0, 220.0, 180.0), menus.last())
 
-        // Dragging outside the frozen box replaces it with a fresh capture.
         drag(input, Pt(500.0, 400.0), Pt(650.0, 520.0), MotionEvent.TOOL_TYPE_STYLUS)
         assertEquals(Rect(500.0, 400.0, 150.0, 120.0), input.captureRect)
         assertFalse(input.captureRect == Rect(100.0, 100.0, 220.0, 180.0))
@@ -243,11 +233,9 @@ class CanvasScreenshotGestureTest {
             assertTrue("capture mode must remain active", sessions.capturing)
             assertTrue("floating card must stay collapsed", sessions.floatingCollapsed)
 
-            // Failed copy/share also leaves capture mode untouched.
             assertFalse(runScreenshotOtherAction(false) { sessions.endCapture() })
             assertTrue(sessions.capturing)
 
-            // Removing one screenshot lets the menu accept, finish, expand, and restore the prior tool.
             sessions.removeScreenshot(chatId, 0)
             val accepted = runScreenshotAiAction(
                 export = { fakePng },

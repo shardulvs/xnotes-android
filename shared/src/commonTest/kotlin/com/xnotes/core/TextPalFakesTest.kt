@@ -4,11 +4,6 @@ import com.xnotes.core.pal.FontSpec
 import com.xnotes.core.testkit.assertEquals
 import kotlin.test.Test
 
-/**
- * Locks the FakeTextMeasurer invariants every flow-layout test depends on:
- * deterministic monospace advances and metrics that sum to the line height
- * (the same relation the Android implementation guarantees by construction).
- */
 class TextPalFakesTest {
     private val measurer = FakeTextMeasurer()
     private val font = FontSpec(10.0)

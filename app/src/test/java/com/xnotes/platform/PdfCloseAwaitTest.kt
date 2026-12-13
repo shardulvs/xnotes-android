@@ -14,13 +14,13 @@ class PdfCloseAwaitTest {
         assertTrue(entered.await(5,TimeUnit.SECONDS))
         val constructor=PdfiumDocument::class.java.getDeclaredConstructor(File::class.java,PdfiumThread::class.java).apply {isAccessible=true}
         val document=constructor.newInstance(File("unused.pdf"),worker)
-        document.close() // Existing callers keep their nonblocking close.
+        document.close()
         val completed=CountDownLatch(1)
         val closer=Thread {document.closeAndAwait();document.closeAndAwait();completed.countDown()}
         closer.start()
         try {
             assertFalse(completed.await(80,TimeUnit.MILLISECONDS))
-            closer.interrupt() // Interruption cannot abandon the native close and release its lease early.
+            closer.interrupt()
             assertFalse(completed.await(80,TimeUnit.MILLISECONDS))
         } finally {release.countDown()}
         assertTrue(completed.await(5,TimeUnit.SECONDS));assertTrue(closer.isInterrupted)

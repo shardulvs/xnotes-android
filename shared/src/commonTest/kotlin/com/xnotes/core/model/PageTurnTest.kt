@@ -69,7 +69,6 @@ class PageTurnTest {
         page.items.add(box)
         val c = box.bounds().center
         PageTurn.turn(page, doc, 1)
-        // Its centre (x, y) goes to (100 - y, x); the box stays 40 wide around it.
         assertPt(Pt(100.0 - c.y, c.x), box.bounds().center)
         assertEquals(40.0, box.width, eps)
     }

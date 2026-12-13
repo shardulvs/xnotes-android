@@ -14,7 +14,6 @@ import com.xnotes.core.tools.ToolDefaults
 import com.xnotes.core.testkit.*
 import kotlin.test.Test
 
-/** Page references cannot impose identity or count requirements on individual drawing objects. */
 class PageReferenceContractTest : BundleTestFiles() {
     private val codec=DocumentCodec(FakeImageCodec(),FakeTextMeasurer())
     private val owner="00000000-0000-0000-0000-000000000001"

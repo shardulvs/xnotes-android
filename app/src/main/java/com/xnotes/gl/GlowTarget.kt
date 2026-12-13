@@ -2,33 +2,14 @@ package com.xnotes.gl
 
 import android.opengl.GLES30
 
-/**
- * The two offscreen buffers a neon bloom is built in: geometry into one, blurred across into the
- * other, blurred down and back.
- *
- * They are kept at a fraction of the viewport. A Gaussian wide enough to read as a halo costs a lot
- * of taps at full resolution, and a blur is exactly the operation that hides the resolution it was
- * computed at, so half size is free quality-wise and a quarter of the fill.
- *
- * Like everything else GPU resident, these die with the EGL context and are rebuilt from nothing.
- */
 class GlowTarget {
 
-    /**
-     * Four buffers: the ping and pong a blur needs, a layer the finished halos of everything
-     * already committed accumulate into, and a second layer for the halos of a selection being
-     * dragged. Those two are what stop the cost of neon scaling with how much of it is on screen.
-     *
-     * The dragged selection needs its own because a drag moves it and leaves the rest alone; a blur
-     * is translation invariant, so its layer is built once and then composited at an offset.
-     */
     private val framebuffers = IntArray(4)
     private val textures = IntArray(4)
     private var width = 0
     private var height = 0
     private var contextGen = -1
 
-    /** Viewport pixels per glow-buffer pixel. */
     val downscale: Int get() = DOWNSCALE
 
     val ready: Boolean get() = width > 0 && height > 0
@@ -43,20 +24,13 @@ class GlowTarget {
         height = 0
     }
 
-    /** The buffer finished halos accumulate into, reused until the view or the content moves. */
     val layerIndex: Int get() = 2
 
-    /** The buffer a dragged selection's halos accumulate into, composited at the drag's offset. */
     val liftLayerIndex: Int get() = 3
 
-    /**
-     * Returns true when rebuilding discards the cached content. This is an invalidation signal,
-     * not confirmation that allocation or framebuffer validation succeeded.
-     */
     fun resize(viewportW: Int, viewportH: Int, gen: Int): Boolean {
         if (gen != contextGen) return false
-        // Round up, so an odd viewport still has a whole buffer pixel for its last fraction. The
-        // extra sliver is never drawn into and never sampled; see [usedFraction].
+        // Round up, so an odd viewport still has a whole buffer pixel for its last fraction.
         val w = ((viewportW + DOWNSCALE - 1) / DOWNSCALE).coerceAtLeast(1)
         val h = ((viewportH + DOWNSCALE - 1) / DOWNSCALE).coerceAtLeast(1)
         if (w == width && h == height && framebuffers[0] != 0) return false
@@ -85,7 +59,6 @@ class GlowTarget {
         return true
     }
 
-    /** Bind buffer [index] for drawing. The caller clears whatever region it is about to touch. */
     fun bind(index: Int) {
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, framebuffers[index])
         GLES30.glViewport(0, 0, width, height)
@@ -96,7 +69,6 @@ class GlowTarget {
     val bufferWidth: Int get() = width
     val bufferHeight: Int get() = height
 
-    /** Go back to drawing on screen at [viewportW] by [viewportH]. */
     fun unbind(viewportW: Int, viewportH: Int) {
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         GLES30.glViewport(0, 0, viewportW, viewportH)
@@ -112,7 +84,6 @@ class GlowTarget {
     }
 
     companion object {
-        /** How much smaller the glow buffers are than the viewport. */
         const val DOWNSCALE = 2
     }
 }

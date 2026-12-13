@@ -13,7 +13,6 @@ class SourceResolverTest {
     private val p1 = "7d1e2a3b-4c5d-4e6f-8a9b-0c1d2e3f4a5b"
     private val p2 = "8e2f3a4b-5c6d-4e7f-9a0b-1c2d3e4f5a6b"
 
-    /** Locations by document id; what each location holds; locations that throw. */
     private class Files : SourceCatalogs {
         val where = HashMap<String, List<String>>()
         val at = HashMap<String, SourceCatalog>()

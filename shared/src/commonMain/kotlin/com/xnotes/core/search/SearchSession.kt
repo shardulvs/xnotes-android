@@ -3,22 +3,16 @@ package com.xnotes.core.search
 import kotlin.concurrent.Volatile
 import com.xnotes.core.util.LockedMap
 
-/** Typed text to search: [source] in [target], whose char i lies on note page [pageOf] (i). */
 class TypedText(val target: SearchTarget, val source: String, val pageOf: (Int) -> Int)
 
-/** What a search reads. [pdfPages] and [typedTexts] are called on the main thread, [pdfText] on the session's. */
 interface SearchCorpus {
-    /** For each note page, the page of its PDF it shows, or -1. */
     fun pdfPages(): IntArray
 
-    /** The flow's paragraphs, then the text boxes, as they are now. */
     fun typedTexts(): List<TypedText>
 
-    /** PDF page [index]'s text, read now; null when it has none. Blocks. */
     fun pdfText(index: Int): SearchText?
 }
 
-/** The main thread, as a session posts to it. */
 interface UiThread {
     fun post(r: SearchRunnable)
 
@@ -27,25 +21,16 @@ interface UiThread {
     fun cancel(r: SearchRunnable)
 }
 
-/**
- * One search of a note, from the Search tab opening until it closes. A query waits for typing to
- * pause, then a scan on [worker] finds the typed text's matches at once and reads the PDF a page at
- * a time, from the page in view to the end and round to it again, publishing results as they grow.
- * A newer query or [close] ends a scan. The PDF pages' texts stay for later queries until [close]:
- * they are what the session holds in RAM.
- */
 class SearchSession(
     private val corpus: SearchCorpus,
     private val ui: UiThread,
     private val worker: SearchExecutor,
     private val maxHits: Int = MAX_HITS,
 ) {
-    /** The latest results, on the main thread; null once the query is empty. */
     var onResults: (SearchResults?) -> Unit = {}
 
     private val pdfTexts = LockedMap<Int, SearchText>()
 
-    /** Bumped by every scan and by [close]; a scan whose number moved on stops. */
     @Volatile private var generation = 0
     private var closed = false
     private var pending: SearchQuery? = null
@@ -57,7 +42,6 @@ class SearchSession(
         scan(q, pendingFrom)
     }
 
-    /** Looks for [query] from note page [fromPage] once typing pauses, or [now]. */
     fun search(query: SearchQuery, fromPage: Int, now: Boolean = false) {
         if (closed) return
         ui.cancel(start)
@@ -72,7 +56,6 @@ class SearchSession(
         if (now) start.run() else ui.postDelayed(start, DEBOUNCE_MS)
     }
 
-    /** Ends the search and lets go of the texts read. */
     fun close() {
         closed = true
         generation++
@@ -164,13 +147,10 @@ class SearchSession(
     }
 
     companion object {
-        /** How long typing must pause before a query is looked for. */
         const val DEBOUNCE_MS = 250L
 
-        /** The most matches a search keeps. */
         const val MAX_HITS = 10_000
 
-        /** How often a scan shows its progress. */
         private const val PUBLISH_NS = 100_000_000L
     }
 }

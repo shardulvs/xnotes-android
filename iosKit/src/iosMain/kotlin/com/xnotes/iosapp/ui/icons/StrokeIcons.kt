@@ -8,7 +8,6 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.group
 import androidx.compose.ui.unit.dp
 
-/** The paths and group transform from Android's ic_stroke_regular and ic_stroke_highlighter. */
 internal object StrokeIcons {
     private val ink = SolidColor(Color.Black)
     private fun strokeIcon(name: String) = ImageVector.Builder(name, 24.dp, 24.dp, 100f, 100f)

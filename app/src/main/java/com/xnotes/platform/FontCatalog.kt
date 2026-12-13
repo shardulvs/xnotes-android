@@ -11,18 +11,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * Resolves [FontFace] ids to concrete typefaces. The four generic tokens map to
- * system fonts; family names map to the fonts bundled under `assets/fonts/`
- * (an upright and a true-italic file per family; bold comes from the `wght`
- * axis of variable families or the bold instances of static ones); unknown ids
- * fall back to the sans face so notes referencing missing fonts still render.
- * Call [init] once before any canvas work. Thread-safe: paints are built on
- * background cache threads.
- */
 object FontCatalog {
 
-    /** A bundled family: [face].id is the display name, [slug] the asset folder. */
     class Family(
         val face: FontFace,
         val slug: String,
@@ -31,10 +21,8 @@ object FontCatalog {
         val hasItalic: Boolean = true,
     )
 
-    /** What a face resolves to; fake flags are paint-level bold/slant synthesis. */
     class Resolved(val typeface: Typeface, val fakeBold: Boolean, val fakeItalic: Boolean)
 
-    /** One pickable font for the UI dropdowns, generic tokens included. */
     class Choice(val face: FontFace, val label: String, val mono: Boolean)
 
     private val BUNDLED = listOf(
@@ -59,7 +47,6 @@ object FontCatalog {
         Family(FontFace("Ubuntu Mono"), "ubuntu-mono", mono = true, variable = false),
     )
 
-    /** A user-imported font: one file, [mono] encoded in its name (`Name.mono.ttf`). */
     class CustomFont(val face: FontFace, val file: File, val mono: Boolean)
 
     private val byId = BUNDLED.associateBy { it.face.id }
@@ -75,7 +62,6 @@ object FontCatalog {
 
     fun init(context: Context) = synchronized(initializationLock) {initialize(context.applicationContext)}
 
-    /** A source preview can be the process's first renderer, without opening EditorActivity. */
     fun ensureInitialized(context:Context) = synchronized(initializationLock) {
         if(assets==null) initialize(context.applicationContext)
     }
@@ -89,7 +75,6 @@ object FontCatalog {
         cache.clear()
     }
 
-    /** The pickable fonts, generic tokens first, then bundled, then imported. */
     fun choices(): List<Choice> = buildList {
         add(Choice(FontFace.SANS, "Sans", mono = false))
         add(Choice(FontFace.SERIF, "Serif", mono = false))
@@ -99,7 +84,6 @@ object FontCatalog {
         for (c in custom.values.sortedBy { it.face.id.lowercase() }) add(Choice(c.face, c.face.id, c.mono))
     }
 
-    /** The files of the user's imported fonts, for a settings export to carry. */
     fun customFontFiles(): List<File> = custom.values.map { it.file }.filter { it.isFile }
 
     fun customFonts(): List<Choice> =
@@ -132,8 +116,6 @@ object FontCatalog {
         }}
     }
 
-    // --- user-imported fonts (filesDir/fonts; the file name carries family + mono) ---
-
     private fun reloadCustom() {
         custom.clear()
         val files = customDir?.listFiles() ?: return
@@ -145,11 +127,6 @@ object FontCatalog {
         }
     }
 
-    /**
-     * Adopt [bytes] as a user font. The family name comes from the font's name
-     * table (falling back to [sourceName]); monospace is detected by measuring.
-     * Returns the new face, or a human-readable problem.
-     */
     fun importFont(context: Context, bytes: ByteArray, sourceName: String?): Result<FontFace> {
         val dir = customDir ?: return Result.failure(IllegalStateException(context.getString(R.string.font_err_unavailable)))
         val fallback = sourceName?.substringBeforeLast('.')?.trim().orEmpty()
@@ -186,7 +163,6 @@ object FontCatalog {
         return true
     }
 
-    /** Path-hostile characters stripped; null when nothing usable remains. */
     private fun sanitizeFamily(raw: String?): String? {
         val cleaned = raw.orEmpty()
             .replace(Regex("[/\\\\\\x00-\\x1f]"), " ")
@@ -201,11 +177,6 @@ object FontCatalog {
         return widths.all { kotlin.math.abs(it - widths[0]) < 0.5f }
     }
 
-    /**
-     * The typographic (id 16) or plain (id 1) family name from an sfnt name
-     * table; TTF, OTF and the first face of a TTC all work. Null on anything
-     * unparsable, then the file name is used instead.
-     */
     private fun parseFamilyName(bytes: ByteArray): String? = runCatching {
         val buf = ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN)
         var base = 0

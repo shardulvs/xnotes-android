@@ -6,30 +6,6 @@ import okio.InflaterSource
 import okio.Source
 import okio.use
 
-/**
- * Replaces the tail of an existing bundle in place, so a save does not have to rebuild the whole
- * file around assets that did not change.
- *
- * A `.xnote` is written assets first, manifest last. When only the ink changed, everything ahead of
- * the manifest is byte for byte what it should already be: for a note built from a 500-page PDF
- * that is essentially the entire file, re-read and re-written twice per save (once into the temp
- * bundle, once out through the storage provider) to record one stroke. Splicing writes only the
- * bytes that actually changed.
- *
- * The deflating, the checksums and the entry headers all stay with the ZIP writer: the caller
- * writes the new tail into a small ordinary zip of its own, and this copies that zip's entry data
- * onto the end of the assets and rebuilds the central directory over both halves. The only zip
- * structures written here are the directory records (the kept ones verbatim, the new ones with one
- * offset field adjusted) and the 22-byte end record.
- *
- * Zip64 files, and files carrying a comment, are refused: this never writes either, so a bundle
- * with one did not come from here and is not one to patch blind.
- *
- * **The file is briefly not a valid zip**, between the first byte of the new tail and the last byte
- * of the end record. That window is the size of the manifest, tens of milliseconds. The path this
- * replaces has the same exposure for far longer: it truncates the destination and then spends over
- * a second refilling it.
- */
 object ZipTail {
 
     private const val EOCD_SIG = 0x06054b50
@@ -39,10 +15,8 @@ object ZipTail {
     private const val LOCAL_SIG = 0x04034b50
     private const val LOCAL_HEADER = 30
 
-    /** The u32 ceiling every offset and size in a plain (non-zip64) zip has to stay under. */
     private const val MAX_U32 = 0xFFFFFFFFL
 
-    /** One entry as the central directory describes it, with that description's bytes verbatim. */
     class Entry(
         val name: String,
         val method: Int,
@@ -53,13 +27,11 @@ object ZipTail {
 
     class Directory(val entries: List<Entry>, val offset: Long) {
 
-        /** Whether [other] is the same save: every entry's record equal, so its checksum, sizes, place and time. */
         fun sameAs(other: Directory): Boolean =
             offset == other.offset && entries.size == other.entries.size &&
                 entries.indices.all { entries[it].record.contentEquals(other.entries[it].record) }
     }
 
-    /** Read [ch]'s central directory, or null when this is not a zip worth patching. */
     fun read(ch: PositionedFile, allowComment: Boolean = false): Directory? {
         val size = ch.size()
         if (size < EOCD_LEN) return null
@@ -105,7 +77,6 @@ object ZipTail {
         return Directory(entries, cdOffset)
     }
 
-    /** Hand [reader] entry [name] of [ch], inflated when it was deflated, seeking straight to it; null when there is no such entry. */
     fun <T> readEntry(ch: PositionedFile, name: String, reader: (Source) -> T): T? {
         val entry = read(ch)?.entries?.firstOrNull { it.name == name } ?: return null
         return readEntry(ch, entry, reader)
@@ -121,15 +92,6 @@ object ZipTail {
         return (if (entry.method == 8) InflaterSource(raw, Inflater(true)) else raw).use(reader)
     }
 
-    /**
-     * Overwrite [dest] from [tailStart] on with the entry data from [tail] (an ordinary zip holding
-     * just the new tail entries), then a central directory of [keep]'s records followed by [tail]'s,
-     * then a new end record. [keep] must be exactly the entries of [dest] that live before
-     * [tailStart]; their records are reused untouched because their positions have not moved.
-     *
-     * Returns the file's new length, or -1 when the result would not fit a plain zip's 32-bit
-     * offsets, in which case nothing has been written.
-     */
     fun splice(
         dest: PositionedFile,
         tailStart: Long,

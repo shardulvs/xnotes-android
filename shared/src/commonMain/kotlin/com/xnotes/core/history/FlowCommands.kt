@@ -12,11 +12,6 @@ import com.xnotes.core.text.Run
 import com.xnotes.core.text.TableSnapshot
 import com.xnotes.core.text.TextFlow
 
-/**
- * A full value snapshot of one flow paragraph (runs deep-copied). Applying it
- * restores content and paragraph properties on the identity-stable [Paragraph],
- * so a snapshot pair makes an idempotent undo/redo swap.
- */
 class ParaSnapshot private constructor(
     private val runs: List<Run>,
     private val align: ParaAlign,
@@ -53,7 +48,6 @@ class ParaSnapshot private constructor(
         para.touch()
     }
 
-    /** True when applying this snapshot to [para] would change nothing. */
     fun matches(para: Paragraph): Boolean =
         align == para.align && indent == para.indent && list == para.list &&
             checked == para.checked && codeLang == para.codeLang &&
@@ -73,10 +67,6 @@ class ParaSnapshot private constructor(
     }
 }
 
-/**
- * An in-place edit of one identity-stable paragraph (a typing burst, a restyle,
- * a checkbox toggle), recorded as before/after snapshots.
- */
 class FlowEditParagraph(
     private val para: Paragraph,
     private val before: ParaSnapshot,
@@ -86,12 +76,6 @@ class FlowEditParagraph(
     override fun undo() = before.applyTo(para)
 }
 
-/**
- * Replace the [count] = `removed.size` paragraphs at [index] with [inserted]
- * (split, merge, paste, multi-paragraph delete). Undo restores the original
- * paragraph objects, so other commands' references to them stay valid. Built
- * un-applied; the flow editor applies it with the first [redo].
- */
 class FlowSplice(
     private val flow: TextFlow,
     private val index: Int,
@@ -119,7 +103,6 @@ class FlowSplice(
     }
 }
 
-/** A table's geometry or look changed (widths, row heights, style), as before/after snapshots. */
 class FlowTableEdit(
     private val flow: TextFlow,
     private val table: FlowTable,
@@ -137,11 +120,6 @@ class FlowTableEdit(
     }
 }
 
-/**
- * A page appended automatically because the flow overflowed while typing. Undo
- * removes the page only while it is still empty — ink drawn on it afterwards
- * must never be silently destroyed by undoing the text edit that created it.
- */
 class AddPageAuto(
     private val document: Document,
     private val page: Page,

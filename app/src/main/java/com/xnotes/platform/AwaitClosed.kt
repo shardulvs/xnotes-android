@@ -3,7 +3,6 @@ package com.xnotes.platform
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.TimeUnit
 
-/** An interrupted cleanup still owns its resources until every accepted worker has returned. */
 internal fun awaitClosedExecutor(executor:ExecutorService?) {
     if(executor==null) return
     var interrupted=false

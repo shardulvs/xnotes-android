@@ -11,28 +11,8 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/**
- * Turns a [VectorScene] into the triangles the infinite canvas draws, placed in content space.
- *
- * This is what makes a placed SVG resolution-free. The triangles go into the same vertex buffer as
- * the ink, so a pinch costs nothing: the geometry never leaves the GPU and never gets scaled, it
- * gets re-projected. There is no texture to go soft, no bucket to re-rasterize at, and no decode
- * to wait for mid-gesture.
- *
- * The placement transform is applied before flattening rather than after, so the curve tolerance is
- * stated in content pixels once and holds however the item was scaled, turned or squashed.
- */
 object VectorMesher {
 
-    /**
-     * [scene] meshed into the box [rect], turned by [orientation] quarter-turns' worth of degrees,
-     * mirrored by [flip] and then turned by [angle] radians, all about the box's centre: the same
-     * placement the raster path gives a bitmap, so an SVG lands where a PNG would.
-     *
-     * [tolerance] is the deviation allowed from the true curve, in content pixels. Geometry is
-     * uploaded once, so this is fixed at the value that stays invisible at the canvas's deepest
-     * zoom rather than chased as the view moves.
-     */
     fun mesh(
         scene: VectorScene,
         rect: Rect,
@@ -80,10 +60,8 @@ object VectorMesher {
         return parts
     }
 
-    /** A flattened contour and whether it closes, which decides both filling and capping. */
     private class Flat(val points: List<Pt>, val closed: Boolean)
 
-    /** A document-space clip rectangle as the (possibly turned) convex quad it becomes on screen. */
     private fun clipQuad(clip: Rect, place: Affine): List<Pt> {
         if (clip.w <= 0.0 || clip.h <= 0.0) return emptyList()
         return PolygonClip.wound(
@@ -96,11 +74,6 @@ object VectorMesher {
         )
     }
 
-    /**
-     * The document box mapped onto [rect]. A quarter turn swaps which side of the box each document
-     * axis lands on, exactly as the bitmap path does; the mirror and then the free angle apply about
-     * the same centre.
-     */
     private fun placement(scene: VectorScene, rect: Rect, orientation: Int, angle: Double, flip: Flip): Affine {
         val turns = ((orientation % 360) + 360) % 360
         val turned = turns == 90 || turns == 270
@@ -126,11 +99,6 @@ object VectorMesher {
         c.closed,
     )
 
-    /**
-     * A filled path as triangles, or as an inverting stencil fill when the triangulator refuses
-     * the outline. The stencil version is a fan from one point over every edge: parity of coverage
-     * is the even-odd rule, so it is exact for holes and self-crossings alike.
-     */
     private fun fillPart(rings: List<List<Pt>>, paint: VectorPaint, path: VectorPath): MeshPart? {
         if (rings.isEmpty()) return null
         val ramp = GradientRamp.of(paint)
@@ -216,10 +184,5 @@ object VectorMesher {
 
     private fun solid(paint: VectorPaint): Rgba? = (paint as? VectorPaint.Solid)?.color?.takeIf { it.a > 0 }
 
-    /**
-     * A ceiling on one image's geometry. A machine-generated map can hold a hundred thousand
-     * paths, and the buffer mirrors itself on the heap, so past this the rest of the document is
-     * dropped rather than taking the canvas down with it.
-     */
     const val MAX_VERTICES = 800_000
 }

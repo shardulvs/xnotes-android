@@ -2,7 +2,6 @@ package com.xnotes.pen
 
 import android.view.MotionEvent
 
-/** Tracks each finger by id: lifting one must not look like a jump of the centroid. */
 class FourFingerTap(private val slopPx: Float, private val timeoutMs: Long = 650L) {
     enum class Result { PASS, CAPTURE, CONSUME, TRIGGER }
     private var started = 0L

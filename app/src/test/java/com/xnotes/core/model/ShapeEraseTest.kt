@@ -75,8 +75,6 @@ class ShapeEraseTest {
     @Test fun rectEdgeCutMergesAcrossTheSeam() {
         val rect = ShapeItem(ShapeKind.RECTANGLE, Pt(0.0, 0.0), Pt(100.0, 100.0), red, 3.0, null)
         val frags = rect.erasedBy(50.0, 0.0, 10.0)!!
-        // One cut in the top edge: the rest of the outline survives as a single open run
-        // from (60,0) clockwise around through the corners back to (40,0).
         assertEquals(1, frags.size)
         val (first, last) = ends(frags[0])
         assertEquals(Pt(60.0, 0.0), approx(first))
@@ -97,11 +95,10 @@ class ShapeEraseTest {
 
     @Test fun ellipseCutLeavesAnArcOfInk() {
         val ell = ShapeItem(ShapeKind.CIRCLE, Pt(0.0, 0.0), Pt(100.0, 100.0), red, 3.0, null)
-        val frags = ell.erasedBy(100.0, 50.0, 15.0)!! // bite at the right extreme
+        val frags = ell.erasedBy(100.0, 50.0, 15.0)!!
         assertEquals(1, frags.size)
         val pts = (frags[0] as Stroke).samples.map { it.pos }
         assertTrue(pts.size > 10)
-        // Every surviving sample stays outside the eraser circle.
         pts.forEach { assertTrue(it.distanceTo(Pt(100.0, 50.0)) >= 15.0 - 1e-6) }
     }
 
@@ -110,7 +107,7 @@ class ShapeEraseTest {
             ShapeKind.POLYLINE, listOf(Pt(0.0, 0.0), Pt(50.0, 0.0), Pt(50.0, 50.0), Pt(100.0, 50.0)),
             red, 2.0,
         )
-        val frags = zig.erasedBy(50.0, 25.0, 10.0)!! // bite the vertical middle
+        val frags = zig.erasedBy(50.0, 25.0, 10.0)!!
         assertEquals(2, frags.size)
         assertEquals(Pt(50.0, 15.0), approx(ends(frags[0]).second))
         assertEquals(Pt(50.0, 35.0), approx(ends(frags[1]).first))

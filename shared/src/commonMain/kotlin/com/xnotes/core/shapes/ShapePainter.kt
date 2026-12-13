@@ -4,17 +4,8 @@ import com.xnotes.core.model.Rgba
 import com.xnotes.core.pal.Pen
 import com.xnotes.core.pal.Renderer
 
-/**
- * How a shape's style paints its [ShapePath]s, role by role. The paged renderers draw through
- * [fill] and [stroke]; the canvas mesher asks [fillColor] and [strokePen] the same questions, so
- * both canvases tint, dash and skip exactly the same paths.
- */
 object ShapePainter {
 
-    /**
-     * The colour a [role] path fills with, given the shape's [fill] (null when it has none) and its
-     * [outline] colour; null when the path is left unfilled.
-     */
     fun fillColor(role: PathRole, fill: Rgba?, outline: Rgba): Rgba? = when (role) {
         PathRole.OUTLINE, PathRole.FILL_ONLY -> fill
         PathRole.SHADE_DARK -> fill?.let { mix(it, 0, SHADE_DARK) }
@@ -23,7 +14,6 @@ object ShapePainter {
         else -> null
     }
 
-    /** The pen a [role] path strokes with, given the shape's own [pen]; null when it is not stroked. */
     fun strokePen(role: PathRole, pen: Pen): Pen? = when (role) {
         PathRole.OUTLINE, PathRole.STROKE_ONLY -> pen
         PathRole.HIDDEN ->

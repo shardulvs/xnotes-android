@@ -7,7 +7,6 @@ import com.xnotes.core.pal.RasterSurface
 import com.xnotes.core.pal.Renderer
 import com.xnotes.core.pal.SurfaceFactory
 
-/** A [RasterSurface] backed by an ARGB_8888 [Bitmap]. */
 class AndroidRasterSurface(
     val bitmap: Bitmap,
     override val devicePixelRatio: Double = 1.0,
@@ -34,7 +33,6 @@ class AndroidRasterSurface(
     }
 }
 
-/** Allocates [AndroidRasterSurface]s for the page cache, thumbnails and frames. */
 class AndroidSurfaceFactory : SurfaceFactory {
     override fun create(widthPx: Int, heightPx: Int, devicePixelRatio: Double): RasterSurface =
         AndroidRasterSurface.create(widthPx, heightPx, devicePixelRatio)

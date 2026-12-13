@@ -13,7 +13,6 @@ import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
-/** How a tape is laid: one straight strip, a box dragged corner to corner, or a band that follows the hand. */
 enum class TapeMode(val id: String) {
     STRAIGHT("straight"),
     RECTANGLE("rectangle"),
@@ -24,7 +23,6 @@ enum class TapeMode(val id: String) {
     }
 }
 
-/** What is printed on a covered tape, in a shade of its own colour. */
 enum class TapePattern(val id: String) {
     SOLID("solid"),
     STRIPES("stripes"),
@@ -36,20 +34,12 @@ enum class TapePattern(val id: String) {
     }
 }
 
-/**
- * A tape's geometry: its [mode], the [points] it runs along and its [width] across them. A straight
- * strip and a rectangle hold two points, the ends of their axis; a freehand band holds the hand's
- * path. Immutable, so a thread painting or meshing it reads it whole while an edit swaps in another;
- * what it draws is worked out once, on first use.
- */
 data class TapeShape(val mode: TapeMode, val points: List<Pt>, val width: Double) {
 
     val half: Double get() = width / 2.0
 
-    /** Its body as convex pieces. */
     val body: List<List<Pt>> by lazy { TapeGeometry.body(this) }
 
-    /** The edge a peeled tape shows. */
     val outline: List<TapeGeometry.Line> by lazy { TapeGeometry.outline(this) }
 
     val bounds: Rect by lazy { TapeGeometry.bounds(this) }
@@ -57,13 +47,11 @@ data class TapeShape(val mode: TapeMode, val points: List<Pt>, val width: Double
     @Volatile
     private var printed: Pair<TapePattern, List<List<Pt>>>? = null
 
-    /** [pattern] cut to the body, kept for the pattern last asked for. */
     fun pattern(pattern: TapePattern): List<List<Pt>> {
         printed?.let { if (it.first == pattern) return it.second }
         return TapeGeometry.pattern(this, pattern).also { printed = pattern to it }
     }
 
-    /** A strip's or a rectangle's own turned box: its axis, and the width across it. Null for a freehand band. */
     fun frame(): Obb? {
         if (mode == TapeMode.FREEHAND) return null
         val a = points[0]
@@ -74,11 +62,6 @@ data class TapeShape(val mode: TapeMode, val points: List<Pt>, val width: Double
 
     fun translated(dx: Double, dy: Double): TapeShape = copy(points = points.map { Pt(it.x + dx, it.y + dy) })
 
-    /**
-     * Under [t]: the points move, and the width scales by what [t] does across the axis, so a strip
-     * stretched along its length keeps its width and one stretched across it widens. A freehand band
-     * scales its width by the transform's overall factor, as ink does.
-     */
     fun transformed(t: Affine): TapeShape {
         val moved = points.map { t.apply(it) }
         if (mode == TapeMode.FREEHAND || points[0] == points[1]) return copy(points = moved, width = width * t.linearScale)
@@ -89,18 +72,11 @@ data class TapeShape(val mode: TapeMode, val points: List<Pt>, val width: Double
     }
 }
 
-/**
- * A strip of tape laid over the page to hide what is under it, for testing yourself: a tap peels it
- * back to a dashed outline and another covers it again. It is an ordinary item in the z-order, so
- * ink written after it lands on top of it. Whether it is peeled is a view state, never saved, copied
- * or undone, so every tape is covered again when the file next opens. It never reaches an export.
- */
 class TapeItem(
     shape: TapeShape,
     rgba: Rgba,
     pattern: TapePattern = TapePattern.SOLID,
 ) : CanvasItem, Resizable {
-
 
     override val kind = KIND
     override val resizable = true
@@ -108,7 +84,6 @@ class TapeItem(
     override var locked = false
     override var group: Int? = null
 
-    /** Swapped whole on every edit, never changed in place, so other threads see one shape or the next. */
     @Volatile
     var shape: TapeShape = shape
 
@@ -118,7 +93,6 @@ class TapeItem(
     @Volatile
     var pattern: TapePattern = pattern
 
-    /** Peeled back, showing what it covers. */
     @Volatile
     var peeled: Boolean = false
 
@@ -126,10 +100,8 @@ class TapeItem(
 
     override val exported: Boolean get() = false
 
-    /** The colour it covers with: its own, always opaque, since hiding is the point. */
     val coverColor: Rgba get() = rgba.withAlpha(255)
 
-    /** The pattern's shade of the cover colour: darker on a light tape, lighter on a dark one. */
     val printColor: Rgba
         get() {
             val c = coverColor
@@ -154,20 +126,14 @@ class TapeItem(
 
     override fun bounds(): Rect = shape.bounds
 
-    /** The peeled outline is stroked along the body's edge, so half of it lies outside. */
     override fun paintBounds(): Rect = shape.bounds.outset(TapeGeometry.OUTLINE_WIDTH)
 
     override fun translate(dx: Double, dy: Double) {
         shape = shape.translated(dx, dy)
     }
 
-    /** Whether [p] lies on the body, within [reach], peeled or not: where a tap peels the tape or covers it again. */
     fun under(p: Pt, reach: Double = 0.0): Boolean = TapeGeometry.distance(shape, p) <= reach
 
-    /**
-     * Hit where it shows: a covered tape anywhere on its body, a peeled one only along its dashed
-     * edge, so what shows through it can still be selected and erased without taking the tape.
-     */
     override fun contains(p: Pt): Boolean = if (peeled) TapeGeometry.edgeDistance(shape, p) <= EDGE_REACH else under(p)
 
     override fun centroid(): Pt = shape.bounds.center
@@ -194,18 +160,14 @@ class TapeItem(
     companion object {
         const val KIND = "tape"
 
-        /** About 6 mm at the default 150 dpi: one line of handwriting. */
         const val DEFAULT_WIDTH = 36.0
         const val MIN_WIDTH = 8.0
         const val MAX_WIDTH = 120.0
 
-        /** A drag shorter than this lays nothing; it was a tap. */
         const val MIN_DRAG = 6.0
 
-        /** How near its dashed edge a peeled tape is still hit. */
         const val EDGE_REACH = 4.0
 
-        /** How far a freehand band's path may be simplified at the pen's lift. */
         const val FREEHAND_TOLERANCE = 0.75
 
         private fun mix(c: Rgba, to: Int, f: Double): Rgba = Rgba(
@@ -217,7 +179,6 @@ class TapeItem(
     }
 }
 
-/** A tape's geometry as resize exchanges it: the whole shape. */
 data class TapeHandle(val shape: TapeShape) : GeoHandle
 
 private data class TapeSnapshot(val shape: TapeShape) : GeometrySnapshot

@@ -34,7 +34,6 @@ class PathFlattenerTest {
         val tolerance = 0.05
         val pts = PathFlattener.flatten(contour(VectorSeg.Cubic(c1, c2, p3), start = p0), tolerance)
         assertTrue(pts.size > 4)
-        // Sample the true curve densely; every sample must sit near the polyline.
         for (i in 0..400) {
             val t = i / 400.0
             val on = cubicAt(p0, c1, c2, p3, t)
@@ -99,7 +98,6 @@ class PathFlattenerTest {
     fun `an affine composes in the order it is applied`() {
         val scale = Affine.scale(2.0, 3.0)
         val move = Affine.translate(5.0, 7.0)
-        // move runs first: (5,7) -> (10,14) -> (20,42).
         assertEquals(20.0, scale.times(move).map(Pt(5.0, 7.0)).x, 1e-9)
         assertEquals(42.0, scale.times(move).map(Pt(5.0, 7.0)).y, 1e-9)
         assertEquals(6.0, Affine.scale(2.0, 18.0).lengthScale(), 1e-9)

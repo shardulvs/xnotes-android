@@ -5,12 +5,6 @@ import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/**
- * What the explorer shows about each note without opening it (its page count and whether it annotates a
- * PDF), keyed by document identity like [CreationTimeStore]. Each entry carries the file's modified time
- * when it was read, so a file changed since (by this app or a sync) is read again. Writes to disk are
- * batched: a folder of new notes fills in one tile at a time, and each would otherwise rewrite the file.
- */
 class DocMetaStore(private val store: JsonStore) {
 
     class Meta(val pages: Int, val pdf: Boolean, val modified: Long)
@@ -29,11 +23,9 @@ class DocMetaStore(private val store: JsonStore) {
         return out
     }
 
-    /** The meta read from [key] while it was last modified at [modified], or null when it has changed since. */
     @Synchronized
     fun get(key: String, modified: Long): Meta? = metas[key]?.takeIf { it.modified == modified }
 
-    /** The meta last read from [key], however old. */
     @Synchronized
     fun latest(key: String): Meta? = metas[key]
 
@@ -45,7 +37,6 @@ class DocMetaStore(private val store: JsonStore) {
         writeSoon()
     }
 
-    /** Carry entries across a rename or move, a folder's descendants included. */
     @Synchronized
     fun rekeyTree(from: String, to: String) {
         val moves = metas.keys.mapNotNull { k -> DocKeys.moved(k, from, to)?.let { k to it } }

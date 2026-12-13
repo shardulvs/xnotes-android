@@ -169,7 +169,6 @@ object CgTextMeasurer : TextMeasurer {
     }
 }
 
-/** TemplateEval asks for a single, untracked run in glyph units, based at y = 0. */
 object CgTemplateGlyphs : GlyphOutliner {
     private fun font(style: GlyphStyle): FontSpec {
         val face = when (style.family) {

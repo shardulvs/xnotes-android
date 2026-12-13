@@ -16,11 +16,6 @@ import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-/**
- * iPadOS page operations contract: page management on the iPad.
- * Each operation is applied, returned as one command for History, and keeps the permanent page id rules
- * (AGENTS.md: 删页后显示已删除、不改指；复制取得新页编号).
- */
 class PageOpsTest {
 
     private fun note(pages: Int = 3) = Document.blank(pages).also { it.enableReferenceAnchors() }

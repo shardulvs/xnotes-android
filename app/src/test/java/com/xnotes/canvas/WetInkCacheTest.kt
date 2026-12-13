@@ -15,11 +15,6 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-/**
- * What the raster half of the wet cache has to get right: it must stop redrawing ink it has
- * already baked, it must never leave a gap where the baked run meets the live one, and it must
- * hand back the strokes it cannot paint in two pieces so they keep the plain redraw.
- */
 class WetInkCacheTest {
 
     private val cap = 8_000_000L
@@ -46,13 +41,11 @@ class WetInkCacheTest {
         return s
     }
 
-    /** Draw one frame and hand back what the screen renderer saw. */
     private fun frame(stroke: Stroke, res: Double = 1.0): Pair<Boolean, FakeRenderer> {
         val r = FakeRenderer()
         return cache.paint(r, stroke, res, cap) to r
     }
 
-    /** Ribbon runs painted into the surface the cache is holding now. */
     private fun bakedRuns(): List<Pair<Int, Int>> =
         factory.created.lastOrNull()?.painter?.ribbonRuns.orEmpty()
 
@@ -78,8 +71,6 @@ class WetInkCacheTest {
         val stroke = liveStroke(Tool.PEN, 300)
         val (_, screen) = frame(stroke)
         val liveFrom = screen.ribbonRuns[0].first
-        // Whatever the baked run ended at, the live one starts one point behind it, so the segment
-        // between them is drawn and they share a whole brush disc.
         val last = bakedRuns().last()
         assertEquals(last.first + last.second - 1, liveFrom)
     }
@@ -89,12 +80,10 @@ class WetInkCacheTest {
         stroke.finished = false
         for (i in 0 until 400) {
             stroke.addSample(sampleAt(i))
-            repeat(3) { frame(stroke) } // several frames per sample, as a slow hand produces
+            repeat(3) { frame(stroke) }
         }
-        // Across every surface the stroke outgrew, since growth carries the pixels over.
         val runs = factory.created.flatMap { it.painter.ribbonRuns }
         val settled = stroke.wetRibbon!!.settledCount
-        // Every settled point is painted once, plus the one point each run repeats as its overlap.
         assertEquals(settled + runs.size - 1, runs.sumOf { it.second })
         assertEquals("the bakes must cover the whole settled run", settled, runs.last().let { it.first + it.second })
         assertTrue("almost nothing settled", settled > 300)
@@ -106,7 +95,6 @@ class WetInkCacheTest {
         assertTrue(took)
         val live = screen.dashRuns.single()
         val ribbon = stroke.wetRibbon!!
-        // The live run must start the pattern exactly where the baked run's arc left it.
         var arc = 0.0
         for (k in 1..live.first) arc += hypot(ribbon.cx(k) - ribbon.cx(k - 1), ribbon.cy(k) - ribbon.cy(k - 1))
         assertEquals(arc, live.third, 1e-9)
@@ -151,15 +139,12 @@ class WetInkCacheTest {
     }
 
     @Test fun growthKeepsTheSurfaceOnTheOldPixelGrid() {
-        // Every growth blits the old pixels into the new buffer. Anchored off the grid that blit
-        // resamples them, and a long stroke would go soft behind the nib one growth at a time.
         val res = 1.7
         val stroke = Stroke(Tool.PEN, ToolDefaults.configFor(Tool.PEN))
         stroke.finished = false
         val anchors = ArrayList<Rect>()
         for (i in 0 until 900) {
             stroke.addSample(Sample(20.0 + i * 2.0, 200.0 + sin(i * 0.05) * 40.0, 0.6, i * 5.0))
-            // What the cache blits each frame is exactly the page-space rect its surface covers.
             frame(stroke, res).second.rasterDests.lastOrNull()?.let {
                 if (anchors.lastOrNull() != it) anchors += it
             }
@@ -180,15 +165,12 @@ class WetInkCacheTest {
     @Test fun theSurfaceGrowsWithTheStrokeAndCarriesItsPixelsOver() {
         val stroke = Stroke(Tool.PEN, ToolDefaults.configFor(Tool.PEN))
         stroke.finished = false
-        // A long sweep that has to outgrow whatever it was first given.
         for (i in 0 until 900) {
             stroke.addSample(Sample(20.0 + i * 2.0, 200.0 + sin(i * 0.05) * 40.0, 0.6, i * 5.0))
             frame(stroke)
         }
         assertTrue("the surface never grew", factory.created.size > 1)
         for (s in factory.created.dropLast(1)) assertTrue("an outgrown surface was leaked", s.recycled)
-        // Growth blits the old pixels in rather than repainting the ink, so the newest surface has
-        // only the run that settled after it was made, not the whole stroke.
         assertTrue("growth repainted the ink instead of blitting it", factory.created.last().painter.ops.contains("drawRaster"))
     }
 }

@@ -77,12 +77,6 @@ import com.xnotes.ui.theme.TextSize
 import com.xnotes.ui.theme.toComposeColor
 import kotlin.math.roundToInt
 
-/**
- * The field a node's title is typed in, laid over the node. It sets the words at canvas scale and
- * zooms them at draw time, exactly as the canvas draws them, so the words do not jump when the
- * field closes. Enter (or the keyboard's Done) finishes, Tab finishes and starts a subtopic,
- * Shift+Enter breaks the line, Escape drops the edit.
- */
 @Composable
 fun MapTitleField(editor: InfiniteEditor) {
     val f = editor.mapField ?: return
@@ -136,10 +130,6 @@ fun MapTitleField(editor: InfiniteEditor) {
     }
 }
 
-/**
- * The bar over the selected node or relation line: the node's own actions in reach, the rest
- * under More. Hidden while a node is dragged or typed into.
- */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MapMenu(editor: InfiniteEditor) {
@@ -293,7 +283,6 @@ private fun MapMenuItem(label: Int, enabled: Boolean = true, onClick: () -> Unit
     DropdownMenuItem(text = { Text(stringResource(label), fontSize = TextSize.body) }, enabled = enabled, onClick = onClick)
 }
 
-/** A node's look: its shape, its border, fill and text colours, and its type. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MapStylePopup(editor: InfiniteEditor, onDismiss: () -> Unit) {
@@ -331,17 +320,12 @@ private val SHAPES = listOf(
     NodeShape.UNDERLINE to R.string.map2_shape_underline,
 )
 
-/** Title sizes in canvas units: the default topic size and a step either side. */
 private val SIZES = listOf(
     20.0 to R.string.map2_size_small,
     27.0 to R.string.map2_size_medium,
     36.0 to R.string.map2_size_large,
 )
 
-/**
- * The canvas's swatches, then the picker; with [allowNone] a "no fill" chip first. Colours are
- * content, so they are shown as stored, not as the theme would show ink.
- */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ColorRow(editor: InfiniteEditor, current: Rgba?, allowNone: Boolean, onPick: (Rgba?) -> Unit) {

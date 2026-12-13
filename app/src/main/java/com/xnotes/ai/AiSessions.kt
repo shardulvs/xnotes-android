@@ -6,7 +6,6 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import java.io.File
 
-/** App-owned jobs and a serialized disk queue; UI disposal never cancels generation. */
 class AiSessions(
     private val store: AiHistoryStore,
     private val scope: CoroutineScope,
@@ -16,7 +15,6 @@ class AiSessions(
     private val holdPdfs: (Set<String>) -> AutoCloseable = { AutoCloseable {} },
     private val preparePdf: suspend (String, String?) -> AiPdf = { _, _ -> error(AiText.t(AiMsg.PDF_SERVICE_UNAVAILABLE)) },
 ) {
-    /** Pending screenshots per chat, in capture order. */
     val attachments = mutableStateMapOf<String, List<ByteArray>>()
     val pdfAttachments = mutableStateMapOf<String, AiPdf>()
     val currentPdfs = mutableStateMapOf<String, Pair<String, String>>()
@@ -27,29 +25,21 @@ class AiSessions(
     var activeId by mutableStateOf<String?>(null)
     var ready by mutableStateOf(false); private set
     var storageError by mutableStateOf(""); private set
-    /** Chats moved to Trash, kept on disk until restored or deleted permanently; never in [chats]. */
     val trash = mutableStateMapOf<String, AiChat>()
-    /** The notes Trash retention in days, set by the app: 0 means Trash is off and [delete] is permanent. */
     var trashDays by mutableStateOf(30)
     val trashOff: Boolean get() = trashDays == 0
     val searchEnabled = mutableStateMapOf<String, Boolean>()
     val importStates = mutableStateMapOf<String, AiImportState>()
     val scrollPositions = mutableMapOf<String, Int>()
-    /** Where the floating card was last left, in px of its host; a new chat opens there too. Null until moved. */
     var windowOffset by mutableStateOf<Pair<Float, Float>?>(null)
-    /** The floating card folded to its title strip; kept here so a new capture can unfold it. */
     var floatingCollapsed by mutableStateOf(false)
     private val floatingChatId: String? get() = activeId?.takeIf { floatingOwner != null && chats.containsKey(it) }
     val isFloatingOpen: Boolean get() = floatingChatId != null
     val isFloatingExpanded: Boolean get() = isFloatingOpen && !floatingCollapsed
-    /** Documents open in panes, by document key, registered by their editors while composed. */
     val documents = mutableStateMapOf<String, AiDocument>()
-    /** Every composed pane's screenshot tool, by a per-pane token: two panes may show one document. */
     private val captureTargets = mutableStateMapOf<Any, AiCaptureTarget>()
     val canCapture: Boolean get() = captureTargets.isNotEmpty()
-    /** The floating card's capture mode: every pane has its screenshot tool armed, the card is folded. */
     var capturing by mutableStateOf(false); private set
-    /** Bumped when AI settings are saved, so open chats re-read their model choices. */
     var configRevision by mutableStateOf(0)
     val followLatest = mutableMapOf<String, Boolean>()
     private val composerVersions = mutableMapOf<String, Long>()
@@ -96,11 +86,6 @@ class AiSessions(
         text?.let { drafts[id] = it.take(16000) }; search?.let { searchEnabled[id] = it }
         saveDraft(id)
     }
-    /**
-     * Adds a screenshot to the chat's next question; false when it already holds [AiProtocol.MAX_IMAGES].
-     * A capture from another document ([fromDocument], its key) records that document on the chat, so
-     * the chat also appears in that document's floating history; it still belongs to its source.
-     */
     fun addScreenshot(id: String, bytes: ByteArray, fromDocument: String = ""): Boolean {
         val chat = chats[id] ?: return false
         val current = attachments[id].orEmpty()
@@ -163,7 +148,6 @@ class AiSessions(
     }
     fun retryImport(id: String) { importStates[id]?.let { importPdf(id, it.uri, it.name) } }
     fun composerVersion(id: String): Long = composerVersions[id] ?: 0L
-    /** Also invalidates picker/import results belonging to the discarded composer. */
     private fun discardUnstartedChat(id: String, keepOpen: Boolean = false) {
         val chat = chats[id] ?: return
         if (chat.turns.isNotEmpty() || isRunning(id)) return
@@ -220,7 +204,6 @@ class AiSessions(
         previousPdf?.let { (uri, name) -> offerCurrentPdf(chat.id, uri, name, defaults) }
         return chat.id
     }
-    /** The document's own PDF, offered in the ＋ menu; attached at once when the settings ask for it. */
     fun offerCurrentPdf(id: String, uri: String, name: String, defaults: AiConfig? = runCatching { config() }.getOrNull()) {
         if (!chats.containsKey(id)) return
         currentPdfs[id] = uri to name
@@ -233,19 +216,16 @@ class AiSessions(
     }
     fun registerCapture(token: Any, target: AiCaptureTarget) { captureTargets[token] = target }
     fun unregisterCapture(token: Any) { captureTargets.remove(token) }
-    /** Fold the card and arm the screenshot tool in every pane, so either document can be captured. */
     fun startCapture() {
         if (floatingOwner == null || activeId == null) return
         capturing = true; floatingCollapsed = true
         captureTargets.values.toList().forEach { it.arm() }
     }
-    /** Leave capture mode: each pane gets back the tool it had, unless the user has picked another since. */
     fun endCapture() {
         if (!capturing) return
         capturing = false
         captureTargets.values.toList().forEach { it.release() }
     }
-    /** Unfold the card; ends capture mode, since the chat is about to be read or typed into. */
     fun expand() { floatingCollapsed = false; endCapture() }
 
     fun toggleFloating(
@@ -280,10 +260,6 @@ class AiSessions(
         }
         return true
     }
-    /**
-     * Hides the card when its document leaves the screen. A chat that also holds screenshots from a
-     * still-visible document moves over to that one instead of closing.
-     */
     fun reconcileFloating(visibleDocuments: Set<String>) {
         val owner = floatingOwner ?: return
         if (owner in visibleDocuments) return
@@ -292,22 +268,16 @@ class AiSessions(
         if (next != null) floatingOwner = next else close()
     }
     fun open(id: String) { if (chats.containsKey(id)) { activeId = id; floatingOwner = null } }
-    /** Switch the floating card to another chat of the same document; the document's PDF stays on offer. */
     fun openFloating(id: String) {
         if (!chats.containsKey(id) || floatingOwner == null) return
         val offer = floatingOwner?.let { documents[it]?.pdf } ?: activeId?.let { currentPdfs[it] }
         activeId = id
         if (offer != null && currentPdfs[id] == null) currentPdfs[id] = offer
     }
-    /** Chats started from [owner], the floating card's document key, newest first. */
     fun chatsOf(owner: String): List<AiChat> = chats.values.filter { it.belongsTo(owner) }.sortedByDescending { it.updated }
     fun rename(id: String, title: String) {
         chats[id]?.let { val next = it.copy(title = title.trim().take(100).ifBlank { "新会话" }); chats[id] = next; persist(next) }
     }
-    /**
-     * Pick this chat's model (through [provider], when providers are set up) and thinking level for its
-     * next questions; a running answer keeps its own.
-     */
     fun choose(id: String, model: String? = null, effort: String? = null, provider: String? = null) {
         val chat = chats[id] ?: return
         val routed = chat.copy(model = model?.trim() ?: chat.model, provider = provider ?: chat.provider)
@@ -470,12 +440,6 @@ class AiSessions(
         update(id) { c -> c.copy(updated = System.currentTimeMillis(), turns = c.turns.dropLast(1) + c.turns.last().copy(state = state, error = error, rawError = rawError)) }?.let { persist(it) }
     }
     fun stop(id: String) { requests[id]?.let { (client, job) -> client.cancel(); job.cancel() } }
-    /**
-     * Deletes a chat as notes are deleted: generation and imports stop and it leaves every history list.
-     * It moves to Trash, its record (draft and PDF references included) kept on disk until restored or
-     * deleted permanently — or, with Trash off, it is deleted permanently at once. A floating card on
-     * it moves to the document's newest other chat, or a fresh one.
-     */
     fun delete(id: String) {
         val chat = chats[id] ?: return
         val permanent = trashOff
@@ -508,13 +472,11 @@ class AiSessions(
             scope.launch { if (!saved.await() && trash[id] === trashed) { trash.remove(id); chats[id] = chat; restoreDraft(chat) } }
         }
     }
-    /** Back from Trash into history, draft and attachments as they were. */
     fun restore(id: String) {
         val chat = trash.remove(id) ?: return
         val back = chat.copy(trashedAt = 0L)
         chats[id] = back; restoreDraft(back); persist(back)
     }
-    /** Removes a trashed chat's record for good; its PDF snapshots are released once nothing else holds them. */
     fun deleteForever(id: String) {
         val chat = trash.remove(id) ?: return
         // Queued now, in order with the writes before it; only the outcome is awaited.
@@ -525,7 +487,6 @@ class AiSessions(
         }
     }
     fun emptyTrash() = trash.keys.toList().forEach(::deleteForever)
-    /** Permanently deletes chats trashed more than [days] days ago; 0 or less keeps them until emptied by hand. */
     fun purgeTrash(days: Int, now: Long = System.currentTimeMillis()) {
         if (days <= 0) return
         val cutoff = now - days * 86_400_000L
@@ -543,13 +504,8 @@ class AiSessions(
     }
 }
 
-/**
- * A document open in a pane, as its editor registers it under its key: what a chat started from it
- * records and its PDF to offer in ＋ (URI and name).
- */
 class AiDocument(val source: String, val uri: String, val documentId: String, val pdf: Pair<String, String>?)
 
-/** One pane's screenshot tool as the floating card's capture mode drives it: [arm] it, then [release] it back. */
 class AiCaptureTarget(val arm: () -> Unit, val release: () -> Unit)
 
 data class AiImportState(val uri: String, val name: String?, val loading: Boolean = false, val error: String = "", val token: Any = Any())

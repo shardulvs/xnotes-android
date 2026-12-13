@@ -81,7 +81,6 @@ class PaneChromeHostTest {
                 val screen = IntArray(2).also(native::getLocationOnScreen)
                 val window = IntArray(2).also(native::getLocationInWindow)
                 val toolbar = toolbarBounds.center
-                // Compose bounds are in window coordinates; instrumentation requires screen coordinates.
                 Pt((toolbar.x + screen[0] - window[0]).toDouble(),
                     (toolbar.y + screen[1] - window[1]).toDouble())
             }
@@ -160,7 +159,6 @@ class PaneChromeHostTest {
     }
 }
 
-/** A real window injection: callers provide physical screen coordinates, never View-local ones. */
 internal fun injectWindowStylus(start: Pt, end: Pt, rawButtons: Int = 0) {
     val runner = PenTestRunner.instance
     val downTime = SystemClock.uptimeMillis()
@@ -185,7 +183,6 @@ internal fun injectWindowStylus(start: Pt, end: Pt, rawButtons: Int = 0) {
     runner.waitForIdleSync()
 }
 
-/** Shared fixture uses a real window, without starting EditorActivity or reading its workspace. */
 internal class ComposeHostFixture private constructor(val activity: RenderHostTestActivity) {
     private val runner = PenTestRunner.instance
     private val composition = onMain { ComposeView(activity).also { activity.host.addView(it, FrameLayout.LayoutParams(-1, -1)) } }
@@ -204,7 +201,6 @@ internal class ComposeHostFixture private constructor(val activity: RenderHostTe
         await("composition/layout frame barrier") { ++frames >= 4 }
     }
 
-    /** Sample every requested View in the same real frame, including their animated ancestors. */
     fun awaitStableWindowBounds(vararg views: View) {
         require(views.isNotEmpty())
         var previous: List<ScreenBounds>? = null
@@ -241,7 +237,6 @@ internal class ComposeHostFixture private constructor(val activity: RenderHostTe
                 override fun run() {
                     try {
                         if (condition()) {
-                            // A frame callback precedes traversal; finish after that traversal.
                             composition.post { done.countDown() }
                         } else if (SystemClock.uptimeMillis() >= deadline) {
                             failure = AssertionError("Timed out: $label")

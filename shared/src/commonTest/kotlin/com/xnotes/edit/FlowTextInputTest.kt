@@ -12,11 +12,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * iPadOS flow text input contract: the bridge between the
- * iPad keyboard (UITextInput, including Chinese marked text) and a TextFlow. Offsets are UTF-16 code units, as
- * UIKit counts them. Composition never enters the undo history; what it settles into is one step.
- */
 class FlowTextInputTest {
 
     private fun flow(vararg lines: String) = TextFlow().apply {
@@ -66,7 +61,7 @@ class FlowTextInputTest {
         assertEquals("abcd", f.plainText())
         assertEquals(FlowRange(at(0, 2), at(0, 2)), input.selection)
         input.selection = FlowRange(at(0, 0), at(0, 0))
-        input.deleteBackward() // nothing before the first character
+        input.deleteBackward()
         assertEquals("abcd", f.plainText())
     }
 
@@ -123,7 +118,7 @@ class FlowTextInputTest {
 
     @Test
     fun offsetsAreUtf16CodeUnits() {
-        val f = flow("a😀b") // the emoji is two UTF-16 units
+        val f = flow("a😀b")
         val input = FlowTextInput(f, History())
         assertEquals(4, input.utf16Length())
         assertEquals(at(0, 3), input.positionAt(3))

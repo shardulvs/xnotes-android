@@ -7,7 +7,6 @@ import com.xnotes.core.tools.Tool
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Same event contracts run on the host and in device instrumentation. */
 abstract class RecordedPenInputContract {
     private var tool = Tool.PEN
     private val commands = mutableListOf<String>()
@@ -17,7 +16,6 @@ abstract class RecordedPenInputContract {
     private val timers = mutableListOf<Pair<Long, () -> Unit>>()
     private val input = ProPenInput({ shortcuts }, { tool }, { tool = it }, { commands.add(it); onCommand(it) }, {},
         { 300L }, { delay, block -> timers.add(clock + delay to block) }, { clock })
-    /** Advance the injected clock and run the timers that came due, as the main looper would. */
     private fun advanceTo(at: Long) {
         clock = at
         while (true) {
@@ -151,7 +149,7 @@ abstract class RecordedPenInputContract {
     @Test fun freshKeyDownAfterFocusLossIsNotSwallowed() {
         bindKey("undo")
         input.key(key(KeyEvent.ACTION_DOWN))
-        input.reset() // the system never delivers the first UP
+        input.reset()
         input.key(key(KeyEvent.ACTION_DOWN))
         assertEquals(listOf("undo", "undo"), commands)
     }
@@ -428,7 +426,7 @@ abstract class RecordedPenInputContract {
         val adapter = ProPenInput({ shortcuts }, { tool }, { tool = it }, {}, { selection = it })
         adapter.key(key(KeyEvent.ACTION_DOWN))
         assertEquals(Tool.PEN, selection)
-        adapter.selected(Tool.ERASER) // toolbar tap, even though the effective tool is already eraser
+        adapter.selected(Tool.ERASER)
         adapter.key(key(KeyEvent.ACTION_UP))
         assertEquals(Tool.ERASER, selection)
         assertEquals(Tool.ERASER, tool)
@@ -470,7 +468,6 @@ abstract class RecordedPenInputContract {
         assertEquals(listOf("undo"), commands)
     }
     @Test fun toolPickedByAMappedCommandOutlastsALaterHold() {
-        // As the editors do: a toggle selects a tool through the same path as the toolbar.
         onCommand = { if (it == "toggle_previous") { input.selected(Tool.HIGHLIGHTER); tool = Tool.HIGHLIGHTER } }
         shortcuts = listOf(keyShortcut(600, PenBinding("eraser", PenBindingMode.HOLD)),
             keyShortcut(601, PenBinding("toggle_previous", PenBindingMode.SELECT)))

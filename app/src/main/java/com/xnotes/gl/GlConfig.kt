@@ -6,24 +6,10 @@ import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.egl.EGLDisplay
 
-/**
- * Picks the best surface configuration the device will give us, preferring multisampling.
- *
- * Antialiasing quality is the whole risk of drawing ink on GL: the paged canvas gets Skia's
- * analytic coverage for free, and ink edges are the most closely examined pixels in a handwriting
- * app. MSAA is the right answer on a tile-based mobile GPU because the resolve happens inside tile
- * memory, and unlike per-fragment coverage it composes correctly where a stroke overlaps itself:
- * each sample is covered or not, so the same colour written twice is still that colour.
- *
- * A stencil buffer is not optional either. Translucent ink and the highlighter accumulate opaquely
- * and composite once, which the GL path does by stencilling the stroke then covering it, so a
- * self-crossing highlighter does not darken at the crossing the way the paged canvas never does.
- */
 class MsaaConfigChooser(
     private val preferredSamples: Int = 4,
 ) : GLSurfaceView.EGLConfigChooser {
 
-    /** Samples actually obtained, readable after the surface exists. 0 or 1 means no MSAA. */
     @Volatile
     var chosenSamples: Int = 0
         private set
@@ -79,7 +65,6 @@ class MsaaConfigChooser(
     companion object {
         private const val TAG = "xnotes.gl"
 
-        /** EGL_OPENGL_ES3_BIT_KHR; not exposed by the EGL10 constants. */
         const val EGL_OPENGL_ES3_BIT = 0x0040
     }
 }

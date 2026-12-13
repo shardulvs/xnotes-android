@@ -13,14 +13,6 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-/*
- * Reading a Zotero library (Zotero Web API v3) so a paper's PDF opens as an annotated note.
- * Only an explicit action in the Zotero pane talks to the network. The API key goes only to
- * [ZoteroClient.API]; WebDAV credentials go only to the user's WebDAV host; a file redirect from
- * the API is followed without the API key.
- */
-
-/** One GET. Header names in [ZoteroResponse.headers] are lower-case. Never follows redirects itself. */
 fun interface ZoteroHttp {
     fun get(url: String, headers: Map<String, String>): ZoteroResponse
 }
@@ -34,27 +26,16 @@ class ZoteroResponse(
     fun header(name: String): String? = headers[name.lowercase()]?.firstOrNull()
 }
 
-/** Why a Zotero action failed; the UI turns each into its own message. */
 enum class ZoteroFailure {
-    /** The key is wrong, revoked, or lacks library read access (403 on /keys/current or the library). */
     BAD_KEY,
-    /** The key may read the library but not its files. */
     NO_FILE_ACCESS,
-    /** The attachment is a linked file or link: it lives only on the computer that added it. */
     NOT_STORED,
-    /** Zotero storage has no file for this attachment (404 on /file) and no WebDAV is configured. */
     FILE_MISSING,
-    /** WebDAV refused the username or password (401/403). */
     WEBDAV_AUTH,
-    /** WebDAV has no `<KEY>.zip` (404), or the zip holds no file. */
     WEBDAV_MISSING,
-    /** The downloaded bytes do not match the attachment's md5. */
     CHECKSUM,
-    /** 429, or a 503 with Retry-After / Backoff. */
     RATE_LIMITED,
-    /** Could not connect, timed out, or the connection broke. */
     NETWORK,
-    /** Any other unexpected status or an unreadable response. */
     SERVER,
     CANCELLED,
 }
@@ -65,9 +46,7 @@ class ZoteroException(val failure: ZoteroFailure, message: String? = null, cause
 data class ZoteroAccount(val userId: Long, val username: String, val libraryAccess: Boolean, val fileAccess: Boolean)
 
 data class ZoteroLibrary(val group: Boolean, val id: Long, val name: String) {
-    /** Stable key for links and remembered choices: `u<id>` or `g<id>`. */
     val key: String get() = (if (group) "g" else "u") + id
-    /** API path prefix: `users/<id>` or `groups/<id>`. */
     val path: String get() = (if (group) "groups/" else "users/") + id
 }
 
@@ -78,12 +57,9 @@ data class ZoteroAttachment(
     val title: String,
     val filename: String,
     val contentType: String,
-    /** `imported_file`, `imported_url`, `linked_file`, `linked_url`. */
     val linkMode: String,
-    /** Lower-case hex, or null when Zotero has none. */
     val md5: String?,
 ) {
-    /** Only stored files can be fetched; linked files never left the computer that added them. */
     val stored: Boolean get() = linkMode == "imported_file" || linkMode == "imported_url"
     val isPdf: Boolean get() = contentType == "application/pdf"
 }
@@ -91,25 +67,17 @@ data class ZoteroAttachment(
 data class ZoteroItem(
     val key: String,
     val itemType: String,
-    /** `data.title`; for an attachment with no title, its filename; never blank (falls back to the key). */
     val title: String,
-    /** Last names (or single-field `name`) of creators whose type is `author`, else of all creators, in order. */
     val creators: List<String>,
-    /** The first four characters of `meta.parsedDate` when they are a year, else null. */
     val year: String?,
-    /** `data.dateAdded` as given. */
     val dateAdded: String,
-    /** `meta.numChildren`, 0 when absent. */
     val childCount: Int,
-    /** Set when the top-level item is itself an attachment (a standalone PDF). */
     val attachment: ZoteroAttachment?,
-    /** `data.collections`: keys of the collections the item sits in directly; empty when unfiled. */
     val collections: List<String> = emptyList(),
 )
 
 data class ZoteroPage(val items: List<ZoteroItem>, val total: Int, val nextStart: Int?)
 
-/** A user's WebDAV file sync. [url] is what Zotero's settings show; files live under `<url>/zotero/`. */
 data class ZoteroWebDav(val url: String, val username: String, val password: String)
 
 data class ZoteroConfig(
@@ -125,7 +93,6 @@ class ZoteroClient(private val http: ZoteroHttp, private val apiKey: String) {
         const val PAGE = 50
     }
 
-    /** GET /keys/current. 403 or 404 → [ZoteroFailure.BAD_KEY]. Access is read from `access.user.library` / `access.user.files`. */
     fun account(): ZoteroAccount = api("keys/current") { body, _ ->
         val obj = parseZoteroJson<JSONObject>(body)
         val access = obj.field<JSONObject>("access").optional<JSONObject>("user")
@@ -133,7 +100,6 @@ class ZoteroClient(private val http: ZoteroHttp, private val apiKey: String) {
             access?.optional<Boolean>("library") ?: false, access?.optional<Boolean>("files") ?: false)
     }
 
-    /** The user's own library (named [username]) first, then their groups (GET /users/<id>/groups, all pages) by name. */
     fun libraries(userId: Long, username: String): List<ZoteroLibrary> {
         val groups = all("users/$userId/groups") {
             ZoteroLibrary(true, it.integer("id"), it.field<JSONObject>("data").field("name"))
@@ -141,7 +107,6 @@ class ZoteroClient(private val http: ZoteroHttp, private val apiKey: String) {
         return listOf(ZoteroLibrary(false, userId, username)) + groups.sortedBy { it.name }
     }
 
-    /** Every collection of [library] (all pages), sorted by name; [ZoteroCollection.parentKey] null for top level. */
     fun collections(library: ZoteroLibrary): List<ZoteroCollection> = all("${library.path}/collections") {
         val data = it.field<JSONObject>("data")
         val parent = when (val value = data.opt("parentCollection")) {
@@ -152,12 +117,6 @@ class ZoteroClient(private val http: ZoteroHttp, private val apiKey: String) {
         ZoteroCollection(it.field("key"), data.field("name"), parent)
     }.sortedBy { it.name }
 
-    /**
-     * One page of top-level, non-note items, newest added first: `<path>/items/top` or
-     * `<path>/collections/<key>/items/top`, with `sort=dateAdded&direction=desc&itemType=-note`,
-     * `start`/`limit`, and `q`/`qmode=titleCreatorYear` when [query] is not blank.
-     * [ZoteroPage.total] is the `Total-Results` header; [ZoteroPage.nextStart] null on the last page.
-     */
     fun items(library: ZoteroLibrary, collection: String?, query: String?, start: Int, limit: Int = PAGE): ZoteroPage {
         require(start >= 0 && limit in 1..100)
         val path = buildString {
@@ -174,21 +133,12 @@ class ZoteroClient(private val http: ZoteroHttp, private val apiKey: String) {
         }
     }
 
-    /** The PDFs of [item]: itself when it is a PDF attachment, else its PDF children (`<path>/items/<key>/children`) in listed order. */
     fun pdfs(library: ZoteroLibrary, item: ZoteroItem): List<ZoteroAttachment> {
         if (item.attachment?.isPdf == true) return listOf(item.attachment)
         return all("${library.path}/items/${encoded(item.key)}/children", ::parseZoteroItem)
             .mapNotNull { it.attachment?.takeIf(ZoteroAttachment::isPdf) }
     }
 
-    /**
-     * Writes the file of [attachment] to [sink]. Not [ZoteroAttachment.stored] → [ZoteroFailure.NOT_STORED],
-     * without any request. With [webdav]: GET `<url>/zotero/<KEY>.zip` (one `/` between parts) with Basic
-     * auth, then the first non-directory entry of the zip. Else GET `<path>/items/<key>/file`; a 3xx is
-     * followed (at most 3 hops, https only) to its Location without the API key; 404 →
-     * [ZoteroFailure.FILE_MISSING]. A known md5 must match the bytes written, else [ZoteroFailure.CHECKSUM].
-     * [isCancelled] is checked between buffers → [ZoteroFailure.CANCELLED]. Every response is closed.
-     */
     fun download(library: ZoteroLibrary, attachment: ZoteroAttachment, webdav: ZoteroWebDav?, sink: OutputStream, isCancelled: () -> Boolean = { false }) {
         if (!attachment.stored) fail(ZoteroFailure.NOT_STORED)
         val key = encoded(attachment.key)

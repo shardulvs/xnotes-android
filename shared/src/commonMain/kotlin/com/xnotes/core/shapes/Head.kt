@@ -5,7 +5,6 @@ import com.xnotes.core.vector.VectorContour
 import com.xnotes.core.vector.VectorSeg
 import kotlin.math.max
 
-/** What the end of an open shape or a connector carries: nothing, a chevron, or a UML head. */
 enum class Head(val id: String) {
     NONE("none"),
     OPEN("open"),
@@ -14,18 +13,12 @@ enum class Head(val id: String) {
     FILLED_DIAMOND("filled_diamond"),
     HOLLOW_DIAMOND("hollow_diamond");
 
-    /** How far short of the end the line stops, so it never shows through a head with a body. */
     fun inset(width: Double): Double = when (this) {
         NONE, OPEN -> 0.0
         FILLED, HOLLOW_TRIANGLE -> length(width)
         FILLED_DIAMOND, HOLLOW_DIAMOND -> length(width) * DIAMOND_STRETCH
     }
 
-    /**
-     * The head at the line's end [end], pointing along unit [dir], for a line [width] wide. The
-     * chevron's tip sits half a width past the end so it clears the line's round cap; a closed
-     * head puts its tip on the end and the line stops at its back.
-     */
     fun paths(end: Pt, dir: Pt, width: Double): List<ShapePath> {
         if (this == NONE || dir.length() < 1e-9) return emptyList()
         val len = length(width)
@@ -55,15 +48,10 @@ enum class Head(val id: String) {
     companion object {
         fun fromId(id: String?): Head = entries.firstOrNull { it.id == id } ?: NONE
 
-        /** A head's length along the line: never under 12 px, else three and a half widths. */
         fun length(width: Double): Double = max(12.0, width * 3.5)
 
         private const val DIAMOND_STRETCH = 1.3
 
-        /**
-         * [body]'s open ends with [start] and [end] heads: the line pulled back by each head's
-         * inset and the heads added. Nothing changes for a closed body or for no heads.
-         */
         fun attach(body: List<ShapePath>, start: Head, end: Head, width: Double): List<ShapePath> {
             if (start == NONE && end == NONE) return body
             val pathIndex = body.indexOfFirst { p -> p.role == PathRole.STROKE_ONLY && p.contours.any { !it.closed } }
@@ -86,7 +74,6 @@ enum class Head(val id: String) {
             return out + heads
         }
 
-        /** Where a contour ends and the way it is heading there. */
         private fun endOf(c: VectorContour): Pair<Pt, Pt>? {
             val s = c.segments.lastOrNull() ?: return null
             val from = if (c.segments.size >= 2) c.segments[c.segments.size - 2].end else c.start
@@ -100,7 +87,6 @@ enum class Head(val id: String) {
 
         private fun startOf(c: VectorContour): Pair<Pt, Pt>? = endOf(reverse(c))
 
-        /** [c] traced the other way round. */
         private fun reverse(c: VectorContour): VectorContour {
             if (c.segments.isEmpty()) return c
             val pts = listOf(c.start) + c.segments.map { it.end }
@@ -115,7 +101,6 @@ enum class Head(val id: String) {
             return VectorContour(pts.last(), segs, c.closed)
         }
 
-        /** [c] with its last [distance] cut off (most of its last segment at most). */
         private fun trimEnd(c: VectorContour, distance: Double): VectorContour {
             if (distance <= 0.0 || c.segments.isEmpty()) return c
             val s = c.segments.last()
@@ -152,7 +137,6 @@ enum class Head(val id: String) {
             return p0 * (u * u * u) + p1 * (3 * u * u * t) + p2 * (3 * u * t * t) + p3 * (t * t * t)
         }
 
-        /** A head never eats more of the last segment than this much of it. */
         private const val MIN_KEEP = 0.1
     }
 }

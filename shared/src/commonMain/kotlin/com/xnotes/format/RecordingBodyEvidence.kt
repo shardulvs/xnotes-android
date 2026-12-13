@@ -5,12 +5,10 @@ import com.xnotes.core.util.DocumentKind
 import okio.buffer
 import okio.use
 
-/** Audio associations read from one immutable encoded body, never from a live model. */
 class RecordingBodyEvidence private constructor(
     val kind:DocumentKind,val documentId:String,val recordings:Map<Int,String>,
 ) {
     companion object {
-        /** Called before adopting a freshly decoded model. Only extracted recording payloads need reading. */
         fun decoded(note: com.xnotes.core.model.Document?, canvas: com.xnotes.core.infinite.InfiniteDocument?,
                     checkActive: () -> Unit = {}): RecordingBodyEvidence? {
             val items = note?.pages?.asSequence()?.flatMap { it.items.asSequence() }

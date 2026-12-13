@@ -48,14 +48,12 @@ class MaterialSchemeTest {
     }
 
     @Test fun lightAccentKeepsThePickedColour() {
-        // Already dark enough for white text: the pick itself, whatever the style.
         val maroon = rgb(0x800000)
         for (style in MaterialStyle.entries) {
             val primary = MaterialColors.seeded(maroon, false, style).primary
             val close = listOf(primary.r - maroon.r, primary.g - maroon.g, primary.b - maroon.b).all { kotlin.math.abs(it) <= 2 }
             assertTrue("$style $primary", close)
         }
-        // Too light for white text: the same hue and strength, darkened to tone 48, not Material's mauve.
         val pink = MaterialColors.seeded(rgb(0xff6b9a), false)
         val hct = com.xnotes.vendor.materialcolor.hct.Hct.fromInt(pink.primary.toArgb())
         assertEquals(48.0, hct.tone, 0.5)
@@ -112,9 +110,6 @@ class MaterialSchemeTest {
         assertEquals(rgb(0).toComposeColor(), scheme.background)
     }
 
-    // An off switch is an outline-coloured thumb and ring on a surfaceContainerHighest track, so
-    // those two roles have to stay apart or the control reads as a blank bar. palette.border is the
-    // muted hairline and lands within 1.03 of the track; the scheme's own outline clears 3.4.
     @Test fun offSwitchThumbStaysVisibleAgainstItsTrack() {
         for (seed in seeds) for (style in MaterialStyle.entries) for (appearance in listOf("light", "dark", "oled")) {
             val m = MaterialColors.seeded(rgb(seed), appearance != "light", style)
@@ -211,7 +206,6 @@ class MaterialSchemeTest {
             assertEquals(surfaces(blue), surfaces(dual))
             assertEquals(accents(blue), accents(reverse))
             assertEquals(surfaces(red), surfaces(reverse))
-            // Light surfaces are neutral whatever the surface colour.
             if (dark && style != MaterialStyle.MONOCHROME && style != MaterialStyle.RAINBOW) {
                 assertNotEquals(surfaces(red), surfaces(dual))
             } else {

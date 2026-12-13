@@ -20,7 +20,6 @@ import java.util.zip.ZipOutputStream
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Real platform image header/JSON behavior. Compile-only evidence does not mean these tests ran. */
 class ReferenceCodecAndroidTest {
     @Test fun platformBundleCopyKeepsInkAndRebindsDocumentAndPageIdentities() {
         val root=File(PenTestRunner.instance.targetContext.cacheDir,"page-copy-${UUID.randomUUID()}").apply {mkdirs()}

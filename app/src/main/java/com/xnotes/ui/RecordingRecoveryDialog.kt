@@ -27,7 +27,6 @@ import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 import kotlinx.coroutines.launch
 
-/** Explicit choices for ambiguous attempts and recordings whose first metadata write failed. */
 @Composable
 internal fun RecordingRecoveryDialog(owner:RecordOwner) {
     val state=AudioRecovery.dialog?.takeIf {it.owner===owner} ?: return

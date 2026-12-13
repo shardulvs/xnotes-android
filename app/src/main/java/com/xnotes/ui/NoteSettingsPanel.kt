@@ -83,15 +83,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/*
- * The note bar's gear and the panel it opens. The front page holds the page, the zoom and the
- * toggles reached for while writing; its rows open Styles, Margins and View, which keep every
- * control their popups had.
- */
-
 private enum class NotePage(val depth: Int) { HOME(0), JUMP(1), STYLES(1), MARGINS(1), VIEW(1), LIMITS(1), CUSTOMIZE(2), FILTERS(2) }
 
-/** The gear and its panel; [onOpenChange] hears it open and shut, as the reading islands must to stay up meanwhile. */
 @Composable
 internal fun NoteSettingsButton(
     editor: Editor,
@@ -219,12 +212,10 @@ private fun ColumnScope.HomePage(editor: Editor, fullscreen: Boolean, onToggleFu
     }
 }
 
-/** What the Full screen tile says under its name: its key where there is a keyboard, else whether it is on. */
 @Composable
 internal fun fullscreenState(on: Boolean): String =
     if (keyboardAttached()) Keys.FULLSCREEN else stringResource(if (on) R.string.on else R.string.off)
 
-/** "Limits off ›" at the zoom caption's end. */
 @Composable
 internal fun LimitsLink(on: Boolean, onClick: () -> Unit) {
     val accent = LocalPalette.current.accent.toComposeColor()
@@ -237,10 +228,6 @@ internal fun LimitsLink(on: Boolean, onClick: () -> Unit) {
     }
 }
 
-/**
- * Prev and next round a "3 of 12" over where the page sits in the note. Tapping the count slides
- * into [PageJumpPage], which jumps by page number and configures body numbering.
- */
 @Composable
 private fun PageCard(editor: Editor, onJump: () -> Unit) {
     val palette = LocalPalette.current
@@ -287,12 +274,6 @@ private fun PageCard(editor: Editor, onJump: () -> Unit) {
     }
 }
 
-/**
- * Go to page + body numbering sub-page inside the settings panel.
- *
- * Keeps jumping primary (with live destination mapping when body numbering differs from absolute)
- * and puts display preference and body-start numbering into its own clean card below.
- */
 @Composable
 private fun PageJumpPage(editor: Editor, onBack: () -> Unit, onJumped: () -> Unit) {
     val palette = LocalPalette.current
@@ -648,7 +629,6 @@ private fun bodyNumberingSummary(numbering: com.xnotes.core.model.PageNumbering,
 
 private const val MAX_TICKS = 30
 
-/** Where the page sits in the note: a tick a page, or one track once ticks would crowd. */
 @Composable
 private fun PagePosition(index: Int, count: Int) {
     val palette = LocalPalette.current
@@ -675,12 +655,10 @@ private fun PagePosition(index: Int, count: Int) {
     }
 }
 
-/** Tenths as the autoscroll slider shows them: "1.2", "5". */
 private fun tenths(v: Int): String = if (v % 10 == 0) "${v / 10}" else "%.1f".format(v / 10f)
 
 // What the front page's rows say and show
 
-/** How the current page draws its template: the Styles popup's current-page reading of it. */
 private class PageLook(val key: String, val template: Template?, val drawing: TemplateDrawing)
 
 @Composable
@@ -715,7 +693,6 @@ private fun StylesPreview(editor: Editor) {
     }
 }
 
-/** The outline of a front-page preview, strong enough to hold a page the colour of the card. */
 @Composable
 private fun previewEdge(): Color = LocalPalette.current.textDim.toComposeColor().copy(alpha = 0.4f)
 
@@ -726,7 +703,6 @@ private fun stylesSubtitle(editor: Editor): String {
     return listOfNotNull(name, size).joinToString(" · ")
 }
 
-/** The current page's margins as fractions: its own edges over the note's. */
 private fun effectiveMargins(editor: Editor): FloatArray {
     val doc = editor.documentMargins
     val page = editor.currentPageMargins
@@ -807,7 +783,6 @@ private fun ViewPreview(mode: ViewingMode) {
 
 // Styles
 
-/** The Styles page's working copy, kept above the pages so Customize shares it. */
 private class StylesState(editor: Editor) {
     var tab by mutableIntStateOf(0) // 0 = All Pages, 1 = Current Page
     var docStyle by mutableStateOf(editor.documentStyle)
@@ -835,7 +810,6 @@ private class StylesState(editor: Editor) {
     }
 }
 
-/** What the level on show draws: its template, the level below whose settings show through, its colours. */
 private class StylesView(val shownKey: String, val shown: Template?, val lower: PageStyle?, val look: TemplateLook)
 
 private fun StylesState.view(editor: Editor, defaultPaper: Rgba): StylesView {
@@ -914,7 +888,6 @@ private fun StylesPage(editor: Editor, s: StylesState, onImportTemplate: () -> U
     NewPageSize(editor)
 }
 
-/** The size of pages added to the note: the page before's, a named size turned either way, or Custom's sides. */
 @Composable
 private fun NewPageSize(editor: Editor) {
     var choice by remember { mutableStateOf(editor.newPageSize) }
@@ -950,7 +923,6 @@ private fun NewPageSize(editor: Editor) {
     }
 }
 
-/** The page size menu dressed as a panel field; [unset] picks null. */
 @Composable
 private fun SizeField(size: PageSize?, unset: String, modifier: Modifier, onSelect: (PageSize?) -> Unit) {
     val palette = LocalPalette.current
@@ -980,7 +952,6 @@ private fun SizeField(size: PageSize?, unset: String, modifier: Modifier, onSele
     }
 }
 
-/** The Styles page's second page: the shown template's colours and every parameter it declares. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CustomizePage(editor: Editor, s: StylesState, onBack: () -> Unit) {
@@ -1083,10 +1054,6 @@ private fun MarginsPage(editor: Editor, s: MarginsState, onBack: () -> Unit) {
 
 private class MarginInk(val paper: Color, val margin: Color, val edge: Color, val rule: Color, val accent: Color)
 
-/**
- * A page of [aspect] (height over width) with its margins as fractions (left, top, right, bottom)
- * laid outside it, fitted into [area] and centred; the [selected] edge is tinted and outlined.
- */
 private fun DrawScope.marginPage(area: Rect, aspect: Float, f: FloatArray, ink: MarginInk, selected: PageEdge?, hairline: Float, rules: Int = 16) {
     val (l, t, r, b) = listOf(f[0], f[1], f[2], f[3])
     val unitsW = 1f + l + r
@@ -1128,7 +1095,6 @@ private fun DrawScope.marginPage(area: Rect, aspect: Float, f: FloatArray, ink: 
     }
 }
 
-/** The page drawn with its margins; tapping near an edge, or its label, picks that edge. */
 @Composable
 private fun EdgePicker(aspect: Float, fractions: FloatArray, selected: PageEdge, ink: MarginInk, label: @Composable (PageEdge) -> String, onPick: (PageEdge) -> Unit) {
     val palette = LocalPalette.current
@@ -1268,7 +1234,6 @@ private fun filtersSummary(vs: ViewSettings): String {
     return if (parts.isEmpty()) stringResource(R.string.off) else parts.joinToString(" · ")
 }
 
-/** A viewing mode drawn as its pages, filled while chosen. */
 @Composable
 private fun ModeCard(mode: ViewingMode, label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val palette = LocalPalette.current
@@ -1343,7 +1308,6 @@ private fun FiltersPage(editor: Editor, s: ViewState, onBack: () -> Unit) {
     Text(stringResource(R.string.filters_hint), color = palette.textDim.toComposeColor(), fontSize = TextSize.label, lineHeight = 17.sp, modifier = Modifier.padding(horizontal = Space.s4))
 }
 
-/** A filter's percentage slider. It applies on release, since every change re-renders the PDF. */
 @Composable
 private fun HeldSlider(label: String, value: Int, max: Int, onSet: (Int) -> Unit) {
     var held by remember { mutableStateOf<Int?>(null) }
@@ -1351,14 +1315,9 @@ private fun HeldSlider(label: String, value: Int, max: Int, onSet: (Int) -> Unit
     PanelSlider(label, "$shown%", shown.toFloat(), 0f..max.toFloat(), onChangeFinished = { held?.let(onSet); held = null }) { held = it.roundToInt() }
 }
 
-/** What a blend's colour side offers before one is picked: warm paper to multiply, deep blue to screen. */
 private val MULTIPLY_START = Rgba(0xF4, 0xE8, 0xCC, 255)
 private val SCREEN_START = Rgba(0x1B, 0x2A, 0x41, 255)
 
-/**
- * A blend filter's row. Off writes the blend's identity colour (white for multiply, black for
- * screen), so "no filter" needs no flag of its own.
- */
 @Composable
 private fun BlendRow(label: String, value: Rgba, off: Rgba, suggested: Rgba, onChange: (Rgba) -> Unit) {
     val palette = LocalPalette.current
@@ -1372,7 +1331,6 @@ private fun BlendRow(label: String, value: Rgba, off: Rgba, suggested: Rgba, onC
 
 // Zoom limits
 
-/** Optional min and max zoom. While a limit is on, every zoom path (pinch, buttons, keys, fit) clamps to it. */
 @Composable
 private fun LimitsPage(editor: Editor, onBack: () -> Unit) {
     val palette = LocalPalette.current
@@ -1411,7 +1369,6 @@ private fun LimitsPage(editor: Editor, onBack: () -> Unit) {
     Text(stringResource(R.string.zoom_limits_hint), color = palette.textDim.toComposeColor(), fontSize = TextSize.label, lineHeight = 17.sp, modifier = Modifier.padding(horizontal = Space.s4))
 }
 
-/** One limit: its name, a stepper by tens (greyed while off) and its switch. */
 @Composable
 private fun LimitRow(label: String, enabled: Boolean, value: Int, onToggle: (Boolean) -> Unit, onValue: (Int) -> Unit) {
     val palette = LocalPalette.current

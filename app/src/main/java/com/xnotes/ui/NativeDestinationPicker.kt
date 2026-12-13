@@ -14,7 +14,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import java.util.UUID
 
-/** Saved registry identity survives recreation; runtime callbacks never acquire replacement owners. */
 internal class NativeDestinationPicker(private val registry:ActivityResultRegistry,
     internal val saved:DestinationPickerState=DestinationPickerState(),
     private val createContract:ActivityResultContract<String,Uri?> = ActivityResultContracts.CreateDocument("application/octet-stream"),

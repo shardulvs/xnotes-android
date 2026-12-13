@@ -28,7 +28,7 @@ class CopyOverTest {
         val temp = file("the note as it is now")
         val note = file("the note as it was")
         var opened = false
-        temp.delete() // what a temp dir purged under a save in flight does
+        temp.delete()
 
         assertFalse(copyOver(temp, 8) { opened = true; FileOutputStream(note) })
 

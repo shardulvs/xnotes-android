@@ -8,7 +8,6 @@ import okio.Sink
 import okio.buffer
 import okio.use
 
-/** Lossless insertion into an immutable UTF-8 source. Never constructs or reserializes ink models. */
 object AnchorManifest {
     const val MAX_BYTES=512L*1024*1024
     const val MAX_ANCHORS=com.xnotes.core.model.ReferenceAnchors.MAX_TARGETS
@@ -16,9 +15,7 @@ object AnchorManifest {
     private const val MAX_KEY_CHARS=1024
     private const val MAX_ACTIVE_KEYS=8192
     private const val MAX_ACTIVE_KEY_CHARS=262144
-    /** UTF-16 source offset and length, matching JsonPull.position. skip=0 is a plain insertion. */
     data class Insertion(val position:Long,val text:String,val skip:Long=0)
-    /** identities always describes the output, including newly minted IDs in a copy plan. */
     class Plan(val format:String,val insertions:List<Insertion>,orderedPageIds:List<String>) {
         val orderedPageIds:List<String> = buildList { addAll(orderedPageIds) }
         val identities:Set<String> = buildSet { addAll(this@Plan.orderedPageIds) }
@@ -39,13 +36,10 @@ object AnchorManifest {
             }
         }.use { block(jsonChars(it, strict = true)) }
     }
-    /** Caller verifies the bundle marker and binding; every open must use one immutable snapshot. */
     fun inspectCopySource(input:()->Source,cancelled:()->Boolean={false}):Plan = plan(input,true,true,cancelled)
 
-    /** Every open must address the same immutable snapshot, not the mutable external document. */
     fun inspectSource(input:()->Source,anchored:Boolean,cancelled:()->Boolean={false}):Plan = plan(input,anchored,false,cancelled)
 
-    /** Projects actual candidate IDs into an unmarked source without minting or adopting orphan IDs. */
     fun inspectActivationSource(input:()->Source,orderedPageIds:List<String>,cancelled:()->Boolean={false}):Plan {
         val supplied=orderedPageIds.toList();val unique=hashSetOf<String>()
         require(supplied.isNotEmpty() && supplied.size<=MAX_ANCHORS) {"Invalid activation page count"}
@@ -140,7 +134,6 @@ object AnchorManifest {
         }
         return Plan(format,insertions.toList(),orderedIds)
     }
-    /** One continuous encoder preserves surrogate pairs split by either read or insertion chunks. */
     fun write(input:()->Source,out:Sink,plan:Plan,cancelled:()->Boolean={false}) {
         var end=0L
         for(edit in plan.insertions) {

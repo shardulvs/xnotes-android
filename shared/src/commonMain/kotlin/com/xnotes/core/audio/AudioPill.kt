@@ -14,12 +14,6 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
 
-/**
- * How an [AudioItem] looks: a capsule holding a play disc on the left and, beside it, the name and
- * the time over the waveform. [layout] is the single source of its geometry, so the paged renderer
- * ([paint]) and the canvas's triangle mesher draw exactly the same pill. Every length is a fraction
- * of the pill's height, so it scales with the box.
- */
 object AudioPill {
 
     val FACE: FontFace = FontFace.SANS
@@ -38,7 +32,6 @@ object AudioPill {
     private const val BAR_GAP = 0.031
     private const val BAR_MIN = 0.047
 
-    /** The pill's parts in content px. [glyph] is the play triangle, or the pause glyph's two bars. */
     class Layout(
         val body: List<Pt>,
         val discCenter: Pt,
@@ -51,11 +44,8 @@ object AudioPill {
         val timeFont: FontSpec,
         val timeAt: Pt,
         val bars: List<List<Pt>>,
-        /** How many bars from the left playback has passed. */
         val played: Int,
-        /** The waveform is not read yet, so the bars are flat placeholders. */
         val pending: Boolean,
-        /** A player is open on this pill, so the time shows where it stands. */
         val active: Boolean,
     )
 
@@ -125,7 +115,6 @@ object AudioPill {
         else -> look.bar
     }
 
-    /** Where in the recording a point on the pill's waveform stands, in ms; null off the waveform. */
     fun seekAt(item: AudioItem, p: Pt): Int? {
         val h = item.rect.h
         val x0 = item.rect.left + (PAD_LEFT + DISC + DISC_GAP) * h
@@ -134,13 +123,11 @@ object AudioPill {
         return ((p.x - x0) / (x1 - x0) * item.audio.durationMs).toInt().coerceIn(0, item.audio.durationMs)
     }
 
-    /** Whether [p] is on the pill's play disc (or close enough to it to mean it). */
     fun onDisc(item: AudioItem, p: Pt): Boolean {
         val h = item.rect.h
         return p.x <= item.rect.left + (PAD_LEFT + DISC + DISC_GAP / 2.0) * h && item.rect.contains(p)
     }
 
-    /** The loudest of [peaks] under bar [i] of [n]. */
     fun peakAt(peaks: ByteArray, i: Int, n: Int): Int {
         val from = (i.toLong() * peaks.size / n).toInt()
         val to = maxOf(from + 1, ((i + 1).toLong() * peaks.size / n).toInt()).coerceAtMost(peaks.size)
@@ -149,7 +136,6 @@ object AudioPill {
         return m
     }
 
-    /** [text] cut with an ellipsis to fit [width]. */
     private fun fit(text: String, font: FontSpec, width: Double, measurer: TextMeasurer): String {
         if (text.isEmpty() || width <= 0.0) return ""
         val adv = measurer.advances(text, font)
@@ -177,7 +163,6 @@ object AudioPill {
 
     private fun rect(x: Double, y: Double, w: Double, h: Double) = listOf(Pt(x, y), Pt(x + w, y), Pt(x + w, y + h), Pt(x, y + h))
 
-    /** A rectangle with fully round ends along its longer side, as a polygon; [segments] per end. */
     fun capsule(b: Rect, segments: Int): List<Pt> {
         val out = ArrayList<Pt>(2 * segments + 2)
         if (b.w >= b.h) {

@@ -27,7 +27,6 @@ class StrokeTessellatorTest {
     private fun line(n: Int, dx: Double = 4.0): StrokeGeometry =
         geometryOf(*Array(n) { (it * dx) to 0.0 })
 
-    /** Every point of the mesh, as (x, y) pairs. */
     private fun points(m: MeshData): List<Pair<Double, Double>> =
         (0 until m.vertexCount).map { m.positions[2 * it] to m.positions[2 * it + 1] }
 
@@ -45,7 +44,6 @@ class StrokeTessellatorTest {
         return Rect(minX, minY, maxX - minX, maxY - minY)
     }
 
-    /** Winding-agnostic point-in-mesh test: is the point inside any triangle? */
     private fun covers(m: MeshData, px: Double, py: Double): Boolean {
         for (t in 0 until m.triangleCount) {
             val a = m.indices[3 * t]
@@ -78,9 +76,6 @@ class StrokeTessellatorTest {
         return !(neg && pos)
     }
 
-    // --- the dashed pen ---
-
-    /** Midpoint of every centerline segment, which is where a gap is easiest to probe for. */
     private fun midpoints(g: StrokeGeometry): List<Pair<Double, Double>> =
         (0 until g.pointCount - 1).map {
             (g.cx(it) + g.cx(it + 1)) / 2.0 to (g.cy(it) + g.cy(it + 1)) / 2.0
@@ -116,8 +111,6 @@ class StrokeTessellatorTest {
         assertTrue(StrokeTessellator.tessellateDashed(line(10), 10.0, 8.0, 0.0).isEmpty)
     }
 
-    // --- mesh shape ---
-
     @Test fun anEmptyGeometryTessellatesToNothing() {
         val m = StrokeTessellator.tessellate(StrokeGeometry.EMPTY)
         assertTrue(m.isEmpty)
@@ -149,7 +142,6 @@ class StrokeTessellatorTest {
         for (i in 0 until g.pointCount) {
             assertTrue("hole at sample $i", covers(m, g.cx(i), g.cy(i)))
         }
-        // And along the centerline between samples, where a pinched join would leave a notch.
         for (i in 0 until g.pointCount - 1) {
             for (t in 1..9) {
                 val f = t / 10.0
@@ -164,7 +156,6 @@ class StrokeTessellatorTest {
         val g = line(6, dx = 6.0)
         val m = StrokeTessellator.tessellate(g)
         val h = g.hw(0)
-        // A flat cap would stop at the sample; the round one reaches most of a half-width past it.
         assertTrue("start cap is flat", covers(m, g.cx(0) - h * 0.7, 0.0))
         val last = g.pointCount - 1
         assertTrue("end cap is flat", covers(m, g.cx(last) + g.hw(last) * 0.7, 0.0))
@@ -174,7 +165,6 @@ class StrokeTessellatorTest {
         val g = geometryOf(0.0 to 0.0, 14.0 to 9.0, 30.0 to 4.0, 41.0 to 22.0)
         val m = StrokeTessellator.tessellate(g)
         val mb = meshBounds(m)
-        // Every mesh vertex is within the stroke's own disc-swept bounds, plus the chord tolerance.
         var minX = Double.POSITIVE_INFINITY
         var minY = Double.POSITIVE_INFINITY
         var maxX = Double.NEGATIVE_INFINITY
@@ -219,8 +209,6 @@ class StrokeTessellatorTest {
         assertEquals(0, degenerate)
     }
 
-    // --- chord tolerance ---
-
     @Test fun aTighterToleranceCutsMoreSegments() {
         val coarse = StrokeTessellator.circleSegments(3.0, 0.5)
         val fine = StrokeTessellator.circleSegments(3.0, 0.5 / 64.0)
@@ -238,7 +226,7 @@ class StrokeTessellatorTest {
     }
 
     @Test fun theDefaultToleranceHoldsHalfAPixelAtMaxZoom() {
-        val radius = 1.5 // a 3 px pen
+        val radius = 1.5
         val n = StrokeTessellator.circleSegments(radius, StrokeTessellator.DEFAULT_TOLERANCE)
         val sagitta = radius * (1.0 - kotlin.math.cos(kotlin.math.PI / n))
         assertTrue(
@@ -254,9 +242,6 @@ class StrokeTessellatorTest {
         assertTrue(StrokeTessellator.circleSegments(3.0, Double.NaN) <= StrokeTessellator.MAX_CIRCLE_SEGMENTS)
     }
 
-    // --- the swept disc ---
-
-    /** Calligraphy on a wave, the nib swelling as fast as it may, and on the broadest a pressure dip that swallows a disc. */
     private fun swells(): List<StrokeGeometry> {
         val pts = (0..80).map { Sample(it * 1.5, 22.0 * kotlin.math.sin(it * 1.5 / 9.0), 1.0) }
         val dip = pts.mapIndexed { i, s -> if (i in 40..43) s.copy(pressure = 0.0) else s }
@@ -270,7 +255,6 @@ class StrokeTessellatorTest {
         })
     }
 
-    /** Whether ([px], [py]) is in the disc swept down [g] with every radius grown by [grow]: the paged painter's ink. */
     private fun inSweep(g: StrokeGeometry, px: Double, py: Double, grow: Double): Boolean {
         for (i in 0 until g.pointCount) {
             val r = g.hw(i) + grow
@@ -295,7 +279,6 @@ class StrokeTessellatorTest {
         return false
     }
 
-    /** Every grid point around [g] at [step] spacing. */
     private fun grid(g: StrokeGeometry, step: Double): List<Pair<Double, Double>> {
         val widest = (0 until g.pointCount).maxOf { g.hw(it) }
         val xs = (0 until g.pointCount).map { g.cx(it) }
@@ -316,7 +299,6 @@ class StrokeTessellatorTest {
     @Test fun theMeshFillsTheSweptDiscANotePaints() {
         for (g in swells()) {
             val m = StrokeTessellator.tessellate(g)
-            // What a shared join vertex may cut off a rim, plus a little: well under a pixel.
             val margin = 0.01 * (0 until g.pointCount).maxOf { g.hw(it) }
             var probed = 0
             for ((x, y) in grid(g, 0.5)) {
@@ -348,12 +330,9 @@ class StrokeTessellatorTest {
         assertEquals(2 * g.pointCount + caps, m.vertexCount)
     }
 
-    // --- scale ---
-
     @Test fun costGrowsLinearlyWithSampleCount() {
         val short = StrokeTessellator.tessellate(line(10))
         val long = StrokeTessellator.tessellate(line(100))
-        // The caps are a fixed overhead, so the body dominates and the ratio tracks the samples.
         val bodyShort = short.triangleCount
         val bodyLong = long.triangleCount
         assertTrue(bodyLong > bodyShort)
@@ -379,7 +358,6 @@ class StrokeTessellatorTest {
             if (hypot(ox, oy) > 1e-9) offRail++
         }
         assertTrue("the ribbon and its caps must carry offsets", offRail > 0)
-        // Every offset is at most a half-width, since that is how far the rails reach.
         val widest = (0 until g.pointCount).maxOf { g.hw(it) }
         for (i in 0 until m.vertexCount) {
             assertTrue(hypot(m.offsets[2 * i], m.offsets[2 * i + 1]) <= widest + 1e-6)
@@ -387,7 +365,6 @@ class StrokeTessellatorTest {
     }
 
     @Test fun aStrokeThinnerThanAPixelFadesRatherThanVanishing() {
-        // The shader's rule, checked here as the arithmetic it implements.
         val halfWidth = 1.5
         val zoom = 0.05
         val reach = halfWidth * zoom

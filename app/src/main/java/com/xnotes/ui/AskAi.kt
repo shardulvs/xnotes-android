@@ -43,8 +43,6 @@ import com.xnotes.ui.theme.toComposeColor
 import java.io.File
 import kotlinx.coroutines.*
 
-// --- shared pieces -------------------------------------------------------------------------
-
 // Turn states are stored in the history files as these keys; only their display is translated.
 private const val STATE_RUNNING = "生成中"
 private const val STATE_DONE = "已完成"
@@ -60,11 +58,9 @@ private fun stateLabel(state: String): String = when (state) {
     else -> state
 }
 
-/** The stored default title is the Chinese "新会话"; show it in the UI language. */
 @Composable
 internal fun AiChat.displayTitle(): String = if (title == AiChat().title) stringResource(R.string.ai_new_chat) else title
 
-/** A 48 dp icon action with a tooltip; the AI chrome has no bare text buttons. */
 @Composable
 internal fun AiIconButton(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
     val palette = LocalPalette.current
@@ -80,7 +76,6 @@ private fun AiSpinner(color: Color = LocalPalette.current.textDim.toComposeColor
     CircularProgressIndicator(Modifier.size(14.dp), color = color, strokeWidth = 2.dp)
 }
 
-/** A full-width notice on a grey fill: storage failures, source errors, the deleted-chat undo. */
 @Composable
 internal fun AiBanner(text: String, action: String? = null, onAction: () -> Unit = {}) {
     val palette = LocalPalette.current
@@ -95,13 +90,9 @@ internal fun AiBanner(text: String, action: String? = null, onAction: () -> Unit
     }
 }
 
-/** The relative age of a chat ("5 minutes ago"), quieter than a full timestamp in a list. */
 private fun relativeAge(time: Long): String =
     android.text.format.DateUtils.getRelativeTimeSpanString(time, System.currentTimeMillis(), android.text.format.DateUtils.MINUTE_IN_MILLIS).toString()
 
-// --- settings ------------------------------------------------------------------------------
-
-/** The Preferences entry: what is configured now, and the dialog to change it. */
 @Composable
 internal fun AiSettingsRow() {
     val palette = LocalPalette.current
@@ -132,7 +123,6 @@ internal fun AiSettingsRow() {
     if (show) AiSettings { show = false }
 }
 
-/** The user-facing name of a thinking level; the stored keys are protocol words. */
 private fun effortRes(level: String): Int = when (level) {
     AiThinking.OFF -> R.string.ai_effort_off
     AiThinking.ON -> R.string.ai_effort_on
@@ -163,7 +153,6 @@ private fun formatRes(format: String): Int = when (format) {
     else -> R.string.ai_format_auto
 }
 
-/** A titled group of settings rows on one outlined card, rows split by hairlines. */
 @Composable
 private fun SettingsGroup(title: String, note: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val palette = LocalPalette.current
@@ -176,7 +165,6 @@ private fun SettingsGroup(title: String, note: String? = null, content: @Composa
     }
 }
 
-/** A row label with an optional quieter line under it. */
 @Composable
 private fun SettingsLabel(title: String, detail: String? = null, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
@@ -186,12 +174,6 @@ private fun SettingsLabel(title: String, detail: String? = null, modifier: Modif
     }
 }
 
-/**
- * Computes pixel widths for each segment inside [AiSegmented]:
- * 1. When equal widths fit every segment's natural width, every segment gets an equal share of [viewportWidth].
- * 2. Otherwise, when all natural widths fit inside [viewportWidth], leftover width is split evenly so the capsule stays full without clipping.
- * 3. Otherwise, each segment keeps its natural width so the single-row capsule track scrolls horizontally without clipping.
- */
 internal fun computeSegmentedWidths(naturalWidths: IntArray, viewportWidth: Int, gapPx: Int): IntArray {
     val n = naturalWidths.size
     if (n == 0) return IntArray(0)
@@ -213,11 +195,6 @@ internal fun computeSegmentedWidths(naturalWidths: IntArray, viewportWidth: Int,
     return naturalWidths.copyOf()
 }
 
-/**
- * One-of-several choice as a single capsule segmented bar. Supports intrinsic width queries (safe
- * inside Material 3 [DropdownMenu]), fills equally when every label fits, and scrolls horizontally
- * inside the same capsule track when labels or count overflow.
- */
 @Composable
 internal fun AiSegmented(options: List<Pair<String, String>>, selected: String, modifier: Modifier = Modifier, onSelect: (String) -> Unit) {
     val palette = LocalPalette.current
@@ -299,7 +276,6 @@ internal fun AiSegmented(options: List<Pair<String, String>>, selected: String, 
     }
 }
 
-/** A setting that is on or off: label and note on the left, the switch on the right; the whole row toggles. */
 @Composable
 internal fun AiSwitchRow(title: String, detail: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = MinTouchTarget).clip(MaterialTheme.shapes.small)
@@ -313,11 +289,6 @@ internal fun AiSwitchRow(title: String, detail: String, checked: Boolean, enable
 @Composable
 private fun effortOptions(levels: List<String> = AiThinking.LEVELS): List<Pair<String, String>> = levels.map { it to effortLabel(it) }
 
-/**
- * The provider's model list, searchable and sorted by what each model is for ([AiModelKinds]): ticking
- * a chat model adds it to the chat list, an image model to the image list. Models that may not chat
- * (speech, embeddings, moderation) sit folded at the end and tick into the chat list if wanted.
- */
 @Composable
 private fun AiModelPicker(available: List<String>, chat: List<String>, images: List<String>, onToggle: (String, Boolean) -> Boolean, close: () -> Unit) {
     val palette = LocalPalette.current
@@ -369,7 +340,6 @@ private fun AiModelPicker(available: List<String>, chat: List<String>, images: L
     }, confirmButton = { TextButton(onClick = close) { Text(stringResource(R.string.ai_ok)) } })
 }
 
-/** Well-known OpenAI-compatible endpoints a new provider can start from; the user still adds key and models. */
 private val PROVIDER_PRESETS = listOf(
     R.string.ai_preset_deepseek to "https://api.deepseek.com/v1",
     R.string.ai_preset_openai to "https://api.openai.com/v1",
@@ -381,11 +351,6 @@ private val PROVIDER_PRESETS = listOf(
     R.string.ai_preset_gemini to "https://generativelanguage.googleapis.com/v1beta/openai",
 )
 
-/**
- * The whole AI setup on one sheet, grouped as DSH groups it: model providers, new-chat defaults,
- * thinking, personalisation, web search. Each provider is edited on its own sheet. Nothing is sent
- * anywhere except an explicit model-list fetch, and nothing is stored until Save.
- */
 @Composable
 internal fun AiSettings(close: () -> Unit) {
     val context = LocalContext.current
@@ -654,7 +619,6 @@ internal fun AiSettings(close: () -> Unit) {
     }
 }
 
-/** One provider in the settings list: its name, endpoint host and model count; tap to edit. */
 @Composable
 private fun AiProviderRow(provider: AiProvider, isDefault: Boolean, onClick: () -> Unit) {
     val palette = LocalPalette.current
@@ -677,7 +641,6 @@ private fun AiProviderRow(provider: AiProvider, isDefault: Boolean, onClick: () 
     }
 }
 
-/** One saved model of a provider, with optional per-model override action and ✕ to drop it. */
 @Composable
 private fun AiModelRow(name: String, customized: Boolean = false, onConfigure: (() -> Unit)? = null, onRemove: () -> Unit) {
     val palette = LocalPalette.current
@@ -695,10 +658,6 @@ private fun AiModelRow(name: String, customized: Boolean = false, onConfigure: (
     }
 }
 
-/**
- * One provider's sheet, as DSH's provider card: preset, name, URL, key, models (typed or fetched from
- * the provider and ticked) and the thinking-field format. Done applies it to the settings draft only.
- */
 @Composable
 private fun AiProviderEditor(initial: AiProvider, isNew: Boolean, close: () -> Unit, onDelete: () -> Unit, onDone: (AiProvider) -> Unit) {
     val context = LocalContext.current
@@ -719,7 +678,6 @@ private fun AiProviderEditor(initial: AiProvider, isNew: Boolean, close: () -> U
     var modelError by remember { mutableStateOf("") }
     DisposableEffect(Unit) { onDispose { fetching?.cancel() } }
     fun choices() = provider.modelChoices
-    /** False, with the reason shown, when the list would pass [AiProtocol.MAX_MODELS]; shrinking is always allowed. */
     fun setChoices(list: List<String>): Boolean {
         val clean = list.map(String::trim).filter(String::isNotEmpty).distinct()
         if (clean.size > AiProtocol.MAX_MODELS && clean.size > choices().size) {
@@ -732,7 +690,6 @@ private fun AiProviderEditor(initial: AiProvider, isNew: Boolean, close: () -> U
     fun addModel() { newModel.trim().takeIf { it.isNotEmpty() }?.let { if (setChoices(choices() + it)) newModel = "" } }
     var newImage by remember { mutableStateOf("") }
     fun images() = provider.imageChoices
-    /** The image list likewise: refused past [AiProtocol.MAX_MODELS], shrinking always allowed. */
     fun setImages(list: List<String>): Boolean {
         val clean = list.map(String::trim).filter(String::isNotEmpty).distinct()
         if (clean.size > AiProtocol.MAX_MODELS && clean.size > images().size) {
@@ -915,23 +872,12 @@ private fun AiProviderEditor(initial: AiProvider, isNew: Boolean, close: () -> U
     }
 }
 
-// --- entry and host ------------------------------------------------------------------------
-
-/**
- * The screenshot menu's AI action for one document. While the floating chat is open — over this
- * document or, in split screen, the other one — [addsToOpenChat] is true and a capture joins that
- * chat's next question; otherwise it starts a new chat from this document.
- */
 internal class AskAiAction(
     val addsToOpenChat: Boolean,
     val onFinishedOtherAction: () -> Unit = {},
     val take: (File) -> Boolean,
 )
 
-/**
- * [onCapture] arms this pane's screenshot tool and [onRelease] restores the tool it had, for the
- * floating chat's capture mode, which drives every pane at once.
- */
 @Composable
 internal fun rememberAskAi(source: String, sourceUri: String?, currentPdf: File? = null, documentId: String = "",
                            onCapture: () -> Unit = {}, onRelease: () -> Unit = {}): AskAiAction {
@@ -972,7 +918,6 @@ internal fun rememberAskAi(source: String, sourceUri: String?, currentPdf: File?
     }
 }
 
-/** Exactly one host at the application root; survives editor and backstage navigation. */
 @Composable
 fun AiChatHost(visibleDocuments: Set<String>) {
     val sessions = AiSessions.get(LocalContext.current)
@@ -981,13 +926,6 @@ fun AiChatHost(visibleDocuments: Set<String>) {
     if (chat != null && sessions.floatingOwner in visibleDocuments) key(chat.id) { AskAiWindow(sessions, chat) }
 }
 
-// --- the chat ------------------------------------------------------------------------------
-
-/**
- * One conversation. Floating, it is a draggable card over the document whose header collapses it to
- * a strip; in the AI page it fills its column and [onHistory] / [onShowSidebar] add the page's
- * navigation to the same header.
- */
 @Composable
 private fun AskAiWindow(
     sessions: AiSessions,
@@ -1149,7 +1087,6 @@ private fun AiEmptyChat(floating: Boolean) {
     }
 }
 
-/** One exchange: the question as a grey bubble on the right, the answer as plain reading text. */
 @Composable
 private fun AiTurnView(chatId: String, index: Int, turn: AiTurn, canRetry: Boolean, onRetry: () -> Unit) {
     val palette = LocalPalette.current
@@ -1238,7 +1175,6 @@ private fun AiTurnView(chatId: String, index: Int, turn: AiTurn, canRetry: Boole
     }
 }
 
-/** A file shown by name: an icon, the name and a quiet detail such as the page count. */
 @Composable
 private fun AiFileTag(icon: ImageVector, name: String, detail: String) {
     val palette = LocalPalette.current
@@ -1251,7 +1187,6 @@ private fun AiFileTag(icon: ImageVector, name: String, detail: String) {
     }
 }
 
-/** A pending attachment above the input; [onRemove] is its own 48 dp target. */
 @Composable
 private fun AiAttachmentChip(label: String, detail: String, leading: @Composable () -> Unit, removeLabel: String, onRemove: () -> Unit, extra: @Composable RowScope.() -> Unit = {}) {
     val palette = LocalPalette.current
@@ -1268,10 +1203,6 @@ private fun AiAttachmentChip(label: String, detail: String, leading: @Composable
     }
 }
 
-/**
- * The input card: pending attachments, the text, then one row with ＋ (attach), the search toggle
- * and the round send/stop button. Everything a question needs sits in this one place.
- */
 @Composable
 private fun AiComposer(sessions: AiSessions, chat: AiChat, modifier: Modifier, onSent: () -> Unit, onSettings: () -> Unit) {
     val palette = LocalPalette.current
@@ -1374,18 +1305,12 @@ private fun AiComposer(sessions: AiSessions, chat: AiChat, modifier: Modifier, o
     }
 }
 
-/** 1234 → "1.2k", 12345 → "12.3k", 1234567 → "1.2M": a quiet reading under the composer. */
 private fun compactTokens(n: Long): String = when {
     n < 1000 -> n.toString()
     n < 1_000_000 -> String.format(java.util.Locale.ROOT, "%.1fk", n / 1000.0)
     else -> String.format(java.util.Locale.ROOT, "%.1fM", n / 1_000_000.0)
 }
 
-/**
- * The chat's billed tokens and cache hit under the composer, as DSH's usage pill shows them; it moves
- * as each request of a running answer ends, and a tap opens the breakdown. Hidden until a provider
- * reports usage.
- */
 @Composable
 private fun AiUsageRow(chat: AiChat) {
     val palette = LocalPalette.current
@@ -1424,11 +1349,6 @@ private fun AiUsageRow(chat: AiChat) {
     }
 }
 
-/**
- * This chat's model and thinking level as one quiet pill ("model · High ⌄"), as DSH shows it; the
- * menu groups the saved models under their providers and offers the thinking levels. With more than
- * one provider the pill names the provider too. Changes apply to the next question.
- */
 @Composable
 private fun AiModelChip(sessions: AiSessions, chat: AiChat, config: AiConfig, modifier: Modifier, onSettings: () -> Unit) {
     val palette = LocalPalette.current
@@ -1501,10 +1421,8 @@ private fun AiModelChip(sessions: AiSessions, chat: AiChat, config: AiConfig, mo
     }
 }
 
-/** More saved models than this, across providers, and the model menu gets a search field. */
 private const val SEARCH_MODELS_AFTER = 8
 
-/** Web search as a pill: outlined and quiet when off, inverted when on. */
 @Composable
 private fun AiSearchToggle(on: Boolean, onChange: (Boolean) -> Unit) {
     val palette = LocalPalette.current
@@ -1537,7 +1455,6 @@ private fun AiSearchToggle(on: Boolean, onChange: (Boolean) -> Unit) {
     }
 }
 
-/** Round send button, inverted when it can act; while answering it becomes Stop. */
 @Composable
 private fun AiSendButton(busy: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val palette = LocalPalette.current
@@ -1567,11 +1484,6 @@ private fun AiSendButton(busy: Boolean, enabled: Boolean, onClick: () -> Unit) {
     }
 }
 
-/**
- * The floating card's history: only this document's chats, newest first. Picking one keeps it
- * floating over the document; the trash button moves a chat to Trash. Renaming and opening other
- * documents stay on the AI page.
- */
 @Composable
 private fun AiFloatingHistory(sessions: AiSessions, owner: String, modifier: Modifier, onPicked: () -> Unit) {
     val palette = LocalPalette.current
@@ -1614,10 +1526,6 @@ private fun AiFloatingHistory(sessions: AiSessions, owner: String, modifier: Mod
     }
 }
 
-/**
- * Confirms deleting [chat], worded as notes are: Move to Trash, or with Trash off a permanent delete.
- * Shared by the AI page and the floating card's history.
- */
 @Composable
 private fun AiTrashDialog(chat: AiChat, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val permanent = AiSessions.get(LocalContext.current).trashOff
@@ -1627,8 +1535,6 @@ private fun AiTrashDialog(chat: AiChat, onConfirm: () -> Unit, onDismiss: () -> 
         confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(if (permanent) R.string.delete else R.string.ai_move_to_trash)) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } })
 }
-
-// --- the AI page ---------------------------------------------------------------------------
 
 @Composable
 private fun AiHistoryList(onShowSidebar: (() -> Unit)?, onOpenSource: (String) -> Unit, onSelected: () -> Unit) {
@@ -1710,7 +1616,6 @@ private fun AiHistoryList(onShowSidebar: (() -> Unit)?, onOpenSource: (String) -
         dismissButton = { TextButton(onClick = { renaming = null }) { Text(stringResource(R.string.cancel)) } }) }
 }
 
-/** Two quiet lines per chat; the active one is inverted and the rarer actions live in ⋮. */
 @Composable
 private fun AiHistoryRow(chat: AiChat, sessions: AiSessions, onOpen: () -> Unit, onSource: (() -> Unit)?, onRename: () -> Unit, onDelete: () -> Unit) {
     val palette = LocalPalette.current

@@ -2,7 +2,6 @@ package com.xnotes.pen
 
 import android.view.MotionEvent
 
-/** Reject a whole touch stream while the other pane owns pen contact, before gesture recognition. */
 class CrossPaneTouchGate {
     var shouldBlock: () -> Boolean = { false }
     private var blocked = false

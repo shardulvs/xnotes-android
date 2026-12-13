@@ -115,7 +115,6 @@ class AndroidVectorMesherTest {
         val round = area(
             mesh("""<path d="M10 50 L90 50" stroke="black" stroke-width="10" stroke-linecap="round" fill="none"/>"""),
         )
-        // A whole disc at each end; half of each overlaps the ribbon, which the triangle sum counts.
         assertEquals(2.0 * Math.PI * 25.0, round - butt, 2.0)
     }
 
@@ -138,7 +137,6 @@ class AndroidVectorMesherTest {
 
     @Test
     fun `a quarter turn swaps the box the document maps onto`() {
-        // A wide document turned upright fills the tall box it was placed in.
         val parts = mesh("""<rect width="100" height="100" fill="black"/>""", Rect(0.0, 0.0, 40.0, 80.0), 90)
         val b = bounds(parts)
         assertEquals(40.0, b.w, 1e-6)
@@ -164,7 +162,6 @@ class AndroidVectorMesherTest {
         assertTrue(mesh("""<path d="M0 0 L10 10" fill="none"/>""").isEmpty())
     }
 
-    /** The colour the mesh carries at whichever vertex sits nearest ([x], [y]). */
     private fun colorNear(parts: List<MeshPart>, x: Double, y: Double): Int {
         var best = 0
         var bestDist = Double.MAX_VALUE
@@ -195,7 +192,6 @@ class AndroidVectorMesherTest {
         val plain = VectorMesher.mesh(scene, rect, 90, 0.3, tolerance)
         val flipped = VectorMesher.mesh(scene, rect, 90, 0.3, tolerance, com.xnotes.core.geometry.Flip.X)
         fun pts(parts: List<MeshPart>) = parts.flatMap { part -> (0 until part.mesh.vertexCount).map { com.xnotes.core.geometry.Pt(part.mesh.positions[2 * it], part.mesh.positions[2 * it + 1]) } }
-        // Mirrored inside the box, then turned with it: undo the turn, mirror, turn back.
         val c = rect.center
         fun mirror(p: com.xnotes.core.geometry.Pt): com.xnotes.core.geometry.Pt {
             val back = com.xnotes.core.geometry.Affine.rotateAbout(c, -0.3).apply(p)
@@ -227,7 +223,6 @@ class AndroidVectorMesherTest {
                  <stop offset="1" stop-color="#ffffff"/></linearGradient></defs>
                <rect width="100" height="100" fill="url(#g)"/>""",
         )
-        // Two triangles, three unshared vertices each: exactly what the triangulation produced.
         assertEquals(6, parts[0].mesh.vertexCount)
     }
 
@@ -250,7 +245,6 @@ class AndroidVectorMesherTest {
                </linearGradient></defs>
                <rect width="100" height="100" fill="url(#g)"/>""",
         )
-        // The ramp is spent by halfway across, so the far edge is the pad colour.
         assertEquals(255, blue(colorNear(parts, 100.0, 50.0)))
         assertEquals(255, red(colorNear(parts, 0.0, 50.0)))
     }

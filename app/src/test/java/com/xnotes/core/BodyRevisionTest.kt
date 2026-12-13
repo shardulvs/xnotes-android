@@ -23,7 +23,7 @@ class BodyRevisionTest {
         doc.bookmarks.add(Bookmark(0,"new"));doc.dirty=true
         assertTrue(doc.bodyRevision>pending.bodyRevision);assertTrue(pending.bookmarks.isEmpty())
         val beforeFailure=doc.bodyRevision;doc.dirty=true
-        assertTrue(doc.bodyRevision>beforeFailure) // A conservative retry revision is safe.
+        assertTrue(doc.bodyRevision>beforeFailure)
     }
     @Test fun identityAndMarkerOnlyAdvanceWhenTheirPersistedValueChanges() {
         val doc=Document.blank();val start=doc.bodyRevision

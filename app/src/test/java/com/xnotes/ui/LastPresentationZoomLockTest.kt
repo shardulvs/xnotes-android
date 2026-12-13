@@ -4,7 +4,6 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
-/** v3 stores per-reader locks; v1/v2 remain readable without inventing a lock value. */
 class LastPresentationZoomLockTest {
     private val view="""{"zoom":1,"x":0,"y":0,"view":{},"fitWidth":false}"""
     private fun wire(version:Int,lock:String?=null):String {

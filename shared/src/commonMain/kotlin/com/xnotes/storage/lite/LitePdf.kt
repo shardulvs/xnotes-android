@@ -9,7 +9,6 @@ import kotlin.time.Clock
 
 internal class UnreadablePdf : Exception()
 
-/** One size in PDF points per source page. A null entry means that page could not be measured. */
 internal expect fun pdfPageSizes(pdf: Path): List<Pair<Double, Double>?>?
 
 internal fun importLitePdf(file: AssetFile): Document {

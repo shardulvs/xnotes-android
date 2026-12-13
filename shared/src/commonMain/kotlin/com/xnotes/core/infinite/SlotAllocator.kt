@@ -1,21 +1,15 @@
 package com.xnotes.core.infinite
 
-/**
- * A first-fit allocator over a linear array of slots, with adjacent free ranges coalesced so a
- * document that is edited for hours does not fragment its buffers into uselessness.
- */
 class SlotAllocator(initialCapacity: Int) {
 
     var capacity: Int = initialCapacity
         private set
 
-    /** Slots handed out and not yet freed. */
     var used: Int = 0
         private set
 
     private var bump = 0
 
-    /** One past the highest slot handed out; the holes below it are not room for a new run. */
     val end: Int get() = bump
 
     // Free ranges as (offset, count) pairs, kept sorted by offset so neighbours coalesce.
@@ -73,7 +67,6 @@ class SlotAllocator(initialCapacity: Int) {
         if (newCapacity > capacity) capacity = newCapacity
     }
 
-    /** Capacity that fits [count] more slots past [end], doubled from the current, or null past an Int. */
     fun grownCapacity(count: Int): Int? {
         val need = bump.toLong() + count
         var cap = maxOf(capacity, 1).toLong()
@@ -81,14 +74,12 @@ class SlotAllocator(initialCapacity: Int) {
         return if (cap > Int.MAX_VALUE) null else cap.toInt()
     }
 
-    /** Capacity for a bulk load of [count] more slots past [end], an eighth over, or null past an Int. */
     fun reservedCapacity(count: Long): Int? {
         val need = bump + count
         val cap = need + need / 8
         return if (cap > Int.MAX_VALUE) null else maxOf(capacity.toLong(), cap).toInt()
     }
 
-    /** Pull any free range that now touches the bump pointer back out of the free list. */
     private fun reclaimTail() {
         while (freeOffsets.isNotEmpty()) {
             val last = freeOffsets.size - 1

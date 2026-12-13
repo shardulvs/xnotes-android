@@ -1,10 +1,5 @@
 package com.xnotes.ai
 
-/**
- * What a model in a provider's `/models` list is for, read from its name alone, since OpenAI-style
- * lists say nothing else. A guess for sorting the fetched list: people can still type any name into
- * either list of a provider.
- */
 object AiModelKinds {
     enum class Kind { CHAT, IMAGE, OTHER }
 

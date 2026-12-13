@@ -71,7 +71,6 @@ class NightInkRenderTest {
             stroke.finished = true
             page.items.add(stroke)
             fun cachedPixel(): Int {
-                // The ink layer's bands drawn back in page space, where a pixel is a page unit at this zoom.
                 val drawn = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888)
                 try {
                     state.drawBands(AndroidRenderer(Canvas(drawn)), state.cacheFor(page))
@@ -130,8 +129,6 @@ class NightInkRenderTest {
             assertEquals(Rgba(255, 0, 0), pixel(Rgba(255, 0, 0), true))
             assertEquals(Rgba(1, 1, 1), pixel(Rgba(1, 1, 1), true))
             assertEquals(Rgba(0, 0, 0), pixel(Rgba(0, 0, 0), false))
-            // Exercise the scene's stencil/cover path too: translucent ink does not use the
-            // ordinary vertex-colour shader for its final colour.
             val scene = com.xnotes.gl.CanvasScene()
             scene.onContextCreated(1)
             val stroke = Stroke(Tool.PEN, ToolDefaults.configFor(Tool.PEN).copy(rgba = Rgba(0, 0, 0, 128), baseWidth = 8.0))

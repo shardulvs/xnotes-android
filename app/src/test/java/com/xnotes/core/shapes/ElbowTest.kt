@@ -99,8 +99,6 @@ class ElbowTest {
         assertEquals(listOf(a, Pt(10.0, 0.0)), Elbow.corners(listOf(a, Pt(30.0, 0.0), Pt(10.0, 0.0))))
     }
 
-    // --- mending a route an end has moved ---
-
     private val right = Pt(1.0, 0.0)
     private val up = Pt(0.0, -1.0)
 
@@ -110,7 +108,6 @@ class ElbowTest {
     }
 
     @Test fun aRouteOnTheWrongAxisDropsACoordinateWhenThatLeavesWell() {
-        // Out up, across at x = 50, up again: from a point whose way is right, the drop leaves along it.
         val e = Elbow(Axis.V, doubleArrayOf(-20.0, 50.0))
         val fitted = e.fitStart(Pt(0.0, 0.0), Pt(100.0, -60.0), listOf(right), 10.0, null)
         assertEquals(Axis.H, fitted.first)
@@ -127,7 +124,6 @@ class ElbowTest {
     }
 
     @Test fun aRouteHeadingBackIntoItsBoxGoesOutAndRound() {
-        // Leaving the box's right side but turning back left above the box towards a point below.
         val box = Rect(-100.0, -30.0, 100.0, 60.0)
         val e = Elbow(Axis.H, doubleArrayOf(-50.0))
         val fitted = e.fitStart(Pt(0.0, 0.0), Pt(-200.0, 200.0), listOf(right), 10.0, box)
@@ -140,7 +136,6 @@ class ElbowTest {
 
     @Test fun theEndIsMendedTheSameWayFromItsSide() {
         val e = Elbow(Axis.H, doubleArrayOf(40.0))
-        // The end now sits on a top edge: the route must come down onto it.
         val fitted = e.fitEnd(Pt(0.0, 0.0), Pt(100.0, 60.0), listOf(up), 10.0, null)
         val pts = fitted.points(Pt(0.0, 0.0), Pt(100.0, 60.0))
         val last = pts[pts.size - 2]

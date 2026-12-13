@@ -1,6 +1,5 @@
 package com.xnotes.core.util
 
-/** Minimal, platform-neutral path-name helpers (no java.io dependency). */
 object Paths {
     fun baseName(path: String): String {
         // SAF content URIs encode the path inside the last URL segment
@@ -11,14 +10,12 @@ object Paths {
         return if (i >= 0) decoded.substring(i + 1) else decoded
     }
 
-    /** File base name without its extension. */
     fun stem(path: String): String {
         val base = baseName(path)
         val dot = base.lastIndexOf('.')
         return if (dot > 0) base.substring(0, dot) else base
     }
 
-    /** Decodes `%XX` escapes (UTF-8) and `+` as space; leaves other text intact. */
     private fun percentDecode(s: String): String {
         if ('%' !in s && '+' !in s) return s
         val bytes = ArrayList<Byte>(s.length)

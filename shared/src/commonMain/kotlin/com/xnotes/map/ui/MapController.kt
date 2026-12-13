@@ -29,14 +29,6 @@ import com.xnotes.map.Vec
 import com.xnotes.map.nudged
 import kotlin.math.min
 
-/**
- * The canvas's mind maps as the person works on them: what is selected, the title being typed, a
- * node being dragged, a relation line being drawn. Everything that changes content goes through
- * [editor], one undo step each; everything here besides is view state that never enters history.
- *
- * All coordinates are canvas content coordinates. The host turns touches into the calls below and
- * draws [chrome]; [projection] keeps the scene's meshes in step through [sink].
- */
 class MapController(
     val editor: MapEditor,
     private val projection: MapProjection,
@@ -45,46 +37,33 @@ class MapController(
 ) {
 
     interface Host {
-        /** Whether a tree on [layer] (null = default) is drawn. */
         fun layerVisible(layer: String?): Boolean
 
-        /** Whether a tree on [layer] may be edited: it is the active, unlocked, shown layer. */
         fun layerEditable(layer: String?): Boolean
 
-        /** The layer a new tree goes on. */
         fun activeLayer(): String?
 
-        /** Whether the canvas shows night paper, which content colours are drawn against. */
         fun night(): Boolean = false
 
-        /** The canvas layer a tree stored on [layer] is drawn in (an unknown one falls back). */
         fun drawingLayer(layer: String?): String? = layer
 
-        /** Something visible changed: the scene, the chrome, the menu or the title field. */
         fun mapChanged()
 
-        /** A source chip of [node] was tapped: [sourceId], or null for the "+N" chip. */
         fun sourceTapped(node: NodeId, sourceId: String?) {}
     }
 
-    /** A handle of the selected node: a "+" beside it, or the resize grip at its bottom-right corner. */
     enum class HandleKind { CHILD, SIBLING, RESIZE }
 
     class Handle(val kind: HandleKind, val center: Pt, val radius: Double)
 
-    /** What the chrome layer draws over the map, in content coordinates. */
     class Chrome(
         val outline: Rect?,
         val handles: List<Handle>,
-        /** The node a drop would put the dragged one under, outlined. */
         val dropTarget: Rect?,
-        /** A relation line being drawn, from its first node to the pointer. */
         val relationLine: Pair<Pt, Pt>?,
-        /** The selected relation line's ends. */
         val relation: Pair<Pt, Pt>?,
     )
 
-    /** The title field over a node: where it sits, what it holds, and how it sets. */
     data class TitleField(val node: NodeId, val rect: Rect, val text: String, val style: NodeStyle, val isDraft: Boolean, val wrap: Double)
 
     private val model: MapModel get() = editor.model
@@ -114,10 +93,8 @@ class MapController(
     private var drop: DropAction = DropAction.None
     private var dragDelta = Vec.ZERO
     private var relationTarget: NodeId? = null
-    /** The size a resize drag asks for, or null while none is moving. */
     private var resizeTarget: Size? = null
 
-    /** The layout drawn last: of the model, or of the drag or typing preview over it. */
     var shown: MapLayoutResult = MapLayoutResult(emptyMap(), emptyList(), emptySet(), emptyMap())
         private set
     private var shownState: MapState = MapState.EMPTY
@@ -130,13 +107,11 @@ class MapController(
         refresh(announce = false)
     }
 
-    /** The scene was reset: put every part back. */
     fun reproject() {
         projection.forget()
         refresh()
     }
 
-    /** Stop listening and take the map off the scene, as when the canvas's document is replaced. */
     fun dispose() {
         abandonGesture()
         if (editor.draft != null) editor.cancelDraft()
@@ -162,7 +137,6 @@ class MapController(
         refresh()
     }
 
-    /** Re-lay and re-project what is shown, then tell the host (unless not to [announce] it). */
     fun refresh(announce: Boolean = true) {
         val base = model.state
         var state = base
@@ -183,28 +157,17 @@ class MapController(
         if (announce) host.mapChanged()
     }
 
-    /** The parts to stack into the scene, layered by their trees' layers. */
     val parts: List<MapPart> get() = projection.items
-
-    // ---- hit testing ----
 
     private fun layerOf(id: NodeId): String? = shownState.layers[shownState.rootOf(id)]
 
-    /** The visible node at [p] on an editable layer, topmost first. */
     fun nodeAt(p: Pt): NodeId? {
         val id = MapHit.nodeAt(shownState, shown, p) ?: return null
         return id.takeIf { host.layerEditable(layerOf(it)) }
     }
 
-    /** The node a pen stroke starting at [p] writes into: an editable node whose box holds [p]. */
     fun inkTarget(p: Pt): NodeId? = nodeAt(p)
 
-    /**
-     * The edges a pen stroke starting at [p] is cut along while it is drawn, in canvas coordinates,
-     * matching what [MapEditor.addInk] keeps: the node's whole box once it has an ink area; before
-     * the first stroke only the box's left and top (and right for a resized node), since that
-     * stroke still sizes the area. Empty when the stroke does not write into a node.
-     */
     fun inkCuts(p: Pt): List<CutEdge> {
         val id = inkTarget(p) ?: return emptyList()
         val node = shownState.nodes[id] ?: return emptyList()
@@ -227,18 +190,6 @@ class MapController(
             shownState.relations[id]?.let { host.layerEditable(layerOf(it.from)) } == true
         }
 
-    // ---- gestures ----
-
-    /**
-     * A pointer went down at [p]. Returns true when the map takes the whole gesture; false leaves it
-     * to the canvas (to pan, draw, erase as it would).
-     *
-     * - A "+" handle of the selected node is taken by any pointer but the eraser.
-     * - A node is taken by a finger under any tool (unless finger drawing is on and the tool is
-     *   neither the map nor the select tool), and by a pen under the map, select and pan tools.
-     * - With the connector tool armed, a press on a node starts a relation line.
-     * - A relation line is taken where a node would be.
-     */
     fun press(p: Pt, zoom: Double, touchPx: Double, finger: Boolean, eraser: Boolean, tool: Tool, connector: Boolean, fingerDraws: Boolean): Boolean {
         abandonGesture()
         if (eraser) return false
@@ -280,7 +231,6 @@ class MapController(
         return false
     }
 
-    /** The pointer of a taken gesture moved to [p]. */
     fun move(p: Pt, zoom: Double) {
         val pr = press ?: return
         pointer = p
@@ -310,7 +260,6 @@ class MapController(
         }
     }
 
-    /** The pointer of a taken gesture lifted at [p]. */
     fun release(p: Pt) {
         val pr = press ?: return
         press = null
@@ -359,7 +308,6 @@ class MapController(
         }
     }
 
-    /** Drop the taken gesture without changing anything. */
     fun cancel() {
         abandonGesture()
         refresh()
@@ -378,10 +326,6 @@ class MapController(
 
     val gestureActive: Boolean get() = press != null
 
-    /**
-     * A tap on empty canvas that the canvas did not use. Ends an edit or clears the selection; with
-     * the map tool and nothing to put away, starts a new central topic there.
-     */
     fun tapBlank(p: Pt, mapTool: Boolean): Boolean {
         val hadSomething = editing != null || selected != null || selectedRelation != null
         if (hadSomething) {
@@ -394,8 +338,6 @@ class MapController(
         startEditing(draft.node, draft = true)
         return true
     }
-
-    // ---- selection ----
 
     fun select(id: NodeId?) {
         if (selected == id && selectedRelation == null) return
@@ -419,9 +361,6 @@ class MapController(
 
     val hasSelection: Boolean get() = selected != null || selectedRelation != null
 
-    // ---- titles ----
-
-    /** The field to show over the node being typed into, in content coordinates. */
     val titleField: TitleField?
         get() {
             val e = editing ?: return null
@@ -445,7 +384,6 @@ class MapController(
         refresh()
     }
 
-    /** The field's text changed. */
     fun typing(text: String) {
         val e = editing ?: return
         if (e.text == text) return
@@ -453,10 +391,6 @@ class MapController(
         refresh()
     }
 
-    /**
-     * End the edit: a new node with no words is not made; an existing node takes the words as one
-     * undo step. [keepBlank] keeps a new node even without words, as when the pen writes into it.
-     */
     fun commitTitle(keepBlank: Boolean = false) {
         val e = editing ?: return
         editing = null
@@ -471,7 +405,6 @@ class MapController(
         refresh()
     }
 
-    /** Drop the edit: a new node goes, an existing one keeps its old title. */
     fun cancelTitle() {
         val e = editing ?: return
         editing = null
@@ -484,7 +417,6 @@ class MapController(
 
     val isEditingTitle: Boolean get() = editing != null
 
-    /** Finish the edit and draft a new child (Tab) or sibling (Enter) of the node, typing into it. */
     fun commitAndAdd(kind: HandleKind) {
         val id = editing?.node ?: selected ?: return
         commitTitle()
@@ -497,12 +429,6 @@ class MapController(
         startEditing(draft.node, draft = true)
     }
 
-    // ---- ink ----
-
-    /**
-     * A finished pen stroke that started in node [id]: write it into the node's ink area. A node
-     * still being created is kept, words or not, so it can hold the writing.
-     */
     fun writeInk(id: NodeId, stroke: Stroke): Boolean {
         val e = editing
         if (e != null) {
@@ -512,7 +438,6 @@ class MapController(
         return editor.addInk(id, stroke)
     }
 
-    /** The ink strokes of visible editable nodes whose drawn copies the eraser circle touches. */
     fun erasable(cx: Double, cy: Double, radius: Double): Map<NodeId, List<Stroke>> {
         val out = HashMap<NodeId, List<Stroke>>()
         val circle = Rect(cx - radius, cy - radius, 2 * radius, 2 * radius)
@@ -526,8 +451,6 @@ class MapController(
         return out
     }
 
-    // ---- menu actions on the selection ----
-
     val selectedHasChildren: Boolean get() = selected?.let { model.state.childrenOf(it).isNotEmpty() } == true
     val selectedCollapsed: Boolean get() = selected?.let { it in model.collapsed } == true
     val selectedIsRoot: Boolean get() = selected?.let { it in model.state.rootOrigin } == true
@@ -535,14 +458,9 @@ class MapController(
     val selectedTreeHasOffsets: Boolean
         get() = selected?.let { s -> val root = model.state.rootOf(s); model.state.offsets.keys.any { model.state.rootOf(it) == root } } == true
     val selectedLayout: LayoutKind? get() = selected?.let { model.state.layout[model.state.rootOf(it)] }
-    /** The selected node's sources, in order; empty when none is selected. */
     val selectedSources: List<com.xnotes.map.SourceRef>
         get() = selected?.let { shownState.nodes[it]?.sources }.orEmpty()
 
-    /**
-     * Add [refs] to the selected node as one undoable step, skipping any it already links to.
-     * False when nothing was added (no selection, a locked layer, or all were there already).
-     */
     fun addSources(refs: List<com.xnotes.map.SourceRef>): Boolean {
         val id = selected ?: return false
         if (!host.layerEditable(layerOf(id))) return false
@@ -550,7 +468,6 @@ class MapController(
         return editor.addSources(id, refs)
     }
 
-    /** Remove one source from the selected node as one undoable step. */
     fun removeSource(sourceId: String): Boolean {
         val id = selected ?: return false
         if (!host.layerEditable(layerOf(id))) return false
@@ -595,14 +512,12 @@ class MapController(
     fun setRelationLabel(text: String) { selectedRelation?.let { editor.updateRelation(it, label = text.trim()) } }
     fun setRelationColor(color: Rgba) { selectedRelation?.let { editor.updateRelation(it, color = color) } }
 
-    /** The selected node's subtree as a fragment, for the clipboard. */
     fun copySelected(): MapFragment? {
         commitTitle()
         val id = selected ?: return null
         return MapClipboard.copy(model.state, editor.layout(), listOf(id))
     }
 
-    /** Paste [fragment] with its top-left at [at] on the active layer, selecting the first new tree. */
     fun paste(fragment: MapFragment, at: Pt): Boolean {
         commitTitle()
         if (editor.draft != null || !host.layerEditable(host.activeLayer())) return false
@@ -611,18 +526,13 @@ class MapController(
         return roots.isNotEmpty()
     }
 
-    /** Before undo or redo: no draft or field may outlive the state it was typed over. */
     fun settleForHistory() {
         abandonGesture()
         commitTitle()
     }
 
-    // ---- chrome ----
-
-    /** The selected node's box on the canvas. */
     val selectedRect: Rect? get() = selected?.let(shown::rectOf)
 
-    /** The selected relation line's bounding box on the canvas. */
     val selectedRelationRect: Rect?
         get() = selectedRelation?.let { id ->
             val r = shownState.relations[id] ?: return null
@@ -655,10 +565,6 @@ class MapController(
 
     private fun refreshChrome() = host.mapChanged()
 
-    /**
-     * The selected node's handles: a child on the side its children grow to, a sibling across from
-     * it (none for a root). Each is a [touchPx]-wide target on screen whatever the zoom.
-     */
     private fun handles(zoom: Double, touchPx: Double): List<Handle> {
         val id = selected ?: return emptyList()
         if (editing != null || dragging) return emptyList()
@@ -699,10 +605,8 @@ class MapController(
     }
 
     companion object {
-        /** How far a press must travel on screen before it drags a node. */
         const val DRAG_SLOP_PX = 12.0
         const val HANDLE_GAP_PX = 6.0
-        /** Canvas units between a count badge and the child handle beyond it. */
         const val BADGE_CLEAR = 4.0
         const val RELATION_REACH_PX = 16.0
 

@@ -6,7 +6,6 @@ import android.system.Os
 import android.system.OsConstants
 
 internal fun interface SameFileProbe {
-    /** null means that at least one location could not be identified as a regular file. */
     fun sameFile(a: String, b: String): Boolean?
 }
 

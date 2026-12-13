@@ -13,25 +13,14 @@ import com.xnotes.core.model.sourcePoint
 import com.xnotes.core.model.displayPoint
 import com.xnotes.core.model.displayRects
 
-/** Where a [PdfTextController] reads the PDF text of note pages, by note page index. */
 interface PdfTextSource {
-    /** The text when held, else null (also for a page without a PDF); never waits. */
     fun peek(page: Int): PageText?
 
-    /** Starts reading the text in the background. */
     fun prefetch(page: Int)
 
-    /** Reads the text off the main thread, then hands it to [onReady] on the main thread, null when there is none. */
     fun request(page: Int, onReady: (PageText?) -> Unit)
 }
 
-/**
- * Selecting the text of a note's PDF pages. A free pointer's long press selects a word and drags on
- * to extend it; the teardrop handles move either end, across pages, autoscrolling near the edges
- * while the view scrolls (a paginated view keeps a handle to the pages shown). The text markup tool
- * selects by dragging from where it presses, a character at a time. Drawn in the interaction
- * overlay, over ink, like the flow text selection.
- */
 class PdfTextController(
     private val state: CanvasState,
     private val texts: PdfTextSource,
@@ -41,19 +30,14 @@ class PdfTextController(
     var selection: TextSelection? = null
         private set
 
-    /** A selecting gesture ended with text selected: time to show its menu. */
     var onSettled: () -> Unit = {}
 
-    /** The selection ended. */
     var onCleared: () -> Unit = {}
 
-    /** A long press selected a word: a short haptic tick. */
     var onHaptic: () -> Unit = {}
 
-    /** The markup tool's marking drag lifted over [TextSelection]: time to make the marks. */
     var onMarked: (TextSelection) -> Unit = {}
 
-    /** Draws the lines a marking drag covers on note page [Int] as the mark it will make. */
     var drawMark: ((Renderer, Int, List<TextQuad>) -> Unit)? = null
 
     private val handles = TextHandles(state)
@@ -61,10 +45,8 @@ class PdfTextController(
     private var fixed: TextPos? = null
     private var grabOffset = Pt(0.0, 0.0)
 
-    /** The long-pressed word, while the press that selected it drags on to extend it. */
     private var word: TextSelection? = null
 
-    /** The markup tool's drag: under way, the boundary it started from once its text is read, and whether it marks. */
     private var toolDrag = false
     private var anchor: TextPos? = null
     var marking = false
@@ -72,23 +54,15 @@ class PdfTextController(
     private var pressing = false
     private var dragAt: Pt? = null
 
-    /** Bumped by each long press and by [clear], so a press still waiting on its text knows it was overtaken. */
     private var pressGen = 0
 
-    /** Pages a drag is waiting to read; pages the overlay read for the current selection. */
     private val reading = HashSet<Int>()
     private val readForSelection = HashSet<Int>()
 
-    /** Points per page-space px: the PDF renders at dpi / 72 px per point. */
     private val ptPerPx: Double get() = 72.0 / state.document.dpi
 
     fun prefetch(page: Int) = texts.prefetch(page)
 
-    /**
-     * A free pointer's long press at [pageLocal] (page space) on page [page]: selects the word there,
-     * which the press may then drag on to extend, or runs [noText] when there is no text there. Text
-     * still being read selects its word once it lands.
-     */
     fun longPress(page: Int, pageLocal: Pt, noText: () -> Unit) {
         pressing = true
         val gen = ++pressGen
@@ -101,12 +75,6 @@ class PdfTextController(
         }
     }
 
-    /**
-     * The markup tool's press at [pageLocal] (page space) on page [page]: from the character boundary
-     * there the selection follows the pointer a character at a time. A press away from the text
-     * selects nothing; text still being read starts once it lands. With [mark] the selection draws
-     * as the mark it will become, and lifting hands it to [onMarked] instead of showing its menu.
-     */
     fun beginToolDrag(page: Int, pageLocal: Pt, mark: Boolean) {
         pressing = true
         toolDrag = true
@@ -152,7 +120,6 @@ class PdfTextController(
         requestRender()
     }
 
-    /** A press at [viewport]: grabs a handle of the selection to drag. False when it misses both. */
     fun press(viewport: Pt): Boolean {
         val sel = selection ?: return false
         val start = caret(sel, atEnd = false)
@@ -170,7 +137,6 @@ class PdfTextController(
         return true
     }
 
-    /** The pointer that selected, or grabbed a handle, moved to [viewport]. */
     fun dragTo(viewport: Pt) {
         if (dragging == null && word == null && !toolDrag) return
         dragAt = viewport
@@ -185,7 +151,6 @@ class PdfTextController(
         requestRender()
     }
 
-    /** The pointer that selected, or grabbed a handle, lifted. */
     fun release() {
         handles.stopAutoscroll()
         val selecting = dragging != null || word != null
@@ -206,7 +171,6 @@ class PdfTextController(
         }
     }
 
-    /** A second pointer came down mid-drag: a mark in the making is dropped, a selection stays. */
     fun interrupt() {
         if (toolDrag && marking) clear() else release()
     }
@@ -247,7 +211,6 @@ class PdfTextController(
         }
     }
 
-    /** The boundary nearest a content point on the page under it, or the nearest page shown; null while its text is read. */
     private fun posAt(content: Pt): TextPos? {
         val (page, local) = state.pagePointAt(content) ?: return null
         val text = texts.peek(page)
@@ -269,7 +232,6 @@ class PdfTextController(
         return if (offset < 0) null else TextPos(page, offset)
     }
 
-    /** The selection's tint and handles, in content space; a marking drag's mark instead. */
     fun drawOverlay(r: Renderer) {
         val sel = selection ?: return
         val mark = drawMark
@@ -289,7 +251,6 @@ class PdfTextController(
         caret(sel, atEnd = true)?.let { handles.draw(r, handles.center(it.tip, isStart = false), isStart = false, accent) }
     }
 
-    /** The viewport bounds of the selection's lines on screen, for its menu; null when none shows. */
     fun menuAnchor(): Rect? {
         val sel = selection ?: return null
         var l = Double.MAX_VALUE
@@ -310,7 +271,6 @@ class PdfTextController(
         return Rect(tl.x, tl.y, br.x - tl.x, br.y - tl.y)
     }
 
-    /** Runs [each] over the selection's line boxes on the pages shown, reading (once) a page whose text was let go. */
     private inline fun forEachQuad(sel: TextSelection, each: (Int, TextQuad) -> Unit) {
         val visible = state.visiblePageRange() ?: return
         for (page in maxOf(sel.start.page, visible.first)..minOf(sel.end.page, visible.last)) {
@@ -323,7 +283,6 @@ class PdfTextController(
         }
     }
 
-    /** Where a line box shows in content space: in pieces when room cuts across it. */
     private fun contentRects(page: Int, q: TextQuad): List<Rect> {
         val s = 1 / ptPerPx
         val src = Rect(q.left * s, q.top * s, (q.right - q.left) * s, (q.bottom - q.top) * s)
@@ -331,7 +290,6 @@ class PdfTextController(
         return p.displayRects(src).map { state.fromPageSpaceRect(page, it) }
     }
 
-    /** A selection end's caret in content space: its screen-lower end, which a handle hangs from, and its middle. */
     private class Caret(val tip: Pt, val middle: Pt)
 
     private fun caret(sel: TextSelection, atEnd: Boolean): Caret? {
@@ -348,7 +306,6 @@ class PdfTextController(
 
     private fun isBlank(text: PageText, i: Int): Boolean = Character.isSpaceChar(text.codepoint(i)) || Character.isWhitespace(text.codepoint(i))
 
-    /** For a press on a space, the nearer of the characters either side; the space itself when neither is text. */
     private fun besideBlank(text: PageText, i: Int, x: Float, y: Float): Int {
         var best = i
         var bestDist = Float.MAX_VALUE
@@ -366,7 +323,6 @@ class PdfTextController(
     }
 
     companion object {
-        /** How far off a character a finger's long press may land and still take it. */
         const val TOUCH_SLOP_DP = 12.0
     }
 }

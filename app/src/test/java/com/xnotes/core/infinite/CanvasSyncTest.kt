@@ -15,7 +15,6 @@ class CanvasSyncTest {
     private fun box(): ImageItem =
         ImageItem(ImageData(File("unused"), 10, 10), Rect(0.0, 0.0, 10.0, 10.0))
 
-    /** Equal values deliberately exercise the document's reference-identity contract. */
     private class EqualBox(private val value: Int, private val item: ImageItem) : CanvasItem by item {
         override fun equals(other: Any?): Boolean = other is EqualBox && value == other.value
         override fun hashCode(): Int = value

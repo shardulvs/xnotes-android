@@ -7,7 +7,6 @@ import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 import org.json.JSONObject
 
-/** Identity metadata is separate; page identity copies use lossless manifest edits, never model encoding. */
 actual data class BundleIdentity actual constructor(actual val documentId: String, actual val pdfResource: String?, actual val externalPdf: Boolean) {
     init { checkBundleIdentity(documentId, pdfResource, externalPdf) }
     fun bytes(): ByteArray = JSONObject().put("version", if (externalPdf) 2 else 1).put("documentId", documentId)

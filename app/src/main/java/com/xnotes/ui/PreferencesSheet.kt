@@ -23,7 +23,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** Preferences over the note, from the tray: the same pane as on Home, so the note stays as it was. */
 @Composable
 internal fun PreferencesSheet(
     editor: Editor,

@@ -62,7 +62,6 @@ class LibraryTest {
         assertEquals(LibraryResult.Failure(reason), result)
     }
 
-    // Independent field-level reader for Android's JSONObject/JSONArray schema, with no library decoder.
     private fun json(path: Path): Map<*, *> {
         val reader = JsonPull(contents(path), strict = true)
         fun value(): Any = when (reader.peek()) {

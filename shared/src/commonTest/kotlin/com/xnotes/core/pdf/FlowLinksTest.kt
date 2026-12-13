@@ -31,7 +31,7 @@ class FlowLinksTest {
         assertEquals("https://www.a.io", l.uri)
         assertEquals(3, l.start)
         assertEquals(11, l.end)
-        assertEquals(3 * 7.2, l.rect.left, 1e-9) // FakeTextMeasurer: 0.6 em per char at 12 pt
+        assertEquals(3 * 7.2, l.rect.left, 1e-9)
         assertEquals(8 * 7.2, l.rect.w, 1e-9)
     }
 
@@ -47,7 +47,6 @@ class FlowLinksTest {
 
     @Test
     fun aWrappedLinkIsOnePieceALine() {
-        // 16 chars fit a line; the address hard-breaks across two.
         val links = place(Paragraph(mutableListOf(Run("https://abcdefghij.io/abc"))), width = 16 * 7.2)
         assertEquals(2, links.size)
         assertTrue(links.all { it.uri == "https://abcdefghij.io/abc" })

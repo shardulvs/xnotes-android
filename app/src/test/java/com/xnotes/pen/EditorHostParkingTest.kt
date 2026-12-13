@@ -203,6 +203,6 @@ class EditorHostParkingTest {
             assertSame(model,f.editor.state.document);assertSame(history,f.editor.history);assertTrue(history.canUndo)
             assertEquals(1,model.pages.first().items.filterIsInstance<Stroke>().size)
         }
-        assertEquals(0,f.writes.get()) // Source-level reattachment is not a GPU/device verification.
+        assertEquals(0,f.writes.get())
     }
 }

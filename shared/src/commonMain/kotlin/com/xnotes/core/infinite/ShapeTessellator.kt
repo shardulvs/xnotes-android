@@ -17,28 +17,14 @@ import com.xnotes.core.vector.Triangulator
 import kotlin.math.abs
 import kotlin.math.atan2
 
-/**
- * Turns a [ShapeItem] into triangles: the fills first, then the outline over them, each with its
- * own colour, exactly as the paged renderer paints the same [ShapePath]s.
- *
- * Curves are flattened at the canvas tolerance, so a circle stays round at the deepest zoom. The
- * outline is a constant-width ribbon with a disc wherever it really turns, which draws the same
- * silhouette a round-capped, round-joined pen would without a disc on every step of a curve. A
- * convex fill is a fan; anything else ear-clips, or falls back to a stencil when it is too big or
- * too tangled for that.
- *
- * Pure Kotlin, so the geometry is unit-testable without a canvas.
- */
 object ShapeTessellator {
 
     fun tessellate(shape: ShapeItem, tolerance: Double = StrokeTessellator.DEFAULT_TOLERANCE): List<MeshPart> =
         tessellate(shape.paths(), shape.fillRgba, shape.pen(), tolerance)
 
-    /** A connector's line and heads, drawn like an open shape's. */
     fun tessellate(connector: ConnectorItem, tolerance: Double = StrokeTessellator.DEFAULT_TOLERANCE): List<MeshPart> =
         tessellate(connector.paths(), null, connector.pen(), tolerance)
 
-    /** [paths] filled with [fill] when there is one, then stroked with [pen]: a shape's parts. */
     internal fun tessellate(paths: List<ShapePath>, fill: Rgba?, pen: Pen, tolerance: Double): List<MeshPart> {
         val flat = flatten(paths, tolerance)
         val parts = ArrayList<MeshPart>(2)
@@ -51,26 +37,19 @@ object ShapeTessellator {
         return parts
     }
 
-    /**
-     * The label as filled glyphs in its own colour, set where the note sets it and turned with the
-     * shape; null without one, or while it is being typed and the editor shows it instead.
-     */
     fun labelPart(shape: ShapeItem): MeshPart? {
         if (shape.labelHidden) return null
         return glyphPart(shape.label ?: return null, shape.labelRect() ?: return null, shape::toPage)
     }
 
-    /** A connector's label as filled glyphs, upright where it sits on the line; null without one or while typed. */
     fun labelPart(connector: ConnectorItem): MeshPart? {
         if (connector.labelHidden) return null
         return glyphPart(connector.label ?: return null, connector.labelRect() ?: return null) { it }
     }
 
-    /** [l]'s glyphs set in [frame] and moved onto the page by [toPage], in the label's colour. */
     private fun glyphPart(l: ShapeLabel, frame: Rect, toPage: (Pt) -> Pt): MeshPart? =
         textPart(l.outline(frame.w), l.style.rgba) { toPage(Pt(frame.left + it.x, frame.top + it.y)) }
 
-    /** Glyph outlines as filled triangles in [color], each point put in place by [place]; null for none. */
     fun textPart(glyphs: List<VectorContour>, color: Rgba, place: (Pt) -> Pt): MeshPart? {
         if (glyphs.isEmpty()) return null
         val rings = glyphs.map { c -> PathFlattener.flatten(c, GLYPH_FLATTEN).map(place) }.filter { it.size >= 3 }
@@ -83,7 +62,6 @@ object ShapeTessellator {
         return stencilPart(rings, color)
     }
 
-    /** The triangles of every fill the shape's own fill colour paints; empty for open kinds. */
     fun fillMesh(shape: ShapeItem, tolerance: Double): MeshData {
         val b = MeshBuilder()
         for (path in flatten(shape.paths(), tolerance)) {
@@ -95,11 +73,9 @@ object ShapeTessellator {
         return b.build()
     }
 
-    /** The shape's stroked outline, an arrow's head included. */
     fun outlineMesh(shape: ShapeItem, tolerance: Double): MeshData =
         outlineMesh(flatten(shape.paths(), tolerance), shape.pen(), tolerance)
 
-    /** The outline as an unbroken line, dashes closed up and hidden edges left out: what bounds a colour drop. */
     fun solidOutlineMesh(shape: ShapeItem, tolerance: Double): MeshData =
         outlineMesh(flatten(shape.paths(), tolerance), shape.pen().copy(dashed = false), tolerance, hidden = false)
 
@@ -126,7 +102,6 @@ object ShapeTessellator {
     private class FlatContour(val points: List<Pt>, val closed: Boolean)
 
     private class FlatPath(val role: PathRole, val rule: FillRule, val contours: List<FlatContour>) {
-        /** Every contour as a ring to fill: an open one fills as if closed, as SVG does. */
         fun rings(): List<List<Pt>> = contours.map { it.points }.filter { it.size >= 3 }
     }
 
@@ -134,7 +109,6 @@ object ShapeTessellator {
         FlatPath(p.role, p.fillRule, p.contours.map { FlatContour(PathFlattener.flatten(it, tolerance), it.closed) })
     }
 
-    /** One filled path: a fan when convex, an ear clip when small enough, else a stencil cover. */
     private fun fillPart(path: FlatPath, color: Rgba): MeshPart? {
         val rings = path.rings()
         if (rings.isEmpty()) return null
@@ -153,7 +127,6 @@ object ShapeTessellator {
         return stencilPart(rings, color)
     }
 
-    /** A fan from one point over every edge covers by parity, which is exact for any outline. */
     private fun stencilPart(rings: List<List<Pt>>, color: Rgba): MeshPart? {
         val b = MeshBuilder(64, 96)
         val pivot = b.vertex(rings[0][0].x, rings[0][0].y)
@@ -186,7 +159,6 @@ object ShapeTessellator {
         }
     }
 
-    /** True when [ring] turns one way only and goes round once, so a fan from any vertex tiles it. */
     private fun isConvex(ring: List<Pt>): Boolean {
         val n = ring.size
         if (n < 3) return false
@@ -210,9 +182,7 @@ object ShapeTessellator {
         return sign != 0 && abs(abs(turning) - 2.0 * kotlin.math.PI) < 1e-6
     }
 
-    /** Past this many vertices a curved fill takes the stencil rather than a quadratic ear clip. */
     private const val MAX_CLIPPED_VERTICES = 512
 
-    /** Glyph outlines arrive as polylines already; this only guards a host that hands back curves. */
     private const val GLYPH_FLATTEN = 0.05
 }

@@ -67,7 +67,6 @@ class CanvasCodecTest : BundleTestFiles() {
         return codec.read(Buffer().write(bytesOf(doc)), imageDir = imageDir)
     }
 
-    /** A bundle whose manifest is [manifest] verbatim, for the forgiving-load tests. */
     private fun bundleOf(manifest: String): ByteArray {
         val out = Buffer()
         bundleWriter(out).use { zos ->
@@ -90,8 +89,6 @@ class CanvasCodecTest : BundleTestFiles() {
         }
         throw AssertionError("no manifest")
     }
-
-    // --- round trip ---
 
     @Test fun fullRoundTrip() {
         val doc = InfiniteDocument(dpi = 150)
@@ -266,7 +263,6 @@ class CanvasCodecTest : BundleTestFiles() {
         val back = roundTrip(doc)
         assertEquals(2, back.index.size)
         assertEquals(1, back.visibleItems(Rect(-10.0, -10.0, 100.0, 100.0)).size)
-        // z-order is list order: the far shape was added first and stays behind.
         val all = back.visibleItems(Rect(-1e5, -1e5, 2e5, 2e5))
         assertEquals(9000.0, (all[0] as ShapeItem).start.x, 1e-9)
     }
@@ -299,7 +295,7 @@ class CanvasCodecTest : BundleTestFiles() {
         assertEquals(tools, back.items.map { (it as Stroke).tool })
         val speed = back.items[3] as Stroke
         assertEquals(2.5, speed.speedScale, 1e-9)
-        assertEquals(16.0, speed.samples[1].t, 1e-9) // times only survive for the speed pen
+        assertEquals(16.0, speed.samples[1].t, 1e-9)
         assertEquals(0.0, (back.items[0] as Stroke).samples[1].t, 1e-9)
         val taper = back.items[4] as Stroke
         assertTrue(taper.config.taperEnabled)
@@ -410,13 +406,10 @@ class CanvasCodecTest : BundleTestFiles() {
         val doc = InfiniteDocument()
         doc.add(ImageItem(ImageData(imageFile(), 8, 8), Rect(0.0, 0.0, 8.0, 8.0)))
         doc.add(ShapeItem(ShapeKind.LINE, Pt(0.0, 0.0), Pt(1.0, 1.0), Rgba(1, 1, 1, 255)))
-        // Reading with no imageDir skips every asset, exactly like a validation-only read.
         val back = codec.read(Buffer().write(bytesOf(doc)))
         assertEquals(1, back.itemCount)
         assertTrue(back.items[0] is ShapeItem)
     }
-
-    // --- bundle shape ---
 
     @Test fun theBundleIsADeflatedManifestPlusStoredAssets() {
         val doc = InfiniteDocument()
@@ -433,8 +426,6 @@ class CanvasCodecTest : BundleTestFiles() {
                 entry = zis.next()
             }
         }
-        // The manifest goes last, always: an in-place save replaces the tail of the file, which
-        // only works while nothing sits behind it. See ZipTail.
         assertEquals(listOf("assets/image-000.png", BundleIdentity.ENTRY, "manifest.json"), names)
         assertEquals(8, methods["manifest.json"])
         assertEquals(0, methods["assets/image-000.png"])
@@ -467,8 +458,6 @@ class CanvasCodecTest : BundleTestFiles() {
         val reloaded = codec.read(Buffer().write(bytesOf(doc)))
         assertEquals(first, manifestText(reloaded))
     }
-
-    // --- forgiving load ---
 
     @Test fun aBundleWithNoManifestIsRejected() {
         val empty = Buffer().also { bundleWriter(it).close() }.bytes()
@@ -625,8 +614,6 @@ class CanvasCodecTest : BundleTestFiles() {
         }
     }
 
-    // --- turned shapes ---
-
     private val ink = Rgba(1, 2, 3, 255)
 
     private fun turned(kind: ShapeKind, angle: Double = 0.5) =
@@ -661,7 +648,6 @@ class CanvasCodecTest : BundleTestFiles() {
         assertEquals(Flip.X, back.flip)
         assertEquals(0.5, back.rotation, 1e-12)
         assertEquals(Flip.NONE, (roundTrip(doc).items[1] as ShapeItem).flip)
-        // A reader from before flips skips both keys and keeps the stand-in, which faces the right way.
         val old = readManifest(text.replace(Regex(",\"flip_geom\":\"[a-z0-9_]+\""), "").replace(Regex(",\"flip\":\"[a-z]+\""), "")).items[0] as ShapeItem
         assertEquals(ShapeKind.POLYGON, old.shape)
         assertSameCorners(s.vertexDots().map { it.at }, old.vertices()!!)
@@ -735,7 +721,6 @@ class CanvasCodecTest : BundleTestFiles() {
     }
 
     @Test fun anOldBakedRectangleComesBackAsARectangle() {
-        // What earlier versions saved for a turned rectangle: a polygon of its four corners.
         val turn = Affine.rotateAbout(Pt(50.0, 25.0), 0.6)
         val corners = listOf(Pt(0.0, 0.0), Pt(100.0, 0.0), Pt(100.0, 50.0), Pt(0.0, 50.0)).map(turn::apply)
         val doc = InfiniteDocument()
@@ -779,8 +764,6 @@ class CanvasCodecTest : BundleTestFiles() {
         assertSameCorners(outline(s), outline(back))
     }
 
-    // --- free outlines ---
-
     @Test fun aCurveRoundTripsAsItsCubic() {
         val controls = listOf(Pt(0.0, 0.0), Pt(30.0, 120.0), Pt(140.0, 110.0), Pt(160.0, 10.0))
         val curve = ShapeItem.free(
@@ -798,7 +781,6 @@ class CanvasCodecTest : BundleTestFiles() {
         val seg = back.paths().single().contours.single().segments.single() as com.xnotes.core.vector.VectorSeg.Cubic
         assertEquals(0.0, seg.c1.distanceTo(controls[1]), 1e-3)
         assertEquals(0.0, seg.end.distanceTo(controls[3]), 1e-3)
-        // An older reader sees a polyline through the curve.
         val legacy = readManifest(text.replace(Regex(",\"rect\":\\[[^\\]]*\\]"), "").replace(Regex(",\"path\":\"[^\"]*\""), ""))
         val pts = (legacy.items[0] as ShapeItem).vertices()!!
         assertTrue(pts.size > 8)
@@ -844,7 +826,6 @@ class CanvasCodecTest : BundleTestFiles() {
     }
 
     @Test fun everyBasicKindRoundTripsBehindAStandIn() {
-        // Drawn text and fills go under kinds of their own, which older readers skip (their own tests).
         val kinds = ShapeKind.all.filter { !it.isLegacy && it != ShapeKind.GLYPHS && it != ShapeKind.FILL }
         val doc = InfiniteDocument()
         for (k in kinds) {
@@ -860,15 +841,12 @@ class CanvasCodecTest : BundleTestFiles() {
             assertEquals("$k count", want.n, back[i].n)
             assertTrue("$k knobs", want.adj.contentEquals(back[i].adj))
         }
-        // Older readers see each as the polygon or polyline it looks like, never a stray rectangle.
         val legacy = readManifest(withoutNewFields(text).replace(Regex(",\"adj\":\\[[^\\]]*\\]"), "").replace(Regex(",\"n\":[0-9]+"), ""))
         for (item in legacy.items.map { it as ShapeItem }) {
             val ok = item.shape == ShapeKind.POLYGON || item.shape == ShapeKind.POLYLINE || (item.shape == ShapeKind.RECTANGLE && item.vertices() == null)
             assertTrue("an older reader would see ${item.shape} with ${item.vertices()?.size} points", ok)
         }
     }
-
-    // --- connectors ---
 
     private fun gluedPair(): Triple<ShapeItem, ShapeItem, ConnectorItem> {
         val a = ShapeItem(ShapeKind.RECTANGLE, Pt(0.0, 0.0), Pt(100.0, 60.0), ink, 2.0)
@@ -878,7 +856,6 @@ class CanvasCodecTest : BundleTestFiles() {
         return Triple(a, b, c)
     }
 
-    /** [manifest] without its connector objects, as a reader that predates them sees it. */
     private fun withoutConnectors(manifest: String): String {
         var s = manifest
         while (true) {

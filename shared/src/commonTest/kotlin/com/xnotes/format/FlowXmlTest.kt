@@ -193,7 +193,6 @@ class FlowXmlTest {
 
     @Test
     fun aHeadingSizedFromAnOlderBaseFollowsTheBaseOnceRead() {
-        // What earlier versions wrote after an h1 made at 18pt had its base turned down to 12.
         val flow = TextFlow().apply {
             defaultSizePt = 12.0
             paragraphs.add(Paragraph(mutableListOf(Run("Title", CharStyle(bold = true, sizePt = 36.0))), headingLevel = 1))

@@ -9,7 +9,6 @@ import org.junit.Test
 import com.xnotes.format.DocumentCodec
 import kotlinx.coroutines.CompletableDeferred
 
-/** Real editor models/controllers and codec, on Android's UI thread. No production data is used. */
 class SplitEditorTest {
     @Test fun pagedHostReattachmentReplacesOnlyWetViewAndKeepsItsPreference() = onMain { editor ->
         val document = editor.state.document
@@ -85,7 +84,6 @@ class SplitEditorTest {
         val second = page.layers.activeId
         val content = editor.contentVersion
         val layers = editor.layerVersion
-        // Switching only moves where the next stroke lands: no content refresh, no undo step.
         assertTrue(editor.selectLayer(page, com.xnotes.core.model.DrawingLayers.DEFAULT))
         assertEquals(content, editor.contentVersion)
         assertEquals(layers + 1, editor.layerVersion)
@@ -323,7 +321,6 @@ class SplitEditorTest {
                 repeat(2) { b.addPageAtEnd() }
                 a.state.zoom = 1.3; a.state.scrollY = 321.0
                 b.state.zoom = 2.1; b.state.scrollY = 987.0
-                // Make this test's asynchronous session write distinguishable from an older run.
                 a.renameCurrentDocument("split-recovery-test")
                 a.persist()
             } catch (t: Throwable) { error = t }
@@ -486,7 +483,6 @@ class SplitEditorTest {
         finger(android.view.MotionEvent.ACTION_POINTER_UP or (1 shl 8), 2)
         finger(android.view.MotionEvent.ACTION_UP, 1)
         assertEquals(0, taps)
-        // A fresh gesture after the pen lifts is accepted normally.
         finger(android.view.MotionEvent.ACTION_DOWN, 1)
         finger(android.view.MotionEvent.ACTION_POINTER_DOWN or (1 shl 8), 2)
         finger(android.view.MotionEvent.ACTION_POINTER_UP or (1 shl 8), 2)
@@ -640,7 +636,6 @@ class SplitEditorTest {
             .apply { isAccessible = true }.get(editor.controller)
         hover(a.view, android.view.MotionEvent.ACTION_HOVER_ENTER, 100f)
         assertNotNull(cursor(a))
-        // Deliberately omit EXIT: the new owner must also clear the previous cursor.
         hover(b.view, android.view.MotionEvent.ACTION_HOVER_ENTER, 5f)
         assertSame(b, a.active)
         assertEquals(com.xnotes.core.tools.Tool.ERASER, b.tool)
@@ -702,7 +697,7 @@ class SplitEditorTest {
             recordedHover(a, 32)
             assertEquals(com.xnotes.core.tools.Tool.ERASER, a.tool)
             a.selectTool(com.xnotes.core.tools.Tool.PEN)
-            a.focusPane(Pane.SECONDARY) // title/finger focus occurs before the first hover in B
+            a.focusPane(Pane.SECONDARY)
             recordedHover(b, 32)
             assertEquals(com.xnotes.core.tools.Tool.PEN, b.tool)
         } finally { a.setPenShortcuts(old) }
@@ -719,7 +714,7 @@ class SplitEditorTest {
             a.selectTool(com.xnotes.core.tools.Tool.PEN)
             a.onRecordedPenKey(down)
             a.closePane(a)
-            assertTrue(a.noteOpen) // shared owner retains the remaining view
+            assertTrue(a.noteOpen)
             assertFalse(b.noteOpen)
             assertEquals(com.xnotes.core.tools.Tool.ERASER, a.tool)
             a.onRecordedPenKey(up)

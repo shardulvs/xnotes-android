@@ -4,11 +4,6 @@ import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * Chrome takes its text sizes and gaps from `ui/theme/Tokens.kt` and draws no decorative shadow.
- * A merge from upstream brings literal sizes and shadows with every redesigned screen; this keeps
- * them from landing unnoticed.
- */
 class ChromeTokensTest {
     private val root: File = listOf(File("src/main/java/com/xnotes"), File("app/src/main/java/com/xnotes"))
         .first { it.isDirectory }
@@ -16,7 +11,6 @@ class ChromeTokensTest {
     private fun chromeSources(): Sequence<File> =
         File(root, "ui").walkTopDown().filter { it.isFile && it.extension == "kt" } + sequenceOf(File(root, "EditorActivity.kt"))
 
-    /** The argument list of every call to [name] on [line], parentheses balanced, ending at the line's end at most. */
     private fun calls(line: String, name: Regex): List<String> = name.findAll(line).map { m ->
         var depth = 0
         var end = line.length
@@ -31,11 +25,9 @@ class ChromeTokensTest {
 
     private val gapCall = Regex("""(?:\bpadding|\bPaddingValues|\bspacedBy|Spacer\(Modifier\.(?:size|width|height))\(""")
 
-    /** A literal gap: any dp but 0 (none) and 1 (a hairline offset). */
     private val literalDp = Regex("""(?<![\w.])(\d+(?:\.\d+)?)\.dp\b""")
     private val literalSp = Regex("""\bfontSize\s*=\s*\d+(?:\.\d+)?\.sp\b""")
 
-    /** What was in the tree when this check came in; it may only shrink. */
     private val debt = mapOf(
         "ExplorerLayouts.kt" to 5,
         "FilePreview.kt" to 2,

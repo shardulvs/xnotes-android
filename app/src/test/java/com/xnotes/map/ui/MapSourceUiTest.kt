@@ -10,7 +10,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Source chips on the canvas and the node's source list, as the map's UI drives them. */
 class MapSourceUiTest {
 
     private val x = ControllerFixture()
@@ -27,7 +26,6 @@ class MapSourceUiTest {
         return r
     }
 
-    /** The row the node's chips sit in, as laid out now. */
     private fun chipRow(id: NodeId) =
         x.f.metrics.frame(x.state.nodes.getValue(id), x.state.parent[id] == null, x.rect(id).topLeft).sources!!
 

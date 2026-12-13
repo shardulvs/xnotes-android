@@ -2,7 +2,6 @@ package com.xnotes.map
 
 import com.xnotes.core.geometry.Pt
 
-/** Builds a [MapState] by hand for layout and hit tests. */
 class StateBuilder {
     private val nodes = LinkedHashMap<NodeId, MapNode>()
     private val roots = ArrayList<NodeId>()

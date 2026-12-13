@@ -67,17 +67,13 @@ import kotlin.math.max
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/** Bumped when the template library changes, so open pickers list it again. */
 internal object TemplateLibraryUi {
     var version by mutableIntStateOf(0)
 }
 
-
-/** A template tile of the settings panel, sized so four fit with a peek of the fifth. */
 internal val GRID_TILE_W = 74.dp
 private val GRID_THUMB_W = 68.dp
 
-/** One tile of [TemplateGrid]. */
 private sealed interface GridTile {
     data object Default : GridTile
     data object None : GridTile
@@ -85,12 +81,6 @@ private sealed interface GridTile {
     data object Import : GridTile
 }
 
-/**
- * Every template two rows deep, scrolling sideways: Default first on a page level (the document's
- * template, as this page would show it), then None, the library, and an Import tile. [selected] is
- * the level's own template key, null for Default. A long press on an imported template offers to
- * remove it, and on one only this note carries, to add it to the library.
- */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun TemplateGrid(
@@ -230,7 +220,6 @@ private fun GridCell(label: String, selected: Boolean, thumbH: Dp, onClick: () -
     }
 }
 
-/** [t] with [values] set, as it lands on the whole page, [width] wide and outlined like a thumbnail. */
 @Composable
 internal fun TemplatePreview(
     t: Template,
@@ -252,7 +241,6 @@ internal fun TemplatePreview(
 @Composable
 internal fun thumbPx(width: Dp): Int = with(LocalDensity.current) { width.toPx() }.toInt().coerceAtLeast(8)
 
-/** [spec] drawn off the main thread, straight from [TemplateThumbs] when it is there already. */
 @Composable
 internal fun rememberTemplateThumb(t: Template, spec: TemplateThumbs.Spec, keep: Boolean): ImageBitmap? {
     val state = produceState(if (keep) TemplateThumbs.cached(spec) else null, spec) {
@@ -261,7 +249,6 @@ internal fun rememberTemplateThumb(t: Template, spec: TemplateThumbs.Spec, keep:
     return state.value
 }
 
-/** Strip thumbnails drawn ahead by [prewarm], so the Styles popup opens with them in place. */
 internal object TemplateThumbs {
 
     data class Spec(
@@ -281,7 +268,6 @@ internal object TemplateThumbs {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Spec, ImageBitmap>) = size > CAPACITY
     }
 
-    /** Thumbnails show the ruling plainly, whatever opacity the page itself uses. */
     fun spec(key: String, pageMm: Pair<Double, Double>, ink: Rgba, accent: Rgba, paper: Rgba, values: TemplateValues, wPx: Int) =
         Spec(key, pageMm, ink.copy(a = max(ink.a, 170)), accent.copy(a = max(accent.a, 190)), paper, values.numbers, values.colors, wPx)
 
@@ -307,7 +293,6 @@ internal object TemplateThumbs {
         return img
     }
 
-    /** Draw the strip's [tiles] that are not kept yet, one at a time. */
     suspend fun prewarm(tiles: List<Pair<TemplateCatalog.Entry, TemplateDrawing>>, pageMm: Pair<Double, Double>, wPx: Int) =
         withContext(Dispatchers.Default) {
             for ((e, d) in tiles) {
@@ -317,26 +302,21 @@ internal object TemplateThumbs {
         }
 }
 
-/** The effective colours a style level draws its template with. */
 internal data class TemplateLook(val ink: Rgba, val accent: Rgba, val paper: Rgba) {
     companion object {
-        /** [own] colours over [lower]'s, on [paper]. */
         fun of(own: TemplateSettings, lower: TemplateSettings?, paper: Rgba) = TemplateLook(
             ink = own.patternColor ?: lower?.patternColor ?: PageStyle.DEFAULT_PATTERN_COLOR,
             accent = own.accentColor ?: lower?.accentColor ?: PageStyle.DEFAULT_ACCENT_COLOR,
             paper = paper,
         )
 
-        /** [style]'s colours over [lower] (the document's style, when it shows the same template), its paper over [below]'s. */
         fun of(style: PageStyle, lower: PageStyle?, defaultPaper: Rgba, below: PageStyle? = lower) =
             of(style.settings, lower?.settings, style.pageColor ?: below?.pageColor ?: defaultPaper)
     }
 }
 
-/** How a style level draws one template: its colours and parameter values. */
 internal class TemplateDrawing(val look: TemplateLook, val values: TemplateValues) {
     companion object {
-        /** [t] with [own] settings over [lower]'s, on [paper]; a spacing in content px turns into mm at [dpi]. */
         fun of(t: Template, own: TemplateSettings, lower: TemplateSettings?, paper: Rgba, dpi: Int): TemplateDrawing {
             val numbers = HashMap<String, Double>()
             lower?.params?.let(numbers::putAll)
@@ -347,7 +327,6 @@ internal class TemplateDrawing(val look: TemplateLook, val values: TemplateValue
             return TemplateDrawing(TemplateLook.of(own, lower, paper), TemplateValues(numbers, colors))
         }
 
-        /** How [style] draws [e] in the strip: as it shows it ([shownKey]), else as [kept]; over [below]'s if that shows [e]. */
         fun inStrip(e: TemplateCatalog.Entry, style: PageStyle, shownKey: String, kept: TemplateSettings?, below: PageStyle?, paper: Rgba, dpi: Int): TemplateDrawing {
             val own = if (e.key == shownKey) style.settings else kept ?: TemplateSettings()
             val lower = below?.takeIf { (it.template ?: PageTemplates.NONE) == e.key }?.settings
@@ -356,7 +335,6 @@ internal class TemplateDrawing(val look: TemplateLook, val values: TemplateValue
     }
 }
 
-/** Keeps the Styles popup's thumbnails drawn for the open note, again after each close. */
 @Composable
 internal fun PrewarmTemplateThumbs(editor: Editor, popupOpen: Boolean) {
     val defaultPaper = LocalPalette.current.paper
@@ -382,5 +360,4 @@ internal fun PrewarmTemplateThumbs(editor: Editor, popupOpen: Boolean) {
     }
 }
 
-/** Lets a just-opened note draw its first pages before thumbnails take the CPU. */
 private const val PREWARM_DELAY_MS = 600L

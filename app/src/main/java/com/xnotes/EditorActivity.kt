@@ -129,16 +129,10 @@ import kotlinx.coroutines.launch
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/** Minimum time the Classic icon's launch loader stays up, so its animation is seen even when the session restores at once. */
 private const val MIN_LOADER_MS = 600L
 
-/** How long the maths waits for the font bytes it measures with before going without. */
 private const val MATH_FONT_WAIT_MS = 1500L
 
-
-/** Whether the display has a camera cutout (notch/hole-punch). False below API 29, which has no
- *  cutout API; such devices fall back to fullscreen by default. Also false for a context with no
- *  display of its own, which cannot answer the question. */
 internal fun deviceHasDisplayCutout(context: Context): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
     val display = runCatching {
@@ -149,7 +143,6 @@ internal fun deviceHasDisplayCutout(context: Context): Boolean {
     return display?.cutout != null
 }
 
-/** The whole screen's shorter side in dp, the same in any orientation, window or split; 0 if unknown. */
 internal fun deviceShortSideDp(context: Context): Double {
     val metrics = runCatching {
         DisplayMetrics().also {
@@ -160,14 +153,12 @@ internal fun deviceShortSideDp(context: Context): Double {
     return minOf(metrics.widthPixels, metrics.heightPixels) / metrics.density.toDouble()
 }
 
-/** The standard touch action an old One UI S-Pen-button code stands in for, or -1 for anything else. */
 private fun standardPenAction(action: Int): Int = when (action) {
     211 -> MotionEvent.ACTION_DOWN
     212 -> MotionEvent.ACTION_UP
     213 -> MotionEvent.ACTION_MOVE
     else -> -1
 }
-
 
 class EditorActivity : ComponentActivity() {
 
@@ -180,7 +171,6 @@ class EditorActivity : ComponentActivity() {
     private data class NativeKeyOwner(val receiver:Editor,val token:Any,val legacy:Boolean)
     private val nativeKeyOwners = mutableMapOf<NativeKey, NativeKeyOwner>()
 
-    /** Captured before pair commit; only this preparation's real input owners may hand off. */
     internal fun prepareNativeKeyHandoffs(handoffs:List<Pair<Editor,Editor>>):()->Unit {
         data class Transfer(val from:Editor,val fromToken:Any,val to:Editor,val toToken:Any)
         val transfers=handoffs.map {(from,to)->Transfer(from,from.penInputOwnerToken,to,to.penInputOwnerToken)}
@@ -463,7 +453,6 @@ class EditorActivity : ComponentActivity() {
         }
     }
 
-    /** The status and navigation bars in the theme's desk colour, which Android 15 and later already show behind them. */
     private fun tintSystemBars(color: Int, light: Boolean) {
         @Suppress("DEPRECATION")
         window.statusBarColor = color
@@ -566,7 +555,6 @@ private fun EditorScreen(
         }
     }
     LaunchedEffect(documentsNow) { if (mainMenu && parkedDocuments!=null && parkedDocuments != documentsNow) mainMenu = false }
-
 
     // A finished PDF render awaiting a SAF "Save as" destination (open-note / file / pages export).
     var pendingExportTemp by remember { mutableStateOf<java.io.File?>(null) }
@@ -850,7 +838,6 @@ private fun EditorScreen(
         }
     }
 
-    /** Open the "Save as" picker for [target], remembering which pane its result belongs to. */
     fun requestSaveAs(target:Editor,afterSave:(()->Unit)?,onStopped:(NativeActionStop)->Unit,stillCurrent:()->Boolean) {
         if(createPicker.busy) {editor.message=context.getString(R.string.native_save_picker_busy);onStopped(NativeActionStop.FAILED);return}
         val capture=NativeSavePickerCapture(target)
@@ -904,7 +891,6 @@ private fun EditorScreen(
     fun guarded(target:Editor=editor.active,onDiscard:(Editor.OpenDiscard)->Unit={},onStopped:(NativeActionStop)->Unit={},action:()->Unit)=
         guardOne(target,onDiscard,onStopped,null,{true},action)
 
-    /** Run [action] once every open pane has settled its unsaved changes, prompting one at a time. */
     fun guardedAll(onStopped: (NativeActionStop) -> Unit = {}, action: (Set<Editor.OpenDiscard>) -> Unit) {
         editor.openPanes.filter { !it.canvasOpen }.forEach { it.commitText(); it.flowText.endSession() }
         val panes = editor.openPanes.map { it.documentOwner }.distinct()
@@ -918,7 +904,6 @@ private fun EditorScreen(
         step(0)
     }
 
-    /** Pair preparation calls this only after both first reads, and excludes retained owners. */
     suspend fun guardPairOwners(owners:List<Editor>,tag:Any,current:()->Boolean):Set<Editor.OpenDiscard>? =
         kotlinx.coroutines.suspendCancellableCoroutine {waiter->
             val discards=mutableSetOf<Editor.OpenDiscard>()
@@ -1060,18 +1045,10 @@ private fun EditorScreen(
         }
     }
 
-    /**
-     * The kind of the stored document at [uriStr], read from its file name, falling back to a note
-     * for anything unrecognizable. Every place that has to name a copy of that file goes through
-     * here: spelling an extension at the call site is how an `.xcanvas` ended up shared as `.xnote`.
-     */
     fun kindOf(uriStr: String): com.xnotes.core.util.DocumentKind =
         com.xnotes.core.util.DocumentKind.ofName(displayNameOf(resolver, Uri.parse(uriStr)).orEmpty())
             ?: com.xnotes.core.util.DocumentKind.NOTE
 
-    /** Read the file at [uriStr] into [target]. The extension picks the surface: the two document
-     *  types share the explorer but not much else. Reads off-thread behind the "Opening note…"
-     *  spinner so a big embedded PDF doesn't freeze the UI. */
     suspend fun openInto(requested: Editor, uriStr: String): Editor? {
         if (com.xnotes.core.util.DocumentKind.ofName(displayNameOf(resolver, Uri.parse(uriStr)).orEmpty()) == com.xnotes.core.util.DocumentKind.MIND_MAP) {
             editor.message = resources.getString(R.string.legacy_map_unsupported)
@@ -1162,18 +1139,12 @@ private fun EditorScreen(
         }
     }
 
-    /** Closes [pane] outright, asking about unsaved edits: the other pane of a split fills the window, a lone one goes Home. */
     fun closeTabPane(pane: Editor, onStopped: (NativeActionStop) -> Unit = {}) {
         if (editor.openPanes.any { it.stylusInContact }) { onStopped(NativeActionStop.CHANGED); return }
         val close = { editor.closePane(pane); homeFocus = paneHomes.keys.firstOrNull() }
         if (pane.isSharedView) close() else guarded(pane, onStopped = onStopped) { close() }
     }
 
-    /**
-     * Leaves the split from [keep]: it fills the window and the other side lets its file go, asked
-     * about unsaved edits first; with tabs that file's tab stays on the strip. A file list on the
-     * other side just closes.
-     */
     fun exitSplit(keep: Editor) {
         val other = (if (keep === editor) editor.secondary else editor) ?: return
         if (other.pane in paneHomes) closePaneHome(other) else closeTabPane(other)
@@ -1251,11 +1222,6 @@ private fun EditorScreen(
         }
     }
 
-    /**
-     * A pair with a canvas in it, which the note-pair open does not take: the first file opens in the
-     * first pane and the second beside it, each the way a pane's file list opens one, unsaved edits
-     * asked about first. A failure leaves whatever did open.
-     */
     fun openPairOneByOne(firstUri: String, secondUri: String) {
         if (editor.openPanes.any { it.stylusInContact }) return
         guardedAll {
@@ -1270,7 +1236,6 @@ private fun EditorScreen(
         }
     }
 
-    /** Open two picked files together, one per pane, and start the split focused on the first. */
     fun openSplit(firstUri: String, secondUri: String,firstName:String?=null,secondName:String?=null) {
         val names=listOf(firstName ?: displayNameOf(resolver,Uri.parse(firstUri)),
             secondName ?: displayNameOf(resolver,Uri.parse(secondUri)))
@@ -1308,7 +1273,6 @@ private fun EditorScreen(
         if (!launched) editor.message = context.getString(R.string.native_save_picker_busy)
     }
 
-    /** What the export dialog counts for the stored document at [uriStr]: a note's pages, a canvas's items. */
     fun countingOf(uriStr: String): String = ExportProgress.countingFor(kindOf(uriStr))
 
     // Render a PDF off the main thread into a temp file behind a cancellable progress dialog;
@@ -1696,7 +1660,6 @@ private fun EditorScreen(
                 onOpenBackstage = { pane ->
                     closeEditorPane(pane)
                 },
-                // With tabs a pane's ✕ closes its file and its tab; without, it shows the pane's file list.
                 onClosePane = { pane ->
                     if (editor.tabs.enabled) editor.tabs.closePane(pane) else closeEditorPane(pane)
                 },
@@ -1788,7 +1751,6 @@ private fun EditorScreen(
                     insertPdfLauncher.launch(arrayOf("application/pdf"))
                 },
             )
-            // The tabs open and close files the way Home and a pane's ✕ do, and follow what the panes show.
             SideEffect {
                 editor.tabs.host = object : com.xnotes.ui.OpenTabs.Host {
                     override fun openOnly(uri: String) = guardedAll(onStopped = { editor.tabs.closeStopped() }) { discarded -> openTreeFile(uri, discarded) }
@@ -2008,37 +1970,21 @@ private fun EditorScreen(
         .map { it.visibleDocumentId.ifBlank { it.visibleDocumentUri ?: if (it.canvasOpen) it.infinite.document.title else it.state.document.title } }.toSet())
 }
 
-
-/** A picked image on its way into [editor], at [at] when a long-press chose the spot. */
 private class PendingInsert(val editor: Editor, val at: com.xnotes.core.geometry.Pt?)
 
-/** Side-panel pages of [editor] waiting on a SAF "Save as" destination. */
 private class PendingPages(val editor: Editor, val pages: List<Int>)
 
-/** A side-panel "Insert PDF" waiting on the picker: the pane, and the page its pages go after. */
 private class PendingPdfInsert(val editor: Editor, val after: Int)
 
-/** Explorer picks waiting on the file their PDFs go to; [onStarted] runs once one is chosen. */
 private class PendingPdfs(val picked: List<com.xnotes.ui.BrowseEntry>, val onStarted: () -> Unit)
 
-/**
- * A running PDF export's progress: [done] of [total], and what those are. [counting] exists because
- * a canvas has no pages to count — it exports as one, and reports the items it is drawing instead —
- * so the dialog cannot assume the unit. `total < 0` marks the final write phase, where [done] is a
- * 0..1000 permille of the output bytes.
- */
 private class ExportProgress(val done: Int, val total: Int, val counting: String) {
     companion object {
-        /** What a document of [kind] counts on its way out. */
         fun countingFor(kind: com.xnotes.core.util.DocumentKind): String =
             if (kind == com.xnotes.core.util.DocumentKind.CANVAS) "item" else "page"
     }
 }
 
-/**
- * A tap here, or any pen stroke, lets the side panel's page selection go; a finger that scrolls or
- * pinches keeps it. Watched on the way in and never consumed, so whatever is under it still acts.
- */
 private fun Modifier.endsPageSelection(editor: Editor): Modifier = pointerInput(editor) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -2060,34 +2006,23 @@ private fun Modifier.endsPageSelection(editor: Editor): Modifier = pointerInput(
     }
 }
 
-/**
- * What a pane can ask the screen around it to do: open a SAF picker, run an export, or change the
- * window. Each callback takes the pane it is acting for, because in a split there are two of them
- * and a picker's result has to come back to the one that opened it.
- */
 internal class PaneActions(
     val fullscreen: Boolean,
     val onToggleFullscreen: () -> Unit,
     val onMainMenu: () -> Unit,
-    /** Leave for the backstage, closing every open pane. */
     val onOpenBackstage: (Editor) -> Unit,
-    /** Close just this pane, leaving the other one to fill the window. */
     val onClosePane: (Editor) -> Unit,
-    /** Leave the split from this pane: it fills the window and the other side's file is let go. */
     val onExitSplit: (Editor) -> Unit,
     val onSplitDocument: (Editor) -> Unit,
     val onInsertImage: (Editor, com.xnotes.core.geometry.Pt?) -> Unit,
     val onInsertCanvasImage: (Editor, com.xnotes.core.geometry.Pt?) -> Unit,
-    /** Take a photo with the camera app and place it like an inserted picture, on the canvas when [Editor.canvasOpen]. */
     val onTakePhoto: (Editor) -> Unit,
     val onAddStickers: () -> Unit,
     val onInsertAudio: (Editor) -> Unit,
     val onRecordAudio: (Editor) -> Unit,
     val onSaveAudio: (Editor, com.xnotes.core.model.AudioItem) -> Unit,
     val onShareAudio: (Editor, com.xnotes.core.model.AudioItem) -> Unit,
-    /** Hand a PNG the pane rendered (a selection or a capture) to the share sheet. */
     val onShareImage: (java.io.File) -> Unit,
-    /** Open a stored note in [Editor]'s pane, as a tap on it in the explorer would. */
     val onOpenFile: (Editor, String) -> Unit,
     val onImportTemplate: () -> Unit,
     val onTemplateFromImage: (com.xnotes.core.template.TemplateKind) -> Unit,
@@ -2097,13 +2032,11 @@ internal class PaneActions(
     val onInsertPdf: (Editor, Int) -> Unit,
 )
 
-/** A recording's file name when it leaves the app: its name, made safe for any folder, and its format. */
 private fun audioFileName(item: com.xnotes.core.model.AudioItem): String {
     val stem = item.name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ").trim().ifEmpty { "recording" }.take(96)
     return "$stem.${item.audio.ext}"
 }
 
-/** The type another app is told a recording's file is. */
 private fun audioMime(ext: String): String = when (ext.lowercase()) {
     "m4a", "mp4" -> "audio/mp4"
     "aac" -> "audio/aac"
@@ -2118,44 +2051,20 @@ private fun audioMime(ext: String): String = when (ext.lowercase()) {
     else -> "audio/*"
 }
 
-/** Neither pane of a split may be squeezed below this share of the split axis. */
 private const val MIN_PANE_RATIO = 0.18f
 
-/** How wide the divider is to a finger. Mostly empty around the line, so it is easy to catch. */
 private val DIVIDER = 32.dp
 
-/** The line drawn down the middle of the divider, the same weight as a pane's focus line. */
 private val DIVIDER_LINE = 2.dp
 
-/** The hairline along the top of each split pane, in the accent over the focused one. */
 private val FOCUS_LINE = 2.dp
 
-/**
- * Makes the open panes opaque to touch. Compose stops hit-testing lower siblings once a higher one
- * is hit, so this node — hit anywhere over the panes — keeps a tap that no child handled from
- * reaching the backstage composed underneath. It never consumes, so children still see every event.
- */
 private val SwallowTouches = Modifier.pointerInput(Unit) {
     awaitPointerEventScope {
         while (true) awaitPointerEvent(PointerEventPass.Initial)
     }
 }
 
-/**
- * Lays the open panes over the backstage. Both open is a split: side by side in landscape, stacked
- * in portrait, with a draggable divider between them. One open is that pane full-screen, and none
- * leaves the backstage showing.
- *
- * The panes are placed by offset and size inside one Box rather than by a Row that becomes a Column,
- * so normal layout changes retain each logical pane's host. A pane switching between its file home
- * and its editor, a change of document kind in a pane, and the main-menu round trip still dispose
- * and remount the native View, so the `surfacesForAttach()` replacement stays required. Surface/EGL
- * recreation is still managed by Android; keeping the View attached does not guarantee that its
- * GPU context survives.
- *
- * Side by side, the panes share one bar along the window's edge, holding the focused pane's tools;
- * stacked, each pane keeps a bar of its own.
- */
 @Composable
 internal fun SplitHost(editor: Editor, actions: PaneActions, homes: Set<com.xnotes.ui.Pane>, onDocumentFocus: () -> Unit,
     nativeFocusGeneration:Long=0, home: @Composable (Editor) -> Unit) {
@@ -2207,13 +2116,11 @@ internal fun SplitHost(editor: Editor, actions: PaneActions, homes: Set<com.xnot
         val firstExtent = if (split) full * ratio else full
         val secondExtent = if (split) full - firstExtent else full
 
-        /** Sizes a pane to [extent] along the split axis and the whole window across it. */
         fun paneSize(extent: Dp) = Modifier.size(
             if (sideBySide) extent else fullW,
             if (sideBySide) fullH else extent,
         )
 
-        /** Offsets a pane [along] the split axis from the top-left of the editor area. */
         fun paneOffset(along: Dp) = Modifier.offset(
             x = if (sideBySide) along else 0.dp,
             y = if (sideBySide) 0.dp else along,
@@ -2369,15 +2276,6 @@ private fun androidx.compose.foundation.layout.ColumnScope.PaneToolbarAround(
     ToolbarAround(bar, onCover, showToolbar = show, onPlace = onPlace, strip = strip, reading = reading, islands = islands, hidden = hidden, content = content)
 }
 
-/**
- * One pane: its toolbar over its canvas, with the menus and overlays that belong to that document.
- * A paged note and an infinite canvas get different chrome, since the paged toolbar is mostly pages,
- * viewing modes and text, none of which mean anything on a canvas.
- *
- * [app] is the primary editor, which owns the split; [editor] is this pane's own. Touching anywhere
- * in the pane gives it the focus, so the keyboard and the file actions follow the pen. Without
- * [ownBar], the split draws the focused pane's bar across both panes.
- */
 @Composable
 private fun EditorPane(
     editor: Editor,
@@ -2600,12 +2498,6 @@ private fun EditorPane(
     }
 }
 
-/**
- * The handle over the seam between two split panes. Dragging it moves the boundary along the split
- * axis, keeping both panes at least [MIN_PANE_RATIO] of it; double-tapping puts it back in the
- * middle. Only the line is painted — the margin either side of it is what the finger catches, and it
- * stays transparent so the panes it lies over show through.
- */
 @Composable
 private fun SplitDivider(
     sideBySide: Boolean,
@@ -2676,20 +2568,9 @@ private fun SplitDivider(
     }
 }
 
-/**
- * Hands a reused View back to [AndroidView]. A pane's canvas can move to a fresh composition node
- * when the split opens or closes, and the new node parents the view itself, so it has to leave the
- * old parent first rather than throw.
- */
 private fun <T : android.view.View> detached(view: T): T =
     view.also { (it.parent as? android.view.ViewGroup)?.removeView(it) }
 
-/**
- * "Exporting to PDF…" dialog shown while a (possibly large) note is flattened to a PDF off the main
- * thread. An animated spinner runs through the preparing/page phases (where there's no meaningful
- * percentage), then a determinate ring fills 0→100% during the final write. Dismissing it (Cancel,
- * back, or tapping outside) aborts the export via [onCancel].
- */
 @Composable
 private fun PdfExportDialog(done: Int, total: Int, counting: String, onCancel: () -> Unit) {
     // Only the final PDF write has a meaningful, moving percentage (reported as byte progress with
@@ -2712,39 +2593,19 @@ private fun PdfExportDialog(done: Int, total: Int, counting: String, onCancel: (
     )
 }
 
-/**
- * Indeterminate spinner dialog: a turning ring, a [title], a "This may take a moment." line, and a
- * Cancel button. Shared by the "Importing…" (PDF/note copy) and "Opening note…" (off-thread read)
- * flows, neither of which has a meaningful percentage. Dismissing it (Cancel, back, or tapping
- * outside) calls [onCancel].
- */
 @Composable
 private fun SpinnerDialog(title: String, onCancel: () -> Unit) {
     com.xnotes.ui.ProgressDialog(title, stringResource(R.string.may_take_moment), onCancel = onCancel)
 }
 
-/**
- * Non-cancelable "Saving your notes…" dialog shown while a dirty note is flushed off the main thread
- * on close or pause, so quitting a large note shows progress instead of a frozen (ANR) screen.
- */
 @Composable
 private fun SavingDialog() {
     com.xnotes.ui.ProgressDialog(stringResource(R.string.saving_notes), stringResource(R.string.may_take_moment), onCancel = null)
 }
 
-/**
- * Indeterminate "Importing PDF…"/"Importing note…" dialog shown while a picked PDF (or `.xnote`) is
- * streamed into a new note off the main thread. Import has no natural page-by-page progress — the
- * cost is copying the (possibly large) source bytes — so it shows an animated spinner.
- */
 @Composable
 private fun PdfImportDialog(label: Int, onCancel: () -> Unit) = SpinnerDialog(stringResource(label), onCancel)
 
-/**
- * Determinate "Importing PDFs…" dialog for a multi-file import: a ring filled by files finished plus
- * a running "%d of %d imported" line, so the count stays visible for the whole batch. Cancel stops
- * after the file in flight and keeps the ones already imported.
- */
 @Composable
 private fun PdfImportBatchDialog(done: Int, total: Int, onCancel: () -> Unit) {
     com.xnotes.ui.ProgressDialog(
@@ -2756,10 +2617,6 @@ private fun PdfImportBatchDialog(done: Int, total: Int, onCancel: () -> Unit) {
     )
 }
 
-/**
- * Progress of an export of explorer picks. It keeps the screen on, since a sleeping device stalls a
- * long batch, and ignores taps beside it, so a stray one can't throw the export away.
- */
 @Composable
 private fun PdfBatchExportDialog(p: com.xnotes.platform.PdfBatch.Progress, onCancel: () -> Unit) {
     val canvas = com.xnotes.core.util.DocumentKind.ofName(p.name) == com.xnotes.core.util.DocumentKind.CANVAS
@@ -2780,11 +2637,9 @@ private fun PdfBatchExportDialog(p: com.xnotes.platform.PdfBatch.Progress, onCan
     )
 }
 
-/** The types "Open with" and Share hand over for markdown, and its usual extensions. */
 private val MARKDOWN_TYPES = setOf("text/markdown", "text/x-markdown")
 private val MARKDOWN_EXTENSIONS = setOf("md", "markdown")
 
-/** What the import filters take: a PDF becomes a note on its pages, markdown a note of its text. */
 private const val DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 private val IMPORT_TYPES = MARKDOWN_TYPES + "application/pdf" + DOCX_TYPE
 

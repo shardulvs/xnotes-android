@@ -15,7 +15,6 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/** The renderer runs without app permissions. Only the staged input and blank output cross Binder. */
 class DocxService : Service() {
     private external fun convert(input: Int, output: Int): Boolean
 
@@ -37,7 +36,6 @@ class DocxService : Service() {
     }).binder
 }
 
-/** Called on the import IO worker. Unbinding also releases a stalled or cancelled isolated process. */
 internal fun renderDocx(context: Context, source: File, pdf: File, cancelled: () -> Boolean): Boolean {
     val done = CountDownLatch(1)
     var success = false

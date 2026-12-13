@@ -7,14 +7,8 @@ import android.media.MediaMuxer
 import java.io.File
 import java.nio.ByteBuffer
 
-/**
- * A finished recording's ADTS frames moved into an .m4a, the same AAC untouched: the container
- * gives it an exact length and a seek index, and it plays everywhere. A copy, not an encode, so an
- * hour takes a moment.
- */
 object AudioRemux {
 
-    /** Write [adts] as an .m4a at [out]; false (and [out] gone) when it cannot. */
     fun toM4a(adts: File, out: File): Boolean {
         val extractor = MediaExtractor()
         var muxer: MediaMuxer? = null

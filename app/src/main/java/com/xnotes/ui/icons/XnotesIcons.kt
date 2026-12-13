@@ -8,24 +8,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 
-/**
- * The line-icon set (spec 11 §3), built as Compose [ImageVector]s straight from
- * the reference SVG path bodies (Feather/Lucide). Each is a 24x24 viewBox, 2px
- * round-capped stroke, no fill; the stroke colour is a placeholder recoloured by
- * the `Icon` tint at use. The fit glyphs alone are 28 wide ([wide]).
- *
- * [icon] joins its path strings into one path before parsing, so every string after
- * the first must open with an ABSOLUTE moveto. A relative "m" there starts from the
- * previous subpath's current point, not the origin, and the stroke lands off-canvas.
- */
 object XnotesIcons {
 
     private fun icon(vararg pathData: String): ImageVector = build(24f, pathData)
 
-    /** An [icon] filled in as well as outlined, for a mark that is on. */
     private fun solid(vararg pathData: String): ImageVector = build(24f, pathData, filled = true)
 
-    /** An icon 28 across: room for an arrow between two walls at the set's stroke. */
     private fun wide(vararg pathData: String): ImageVector = build(28f, pathData)
 
     private fun build(width: Float, pathData: Array<out String>, filled: Boolean = false): ImageVector {
@@ -252,8 +240,6 @@ object XnotesIcons {
     val copy = icon(roundRect(8.0, 8.0, 14.0, 14.0, 2.0), COPY_BACK_SHEET)
     val cut = icon(circle(6.0, 6.0, 3.0), circle(6.0, 18.0, 3.0), "M20 4 8.12 15.88", "M14.47 14.48 20 20", "M8.12 8.12 12 12")
     val duplicate = icon(roundRect(8.0, 8.0, 14.0, 14.0, 2.0), COPY_BACK_SHEET, "M15 12v6", "M12 15h6")
-    /** Bring to front: a stack of plates seen in three-quarter view. The stack is the z-order
-     *  itself and the top plate is where the selection is going, with no arrow over it. */
     val front = icon(
         "M12 2.5 22 7.5 12 12.5 2 7.5Z",
         "M22 12.5 12 17.5 2 12.5",
@@ -272,7 +258,6 @@ object XnotesIcons {
         "M5.17 11.75l-1.71 1.71a5.004 5.004 0 0 0 .12 7.07 5.006 5.006 0 0 0 6.95 0l1.71-1.71",
         "M8 2v3", "M2 8h3", "M16 19v3", "M19 16h3",
     )
-    /** Two panes with a divider down the middle: opening a pair of files side by side. */
     val split = icon(rect(3.0, 3.0, 18.0, 18.0), "M12 3v18")
 
     // The tab menu: close every other tab, close those to the right, part a split pair, swap its sides.
@@ -291,7 +276,6 @@ object XnotesIcons {
     // "Save as" / save-to-device uses the download glyph (a tray with a down arrow) so it reads
     // distinctly from Share's up-and-out arrow; same picture as importDoc, named for the action.
     val download = importDoc
-    /** Books on a shelf: the Zotero library. */
     val library = icon("m16 6 4 14", "M12 6v14", "M8 8v12", "M4 4v16")
     val sliders = icon("M4 21v-7", "M4 10V3", "M12 21v-9", "M12 8V3", "M20 21v-5", "M20 12V3", "M1 14h6", "M9 8h6", "M17 16h6")
     // Page margins: the sheet, with L brackets marking where the content area starts on each edge.
@@ -303,30 +287,22 @@ object XnotesIcons {
     val home = icon("M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z", "M9 22V12h6v10")
     val share = icon("M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8", "M16 6l-4-4-4 4", "M12 2v13")
     val check = icon("M20 6 9 17l-5-5")
-    /** A page with an arrow leaving it: pages taken out into a note of their own. */
     val extract = icon(
         "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7", "M14 3v4a1 1 0 0 0 1 1h4", "M14 3l5 5v4",
         "M15 18h7", "M19 15l3 3-3 3",
     )
-    /** Two corner brackets crossing: cutting a picture down. */
     val crop = icon("M6 2v14a2 2 0 0 0 2 2h14", "M18 22V8a2 2 0 0 0-2-2H2")
-    /** A sheet standing and the same sheet lying down: a page's size and which way round it is. */
     val pageSize = icon(roundRect(6.0, 2.0, 12.0, 20.0, 2.0), roundRect(2.0, 6.0, 20.0, 12.0, 2.0))
-    /** A quarter turn clockwise. */
     val rotateRight = icon("M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8", "M21 3v5h-5")
-    /** A quarter turn anticlockwise. */
     val rotateLeft = icon("M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5")
-    /** A half turn: two arrows chasing each other round. */
     val rotateHalf = icon(
         "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", "M21 3v5h-5",
         "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", "M8 16H3v5",
     )
-    /** Six dots in two columns: a handle to drag a row by. */
     val grip = icon(
         circle(9.0, 5.0, 1.0), circle(9.0, 12.0, 1.0), circle(9.0, 19.0, 1.0),
         circle(15.0, 5.0, 1.0), circle(15.0, 12.0, 1.0), circle(15.0, 19.0, 1.0),
     )
-    /** Two ticks: select every one. */
     val selectAll = icon("M18 6 7 17l-5-5", "M22 10l-7.5 7.5L13 16")
     val arrowUp = icon("M12 19V5", "M5 12l7-7 7 7")
     val arrowDown = icon("M12 5v14", "M19 12l-7 7-7-7")
@@ -349,7 +325,6 @@ object XnotesIcons {
         roundRect(3.0, 3.0, 7.0, 7.0, 1.0), roundRect(14.0, 3.0, 7.0, 7.0, 1.0),
         roundRect(14.0, 14.0, 7.0, 7.0, 1.0), roundRect(3.0, 14.0, 7.0, 7.0, 1.0),
     )
-    /** Two whole pages standing on a shelf. */
     val gallery = icon(roundRect(3.0, 3.0, 8.0, 14.0, 1.0), roundRect(13.0, 3.0, 8.0, 14.0, 1.0), "M2 21h20")
     val list = icon("M8 6h13", "M8 12h13", "M8 18h13", "M3 6h.01", "M3 12h.01", "M3 18h.01")
     val columns = icon(roundRect(3.0, 3.0, 18.0, 18.0, 2.0), "M9 3v18", "M15 3v18")
@@ -389,18 +364,15 @@ object XnotesIcons {
         "M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.83-.44-1.12-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.55-2.5 5.55-5.55C21.97 6.01 17.46 2 12 2Z",
         circle(13.5, 6.5, 0.5), circle(17.5, 10.5, 0.5), circle(8.5, 7.5, 0.5), circle(6.5, 12.5, 0.5),
     )
-    /** A stack of pages, for a note's page count. */
     val pages = icon(
         "M20 7h-3a2 2 0 0 1-2-2V2",
         "M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z",
         "M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8",
     )
-    /** A document with lines of text: a note that annotates a PDF. */
     val pdf = icon(
         "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z", "M14 2v4a2 2 0 0 0 2 2h4",
         "M10 9H8", "M16 13H8", "M16 17H8",
     )
-    /** The top of a page with "PDF" lettered beneath it: exporting to PDF. */
     val pdfFile = icon(
         "M4 11V4a2 2 0 0 1 2-2h9l5 5v4", "M14 2v4a2 2 0 0 0 2 2h4",
         "M4.5 21v-6h1.5a1.5 1.5 0 0 1 0 3h-1.5",

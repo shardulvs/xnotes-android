@@ -20,7 +20,6 @@ class HeadTest {
     @Test fun theOpenHeadIsTodaysChevron() {
         val head = Head.OPEN.paths(Pt(100.0, 0.0), Pt(1.0, 0.0), 4.0).single()
         assertEquals(PathRole.HEAD, head.role)
-        // The tip half a width past the end, the barbs 14 back and 7 out (3.5 widths long).
         assertEquals(listOf(Pt(88.0, 7.0), Pt(102.0, 0.0), Pt(88.0, -7.0)), pts(head.contours.single()))
     }
 

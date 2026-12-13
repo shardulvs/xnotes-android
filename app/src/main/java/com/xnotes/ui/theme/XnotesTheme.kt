@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.Color
 import com.xnotes.core.model.Rgba
 import com.xnotes.settings.CornerStyle
 
-/** Convert a core [Rgba] to a Compose [Color]. */
 fun Rgba.toComposeColor(): Color = Color(r, g, b, a)
 
 val LocalPalette = staticCompositionLocalOf { Palette.DEFAULT }

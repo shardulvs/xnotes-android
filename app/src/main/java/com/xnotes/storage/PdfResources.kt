@@ -8,7 +8,6 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
-/** One immutable PDF object per digest; notes and chats address the same private persistent object. */
 class PdfResources internal constructor(private val context: Context,val registry:DocumentRegistry) {
     internal class Unavailable(cause:Throwable?=null):IllegalStateException(StorageText.t(StorageMsg.PDF_RESOURCE_CORRUPT),cause)
     val directory = File(context.noBackupFilesDir, "ai-pdfs").apply { check(isDirectory || mkdirs()) }
@@ -38,7 +37,6 @@ class PdfResources internal constructor(private val context: Context,val registr
             register(dest,name); dest
         } finally { temp.delete() }
     }
-    /** Re-attach a missing or damaged original: only bytes whose SHA-256 is [id] are kept, so a different PDF never lands under a note. */
     fun restore(input: InputStream, id: String, name: String): File = synchronized(gate) {
         require(id.matches(Regex("[a-f0-9]{64}"))) { StorageText.t(StorageMsg.PDF_RESOURCE_CORRUPT) }
         val temp = File.createTempFile("resource-", ".tmp",directory)
@@ -81,7 +79,6 @@ class PdfResources internal constructor(private val context: Context,val registr
         if (registry.referenceIds(owner) != ids) registry.references(owner,ids)
     }
     fun references(owner: String): Set<String> = registry.referenceIds(owner)
-    /** Validate and acquire under the collection gate; there is no resolve-to-lease GC gap. */
     internal fun holdResolved(ids:Set<String>,checkActive:()->Unit={}):AutoCloseable = synchronized(gate) {
         checkActive();ids.forEach {resolveChecked(it,checkActive)};checkActive()
         hold(ids)

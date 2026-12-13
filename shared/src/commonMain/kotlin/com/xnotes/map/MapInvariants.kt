@@ -1,8 +1,6 @@
 package com.xnotes.map
 
-/** Checks the invariants documented on [MapState]. */
 object MapInvariants {
-    /** Human-readable descriptions of every violated invariant; empty when the state is valid. */
     fun check(state: MapState): List<String> = buildList {
         val roots = state.roots.toSet()
         if (roots.size != state.roots.size) add("Duplicate entries in roots")

@@ -5,10 +5,8 @@ import java.util.concurrent.PriorityBlockingQueue
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
-/** How urgent a PDFium job is, most urgent first. */
 enum class PdfPriority { INTERACTIVE, VISIBLE_RENDER, BG_REPAIR, SHARP, THUMBNAIL, SEARCH, WARM }
 
-/** Cancels the PDFium jobs it is given: a queued one never runs and its waiter returns at once. */
 class CancelToken {
     @Volatile var isCancelled = false
         private set
@@ -24,7 +22,6 @@ class CancelToken {
         run?.forEach { it.run() }
     }
 
-    /** Adds [hook] to run on [cancel]; false, adding nothing, when already cancelled. */
     internal fun addHook(hook: Runnable): Boolean = synchronized(this) {
         if (!isCancelled) (hooks ?: ArrayList<Runnable>(2).also { hooks = it }).add(hook)
         !isCancelled
@@ -35,7 +32,6 @@ class CancelToken {
     }
 }
 
-/** A job queued on a [PdfiumThread]. */
 class PdfiumTask<T> internal constructor(
     private val priority: PdfPriority,
     private val seq: Long,
@@ -84,7 +80,6 @@ class PdfiumTask<T> internal constructor(
         for (t in tokens) t.removeHook(cancelHook)
     }
 
-    /** Waits for the job; null when it was cancelled first. Rethrows what the job threw. */
     fun await(): T? {
         try {
             done.await()
@@ -97,7 +92,6 @@ class PdfiumTask<T> internal constructor(
         return result
     }
 
-    /** Cleanup must finish even if its waiter was interrupted; unlike [await], this never cancels a queued job. */
     internal fun awaitUninterruptibly(): T? {
         var interrupted=false
         try {
@@ -117,10 +111,6 @@ class PdfiumTask<T> internal constructor(
     }
 }
 
-/**
- * Runs PDFium jobs one at a time on one thread, the most urgent first. PDFium is not
- * thread-safe, not even across documents, so the whole process shares [shared].
- */
 class PdfiumThread internal constructor(name: String, onStart: () -> Unit = {}) {
     private val queue = PriorityBlockingQueue<PdfiumTask<*>>()
     private val seq = AtomicLong()
@@ -134,18 +124,15 @@ class PdfiumThread internal constructor(name: String, onStart: () -> Unit = {}) 
         start()
     }
 
-    /** Queues [body], which is skipped if any of [tokens] is cancelled before it starts. */
     fun <T> submit(priority: PdfPriority, vararg tokens: CancelToken, body: () -> T): PdfiumTask<T> =
         PdfiumTask(priority, seq.getAndIncrement(), tokens, body, queue).also { it.enqueue() }
 
-    /** Runs [body] on this thread and waits for it; null when cancelled. Runs inline when already here. */
     fun <T> call(priority: PdfPriority, vararg tokens: CancelToken, body: () -> T): T? {
         if (Thread.currentThread() !== thread) return submit(priority, *tokens, body = body).await()
         return if (tokens.any { it.isCancelled }) null else body()
     }
 
     companion object {
-        /** The process's one PDFium thread; it initializes the library before its first job. */
         val shared: PdfiumThread by lazy {
             PdfiumThread("xnotes-pdfium") { if (PdfiumNative.loaded) PdfiumNative.nativeInit() }
         }

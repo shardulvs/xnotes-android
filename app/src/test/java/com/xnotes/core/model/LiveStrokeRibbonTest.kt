@@ -12,12 +12,6 @@ import org.junit.Test
 import kotlin.math.cos
 import kotlin.math.sin
 
-/**
- * [Stroke] hands a live stroke's geometry to a growing [com.xnotes.core.stroke.WetRibbon] and a
- * finished one back to [StrokeEngine]. These pin the seam between them: the ink must not change as
- * a stroke crosses it, and every path that edits samples wholesale must let the ribbon go rather
- * than carry a stale one forward.
- */
 class LiveStrokeRibbonTest {
 
     private fun path(count: Int): List<Sample> = (0 until count).map { i ->
@@ -38,7 +32,6 @@ class LiveStrokeRibbonTest {
         return s
     }
 
-    /** The geometry [StrokeEngine] would build for the same samples and liveness. */
     private fun batch(stroke: Stroke, finished: Boolean) = StrokeEngine.build(
         stroke.samples.toList(),
         stroke.config.baseWidth,
@@ -76,8 +69,6 @@ class LiveStrokeRibbonTest {
     }
 
     @Test fun penUpGoesBackThroughTheEngine() {
-        // The lift-time rules (the nib's tail cap, the calligraphy dot) only exist in the batch
-        // build, so a finished stroke must not still be reading a ribbon.
         for (tool in listOf(Tool.PEN, Tool.CALLIGRAPHY, Tool.SPEED, Tool.DASHED)) {
             assertSameInk(tool, finished = true)
         }
@@ -108,8 +99,6 @@ class LiveStrokeRibbonTest {
         assertNotNull(stroke.wetRibbon)
         stroke.setSamples(path(12))
         assertNull(stroke.wetRibbon)
-        // And the next sample picks a fresh one up over what is already there, rather than leaving
-        // the stroke rebuilding from scratch for the rest of its life.
         stroke.addSample(Sample(200.0, 200.0, 0.5, 500.0))
         assertNotNull(stroke.wetRibbon)
         assertEquals(13, stroke.wetRibbon!!.pointCount)
@@ -124,7 +113,7 @@ class LiveStrokeRibbonTest {
         val samples = path(80)
         val live = draw(Tool.CALLIGRAPHY, samples)
         val settled = draw(Tool.CALLIGRAPHY, samples)
-        settled.releaseGeometry() // banks the ribbon's box, then lets it go
+        settled.releaseGeometry()
         assertNull(settled.wetRibbon)
         assertEquals(live.bounds(), settled.bounds())
     }

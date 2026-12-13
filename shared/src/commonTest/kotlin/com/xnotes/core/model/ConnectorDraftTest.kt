@@ -42,7 +42,6 @@ class ConnectorDraftTest {
         assertSame(b, c.end.target)
         assertEquals(Pt(400.0, 30.0), c.end.at)
         assertSame(b, draft.hot!!.target)
-        // Round the wall, never through it.
         val w = wall.box
         val route = c.route()
         for (i in 1 until route.size) {

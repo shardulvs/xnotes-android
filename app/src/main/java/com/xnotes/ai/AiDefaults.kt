@@ -1,10 +1,5 @@
 package com.xnotes.ai
 
-/**
- * The system prompt a new setup starts with, in the UI language. It is model-facing text, so it lives
- * here rather than in display resources; the user can edit it, clear it, or restore either version.
- * Formulas are asked for as plain text because the answer view renders Markdown but not LaTeX.
- */
 object AiDefaults {
     const val INSTRUCTIONS_ZH = """你是笔记应用里的学习助手。用户会发来笔记、PDF 或画布的截图，并就其中内容提问。
 - 先认清截图中实际可见的内容再回答；看不清、被截断或信息不足时直接说明，不要猜测或编造。
@@ -20,6 +15,5 @@ object AiDefaults {
 - When explaining a problem, give the key idea and common pitfalls. For facts, figures or quotations, state the basis, and say plainly when you are unsure.
 - Answer in the language of the user's question."""
 
-    /** The default for a UI language tag such as "zh", "zh-Hans" or "en". */
     fun instructions(language: String): String = if (language.lowercase().startsWith("zh")) INSTRUCTIONS_ZH else INSTRUCTIONS_EN
 }

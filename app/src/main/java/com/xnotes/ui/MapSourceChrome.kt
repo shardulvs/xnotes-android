@@ -61,11 +61,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
-/**
- * The selected node's sources: each with where it stands now (file and page as they are, or why
- * it cannot be opened), opened by a tap, removed by its trash button; and "Paste link" for a
- * link copied from a page menu.
- */
 @Composable
 internal fun MapSourcesPanel(editor: InfiniteEditor, node: IntRect, bar: IntRect, onDismiss: () -> Unit) {
     val gap = with(LocalDensity.current) { Space.s12.roundToPx() }
@@ -89,11 +84,6 @@ internal fun MapSourcesPanel(editor: InfiniteEditor, node: IntRect, bar: IntRect
     }
 }
 
-/**
- * Where the sources panel of [panel] size goes: right of [node], else left of it, else below the
- * node and its [bar], else above them; each kept inside [window] and clear of both. When nothing
- * fits clear (a tiny window), it takes the right side clamped into the window.
- */
 internal fun sourcesPanelPlacement(node: IntRect, bar: IntRect, panel: IntSize, window: IntSize, gap: Int): IntOffset {
     val both = IntRect(
         minOf(node.left, bar.left), minOf(node.top, bar.top), maxOf(node.right, bar.right), maxOf(node.bottom, bar.bottom),
@@ -177,7 +167,6 @@ private fun MapSourcesBody(editor: InfiniteEditor, onDismiss: () -> Unit) {
     }
 }
 
-/** A source's first line: the file and page as they are now when known, else the label kept when it was linked. */
 @Composable
 private fun sourceTitle(ref: SourceRef, status: SourceStatus?): String = when (status) {
     is SourceStatus.Ready -> status.pageNumber?.let { stringResource(R.string.map2_source_page, status.name, it) } ?: status.name
@@ -185,7 +174,6 @@ private fun sourceTitle(ref: SourceRef, status: SourceStatus?): String = when (s
     else -> ref.label.ifBlank { "?" }
 }
 
-/** Why a source cannot be opened; null when it can, or while it is being checked. */
 internal fun sourceProblem(status: SourceStatus?): Int? = when (status) {
     null -> R.string.map2_source_checking
     is SourceStatus.Ready -> null
@@ -195,10 +183,6 @@ internal fun sourceProblem(status: SourceStatus?): Int? = when (status) {
     SourceStatus.WrongKind -> R.string.map2_source_wrong_kind
 }
 
-/**
- * "Copy page link" for page [index] of the open note: copies at once when the page can be linked;
- * for a note without page ids, asks first and enables them (the note reloads), then copies.
- */
 @Composable
 internal fun CopyPageLinkFlow(editor: Editor, index: Int, onDone: () -> Unit) {
     val context = LocalContext.current
@@ -213,7 +197,6 @@ internal fun CopyPageLinkFlow(editor: Editor, index: Int, onDone: () -> Unit) {
     fun page(): Page? = editor.state.document.pages.getOrNull(index)
     fun offer(): PageLinkOffer? = page()?.let { SourceLinks.forPage(editor.state.document, it) { UUID.randomUUID().toString() } }
     fun say(id: Int) { editor.message = context.getString(id) }
-    /** Act on an offer; true when the flow is finished. */
     fun settle(o: PageLinkOffer?): Boolean {
         when (o) {
             is PageLinkOffer.Ready -> say(

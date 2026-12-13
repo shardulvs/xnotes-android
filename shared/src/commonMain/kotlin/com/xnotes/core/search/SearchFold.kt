@@ -3,24 +3,14 @@ package com.xnotes.core.search
 import com.xnotes.core.util.codePointText
 import com.xnotes.core.util.LockedMap
 
-/**
- * How search reads characters, one at a time. Building a [SearchText] sorts each source character
- * with [kind]: kept as written, dropped, a space, or spelt out as its compatibility form. Matching
- * then compares each kept char by its [fold]: its compatibility form, accents off a Latin, Greek,
- * Hebrew or Arabic letter, curly quotes, hyphens and slashes straightened, and case unless it
- * matters. Accents are only stripped where a reader would call them accents: Indic vowel signs,
- * Thai marks, kana voicing and Cyrillic letters such as й stay as they are.
- */
 internal object SearchFold {
     const val KEEP = 1
     const val DROP = 2
     const val SPACE = 3
     const val EXPAND = 4
 
-    /** What a lone accent folds to: nothing, so matching steps over it. */
     const val IGNORE = '\uFFFF'
 
-    /** A fold not worked out yet; U+FFFE itself folds to this too, and is just worked out again. */
     private const val UNSET = '\uFFFE'
 
     private val kinds = ByteArray(0x10000)
@@ -50,7 +40,6 @@ internal object SearchFold {
         return wideKinds.getOrPut(cp) { computeKind(cp) }
     }
 
-    /** The letters an [EXPAND] character is spelt out as. */
     fun expansion(cp: Int): String = expansions[cp] ?: nfkc(codePointText(cp))
 
     fun fold(c: Char, matchCase: Boolean): Char {
@@ -60,7 +49,6 @@ internal object SearchFold {
         return computeFold(c, matchCase).also { table[c.code] = it }
     }
 
-    /** A letter, digit or mark: what a whole word may not touch. */
     fun isWordChar(cp: Int): Boolean {
         if (letterOrDigit(cp)) return true
         val t = category(cp)
@@ -114,10 +102,8 @@ internal object SearchFold {
         return f
     }
 
-    /** Letters of the scripts whose marks are accents a search looks through. */
     private fun takesAccents(base: Char) = accentScript(base)
 
-    /** An accent: the generic combining diacritics, Hebrew points or Arabic vowel marks. */
     private fun isAccent(cp: Int): Boolean {
         val t = category(cp)
         if (t != CharCategory.NON_SPACING_MARK && t != CharCategory.ENCLOSING_MARK) return false

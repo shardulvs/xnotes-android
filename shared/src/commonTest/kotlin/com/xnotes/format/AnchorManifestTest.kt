@@ -25,7 +25,6 @@ class AnchorManifestTest : BundleTestFiles() {
         val item=pages.item(0).field("items").item(0)
         assertFalse(item.has("reference_id"));assertFalse(item.field("extension").field("items").item(0).has("reference_id"))
         assertFalse(json.field("extension").field("pages").item(0).has("reference_id"))
-        // Independent byte oracle: remove exactly the newly introduced simple UUID properties.
         assertEquals(source,next.replace(Regex("(?:,)?\\\"reference_id\\\":\\\"[a-f0-9-]{36}\\\""),""))
         val (twice,again)=upgrade(next,true);assertEquals(next,twice);assertTrue(again.insertions.isEmpty());assertEquals(plan.identities,again.identities)
     }

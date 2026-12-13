@@ -54,7 +54,7 @@ class TextBoxTest {
         val t = box("ab", auto = true)
         val before = t.textRect().w
         FlowEditor(t.flow).insertText(FlowPos(0, 2), "cdefghijklmnop")
-        assertEquals(before, t.textRect().w, 1e-9) // nothing published until told
+        assertEquals(before, t.textRect().w, 1e-9)
         t.reflow()
         assertTrue(t.textRect().w > before + 10 * adv)
     }
@@ -249,7 +249,6 @@ class TextBoxTest {
         assertEquals(20.0, t.pointSize, 1e-9)
         assertEquals(m.lineHeight(t.font), t.textRect().h, 1e-9)
         cmd.undo()
-        // A box following the theme goes back to following it, not to the colour that resolved to.
         assertEquals(null, t.color)
         assertEquals(10.0, t.pointSize, 1e-9)
     }
@@ -264,7 +263,6 @@ class TextBoxTest {
         assertEquals(BoxStyle.NONE, t.box)
     }
 
-    /** A backend that writes real text, as the PDF export does, recording what a box asks of it. */
     private class Writer(val inner: FakeRenderer = FakeRenderer()) : com.xnotes.core.pal.Renderer by inner {
         val links = mutableListOf<Triple<Int, com.xnotes.core.geometry.Rect, String>>()
         var marks = 0
@@ -284,7 +282,6 @@ class TextBoxTest {
         box("one two").paint(w)
         val runs = w.inner.ops.filter { it.startsWith("drawTextRun:") }.map { it.substringBefore('@') }
         assertEquals(listOf("drawTextRun:one", "drawTextRun: ", "drawTextRun:two"), runs)
-        // The exporter marks the whole box as one; its lines add none inside that.
         assertEquals(0, w.marks)
     }
 
@@ -308,7 +305,6 @@ class TextBoxTest {
     }
 
     @Test fun aSnapshotOfAnUnchangedBoxEqualsTheLast() {
-        // A handle pressed and let go without a drag must read as no change.
         val t = box("same", auto = true)
         assertEquals(t.snapshotGeometry(), t.snapshotGeometry())
         val before = t.snapshotGeometry()
@@ -319,7 +315,6 @@ class TextBoxTest {
     @Test fun scalingFromACornerHoldsTheOppositeOneStill() {
         val t = box("hold this corner", auto = true)
         val b = t.bounds()
-        // Dragging the top-left handle scales about the bottom-right corner.
         t.applyTransform(Affine.scaleAbout(Pt(b.right, b.bottom), 1.5, 1.5))
         assertEquals(b.right, t.bounds().right, 1e-9)
         assertEquals(b.bottom, t.bounds().bottom, 1e-9)
@@ -329,7 +324,6 @@ class TextBoxTest {
     @Test fun aSideDragHoldsTheOtherSideStill() {
         val t = box("one two three four", width = 200.0)
         val b = t.bounds()
-        // Dragging the left handle inward scales along x about the right edge; the text wraps taller.
         t.applyTransform(Affine.scaleAbout(Pt(b.right, b.top), 0.4, 1.0))
         assertEquals(b.right, t.bounds().right, 1e-9)
         assertEquals(b.top, t.bounds().top, 1e-9)
@@ -339,7 +333,6 @@ class TextBoxTest {
     @Test fun aBoxInAScaledGroupMovesWithItsNearestCorner() {
         val t = box("x", width = 100.0)
         val b = t.bounds()
-        // The group's still point is its own corner, up and left of this box.
         t.applyTransform(Affine.scaleAbout(Pt(0.0, 0.0), 2.0, 2.0))
         assertEquals(b.left * 2.0, t.bounds().left, 1e-9)
         assertEquals(b.top * 2.0, t.bounds().top, 1e-9)

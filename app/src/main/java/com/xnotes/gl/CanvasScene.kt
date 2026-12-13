@@ -18,116 +18,70 @@ import java.util.IdentityHashMap
 import com.xnotes.core.model.ImageData
 import kotlin.math.floor
 
-/** Which part of the item under the pen a batch of triangles is. */
 enum class WetKind {
-    /** Replaces the lot: a selection overlay, a shape being dragged out, or clearing everything. */
     WHOLE,
 
-    /** Added to the run of the stroke that has stopped moving, and never rewritten. */
     SETTLED,
 
-    /** Replaces the few points still moving under the nib. */
     TAIL,
 }
 
-/**
- * The GL-thread-owned mirror of the document: one record per committed item, holding where its
- * triangles live and what it takes to draw them. The model itself is never touched from here.
- * Edits arrive as messages, already tessellated on the thread that made them, so a frame never
- * races an edit and tessellation never blocks the render thread.
- */
 class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene {
 
-    /** One run of triangles in one colour. An item is one or more, drawn in order. */
     private class Part(
         val slice: BufferSlice,
         val pass: InkPass,
         val coverColor: Rgba,
         val coverAlpha: Double,
         val glow: GlowSpec? = null,
-        /** A covered tape's body, which the highlights beneath it are drawn round. */
         val covers: Boolean = false,
     )
 
-    /** A highlight held back to composite last, and the bodies of the covered tape laid over it since. */
     private class Deferred(val record: Record, val part: Part) {
         var under: ArrayList<Part>? = null
     }
 
     private class Record(
-        /** Identity only: no model properties may be read by the GL consumer. */
         val item: CanvasItem,
         val parts: List<Part>,
         var bounds: Rect,
         var z: Int,
-        /** Set for a placed image, which is drawn as a texture rather than as coloured triangles. */
         val image: ImageDrawSnapshot? = null,
         var sync: SyncMark? = null,
-        /** The item's drawing layer as last published; a hidden layer's records stay resident. */
         var layer: String? = null,
     )
 
-    /** An edit handed over from the main thread. */
     private sealed class Edit {
         class Upsert(
             val item: CanvasItem,
             val parts: List<MeshPart>,
             val bounds: Rect,
             val sync: SyncMark?,
-            /** Non-null for an image, which draws from a texture rather than from the parts. */
             val image: ImageDrawSnapshot? = null,
-            /**
-             * Set on the message that commits the stroke under the pen. Clearing the wet buffer
-             * and adding the committed stroke have to land in the same message: as two, a frame
-             * can fall between them and show one blank frame where the stroke should be.
-             */
             val clearsWet: Boolean = false,
-            /** Snapshotted on the producer, which owns the model. */
             val layer: String? = item.layerId,
         ) : Edit()
 
-        /**
-         * The item under the pen. [WetKind] says whether these triangles replace everything, add
-         * to the run that has stopped moving, or replace the run that has not.
-         */
         class Wet(val parts: List<MeshPart>, val bounds: Rect, val kind: WetKind) : Edit()
 
-        /** Items being dragged, and how far from where their triangles sit. Empty ends the drag. */
         class Lift(val items: List<CanvasItem>, val at: LiftTransform) : Edit()
 
         class Remove(val item: CanvasItem) : Edit()
         class Order(val items: List<CanvasItem>, val activeLayerEnd: Int?) : Edit()
 
-        /** Only the current layer moved: where live ink goes in the z order, with every record left as it is. */
         class ActiveLayerEnd(val end: Int?) : Edit()
         class SyncChanged(val marks: List<Pair<CanvasItem, SyncMark?>>) : Edit()
 
-        /** Layers left out of drawing; their records stay resident, so showing one is one frame. */
         class HiddenLayers(val ids: Set<String>) : Edit()
 
-        /** Items moved to another layer without new geometry. */
         class Relayer(val layers: List<Pair<CanvasItem, String?>>) : Edit()
 
-        /** Room for the batch queued right behind it, so the buffers grow once for all of it. */
         class Reserve(val vertices: Long, val indices: Long) : Edit()
         class Reset(val binding: Any?) : Edit()
     }
 
     private val pending = SceneUpdateQueue<Edit>(::withReservations)
 
-    /**
-     * The stroke under the pen lives in its own buffers, kept apart from the committed geometry so
-     * growing it never disturbs that allocation. On pen up both are cleared and the finished stroke
-     * arrives through the normal upsert path.
-     *
-     * There are two of them because the stroke has two halves. [wetStore] holds the runs that have
-     * stopped moving: they are appended once each and never touched again, which is what keeps a
-     * long stroke from re-uploading everything it has laid down on every sample. [tailStore] holds
-     * the few points still in play, and is cleared and refilled each time — as its own buffer, so
-     * that churn cannot leave a trail of dead allocations through the settled runs. Everything the
-     * selection overlay and a dragged-out shape publish goes through the tail too: none of them can
-     * be on screen while a stroke is being drawn.
-     */
     private val wetStore = GeometryStore()
     private var wetParts: List<Part> = emptyList()
     private val tailStore = GeometryStore()
@@ -138,39 +92,20 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
     private var imageBinding: Any = Any()
     private var imageSourcesChanged = false
 
-    /**
-     * The selection under a drag. Its triangles stay exactly where they were tessellated and the
-     * drag reaches the shader as a turn and a shift, so moving or rotating a selection costs a
-     * couple of uniforms rather than a re-tessellation and a re-upload of every selected item on
-     * every touch sample.
-     *
-     * A lifted item draws above the rest for the length of the drag, which is what the paged canvas
-     * does with its own lifted selection.
-     */
     private val lifted = ArrayList<CanvasItem>()
     private var liftAt = LiftTransform.NONE
 
-    /** Records bucketed by content chunk, so a frame only visits what the viewport overlaps. */
     private val buckets = HashMap<Long, ArrayList<Record>>()
     private val oversized = ArrayList<Record>()
 
-    /** Next unseen depth, for an item that arrives before its order message. */
     private var nextZ = 0
 
-    /**
-     * Depths the last order gave items that had no record yet. A stroke the front buffer is still
-     * showing reaches the scene after the order that placed it, and must take that place rather
-     * than [nextZ], which is above everything, mind map nodes over it included.
-     */
     private val orderedAhead = HashMap<CanvasItem, Int>()
 
-    /** Bumped by any change to the records, so the cached halo layer knows it is stale. */
     private var revision = 0
 
-    /** What the cached halo layer was built for; a mismatch means rebuild it. */
     private var haloKey: String? = null
 
-    /** The same for the dragged selection's halos, plus the point in the drag they were built at. */
     private var liftHaloKey: String? = null
     private var liftHaloAt = LiftTransform.NONE
 
@@ -181,31 +116,21 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
     private var glowShader: GlowShader? = null
     private val glowTarget = GlowTarget()
 
-    /** Textures for placed images, decoded at the size the current zoom needs. */
     val textures = TextureCache()
 
-    /** Runs a decode off the render thread; installed by the host. */
     var decodeOn: (Runnable) -> Unit = { it.run() }
 
-    /**
-     * The ink a playback fades, set from the main thread and read each frame. A faded item draws
-     * each of its runs stencilled and covered once at a quarter of its alpha, so it needs no new
-     * triangles and never darkens where it crosses itself; its neon halo is left out.
-     */
     @Volatile
     var fade: com.xnotes.core.audio.InkFade? = null
 
-    /** Told on the render thread when committed items start or stop being left out for memory. */
     var onOutOfMemory: ((Boolean) -> Unit)? = null
     private var reportedOutOfMemory = false
 
     private var contextGen = -1
 
-    /** Reused per frame so drawing allocates nothing. */
     private val visible = ArrayList<Record>()
     private val deferred = ArrayList<Deferred>()
 
-    /** Items currently drawn, for the debug readout. */
     val itemCount: Int get() = records.size
 
     var lastDrawCalls: Int = 0
@@ -214,7 +139,6 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
     var lastVisibleItems: Int = 0
         private set
 
-    /** Milliseconds the newest tessellation took, published by whoever produced it. */
     @Volatile
     var lastTessellateMs: Double = 0.0
 
@@ -235,18 +159,14 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
         lastTessellateMs = lastTessellateMs,
     )
 
-    // --- main-thread API ---
-
     fun upsert(item: CanvasItem, parts: List<MeshPart>, bounds: Rect, clearsWet: Boolean = false) {
         post(Edit.Upsert(item, parts.toList(), bounds, item.sync, clearsWet = clearsWet))
     }
 
-    /** File a placed image. It carries no geometry: the renderer draws it as a textured quad. */
     fun upsertImage(item: ImageItem, bounds: Rect) {
         post(Edit.Upsert(item, emptyList(), bounds, item.sync, ImageDrawSnapshot.capture(item)))
     }
 
-    /** Metadata only: never creates a missing record or changes its geometry. */
     fun syncChanged(items: List<CanvasItem>) {
         if (items.isNotEmpty()) post(Edit.SyncChanged(items.map { it to it.sync }))
     }
@@ -255,31 +175,22 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
         post(Edit.Remove(item))
     }
 
-    /** Publish the document's z order; the scene draws back to front by it. */
     fun setOrder(items: List<CanvasItem>, activeLayerEnd: Int? = null) {
         post(Edit.Order(ArrayList(items), activeLayerEnd))
     }
 
-    /** Move where live ink is drawn to just above z [end] (null: on top), without restacking anything. */
     fun setActiveLayerEnd(end: Int?) {
         post(Edit.ActiveLayerEnd(end))
     }
 
-    /**
-     * Leave the items of [ids] out of every frame without dropping their geometry. A visibility
-     * toggle is then a draw-time filter, the way a paint program recomposites cached layers,
-     * rather than a re-tessellation and re-upload of the whole document.
-     */
     fun setHiddenLayers(ids: Set<String>) {
         post(Edit.HiddenLayers(ids.toSet()))
     }
 
-    /** Record the current layer of [items], whose triangles have not changed. */
     fun relayer(items: List<CanvasItem>) {
         if (items.isNotEmpty()) post(Edit.Relayer(items.map { it to it.layerId }))
     }
 
-    /** Publish the in-progress stroke's triangles, or clear it when [mesh] is null. */
     fun setWet(mesh: MeshData?, color: Rgba, pass: InkPass, bounds: Rect) {
         post(
             Edit.Wet(
@@ -290,23 +201,18 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
         )
     }
 
-    /** Publish an in-progress item made of several runs, which is what a filled shape is. An empty
-     *  list clears the whole wet buffer, settled runs included. */
     fun setWetParts(parts: List<MeshPart>, bounds: Rect) {
         post(Edit.Wet(parts.toList(), bounds, WetKind.WHOLE))
     }
 
-    /** Add a run of the stroke under the pen that has stopped moving; it is never rewritten. */
     fun appendWetRun(parts: List<MeshPart>, bounds: Rect) {
         post(Edit.Wet(parts.toList(), bounds, WetKind.SETTLED))
     }
 
-    /** Replace the run still moving under the nib, leaving the settled ones where they are. */
     fun setWetTail(parts: List<MeshPart>, bounds: Rect) {
         post(Edit.Wet(parts.toList(), bounds, WetKind.TAIL))
     }
 
-    /** Draw [items] displaced by [at] until this is called again with an empty list. */
     fun setLift(items: List<CanvasItem>, at: LiftTransform) {
         post(Edit.Lift(ArrayList(items), at))
     }
@@ -315,12 +221,10 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
         post(Edit.Reset(documentBinding))
     }
 
-    /** Publish the whole successful batch at once; [afterCommit] runs on the producer afterwards. */
     fun batch(afterCommit: (() -> Unit)? = null, block: () -> Unit) = pending.batch(afterCommit, block)
 
     private fun post(edit: Edit) = pending.post(edit)
 
-    /** Preserve edit order, reserving each reset-delimited segment before its first upsert. */
     private fun withReservations(edits: List<Edit>): List<Edit> {
         val reserved = ArrayList<Edit>(edits.size + 1)
         var start = 0
@@ -347,8 +251,6 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
         return reserved
     }
 
-    // --- GL thread ---
-
     override fun onContextCreated(contextGen: Int) {
         this.contextGen = contextGen
         ink = null
@@ -374,7 +276,6 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
         tailStore.onContextCreated(contextGen)
     }
 
-    /** These keys describe pixels in GlowTarget, not the surviving CPU geometry. */
     private fun invalidateHaloLayers() {
         haloKey = null
         liftHaloKey = null
@@ -405,7 +306,6 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
         )
         if (!store.bindForDraw(contextGen)) return
         store.bindAttributes(program)
-
 
         GLES30.glDisable(GLES30.GL_DEPTH_TEST)
         GLES30.glDepthMask(false)
@@ -535,13 +435,6 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
         program.disableAttributes()
     }
 
-    /**
-     * The minimap: a panel, a dot per item, and the viewport's own outline.
-     *
-     * It is drawn from item bounds rather than by running the scene through a second transform,
-     * which would cost a second full pass of everything visible. At this scale a stroke is a dot
-     * either way, so the cheap version conveys exactly as much.
-     */
     private fun drawMinimap(frame: FrameState) {
         val shader = minimapShader ?: return
         val panel = Minimap.panel(frame.widthPx, frame.heightPx, frame.insetRight, frame.insetBottom)
@@ -567,13 +460,6 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
         lastDrawCalls += 9
     }
 
-    /**
-     * The selection under a drag, drawn above the rest with the drag pushed in as a uniform.
-     *
-     * Nothing is re-tessellated and nothing is re-uploaded, which is the whole point: the cost of
-     * dragging is the same for one stroke and for a hundred. The opaque batching the main loop does
-     * is skipped, since a selection is a handful of items rather than a screenful.
-     */
     private fun drawLifted(program: InkShader, frame: FrameState, camChunkX: Double, camChunkY: Double) {
         if (lifted.isEmpty()) return
         val view = viewRect(frame)
@@ -615,18 +501,6 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
         rebind(program, frame, camChunkX, camChunkY)
     }
 
-    /**
-     * The dragged selection's halos, blurred once and then slid and turned to follow the finger.
-     *
-     * A blur commutes with a translation, and an isotropic Gaussian commutes with a rotation too, so
-     * a drag never needs a second one: the layer is built with the selection where it was when the
-     * drag began, and every frame after that is one textured quad read at an offset and an angle.
-     * Re-blurring per frame is what made dragging neon crawl, the same way it once made inking with
-     * it crawl.
-     *
-     * It is rebuilt when the drag has travelled or turned far enough that content could have entered
-     * from off screen, which a screen-sized buffer cannot have captured.
-     */
     private fun drawLiftedHalos(
         program: InkShader,
         frame: FrameState,
@@ -696,11 +570,6 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
         frame.scrollX, frame.scrollY, frame.widthPx / frame.zoom, frame.heightPx / frame.zoom,
     )
 
-    /**
-     * The stroke under the pen, drawn last because it is the newest thing on the canvas. It lives
-     * in its own buffer, so it is bound over the committed one for these few triangles and the
-     * committed geometry's allocation is never disturbed while a stroke grows.
-     */
     private fun drawWet(program: InkShader, frame: FrameState, camChunkX: Double, camChunkY: Double) {
         // Settled runs first, then the one still under the nib over it, so the two overlap the way
         // they were meshed to.
@@ -762,14 +631,6 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
         flush()
     }
 
-    /**
-     * A placed image as one textured quad. The corners are worked out in double precision here and
-     * handed over in clip space, so an image a long way from the origin is placed exactly.
-     *
-     * Only the drag's shift is honoured, never its turn: a selection holding an image turns the
-     * model rather than lifting it. That edit publishes a new snapshot whose angle is folded into
-     * the corners here, which is all a rotation costs on a quad.
-     */
     private fun drawImage(
         image: ImageDrawSnapshot,
         frame: FrameState,
@@ -810,24 +671,6 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
         lastDrawCalls++
     }
 
-    /**
-     * Neon's two halos: the geometry into an offscreen buffer, blurred across and back, then
-     * composited under the item at the halo's own brightness. Twice, wide and faint under tight and
-     * bright, which is the layering the paged renderer paints.
-     *
-     * The buffers are a fraction of the viewport, since a blur hides the resolution it was computed
-     * at, and each halo composites once rather than per overlap, so a self-crossing scribble cannot
-     * pile up into a brighter blob.
-     */
-    /**
-     * Composite every committed item's halo, rebuilding the layer they share only when the view or
-     * the content has actually moved. While a stroke is being drawn neither has, so this is one
-     * textured quad however much neon is on screen.
-     *
-     * The halos land under all the ink rather than each under its own item. They are soft and
-     * diffuse, so the difference shows only where a neon stroke sits beneath other content, which
-     * is a small price for not paying a blur per item per frame.
-     */
     private fun drawCommittedHalos(
         program: InkShader,
         frame: FrameState,
@@ -856,7 +699,6 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
         store.bindAttributes(program)
     }
 
-    /** Blur every committed halo into the shared layer, once, for this view. */
     private fun buildHaloLayer(
         program: InkShader,
         glowing: List<Record>,
@@ -880,7 +722,6 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
         glowTarget.unbind(frame.widthPx, frame.heightPx)
     }
 
-    /** Neon's lit body and white core, both from the same triangles the halo came from. */
     private fun drawGlowBody(program: InkShader, from: GeometryStore, part: Part) {
         val spec = part.glow ?: return
         GLES30.glEnable(GLES30.GL_BLEND)
@@ -903,7 +744,6 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
         frame: FrameState,
         camChunkX: Double,
         camChunkY: Double,
-        /** Glow buffer to accumulate into, or -1 to composite straight onto the screen. */
         targetLayer: Int = -1,
         lift: LiftTransform = LiftTransform.NONE,
     ) {
@@ -973,10 +813,6 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
         drawGlowBody(program, from, part)
     }
 
-    /**
-     * The item's patch of screen, in device pixels with y down, grown by the blur's reach and
-     * clipped to the viewport. Null when it falls entirely off screen.
-     */
     private fun glowPatch(bounds: Rect, reachPx: Double, frame: FrameState): IntArray? {
         val pad = reachPx * 2.0 + 4.0
         val x0 = ((bounds.left - frame.scrollX) * frame.zoom - pad).toInt().coerceIn(0, frame.widthPx)
@@ -987,14 +823,12 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
         return intArrayOf(x0, y0, x1 - x0, y1 - y0)
     }
 
-    /** Buffer pixels per screen pixel. The buffer covers the whole screen, so this is its ratio. */
     private fun bufferRatioX(frame: FrameState): Double =
         if (frame.widthPx <= 0) 1.0 else glowTarget.bufferWidth.toDouble() / frame.widthPx
 
     private fun bufferRatioY(frame: FrameState): Double =
         if (frame.heightPx <= 0) 1.0 else glowTarget.bufferHeight.toDouble() / frame.heightPx
 
-    /** Set the scissor for a glow-buffer pass, converting the device patch into buffer pixels. */
     private fun scissorInBuffer(patch: IntArray, frame: FrameState) {
         val rx = bufferRatioX(frame)
         val ry = bufferRatioY(frame)
@@ -1014,15 +848,9 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
         lastDrawCalls++
     }
 
-    /**
-     * Stencil the stroke, then paint its colour through the mask exactly once. The cover zeroes the
-     * stencil as it draws, so consecutive strokes need no clear between them.
-     */
-    /** Re-point the ink program after a cover draw took the program and buffer bindings away. */
     private fun rebind(program: InkShader, frame: FrameState, camChunkX: Double, camChunkY: Double) =
         applyView(program, frame, camChunkX, camChunkY)
 
-    /** Bind the ink program for this frame's view, optionally displaced for a dragged selection. */
     private fun applyView(
         program: InkShader,
         frame: FrameState,
@@ -1111,7 +939,6 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
         GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
     }
 
-    /** Content bounds to clip space, grown a couple of pixels so the mask is never clipped short. */
     private fun clipRect(bounds: Rect, frame: FrameState): FloatArray {
         val pad = 2.0
         val x0 = (bounds.left - frame.scrollX) * frame.zoom - pad
@@ -1127,8 +954,6 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
             (1.0 - y1 / h * 2.0).coerceIn(-1.0, 1.0).toFloat(),
         )
     }
-
-    // --- record bookkeeping ---
 
     private fun drainEdits() {
         while (true) {
@@ -1264,7 +1089,6 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
         return true
     }
 
-    /** A stand-in record for the wet item, so the glow pass can read its bounds like any other. */
     private fun wetRecord(): Record = Record(WET_KEY, emptyList(), wetBounds, 0)
 
     private fun clearWetBuffer() {
@@ -1284,10 +1108,8 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
 
     private var activeLayerEnd: Int? = null
 
-    /** Layers whose records are resident but not drawn. */
     private var hiddenLayers: Set<String> = emptySet()
 
-    /** Document items always carry a layer; one without, such as a fading stroke, is never hidden. */
     private fun hidden(record: Record): Boolean {
         val layer = record.layer ?: return false
         return hiddenLayers.isNotEmpty() && layer in hiddenLayers
@@ -1331,8 +1153,6 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
         } else imageSources[image] = count - 1
     }
 
-    // --- culling ---
-
     private fun collectVisible(frame: FrameState) {
         visible.clear()
         val view = viewRect(frame)
@@ -1358,11 +1178,6 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
         dedupeSorted()
     }
 
-    /**
-     * Drop the repeats a record filed in several chunks produced, and anything a drag has lifted;
-     * the list is already z sorted. A lifted record draws in its own pass, from where it is being
-     * dragged to rather than from where its triangles sit.
-     */
     private fun dedupeSorted() {
         if (visible.isEmpty()) return
         var write = 0
@@ -1424,29 +1239,18 @@ class CanvasScene(private val store: GeometryStore = GeometryStore()) : GlScene 
     companion object {
         private const val TAG = "xnotes.gl"
 
-        /** Widest cell span a record is binned across before it is just tested on every frame. */
         private const val MAX_FILE_CELLS = 256L
 
-        /** Cells a cull will walk before it gives up and scans every record instead. */
         private const val MAX_QUERY_CELLS = 4096L
 
-        /** Smallest a minimap marker is drawn, so one thin stroke is still visible. */
         private const val MINIMAP_DOT_PX = 1.5
 
-        /**
-         * Device pixels a drag may slide its halo layer before it is blurred again. The layer only
-         * holds what was on screen when it was built, so a long drag has to refresh it to pick up
-         * anything that has since come into view.
-         */
         private const val LIFT_HALO_REBUILD_PX = 96.0
 
-        /** And how far it can turn, for the same reason: about a sixth of a full turn. */
         private const val LIFT_HALO_REBUILD_RAD = 1.0
 
-        /** Smallest residual scale a stretched halo is still read rather than blurred again. */
         private const val LIFT_HALO_KEEP_SCALE = 0.85
 
-        /** Identity for the wet item's stand-in record; never filed or drawn as itself. */
         private val WET_KEY: CanvasItem = object : CanvasItem {
             override val kind = "wet"
             override val resizable = false

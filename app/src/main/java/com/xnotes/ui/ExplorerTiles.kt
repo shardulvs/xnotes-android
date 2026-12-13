@@ -83,7 +83,6 @@ import java.time.ZoneId
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/** What tiles do when they're used: every callback an explorer tile reaches for, built once per folder tree. */
 @Stable
 internal class TileHost(
     val isSelected: (BrowseEntry) -> Boolean,
@@ -100,7 +99,6 @@ internal class TileHost(
     val menu: EntryActions,
 )
 
-/** The overflow menu's actions for one entry. */
 @Stable
 internal class EntryActions(
     val rename: (BrowseEntry) -> Unit,
@@ -118,46 +116,34 @@ internal class EntryActions(
     val preview: (BrowseEntry) -> Unit,
 )
 
-/** Everything an explorer layout draws from: the view, what's in it, and how to describe each item. */
 @Stable
 internal class ExplorerBody(
     val editor: Editor,
-    /** The identities of the files open in tabs ([OpenTabs.openKeys]). */
     val openKeys: Set<String> = emptySet(),
     val view: ExplorerView,
-    /** Folders drawn in their own row above the files; empty when they're mixed in or hidden. */
     val folders: List<BrowseEntry>,
     val groups: List<EntryGroup>,
-    /** Notes pinned to the top of the top folder, on a shelf above everything there; empty elsewhere. */
     val pinned: List<BrowseEntry> = emptyList(),
-    /** The heading over the folder's own items below [pinned]. */
     val restLabel: String = "",
-    /** The folder a pinned note lives in, as its path under the top folder; null for one in the top folder itself. */
     val pinnedWhere: (BrowseEntry) -> String? = { null },
     val metas: Map<String, DocMetaStore.Meta?>,
-    /** Item counts for folders, by uri; empty when folder counts are off. */
     val counts: Map<String, Int>,
     val now: Long,
     val clock24: Boolean,
     val dateStyle: String,
     val showExtensions: Boolean,
-    /** What the menus call deleting: "Move to trash" while Trash is on. */
     val deleteLabel: String,
     val host: TileHost,
     val words: ExplorerWords,
-    /** A line to show under an item in place of its date, as Recent does with when it was opened. */
     val metaOverride: ((BrowseEntry) -> String?)? = null,
-    /** The folder each item sits in, shown where items come from many folders. */
     val whereOf: ((BrowseEntry) -> String?)? = null,
 ) {
     val zone: ZoneId = ZoneId.systemDefault()
 
-    /** How many of the folder's own items show under [restLabel]. */
     val restCount: Int get() = folders.size + groups.sumOf { it.items.size }
 
     fun label(e: BrowseEntry): String = if (e.isDir || showExtensions) e.name else DocumentKind.stripSuffix(e.name)
 
-    /** Whether [e] is a file open in a tab. */
     fun isOpen(e: BrowseEntry): Boolean = !e.isDir && openKeys.isNotEmpty() && com.xnotes.platform.PdfExports.keyOf(e.documentUri) in openKeys
 
     fun meta(e: BrowseEntry): DocMetaStore.Meta? = metas[e.documentUri]
@@ -169,7 +155,6 @@ internal class ExplorerBody(
     fun whenText(e: BrowseEntry, withTime: Boolean = view.showTime): String =
         formatWhen(words, if (view.sortKey == ExplorerSortKey.CREATED) e.created else e.modified, now, dateStyle, withTime, clock24, zone)
 
-    /** The line under a tile's name: its date, and its size when tiles show sizes. */
     fun metaText(e: BrowseEntry): String {
         metaOverride?.invoke(e)?.let { return it }
         if (e.isDir) return counts[e.documentUri]?.let { itemsLabel(words, it) } ?: whenText(e)
@@ -179,7 +164,6 @@ internal class ExplorerBody(
     fun colorOf(e: BrowseEntry): Rgba? = e.color.takeIf { view.showColour }
 }
 
-/** Imported PDF notes keep their PDF badge through their verified notebook metadata. */
 internal fun entryKind(e: BrowseEntry, meta: DocMetaStore.Meta?): EntryKind = when {
     e.isDir -> EntryKind.FOLDER
     DocumentKind.ofName(e.name) == DocumentKind.MIND_MAP -> EntryKind.MIND_MAP
@@ -208,14 +192,12 @@ internal fun kindLabel(k: EntryKind): String = when (k) {
     EntryKind.SPLIT -> stringResource(R.string.split_workspace)
 }
 
-/** A document's first page: the top cropped to fill [shape]'s square, or the whole page fitted in. */
 @Composable
 internal fun EntryThumb(editor: Editor, entry: BrowseEntry, shape: ThumbShape, modifier: Modifier = Modifier) {
     val whole = shape == ThumbShape.PAGE
     ThumbImage(rememberThumb(editor, entry, whole), whole, modifier)
 }
 
-/** The top of [entry]'s first page as a square, or with [whole] the page entire; seeded from memory, null until loaded. */
 @Composable
 internal fun rememberThumb(editor: Editor, entry: BrowseEntry, whole: Boolean): ImageBitmap? = key(editor, editor.thumbnailVersion) {
     val thumb by produceState<ImageBitmap?>(
@@ -231,18 +213,14 @@ internal fun rememberThumb(editor: Editor, entry: BrowseEntry, whole: Boolean): 
     thumb
 }
 
-/** Width over height of an A4 page upright, and of the landscape frame a canvas is drawn in. */
 internal const val A4_RATIO = 100f / 141f
 internal const val CANVAS_RATIO = 141f / 100f
 
-/** A page's width over height from its rendered thumbnail, or [fallback] until that has loaded. */
 internal fun pageRatio(img: ImageBitmap?, fallback: Float): Float = img?.let { it.width.toFloat() / it.height } ?: fallback
 
-/** The largest size with a page's shape ([ratio], width over height) that fits within [maxW] by [maxH]. */
 internal fun pageFit(ratio: Float, maxW: Dp, maxH: Dp): DpSize =
     if (maxW / maxH > ratio) DpSize(maxH * ratio, maxH) else DpSize(maxW, maxW / ratio)
 
-/** A thumbnail on the page colour: cropped to its top, or with [whole] fitted in entire; a file icon until it loads. */
 @Composable
 internal fun ThumbImage(img: ImageBitmap?, whole: Boolean, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
@@ -260,7 +238,6 @@ internal fun ThumbImage(img: ImageBitmap?, whole: Boolean, modifier: Modifier = 
     }
 }
 
-/** The kind and page-count badges a thumbnail carries, as far as the view shows them. */
 @Composable
 internal fun ThumbBadges(b: ExplorerBody, e: BrowseEntry, inset: Dp = 8.dp) {
     Box(Modifier.fillMaxSize().padding(inset)) {
@@ -274,10 +251,6 @@ internal fun ThumbBadges(b: ExplorerBody, e: BrowseEntry, inset: Dp = 8.dp) {
     }
 }
 
-/**
- * A ring on the tile of a PDF whose pages are being drawn again, as far round as that has got.
- * It reads the running exports itself, so their progress redraws the ring and nothing around it.
- */
 @Composable
 internal fun ExportRing(e: BrowseEntry, modifier: Modifier = Modifier) {
     if (e.isDir || DocumentKind.ofName(e.name) != DocumentKind.PDF) return
@@ -317,17 +290,12 @@ private fun EntryMenuButton(b: ExplorerBody, e: BrowseEntry, tint: Color, size: 
     }
 }
 
-/**
- * What converting [e] is called: a note becomes a PDF and a PDF a note, and nothing else converts.
- * Nothing converts while PDF documents are off, since a converted PDF would be written in place.
- */
 internal fun convertLabel(e: BrowseEntry): Int? = if (e.isDir || !DocumentKind.PDF_DOCUMENTS_ENABLED) null else when (DocumentKind.ofName(e.name)) {
     DocumentKind.NOTE -> R.string.convert_to_pdf
     DocumentKind.PDF -> R.string.convert_to_note
     else -> null
 }
 
-/** An entry's overflow menu, with the file-only block for notes, PDFs and canvases and the pin toggle for folders. */
 @Composable
 internal fun EntryMenuFor(b: ExplorerBody, e: BrowseEntry, expanded: Boolean, onDismiss: () -> Unit) {
     val m = b.host.menu
@@ -349,14 +317,12 @@ internal fun EntryMenuFor(b: ExplorerBody, e: BrowseEntry, expanded: Boolean, on
     )
 }
 
-/** Keeps a tile's coordinates registered for hit-testing a drag, and drops them when it leaves. */
 @Composable
 private fun Modifier.registered(b: ExplorerBody, e: BrowseEntry): Modifier {
     DisposableEffect(e.documentUri) { onDispose { b.host.onPlaced(e, null) } }
     return this.onPlaced { b.host.onPlaced(e, it) }
 }
 
-/** The accent dot before the name of a file open in a tab, [gap] from the name. */
 @Composable
 internal fun OpenMark(b: ExplorerBody, e: BrowseEntry, gap: Dp = Space.s6) {
     if (!b.isOpen(e)) return
@@ -371,7 +337,6 @@ internal fun OpenMark(b: ExplorerBody, e: BrowseEntry, gap: Dp = Space.s6) {
     )
 }
 
-/** A file in the grid: the outlined thumbnail with its badges, and under it, outside the outline, the name, date and ⋮. */
 @Composable
 internal fun GridFileTile(b: ExplorerBody, e: BrowseEntry) {
     val palette = LocalPalette.current
@@ -418,10 +383,6 @@ internal fun GridFileTile(b: ExplorerBody, e: BrowseEntry) {
     }
 }
 
-/**
- * A folder as a chip in the folder row: its icon, name, how many items it holds, and ⋮. Selected (or under a
- * dragged selection) it fills with the accent; a dropped move flicks it.
- */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun FolderChipTile(b: ExplorerBody, e: BrowseEntry, height: Dp = 60.dp) {
@@ -480,7 +441,6 @@ internal fun FolderChipTile(b: ExplorerBody, e: BrowseEntry, height: Dp = 60.dp)
     }
 }
 
-/** A folder sorted in among file cards: the same outlined square with the folder's icon where a page would be, its name under it. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun FolderCardTile(b: ExplorerBody, e: BrowseEntry) {
@@ -526,7 +486,6 @@ internal fun FolderCardTile(b: ExplorerBody, e: BrowseEntry) {
     }
 }
 
-/** One row of the List layout. [wide] shows the Kind, Pages and Size columns. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ListRow(b: ExplorerBody, e: BrowseEntry, wide: Boolean) {
@@ -602,7 +561,6 @@ internal val LIST_PAGES_W = 70.dp
 internal val LIST_SIZE_W = 90.dp
 internal val LIST_WHEN_W = 170.dp
 
-/** A page standing on the gallery shelf: the whole first page, with sheets behind it for a longer note. */
 @Composable
 internal fun GalleryItem(b: ExplorerBody, e: BrowseEntry, shelf: Dp) {
     val palette = LocalPalette.current
@@ -658,7 +616,6 @@ internal fun GalleryItem(b: ExplorerBody, e: BrowseEntry, shelf: Dp) {
     }
 }
 
-/** A file on the timeline: a square card, then its name, the time that placed it there and the folder it's in. */
 @Composable
 internal fun TimelineCard(b: ExplorerBody, e: BrowseEntry, side: Dp) {
     val palette = LocalPalette.current
@@ -702,7 +659,6 @@ internal fun TimelineCard(b: ExplorerBody, e: BrowseEntry, side: Dp) {
     }
 }
 
-/** A small folder chip for the gallery's folder row: the icon, the name and how many items it holds. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun GalleryFolderChip(b: ExplorerBody, e: BrowseEntry) {
@@ -741,10 +697,6 @@ internal fun formatClock(w: ExplorerWords, time: Long, clock24: Boolean, zone: Z
     return clockText(w, t.toKotlinLocalTime(), clock24)
 }
 
-/**
- * What Home can open with above the top folder's items: a shelf of what was opened lately, the pinned notes
- * ([wholePins] shows their whole first pages) and folders, then a heading for the folder itself.
- */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 internal fun HomeShelves(
@@ -801,7 +753,6 @@ internal fun HomeShelves(
     }
 }
 
-/** One card on the Recent shelf: the page, its name, when it was opened and the folder it's in. */
 @Composable
 private fun RecentCard(b: ExplorerBody, r: RecentEntry, onOpen: (BrowseEntry) -> Unit) {
     val palette = LocalPalette.current
@@ -831,10 +782,6 @@ private fun RecentCard(b: ExplorerBody, r: RecentEntry, onOpen: (BrowseEntry) ->
     }
 }
 
-/**
- * A note on the Pinned shelf: the top of its first page, or the whole page standing like the gallery's with
- * [whole], then its name, its date and the folder it lives in when that isn't the top folder.
- */
 @Composable
 internal fun PinnedCard(b: ExplorerBody, e: BrowseEntry, whole: Boolean) {
     val palette = LocalPalette.current
@@ -888,7 +835,6 @@ internal fun PinnedCard(b: ExplorerBody, e: BrowseEntry, whole: Boolean) {
     }
 }
 
-/** A heading over a Home shelf, with an optional action at its end. */
 @Composable
 internal fun ShelfTitle(title: String, action: String? = null, onAction: () -> Unit = {}) {
     val palette = LocalPalette.current

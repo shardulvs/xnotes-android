@@ -22,15 +22,8 @@ import com.xnotes.ui.theme.toComposeColor
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/** One row of the Insert menu's Image group; [more] marks a row that opens a further menu. */
 class InsertRow(val icon: ImageVector, val label: String, val more: Boolean = false, val onPick: () -> Unit)
 
-/**
- * The Insert button, the same on both bars: one menu, pictures in one group and sound in the other.
- * [imageRows] are the bar's own picture rows, since a note offers more of them than a canvas does;
- * [popups] are menus those rows open, anchored to the button like the menu itself. While this pane
- * records, or a recording's player is open in it, that chip sits beside the button, which stays.
- */
 @Composable
 internal fun InsertButton(
     owner: AudioHost,

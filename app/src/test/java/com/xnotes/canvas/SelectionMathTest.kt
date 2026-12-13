@@ -26,15 +26,13 @@ class SelectionMathTest {
     private fun dot(x: Double, y: Double): Stroke =
         Stroke(Tool.PEN, ToolDefaults.configFor(Tool.PEN), mutableListOf(Sample(x, y, 1.0)))
 
-    // Two A4-ish pages stacked; page rects in content space.
     private val pages = listOf(Page(100.0, 100.0), Page(100.0, 100.0))
     private val rects = listOf(Rect(48.0, 48.0, 100.0, 100.0), Rect(48.0, 186.0, 100.0, 100.0))
 
     @Test fun bandSelectsOnlyIntersecting() {
-        val a = dot(10.0, 10.0) // page 0, content ~ (58,58)
-        val b = dot(90.0, 90.0) // page 0, content ~ (138,138)
+        val a = dot(10.0, 10.0)
+        val b = dot(90.0, 90.0)
         pages[0].items.addAll(listOf(a, b))
-        // Band over the top-left corner of page 0 only.
         val members = SelectionMath.bandMembers(pages, rects, Rect(50.0, 50.0, 30.0, 30.0))
         assertEquals(1, members.size)
         assertSame(a, members[0].item)
@@ -45,7 +43,6 @@ class SelectionMathTest {
         val a = dot(10.0, 10.0)
         val b = dot(90.0, 90.0)
         pages[0].items.addAll(listOf(a, b))
-        // Polygon (content space) around a's centroid (~58,58).
         val poly = listOf(Pt(50.0, 50.0), Pt(75.0, 50.0), Pt(75.0, 75.0), Pt(50.0, 75.0))
         val members = SelectionMath.lassoMembers(pages, rects, poly)
         assertEquals(1, members.size)
@@ -53,8 +50,8 @@ class SelectionMathTest {
     }
 
     @Test fun bandSpansPages() {
-        val a = dot(50.0, 50.0) // page 0
-        val b = dot(50.0, 50.0) // page 1
+        val a = dot(50.0, 50.0)
+        val b = dot(50.0, 50.0)
         pages[0].items.add(a)
         pages[1].items.add(b)
         val members = SelectionMath.bandMembers(pages, rects, Rect(0.0, 0.0, 300.0, 400.0))
@@ -66,8 +63,6 @@ class SelectionMathTest {
         pages[0].items.add(dot(50.0, 50.0))
         assertTrue(SelectionMath.lassoMembers(pages, rects, listOf(Pt(0.0, 0.0), Pt(1.0, 1.0))).isEmpty())
     }
-
-    // --- touching or enclosing what is drawn ---
 
     private fun ink(vararg pts: Pt, width: Double = 3.0): Stroke =
         Stroke(Tool.PEN, ToolDefaults.configFor(Tool.PEN).copy(baseWidth = width), pts.map { Sample(it.x, it.y, 1.0) }.toMutableList())
@@ -144,7 +139,6 @@ class SelectionMathTest {
         val box = ShapeItem(ShapeKind.RECTANGLE, Pt(10.0, 10.0), Pt(90.0, 90.0), Rgba(1, 2, 3, 255), 2.0)
         val note = dot(50.0, 50.0)
         pages[0].items.addAll(listOf(box, note))
-        // Content (88..108) is page 0's (40..60): round the dot, inside the box.
         val members = SelectionMath.lassoMembers(pages, rects, loop(88.0, 88.0, 108.0, 108.0))
         assertEquals(listOf<CanvasItem>(note), members.map { it.item })
     }
@@ -165,8 +159,6 @@ class SelectionMathTest {
         assertEquals(listOf<CanvasItem>(fill), SelectionMath.lassoMembers(listOf(fill), sq(-10.0, -10.0, 130.0)))
         assertTrue(SelectionMath.bandMembers(listOf(fill), Rect(30.0, 30.0, 20.0, 20.0)).isEmpty())
     }
-
-    // --- picking with a press ---
 
     private fun thin(kind: ShapeKind, a: Pt, b: Pt) = ShapeItem(kind, a, b, Rgba(0, 0, 0, 255), 1.0)
 

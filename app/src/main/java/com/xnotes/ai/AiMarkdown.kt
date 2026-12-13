@@ -9,7 +9,6 @@ internal object AiMarkdown {
         data class Prose(val paragraph: Paragraph, val marker: String) : Block
         data class Code(val text: String, val language: String) : Block
         data class Table(val rows: List<List<List<Paragraph>>>) : Block
-        /** A display equation on its own; [pending] while its closing `$$` or `\]` has not arrived. */
         data class Math(val paragraph: Paragraph, val pending: Boolean) : Block {
             val latex: String get() = paragraph.runs.single().text
         }

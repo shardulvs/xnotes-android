@@ -66,7 +66,6 @@ class EditorForkExtractHostTest {
         }
         try {
             val deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(25L)
-            // Pump input/capture posts without fast-forwarding the 1.2 s autosave debounce while IO runs.
             while(!job.isCompleted && System.nanoTime()<deadline) {shadowOf(Looper.getMainLooper()).idle();Thread.yield()}
             assertTrue("Real fork/extract operation did not settle",job.isCompleted);failure?.let {throw it}
         } finally {f.release.countDown();scope.cancel();root.deleteRecursively()}
@@ -94,7 +93,6 @@ class EditorForkExtractHostTest {
         f.afterTargetWrite={entered.complete(Unit);check(f.release.await(10,TimeUnit.SECONDS))}
         val flush=async(Dispatchers.Main) {f.editor.flushSplitDocument()}
         entered.await()
-        // The publication has already copied the fixed C0 body to B; C1 belongs only to the owner.
         val b=TestBundleMetadata.read(f.target)
         withContext(Dispatchers.Main) {f.addStroke(990.0,recordHistory=true);f.stopDebounce()}
         f.release.countDown();assertFalse("C1 is still dirty after the completed fixed fork",flush.await())
@@ -129,7 +127,6 @@ class EditorForkExtractHostTest {
         val flush=async(Dispatchers.Main) {f.editor.flushSplitDocument()}
         entered.await()
         val b=f.target.readBytes();val bInfo=TestBundleMetadata.read(f.target)
-        // Public model path changes model an external owner URI action while B is being published.
         val alias=DocumentsContract.buildDocumentUriUsingTree(Uri.parse(tree(f)),f.sourceId).toString()
         withContext(Dispatchers.Main) {live.path=alias}
         f.release.countDown();assertFalse(flush.await())

@@ -22,7 +22,6 @@ import kotlin.math.tan
 // The Basic page's kinds beyond the six the first versions drew. Each builds inside its box; the
 // knobs work in the same unturned frame.
 
-/** A rectangle with round corners, the knob setting their radius as a share of the shorter side. */
 internal class RoundedRectKind(id: String, private val capsule: Boolean) : ShapeKind(id) {
     override val isClosed get() = true
     override val iconAspect get() = if (capsule) 2.0 else 1.5
@@ -67,7 +66,6 @@ internal class RoundedRectKind(id: String, private val capsule: Boolean) : Shape
     }
 }
 
-/** Right angle at the bottom left, the long side running from the top left to the bottom right. */
 internal class RightTriangleKind(id: String) : ShapeKind(id) {
     override val isClosed get() = true
     override val iconAspect get() = 1.2
@@ -78,7 +76,6 @@ internal class RightTriangleKind(id: String) : ShapeKind(id) {
     }
 }
 
-/** Corners on the middles of the box's sides. */
 internal class DiamondKind(id: String) : ShapeKind(id) {
     override val isClosed get() = true
     override val iconAspect get() = 1.3
@@ -90,7 +87,6 @@ internal class DiamondKind(id: String) : ShapeKind(id) {
     }
 }
 
-/** Leaning right: the knob slides the top edge along, as a share of the width. */
 internal class ParallelogramKind(id: String) : ShapeKind(id) {
     override val isClosed get() = true
     override val iconAspect get() = 1.5
@@ -111,7 +107,6 @@ internal class ParallelogramKind(id: String) : ShapeKind(id) {
     }
 }
 
-/** Narrower on top: the knob pulls both top corners in, as a share of the width. */
 internal class TrapezoidKind(id: String) : ShapeKind(id) {
     override val isClosed get() = true
     override val iconAspect get() = 1.5
@@ -131,7 +126,6 @@ internal class TrapezoidKind(id: String) : ShapeKind(id) {
     }
 }
 
-/** A regular polygon of n sides standing on a side, stretched to fill its box. */
 internal class RegularPolygonKind(id: String) : ShapeKind(id) {
     override val isClosed get() = true
     override val defaultN get() = 5
@@ -148,10 +142,6 @@ internal class RegularPolygonKind(id: String) : ShapeKind(id) {
     }
 }
 
-/**
- * A star of n points, stretched to fill its box. The knob sets how deep the dents go, as the
- * inner radius's share of the outer; left alone it gives each point count its classic star.
- */
 internal class StarKind(id: String) : ShapeKind(id) {
     override val isClosed get() = true
     override val defaultN get() = 5
@@ -172,7 +162,6 @@ internal class StarKind(id: String) : ShapeKind(id) {
         ),
     )
 
-    /** The inner radius's share: the knob's, or the classic star for [n] points. */
     private fun depth(adj: DoubleArray, n: Int): Double {
         val k = adjOf(adj, 0)
         if (k > 0.0) return k
@@ -203,7 +192,6 @@ internal class StarKind(id: String) : ShapeKind(id) {
     }
 }
 
-/** A plus sign: the knob sets how thick its arms are, as a share of the shorter side. */
 internal class CrossKind(id: String) : ShapeKind(id) {
     override val isClosed get() = true
     override val flips get() = Flip.NONE
@@ -240,7 +228,6 @@ internal class CrossKind(id: String) : ShapeKind(id) {
     }
 }
 
-/** A heart of six curves, its dip and tip on the box's middle line. */
 internal class HeartKind(id: String) : ShapeKind(id) {
     override val isClosed get() = true
     override val flips get() = Flip.Y
@@ -270,7 +257,6 @@ internal class HeartKind(id: String) : ShapeKind(id) {
     }
 }
 
-/** A cloud: round bumps around an oval, each a curve meeting the next at a crease. */
 internal class CloudKind(id: String) : ShapeKind(id) {
     override val isClosed get() = true
     override val iconAspect get() = 1.5
@@ -295,7 +281,6 @@ internal class CloudKind(id: String) : ShapeKind(id) {
     }
 }
 
-/** A donut: the knob sets the ring's thickness as a share of the radius. */
 internal class RingKind(id: String) : ShapeKind(id) {
     override val isClosed get() = true
     override val flips get() = Flip.NONE
@@ -328,10 +313,6 @@ internal class RingKind(id: String) : ShapeKind(id) {
     }
 }
 
-/**
- * A slice of the ellipse (a pie) or its rim alone (an arc), from a start angle to an end angle,
- * clockwise in degrees from three o'clock; a knob on each end turns it.
- */
 internal class SliceKind(id: String, private val pie: Boolean) : ShapeKind(id) {
     override val isClosed get() = pie
     override val defaultAdj = if (pie) doubleArrayOf(0.0, 270.0) else doubleArrayOf(270.0, 0.0)
@@ -389,16 +370,12 @@ internal class SliceKind(id: String, private val pie: Boolean) : ShapeKind(id) {
     }
 }
 
-/** A point on the unit circle at angle [a], at radius [r]. */
 private fun unitPoint(a: Double, r: Double) = Pt(r * cos(a), r * sin(a))
 
-/** The corners of a regular [n]-gon on the unit circle, the first straight up. */
 private fun regularUnit(n: Int) = (0 until n).map { k -> unitPoint(-PI / 2.0 + 2.0 * PI * k / n, 1.0) }
 
-/** The width-to-height of [pts]' bounds: a box of it fits them without a stretch. */
 private fun aspectOf(pts: List<Pt>) = Rect.bounding(pts).let { if (it.h > 0.0) it.w / it.h else 1.0 }
 
-/** [unit] points stretched so that [by] (default: the points themselves) exactly fill [box]. */
 private fun fitToBox(unit: List<Pt>, box: Rect, by: List<Pt> = unit): List<Pt> {
     val b = Rect.bounding(by)
     val sx = if (b.w > 0.0) box.w / b.w else 0.0
@@ -406,7 +383,6 @@ private fun fitToBox(unit: List<Pt>, box: Rect, by: List<Pt> = unit): List<Pt> {
     return unit.map { Pt(box.left + (it.x - b.left) * sx, box.top + (it.y - b.top) * sy) }
 }
 
-/** The unit-space point [p] in [box] stands for, under the same stretch [fitToBox] applies to [by]. */
 private fun unfit(p: Pt, by: List<Pt>, box: Rect): Pt {
     val b = Rect.bounding(by)
     val x = if (box.w > 0.0) b.left + (p.x - box.left) * b.w / box.w else 0.0
@@ -414,7 +390,6 @@ private fun unfit(p: Pt, by: List<Pt>, box: Rect): Pt {
     return Pt(x, y)
 }
 
-/** Eight glue points round the ellipse in [box], each facing out along its normal. */
 internal fun ellipseConnections(box: Rect): List<ConnectionPoint> {
     val rx = box.w / 2.0
     val ry = box.h / 2.0
@@ -428,7 +403,6 @@ internal fun ellipseConnections(box: Rect): List<ConnectionPoint> {
     }
 }
 
-/** [box] as a closed contour with corners rounded to [r], clockwise from the end of the top-left curve. */
 internal fun roundedRect(box: Rect, r: Double): VectorContour {
     val rr = r.coerceIn(0.0, min(box.w, box.h) / 2.0)
     if (rr <= 1e-9) return ShapePath.lines(listOf(box.topLeft, Pt(box.right, box.top), Pt(box.right, box.bottom), Pt(box.left, box.bottom)), closed = true)
@@ -453,7 +427,6 @@ internal fun roundedRect(box: Rect, r: Double): VectorContour {
     )
 }
 
-/** An elliptical arc as cubics of a quarter turn or less: [start] and [sweep] in radians, clockwise on screen. */
 internal fun arcSegments(c: Pt, rx: Double, ry: Double, start: Double, sweep: Double): List<VectorSeg> {
     val pieces = max(1, kotlin.math.ceil(abs(sweep) / (PI / 2.0) - 1e-9).toInt())
     val step = sweep / pieces

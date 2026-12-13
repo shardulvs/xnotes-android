@@ -70,7 +70,6 @@ class AiInteractionTest {
             assertNotEquals(id, next)
             assertEquals("next question", sessions.drafts[id])
             assertArrayEquals(byteArrayOf(3), sessions.attachments[id]!!.single()); assertEquals(pdf, sessions.pdfAttachments[id])
-            // A composer with only attachments must also survive once the chat has a turn.
             sessions.editDraft(id, ""); sessions.open(id); sessions.close(); sessions.flush()
             val saved = store.readAll().first.single { it.id == id }
             assertEquals("", saved.draft.text); assertEquals(listOf("Aw=="), saved.draft.images); assertEquals(pdf, saved.draft.pdf)
@@ -170,7 +169,7 @@ class AiInteractionTest {
             sessions.editDraft(id, "draft"); sessions.delete(id)
             sessions.flush(); sessions.editDraft(id, "late callback")
             sessions.flush(); assertFalse(sessions.chats.containsKey(id))
-            assertEquals("draft", store.readAll().first.single().draft.text) // the trashed record keeps the draft, not the late edit
+            assertEquals("draft", store.readAll().first.single().draft.text)
             sessions.restore(id); sessions.flush()
             assertEquals("draft", sessions.drafts[id]); assertNotNull(sessions.pdfAttachments[id])
         }
@@ -262,10 +261,8 @@ class AiInteractionTest {
             assertEquals(listOf(id), sessions.chatsOf("doc-a").map { it.id }); assertEquals(listOf(id), sessions.chatsOf("doc-b").map { it.id })
             sessions.flush()
             assertEquals(listOf("doc-b"), store.readAll().first.single().relatedDocuments)
-            // A's pane closes: the card moves to B, which this chat also drew from, rather than closing.
             sessions.reconcileFloating(setOf("doc-b"))
             assertEquals("doc-b", sessions.floatingOwner); assertEquals(id, sessions.activeId)
-            // Its "new chat" now starts a chat of B, offering B's PDF, not one inherited from A's chat.
             val fresh = sessions.newChat(floatingOwner = sessions.floatingOwner)
             assertNotEquals(id, fresh)
             assertFalse(sessions.chats.containsKey(id))
@@ -284,17 +281,16 @@ class AiInteractionTest {
             sessions.registerCapture(left, AiCaptureTarget({ log += "arm A" }, { log += "release A" }))
             sessions.registerCapture(right, AiCaptureTarget({ log += "arm B" }, { log += "release B" }))
             assertTrue(sessions.canCapture)
-            sessions.startCapture() // no floating chat yet: nothing to capture for
+            sessions.startCapture()
             assertFalse(sessions.capturing); assertTrue(log.isEmpty())
             sessions.newChat("A", "uri-a", "doc-a", "doc-a")
             sessions.startCapture()
             assertTrue(sessions.capturing); assertTrue(sessions.floatingCollapsed)
-            // Pane order is not meaningful (a hash of per-pane tokens); what matters is that each is armed once.
             assertEquals(setOf("arm A", "arm B"), log.toSet()); assertEquals(2, log.size)
             sessions.expand()
             assertFalse(sessions.capturing); assertFalse(sessions.floatingCollapsed)
             assertEquals(setOf("release A", "release B"), log.drop(2).toSet()); assertEquals(4, log.size)
-            sessions.expand() // already out of capture mode: nothing released twice
+            sessions.expand()
             assertEquals(4, log.size)
             val id = sessions.activeId!!
             sessions.addScreenshot(id, byteArrayOf(1))
@@ -307,7 +303,6 @@ class AiInteractionTest {
             assertEquals(setOf("release A", "release B"), log.takeLast(2).toSet())
             log.subList(4, log.size).clear()
             sessions.startCapture(); sessions.unregisterCapture(right); sessions.close()
-            // The right pane left during capture mode: only the left one is given its tool back.
             assertEquals(setOf("arm A", "arm B"), log.subList(4, 6).toSet()); assertEquals("release A", log.last()); assertEquals(7, log.size)
             assertFalse(sessions.capturing); assertTrue(sessions.canCapture)
             assertFalse(sessions.chats.containsKey(id))
@@ -328,7 +323,7 @@ class AiInteractionTest {
             assertEquals(setOf(kept), reloaded.chats.keys); assertEquals(setOf(joined), reloaded.trash.keys)
             assertTrue(reloaded.chatsOf("doc-b").isEmpty()); assertNull(reloaded.attachments[joined])
             reloaded.restore(joined); reloaded.flush()
-            assertEquals(1, reloaded.attachments[joined]!!.size) // the draft screenshot comes back with it
+            assertEquals(1, reloaded.attachments[joined]!!.size)
             assertEquals(listOf(joined), reloaded.chatsOf("doc-b").map { it.id })
         }
     }
@@ -342,7 +337,7 @@ class AiInteractionTest {
             val newer = sessions.newChat("A", "uri-a", "doc-a", "doc-a")
             sessions.delete(newer)
             assertEquals(older, sessions.activeId); assertEquals("doc-a", sessions.floatingOwner)
-            sessions.delete(older) // none left: a fresh chat of the same document keeps the card open
+            sessions.delete(older)
             assertNotNull(sessions.activeId); assertEquals("doc-a", sessions.chats[sessions.activeId!!]!!.sourceDocumentId)
             sessions.documents.remove("doc-a"); sessions.delete(sessions.activeId!!)
             assertNull(sessions.activeId); assertNull(sessions.floatingOwner)
@@ -357,7 +352,7 @@ class AiInteractionTest {
             val b = sessions.newChat()
             sessions.delete(a); sessions.delete(b); sessions.flush()
             val now = System.currentTimeMillis()
-            sessions.purgeTrash(0, now + 400 * 86_400_000L) // trash kept forever / off: nothing purged
+            sessions.purgeTrash(0, now + 400 * 86_400_000L)
             assertEquals(2, sessions.trash.size)
             sessions.purgeTrash(30, now + 29 * 86_400_000L); sessions.flush()
             assertEquals(2, sessions.trash.size)
@@ -380,7 +375,7 @@ class AiInteractionTest {
             assertEquals(listOf(kept), store.readAll().first.map { it.id })
             sessions.trashDays = 30
             sessions.delete(kept); sessions.flush()
-            assertEquals(setOf(kept), sessions.trash.keys) // back on: deletes go to Trash again
+            assertEquals(setOf(kept), sessions.trash.keys)
         }
     }
     @Test fun permanentDeleteFailureLeavesTheChatInHistory() = runBlocking {
@@ -460,7 +455,6 @@ class AiInteractionTest {
             assertTrue(sessions.isFloatingExpanded)
             assertEquals("doc-a", sessions.floatingOwner)
             assertEquals("file:///a.pdf" to "Doc A.pdf", sessions.currentPdfs[id])
-            // Typing a draft then collapsing via the top bar keeps both the draft and the unstarted chat.
             sessions.editDraft(id, "keep draft")
             assertTrue(sessions.toggleFloating(source = "Doc A", sourceUri = "uri-a", owner = "doc-a", documentId = "doc-a"))
             assertTrue(sessions.isFloatingOpen)
@@ -468,7 +462,6 @@ class AiInteractionTest {
             assertFalse(sessions.isFloatingExpanded)
             assertEquals(id, sessions.activeId)
             assertEquals("keep draft", sessions.drafts[id])
-            // Tapping again expands it and ends any active capture mode.
             val log = mutableListOf<String>()
             sessions.registerCapture(Any(), AiCaptureTarget({ log += "arm" }, { log += "release" }))
             sessions.startCapture()
@@ -489,7 +482,6 @@ class AiInteractionTest {
             sessions.registerCapture(Any(), AiCaptureTarget({ log += "arm A" }, { log += "release A" }))
             sessions.registerCapture(Any(), AiCaptureTarget({ log += "arm B" }, { log += "release B" }))
 
-            // 1. No floating chat open: creates one, attaches screenshot, offers PDF, opens expanded.
             assertTrue(
                 sessions.addScreenshotAndExpand(
                     bytes = byteArrayOf(1),
@@ -505,7 +497,6 @@ class AiInteractionTest {
             assertEquals(1, sessions.attachments[id]!!.size)
             assertEquals("file:///a.pdf" to "Doc A.pdf", sessions.currentPdfs[id])
 
-            // 2. Floating chat in capture mode: adding one screenshot expands the card and releases every pane.
             sessions.startCapture()
             assertTrue(sessions.capturing)
             assertTrue(sessions.floatingCollapsed)
@@ -524,13 +515,11 @@ class AiInteractionTest {
             assertEquals(listOf("doc-b"), sessions.chats.getValue(id).relatedDocuments)
             assertEquals(setOf("release A", "release B"), log.takeLast(2).toSet())
 
-            // 3. Manually collapsed floating chat (not in capture mode): adding a screenshot also expands it.
             sessions.floatingCollapsed = true
             assertTrue(sessions.addScreenshotAndExpand(byteArrayOf(3), "Doc A", "uri-a", "doc-a", "doc-a"))
             assertFalse(sessions.floatingCollapsed)
             assertEquals(3, sessions.attachments[id]!!.size)
 
-            // 4. Hitting MAX_IMAGES refuses without expanding or leaving capture mode prematurely.
             repeat(AiProtocol.MAX_IMAGES - 3) {
                 assertTrue(sessions.addScreenshotAndExpand(byteArrayOf((it + 4).toByte()), "Doc A", "uri-a", "doc-a", "doc-a"))
             }

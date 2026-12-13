@@ -17,8 +17,6 @@ class MapEditorTest {
     private val f = EditorFixture()
     private val e get() = f.editor
 
-    // ---- drafts ----
-
     @Test fun draftRootIsVisibleButNotInHistory() {
         val d = e.beginRoot(Pt(10.0, 20.0))
         assertSame(d, e.draft)
@@ -126,8 +124,6 @@ class MapEditorTest {
         assertNull(e.beginChild(id("ghost")))
     }
 
-    // ---- content ----
-
     @Test fun unchangedTitleRecordsNothing() {
         val r = f.root("same")
         assertFalse(e.setTitle(r, "same"))
@@ -147,9 +143,6 @@ class MapEditorTest {
         assertFalse(e.updateStyle(listOf(r, a)) { it.copy(border = red) })
     }
 
-    // ---- ink ----
-
-    /** Root "root" at the origin: title box (16, 10, 40, 24), so a new ink area starts at (16, 42). */
     private fun rootForInk() = f.root("root")
 
     @Test fun firstStrokeOpensAnInkAreaBelowTheTitle() {
@@ -202,7 +195,6 @@ class MapEditorTest {
         assertInkInsideBox(r)
     }
 
-    /** Every stroke of [id] shows only inside its box. */
     private fun assertInkInsideBox(id: NodeId) {
         val node = f.state.nodes.getValue(id)
         val frame = f.metrics.frame(node, id !in f.state.parent, Pt(0.0, 0.0))
@@ -244,7 +236,6 @@ class MapEditorTest {
         e.addInk(r, pen(30.0 to 60.0, 80.0 to 90.0))
         val before = f.state
         val undo = f.undoCount()
-        // the box is 192 × 132; this is right of and below it
         assertFalse(e.addInk(r, pen(300.0 to 200.0, 340.0 to 220.0)))
         assertSame(before, f.state)
         assertEquals(undo, f.undoCount())
@@ -265,7 +256,6 @@ class MapEditorTest {
     @Test fun shorteningATitleNeverNarrowsTheAreaUnderInkWrittenBesideIt() {
         val r = f.root("x".repeat(30))
         e.addInk(r, pen(30.0 to 60.0, 50.0 to 70.0))
-        // written out where only the long title made room
         assertTrue(e.addInk(r, pen(250.0 to 60.0, 300.0 to 70.0)))
         e.setTitle(r, "Hi")
         val node = f.state.nodes.getValue(r)
@@ -326,8 +316,6 @@ class MapEditorTest {
         assertFalse(e.addInk(id("ghost"), pen(0.0 to 0.0, 1.0 to 1.0)))
     }
 
-    // ---- resizing ----
-
     @Test fun resizingIsOneUndoStep() {
         val r = f.root("root")
         val before = f.state
@@ -373,8 +361,6 @@ class MapEditorTest {
         assertEquals(Size(300.0, 200.0), e.layout().rectOf(pasted)!!.let { Size(it.w, it.h) })
     }
 
-    // ---- sources ----
-
     private fun src(id: String, page: String?, kind: SourceKind = SourceKind.PDF_PAGE) =
         SourceRef(id, kind, "doc-1", page, "MiTA · $page")
 
@@ -391,8 +377,6 @@ class MapEditorTest {
         assertFalse(e.removeSource(r, "a"))
         assertEquals(listOf("d", "b"), f.state.nodes.getValue(r).sources.map { it.id })
     }
-
-    // ---- structure ----
 
     @Test fun deleteTakesSubtreesAndTheirRelations() {
         val r = f.root()
@@ -556,8 +540,6 @@ class MapEditorTest {
         assertFalse(e.applyDrop(a, DropAction.None))
     }
 
-    // ---- relations ----
-
     @Test fun relationsAreUniquePerPairInEitherDirection() {
         val r = f.root()
         val a = f.child(r, "a")
@@ -589,8 +571,6 @@ class MapEditorTest {
         assertFalse(e.deleteRelations(listOf(rel)))
     }
 
-    // ---- paste ----
-
     @Test fun pasteRenewsEveryIdAndKeepsTheArrangement() {
         val r = f.root()
         val a = f.child(r, "a")
@@ -617,8 +597,6 @@ class MapEditorTest {
         assertTrue(e.paste(MapFragment(MapState.EMPTY, null), Pt(0.0, 0.0)).isEmpty())
         assertEquals(steps, f.undoCount())
     }
-
-    // ---- history as a whole ----
 
     @Test fun undoingEverythingReturnsToEmptyAndRedoRebuildsTheSameState() {
         val r = f.root()

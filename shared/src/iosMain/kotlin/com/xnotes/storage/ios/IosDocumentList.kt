@@ -24,7 +24,6 @@ data class IosDocumentEntry(
     val modifiedAtMillis: Long?,
     override val size: Long = 0,
     val createdAtMillis: Long? = null,
-    /** Visible direct children, when this directory can be listed. */
     val childCount: Int? = null,
     override val color: Rgba? = null,
 ) : ExplorerEntry {
@@ -37,7 +36,6 @@ data class IosDocumentEntry(
 
 private fun timespec.toMillis(): Long = tv_sec * 1000 + tv_nsec / 1_000_000
 
-/** Read file type, size and birth time together, without following a symbolic link. */
 private fun visibleEntry(path: Path): IosDocumentEntry? {
     if (path.name.startsWith('.')) return null
     return memScoped {

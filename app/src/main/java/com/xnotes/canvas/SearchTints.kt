@@ -20,12 +20,6 @@ import com.xnotes.platform.AndroidText
 import java.util.WeakHashMap
 import com.xnotes.core.model.displayRects
 
-/**
- * The search's matches tinted on the pages shown, over ink so a match under handwriting still
- * shows: every match faint, the current one stronger and outlined. A match's boxes are worked out
- * the first time its page shows and kept: a PDF match's from its glyphs, a flow match's from its
- * laid-out lines, a text box match's from the box's layout.
- */
 class SearchTints(
     private val state: CanvasState,
     private val texts: PdfTextSource,
@@ -33,21 +27,17 @@ class SearchTints(
     private val onViewChanged: () -> Unit,
     private val requestRender: () -> Unit,
 ) {
-    /** A match's boxes: for PDF and flow text, page-space rects on [pages]; for a text box, rects from its corner at [width]. */
     private class Boxes(val pages: IntArray, val rects: Array<Rect>, val width: Double = 0.0)
 
     private var results: SearchResults? = null
     private var current: SearchHit? = null
     private val boxes = WeakHashMap<SearchHit, Boxes>()
 
-    /** The flow layout the cached boxes were worked out against. */
     private var boxFrame: FlowFrame? = null
 
-    /** Pages whose PDF text is being read for their matches, and those it could not be read for. */
     private val reading = HashSet<Int>()
     private val unreadable = HashSet<Int>()
 
-    /** A match waiting on its page's text to be brought into view. */
     private var revealing: SearchHit? = null
 
     fun show(results: SearchResults?, current: SearchHit?) {
@@ -79,10 +69,6 @@ class SearchTints(
         current?.let { paint(r, it, accent.withAlpha(CURRENT_ALPHA), Pen(accent, state.devicePxPerDp)) }
     }
 
-    /**
-     * Brings [hit] into view: its page shown, then the match on screen. A PDF match whose page text
-     * is still being read goes to its page at once and onto the match when the text lands.
-     */
     fun reveal(hit: SearchHit) {
         val shown = state.visiblePageRange()
         val bounds = boundsOf(hit)
@@ -164,7 +150,6 @@ class SearchTints(
         return b
     }
 
-    /** Reads [page]'s PDF text, working out every match on it once it lands; null meanwhile. */
     private fun readPage(page: Int): Boxes? {
         if (page in unreadable || !reading.add(page)) return null
         val asked = results?.query
@@ -198,7 +183,6 @@ class SearchTints(
         return Boxes(IntArray(rects.size) { rects[it].first }, Array(rects.size) { rects[it].second })
     }
 
-    /** The match's line pieces in the box's own layout, the one it is drawn with, from the top-left of its text. */
     private fun textBoxBoxes(hit: SearchHit, item: TextItem): Boxes {
         val c = item.content
         val range = FlowRange(c.frozen.posAtGlobal(hit.sourceStart), c.frozen.posAtGlobal(hit.sourceEnd))
@@ -206,7 +190,6 @@ class SearchTints(
         return Boxes(IntArray(0), rects.toTypedArray(), c.w)
     }
 
-    /** The match's line pieces in the label's own centred layout, from the top-left of its frame. */
     private fun labelBoxes(hit: SearchHit, item: Labelled): Boxes? {
         val label = item.label ?: return null
         val frame = item.labelFrame() ?: return null
@@ -229,7 +212,6 @@ class SearchTints(
         return Boxes(IntArray(0), out.toTypedArray(), frame.w)
     }
 
-    /** [rel], a piece of a label match from its frame's corner, as the turned quad it covers in content space. */
     private fun labelQuad(hit: SearchHit, item: Labelled, rel: Rect): List<Pt>? {
         if (state.pageRects.getOrNull(hit.page) == null) return null
         val frame = item.labelFrame() ?: return null
@@ -238,15 +220,12 @@ class SearchTints(
             .map { state.fromPageSpace(hit.page, item.labelToPage(it)) }
     }
 
-    /** Scrolls the least that centres [c] on whichever axis it is off screen. */
     private fun scrollIntoView(c: Rect) = state.scrollIntoView(c, REVEAL_MARGIN_DP * state.devicePxPerDp)
 
     private companion object {
-        /** Accent at 25% for every match, 45% for the current one. */
         const val FAINT_ALPHA = 64
         const val CURRENT_ALPHA = 115
 
-        /** Room kept between a match brought into view and the edges. */
         const val REVEAL_MARGIN_DP = 48.0
     }
 }

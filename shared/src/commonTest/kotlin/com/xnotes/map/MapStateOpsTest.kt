@@ -5,7 +5,6 @@ import com.xnotes.core.testkit.assertEquals
 import com.xnotes.core.testkit.assertSame
 import kotlin.test.Test
 
-/** Contract in MapStateOps.kt. */
 class MapStateOpsTest {
 
     private val f = EditorFixture()

@@ -7,25 +7,10 @@ import com.xnotes.core.pal.FontSpec
 import com.xnotes.core.pal.LineMetrics
 import com.xnotes.core.pal.MathBox
 
-/** Page dimensions handed to layout (content px at the document dpi). */
 data class PageBox(val width: Double, val height: Double)
 
-/**
- * How a math run is being shown this pass: as the formula it sets, as a box held
- * open for that formula while it is still being set, as the LaTeX behind it
- * because the caret is in there, or as LaTeX the typesetter refused. The last two
- * both draw as text, and only the chip behind them tells the user whether they
- * opened it or broke it.
- */
 enum class MathShow { FORMULA, PENDING, SOURCE, ERROR }
 
-/**
- * A drawable fragment: [text] starts at page-local [x] on the line baseline, and
- * at paragraph-local character [start]. With [math] set it is LaTeX to be
- * typeset there rather than characters to draw, which is the same run read
- * either way depending on where the caret is, and [box] is the room it holds:
- * its own, or while it is [pending] a guess at it.
- */
 class Seg(
     val text: String,
     val x: Double,
@@ -36,15 +21,9 @@ class Seg(
     val box: MathBox? = null,
     val pending: Boolean = false,
 ) {
-    /** The paragraph-local character just past this fragment. */
     val end: Int get() = start + text.length
 }
 
-/**
- * A decorated span of one line (underline/strike/highlight/inline-code chip),
- * page-local x0..x1. [math] set means the span is a formula showing its source,
- * which gets a chip of its own so it never reads as ordinary prose.
- */
 class Deco(
     val x0: Double,
     val x1: Double,
@@ -53,11 +32,6 @@ class Deco(
     val math: MathShow? = null,
 )
 
-/**
- * The bullet/number/checkbox marker of a list paragraph's first line; [rect] is
- * the gutter box. Ordered lists carry their pre-measured label ([text] drawn at
- * [textX] on the line baseline) so painting needs no measurer.
- */
 class Marker(
     val kind: ListKind,
     val checked: Boolean,
@@ -68,11 +42,6 @@ class Marker(
     val font: FontSpec = FontSpec(TextFlow.DEFAULT_SIZE_PT),
 )
 
-/**
- * One laid-out line: chars [startChar, endChar) of paragraph [paraIndex], placed
- * at page-local coordinates. [xs] holds every char boundary x (justify already
- * distributed), so caret mapping and hit-testing are exact lookups.
- */
 class PlacedLine(
     val paraIndex: Int,
     val startChar: Int,
@@ -87,36 +56,24 @@ class PlacedLine(
     val codeLine: Boolean,
     val codeLeft: Double,
     val codeRight: Double,
-    /** Paragraph-local offsets where a drawn formula begins on this line. */
     val mathStarts: IntArray = IntArray(0),
-    /** The font of the line's first run, or the empty paragraph's: what a space with no word beside it sets in. */
     val font: FontSpec = FontSpec(TextFlow.DEFAULT_SIZE_PT),
-    /** A horizontal rule's line, drawn across [codeLeft]..[codeRight]. */
     val rule: Boolean = false,
-    /** The paragraph's text, read only to find where its clusters fall when the line is hit-tested. */
     private val text: String = "",
-    /** Which quote or callout of the flow this line sits in, counted in order, or -1. */
     val quoteId: Int = -1,
-    /** Where that container's bar stands. */
     val quoteBar: Double = 0.0,
-    /** The callout's kind, null for a plain quote. */
     val callout: CalloutKind? = null,
-    /** Part of a ticked to-do, so its text draws faded and struck through. */
     val done: Boolean = false,
 ) {
     val height: Double get() = bottom - top
 
-    /** Paragraph-local offsets inside a cluster, sorted: no caret lands there. Found on the first hit test, not every layout. */
     private val inner: IntArray by lazy { if (text.length < endChar) IntArray(0) else Graphemes.inner(text, startChar, endChar) }
 
-    /** The metrics holding this line open, or null when nothing is typed on it yet. */
     val held: LineMetrics? get() =
         if (startChar >= endChar) null else LineMetrics(baseline - top, bottom - baseline)
 
-    /** Page-local x of the caret before character [offset] (paragraph-local), clamped. */
     fun caretX(offset: Int): Double = xs[(offset - startChar).coerceIn(0, xs.size - 1)]
 
-    /** The paragraph-local offset whose boundary is nearest to page-local [x]. */
     fun offsetAt(x: Double): Int {
         var best = 0
         var bestD = Double.MAX_VALUE
@@ -139,14 +96,8 @@ class PlacedLine(
     }
 }
 
-/** One row of a table placed on a page; a row split across pages has a slice on each. */
 class RowFrag(val row: Int, val top: Double, val bottom: Double)
 
-/**
- * The part of a table laid onto one page: column edges, the row slices there,
- * and the look with its colours already resolved, so painting reads nothing
- * else. [table] identifies the table for the edit-mode chrome.
- */
 class TableFrag(
     val table: FlowTable,
     val ordinal: Int,
@@ -164,17 +115,12 @@ class TableFrag(
     val bottom: Double get() = rows.last().bottom
     val rect: Rect get() = Rect(left, top, right - left, bottom - top)
 
-    /** The column under page-local [x], clamped to the table. */
     fun colAt(x: Double): Int {
         for (c in 0 until colXs.size - 1) if (x < colXs[c + 1]) return c
         return colXs.size - 2
     }
 }
 
-/**
- * Where a page break sits, for the screen only: a dashed line centred on [y] from [left] to
- * [right], broken around its [label], set at [labelX] on [baseline] in [font].
- */
 class BreakMark(
     val y: Double,
     val left: Double,
@@ -186,11 +132,6 @@ class BreakMark(
     val font: FontSpec,
 )
 
-/**
- * A callout's title row above its first line: [kind]'s icon in a [iconSize] square at [x],
- * then [label] in [font] on [baseline]. [quoteId] ties it to its lines, [para] is the
- * paragraph it heads. The row runs from [top] to [bottom].
- */
 class CalloutTitle(
     val quoteId: Int,
     val kind: CalloutKind,
@@ -205,7 +146,6 @@ class CalloutTitle(
     val font: FontSpec,
 )
 
-/** The flow laid onto one page: its content rect, lines, table slices, page breaks and callout titles. */
 class PageFlow(
     val contentRect: Rect,
     val lines: List<PlacedLine>,
@@ -214,44 +154,31 @@ class PageFlow(
     val callouts: List<CalloutTitle> = emptyList(),
 )
 
-/** What a text-tool tap landed on. */
 sealed class FlowHit {
     class Caret(val pos: FlowPos) : FlowHit()
     class Checkbox(val paraIndex: Int) : FlowHit()
 
-    /** Below the end of the flow: the tap asks for empty-line fill. */
     object BeyondEnd : FlowHit()
 }
 
-/**
- * An immutable snapshot of the fully laid-out flow. Painters on any thread read
- * only this (never the live model); queries answer caret/hit geometry from it.
- * [extraPagesNeeded] is how many pages typing overflowed past the real ones.
- */
 class FlowFrame(
     val pages: List<PageFlow>,
     val flowRev: Int,
     val extraPagesNeeded: Int,
     val defaultColor: Rgba,
-    /** Code chip background from the active code theme; null = the painter's neutral grey. */
     val codeBg: Rgba? = null,
-    /** Where each laid-out paragraph sits in tables, as of this layout. */
     val cells: CellIndex = CellIndex(emptyList()),
-    /** The page the flow starts on: past a note's cover. */
     val firstPage: Int = 0,
 ) {
     private val byPara = HashMap<Int, MutableList<Pair<Int, PlacedLine>>>()
 
-    /** Every page slice of each table (by [TableBlock.ordinal]), page index attached. */
     val tableFrags: List<List<Pair<Int, TableFrag>>> = List(cells.tables.size) { t ->
         pages.withIndex().flatMap { (pi, page) -> page.tables.filter { it.ordinal == t }.map { pi to it } }
     }
 
-    /** The page slices of [table], or empty when it is not laid out. */
     fun fragsOf(table: FlowTable): List<Pair<Int, TableFrag>> =
         cells.blockOf(table)?.let { tableFrags.getOrNull(it.ordinal) }.orEmpty()
 
-    /** Every placed line in document order, page index attached. */
     val lines: List<Pair<Int, PlacedLine>>
 
     private val lineOrder = HashMap<PlacedLine, Int>()
@@ -270,14 +197,8 @@ class FlowFrame(
 
     val isEmpty: Boolean get() = pages.all { it.lines.isEmpty() }
 
-    /** Whether any formula here holds a guessed box, so its real one landing moves this layout. */
     val hasPendingMath: Boolean by lazy { pages.any { p -> p.lines.any { l -> l.segs.any { it.pending } } } }
 
-    /**
-     * A fingerprint of everything a cache bakes of [pageIndex]: where its lines, words, chips and
-     * tables sit, but not its formulas, which the screen paints apart. Two frames that agree here
-     * paint the page's cached text alike.
-     */
     fun textSignature(pageIndex: Int): Long {
         val page = pages.getOrNull(pageIndex) ?: return 0L
         var h = 1L
@@ -319,7 +240,6 @@ class FlowFrame(
 
     fun pagesWithLines(): Set<Int> = pages.indices.filterTo(mutableSetOf()) { pages[it].lines.isNotEmpty() }
 
-    /** The page-local extent of the flow on [pageIndex] (padded for chips/markers), or null. */
     fun pageFlowBounds(pageIndex: Int): Rect? {
         val page = pages.getOrNull(pageIndex) ?: return null
         if (page.lines.isEmpty()) return null
@@ -343,7 +263,6 @@ class FlowFrame(
         return Rect(left, top, right - left, bottom - top)
     }
 
-    /** (page index, bottom y) of the last placed line, or null when nothing is placed. */
     fun lastLineEnd(): Pair<Int, Double>? {
         for (pi in pages.indices.reversed()) {
             pages[pi].lines.lastOrNull()?.let { return pi to it.bottom }
@@ -351,7 +270,6 @@ class FlowFrame(
         return null
     }
 
-    /** The placed line a caret at [pos] sits on (wrap boundaries resolve downward). */
     fun placedLineFor(pos: FlowPos): Pair<Int, PlacedLine>? {
         val paraLines = byPara[pos.para] ?: return null
         for (entry in paraLines) {
@@ -360,18 +278,12 @@ class FlowFrame(
         return paraLines.last()
     }
 
-    /** Page index + page-local caret rect for [pos], or null when it is not laid out. */
     fun caretRect(pos: FlowPos): Pair<Int, Rect>? {
         val (pg, line) = placedLineFor(pos) ?: return null
         val offset = pos.offset.coerceAtMost(line.endChar)
         return pg to Rect(line.caretX(offset), line.top, CARET_WIDTH, line.height)
     }
 
-    /**
-     * The position one visual line above/below [pos], keeping the caret x; null at
-     * the edges. Inside a table it walks the cell's lines, then the cell above or
-     * below, then out of the table; entering one lands in the column under the x.
-     */
     fun moveVertical(pos: FlowPos, dir: Int): FlowPos? {
         val (_, cur) = placedLineFor(pos) ?: return null
         val idx = lineOrder[cur] ?: return null
@@ -398,7 +310,6 @@ class FlowFrame(
         return FlowPos(out, line.offsetAt(x))
     }
 
-    /** The caret on the first ([top]) or last line of cell ([row], [col]) nearest [x]. */
     private fun cellEdge(b: TableBlock, row: Int, col: Int, top: Boolean, x: Double): FlowPos? {
         if (!b.hasCell(row, col)) return null
         val para = if (top) b.cellFirstPara(row, col) else b.cellLastPara(row, col)
@@ -407,13 +318,11 @@ class FlowFrame(
         return FlowPos(para, line.offsetAt(x))
     }
 
-    /** The start or end of [pos]'s visual line. */
     fun lineEdge(pos: FlowPos, start: Boolean): FlowPos? {
         val (_, line) = placedLineFor(pos) ?: return null
         return FlowPos(line.paraIndex, if (start) line.startChar else line.endChar)
     }
 
-    /** Resolve a text-tool tap at page-local [local] on page [pageIndex]. */
     fun hitTest(pageIndex: Int, local: Pt): FlowHit {
         val end = lastLineEnd() ?: return FlowHit.BeyondEnd
         if (pageIndex > end.first || (pageIndex == end.first && local.y >= end.second)) {
@@ -444,7 +353,6 @@ class FlowFrame(
         return FlowHit.Caret(FlowPos(line.paraIndex, line.offsetAt(local.x)))
     }
 
-    /** The caret nearest [local] inside the cell of [frag] under it (x picks the column). */
     private fun cellCaretAt(page: PageFlow, frag: TableFrag, local: Pt): FlowPos {
         val rowFrag = frag.rows.firstOrNull { local.y < it.bottom } ?: frag.rows.last()
         val b = cells.tables[frag.ordinal]
@@ -461,12 +369,6 @@ class FlowFrame(
         return FlowPos(line.paraIndex, line.offsetAt(local.x))
     }
 
-    /**
-     * What a long press at [local] on [pageIndex] holds in a table: the table, and
-     * true when it is on cell text. Glyphs win unless the press is within
-     * [ruleSlop] of a rule; anywhere else in the table (the rules, cell padding,
-     * empty cell space, or just outside the edge) holds the table itself.
-     */
     fun tablePressAt(pageIndex: Int, local: Pt, ruleSlop: Double): Pair<FlowTable, Boolean>? {
         val page = pages.getOrNull(pageIndex) ?: return null
         val frag = page.tables.firstOrNull {
@@ -484,7 +386,6 @@ class FlowFrame(
         return frag.table to onText
     }
 
-    /** Where a press at [local] on [pageIndex] lands in a table: the table, row and column, or null. */
     fun tableCellAt(pageIndex: Int, local: Pt): Triple<FlowTable, Int, Int>? {
         val page = pages.getOrNull(pageIndex) ?: return null
         val frag = page.tables.firstOrNull { local.y >= it.top && local.y <= it.bottom && local.x >= it.left && local.x <= it.right }
@@ -493,7 +394,6 @@ class FlowFrame(
         return Triple(frag.table, row.row, frag.colAt(local.x))
     }
 
-    /** The address of the link drawn at page-local [local] on [pageIndex], within [slop], or null. */
     fun linkAt(pageIndex: Int, local: Pt, slop: Double): String? {
         val page = pages.getOrNull(pageIndex) ?: return null
         for (line in page.lines) {
@@ -506,7 +406,6 @@ class FlowFrame(
         return null
     }
 
-    /** Page-local highlight rects (page index keyed) covering [range]. */
     fun selectionRects(range: FlowRange): List<Pair<Int, Rect>> {
         val r = range.normalized()
         if (r.collapsed) return emptyList()
@@ -550,12 +449,6 @@ class FlowFrame(
         return out
     }
 
-    /**
-     * How many empty lines of height [slotH] must be appended so the caret can
-     * land on the tapped line at page-local [y] on [pageIndex] (walking through
-     * the intermediate pages' content rects). Zero when the tap is not beyond
-     * the flow end.
-     */
     fun emptyLinesToReach(pageIndex: Int, y: Double, slotH: Double): Int {
         if (pages.isEmpty() || slotH <= 0.0 || pageIndex !in pages.indices) return 0
         val start = firstPage.coerceIn(0, pages.lastIndex)
@@ -587,16 +480,9 @@ class FlowFrame(
     }
 }
 
-/**
- * The caret's vertical span, as (top, height), while it previews [pending] on a line
- * at [lineTop] that [held] glyphs already hold open, null when there are none. It is
- * the line box that first character leaves behind, which is what [caretRect] hands
- * back once the style is spent, so the caret does not jump when it lands.
- */
 fun caretPreviewSpan(lineTop: Double, held: LineMetrics?, pending: LineMetrics): Pair<Double, Double> =
     lineTop to (maxOf(held?.ascent ?: 0.0, pending.ascent) + maxOf(held?.descent ?: 0.0, pending.descent))
 
-/** The double-tap word range around [pos]: same-class char run (word/space/other). */
 fun wordRangeAt(flow: TextFlow, pos: FlowPos): FlowRange {
     val para = flow.paragraphs.getOrNull(pos.para) ?: return FlowRange.caret(pos)
     val text = para.plainText()
@@ -615,11 +501,6 @@ fun wordRangeAt(flow: TextFlow, pos: FlowPos): FlowRange {
     return FlowRange(FlowPos(pos.para, s), FlowPos(pos.para, e))
 }
 
-/**
- * The next word boundary from [pos] in the given direction, for Ctrl+arrow movement
- * and Ctrl+Backspace/Delete. Works in flat plainText space so it crosses paragraphs:
- * skip separators then a same-class content run (letters/digits/_ vs punctuation).
- */
 fun wordBoundary(flow: TextFlow, pos: FlowPos, forward: Boolean): FlowPos {
     val text = flow.plainText()
     val n = text.length

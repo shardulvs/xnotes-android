@@ -13,17 +13,6 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
 
-/**
- * Parses SVG path data — the `d` attribute's mini-language — into contours.
- *
- * Quadratics and elliptical arcs both become cubics on the way in, so everything downstream deals
- * with lines and cubics only. An arc is split at the quadrant boundaries, which is the standard
- * construction and stays inside a thousandth of the true ellipse.
- *
- * Reading is forgiving in the same way the rest of the format layer is: a malformed command ends
- * the path where it went wrong rather than failing the whole document, so a slightly broken file
- * still draws what it got right.
- */
 object SvgPathData {
 
     fun parse(d: String): List<VectorContour> {
@@ -154,22 +143,15 @@ object SvgPathData {
         return out
     }
 
-    /** [ctrl] mirrored through [cur], the smooth-curve rule; [cur] itself when there is no previous. */
     private fun reflect(ctrl: Pt?, cur: Pt): Pt =
         if (ctrl == null) cur else Pt(2.0 * cur.x - ctrl.x, 2.0 * cur.y - ctrl.y)
 
-    /** A quadratic as the cubic it is exactly equal to. */
     private fun quadratic(p0: Pt, q: Pt, p2: Pt): VectorSeg.Cubic = VectorSeg.Cubic(
         Pt(p0.x + 2.0 / 3.0 * (q.x - p0.x), p0.y + 2.0 / 3.0 * (q.y - p0.y)),
         Pt(p2.x + 2.0 / 3.0 * (q.x - p2.x), p2.y + 2.0 / 3.0 * (q.y - p2.y)),
         p2,
     )
 
-    /**
-     * An elliptical arc as cubics, by the endpoint-to-centre conversion in the SVG spec's
-     * implementation notes. Radii too small to reach the endpoint are scaled up, as the spec
-     * requires, and the sweep is cut at the quadrants so no piece exceeds a quarter turn.
-     */
     private fun arc(
         p0: Pt,
         rxIn: Double,
@@ -252,11 +234,6 @@ object SvgPathData {
         return sign * acos(dot)
     }
 
-    /**
-     * A cursor over path data. Numbers may run together without separators, a sign starts a new
-     * one, and the arc flags are single digits with no delimiter at all, so this reads the grammar
-     * directly rather than splitting on whitespace.
-     */
     private class Scanner(private val src: String) {
         private var i = 0
 
@@ -266,7 +243,6 @@ object SvgPathData {
             while (i < src.length && (src[i].isWhitespace() || src[i] == ',')) i++
         }
 
-        /** The next character when it is a command letter, consuming it. */
         fun takeCommand(): Char? {
             if (atEnd) return null
             val c = src[i]
@@ -308,7 +284,6 @@ object SvgPathData {
             return src.substring(begin, i).toDoubleOrNull().also { if (it == null) i = begin }
         }
 
-        /** An arc flag: one character, '0' or '1', with no separator required after it. */
         fun flag(): Boolean? {
             skipSeparators()
             if (atEnd) return null

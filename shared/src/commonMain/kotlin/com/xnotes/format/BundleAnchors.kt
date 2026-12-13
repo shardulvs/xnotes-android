@@ -5,7 +5,6 @@ import com.xnotes.core.pal.assetPath
 import com.xnotes.kio.KFiles
 import okio.*
 
-/** Stage a manifest-only page ID upgrade while retaining the original entry payloads. */
 object BundleAnchors {
     const val ENTRY=AnchorMetadata.ENTRY
     data class Prepared(val file:AssetFile,val identity:BundleIdentity,val sourceStamp:String,val anchorCount:Int)

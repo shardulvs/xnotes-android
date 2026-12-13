@@ -16,23 +16,6 @@ import com.xnotes.core.text.FlowPos
 import com.xnotes.core.text.FlowRange
 import com.xnotes.core.text.TextFlow
 
-/**
- * The flow's IME surface: a full plain-text mirror of the flow (paragraphs
- * joined by '\n') held in a [SpannableStringBuilder] that a [BaseInputConnection]
- * edits directly, so composing/autocorrect/swipe work against a real Editable.
- * A text watcher maps every mirror change back onto the model as a
- * [FlowTextController.applyReplace]; the model owns styles and paragraph
- * properties and never touches the mirror for them, so offsets stay stable.
- * Input restarts on exactly two things: a model-originated text change (undo,
- * paste, empty-line fill) detected by [reconcile]'s text comparison, and a caret
- * move out of a live composing run ([endComposing]). A key event's edit (a
- * hardware key, or a keyboard that sends its backspace as one) is patched into
- * the mirror the way a text field would take it, with no restart.
- *
- * The mirror must read exactly as the model does whenever the IME edits it,
- * since its offsets are mapped straight onto the model. The watcher checks that
- * before every edit and resyncs rather than land one where the text has moved.
- */
 class FlowInput(
     private val view: CanvasView,
     private val session: FlowTextController,
@@ -120,8 +103,6 @@ class FlowInput(
         session.requestIme = { showIme(restart = false) }
     }
 
-    // --- session lifecycle (driven by the Editor's session callback) ---
-
     fun startSession() {
         rebuildMirror()
         showIme(restart = true)
@@ -132,11 +113,6 @@ class FlowInput(
         imm()?.hideSoftInputFromWindow(view.windowToken, 0)
     }
 
-    /**
-     * Show the soft keyboard, posted so focus lands before the request (calling both in
-     * one breath races and the show is dropped). Also re-shows a keyboard the user
-     * dismissed: every caret tap routes here.
-     */
     private fun showIme(restart: Boolean) {
         view.isFocusable = true
         view.isFocusableInTouchMode = true
@@ -148,13 +124,6 @@ class FlowInput(
         }
     }
 
-    /**
-     * The model changed outside the mirror-driven path (undo, paste, fills, key events).
-     * When the texts diverge, rebuild the mirror and restart input, or with [restart]
-     * off patch just the difference in and report it as a caret move, which is all a
-     * single key's edit needs. When they still match (a style-only or
-     * mirror-originated change) just re-sync the selection cheaply.
-     */
     fun reconcile(restart: Boolean = true) {
         if (!session.active) return
         if (session.mirrorStale && !applyingFromMirror) {
@@ -176,14 +145,12 @@ class FlowInput(
         onCaretMovedExternally(finishComposing = true)
     }
 
-    /** Rebuild the mirror from the model unconditionally and restart input. */
     private fun resync() {
         if (!session.active) return
         rebuildMirror()
         imm()?.restartInput(view)
     }
 
-    /** Caret/selection moved without a text change (tap, arrows, drag selection). */
     private fun onCaretMovedExternally(finishComposing: Boolean) {
         val (s, e) = selectionGlobal()
         suppressWatcher = true
@@ -193,13 +160,6 @@ class FlowInput(
         notifySelection()
     }
 
-    /**
-     * End the composing run the caret is walking away from. [BaseInputConnection]
-     * replaces the composing span in preference to the selection, so a word left
-     * composing at the old caret would swallow the next keystroke and drag the caret
-     * back to it; the keyboard keeps a word buffer of its own that only a restart
-     * clears. Costs a restart only on a caret move that lands mid-composition.
-     */
     private fun endComposing() {
         if (BaseInputConnection.getComposingSpanStart(mirror) < 0 &&
             BaseInputConnection.getComposingSpanEnd(mirror) < 0
@@ -220,7 +180,6 @@ class FlowInput(
         suppressWatcher = false
     }
 
-    /** Rewrite only the stretch of the mirror that differs from [text], keeping its spans elsewhere. */
     private fun patchMirror(text: String) {
         val (p, suf) = commonEnds(mirror, text)
         suppressWatcher = true
@@ -228,7 +187,6 @@ class FlowInput(
         suppressWatcher = false
     }
 
-    /** Whether the model is [length] long and reads [old] at global [start], as the mirror did. */
     private fun modelHolds(start: Int, old: String, length: Int): Boolean {
         val f = flow()
         if (f.globalOffset(f.endPos()) != length) return false
@@ -239,7 +197,6 @@ class FlowInput(
         return f.paragraphs[a.para].plainText().regionMatches(a.offset, old, 0, old.length)
     }
 
-    /** Lengths of the common prefix of [a] and [b], and of the common suffix beyond it. */
     private fun commonEnds(a: CharSequence, b: CharSequence): Pair<Int, Int> {
         val max = minOf(a.length, b.length)
         var p = 0
@@ -276,7 +233,6 @@ class FlowInput(
         }
     }
 
-    /** Where the caret sits on screen, for handwriting IMEs (S Pen write-in-place). */
     private fun reportCursorAnchor() {
         val rect = session.caretViewportRect() ?: return
         val (s, e) = selectionGlobal()
@@ -309,8 +265,6 @@ class FlowInput(
 
     private fun imm(): InputMethodManager? =
         view.context.getSystemService(InputMethodManager::class.java)
-
-    // --- the connection ---
 
     fun createInputConnection(outAttrs: EditorInfo): InputConnection {
         outAttrs.inputType = EditorInfo.TYPE_CLASS_TEXT or
@@ -381,13 +335,10 @@ class FlowInput(
         }
     }
 
-    /** IME-menu paste lands here; the Editor routes it to the shared text-paste path. */
     var onPaste: () -> Unit = {}
 
-    /** Backspace hook: returns true when a paragraph-property rule consumed the key. */
     var onBackspaceSpecial: () -> Boolean = { false }
 
-    /** Forward-delete hook: returns true when a paragraph-property rule consumed the key. */
     var onForwardDeleteSpecial: () -> Boolean = { false }
 
     private companion object {

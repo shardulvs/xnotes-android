@@ -26,14 +26,12 @@ internal class SelectionClipboard {
     var items by mutableStateOf(emptyList<CanvasItem>())
 }
 
-/** What the floating bar offers: Android's delete, cut, copy and duplicate over a selection, or paste where blank paper was tapped. */
 internal fun selectionMenuButtons(members: Boolean, canPaste: Boolean): List<ToolbarButton> = when {
     members -> listOf(ToolbarButton.DELETE, ToolbarButton.CUT, ToolbarButton.COPY, ToolbarButton.DUPLICATE)
     canPaste -> listOf(ToolbarButton.PASTE)
     else -> emptyList()
 }
 
-/** Floats above the settled selection (below it when there is no room), clear of the rotate grip; hidden while dragging. */
 @Composable
 internal fun SelectionMenu(editor: InkEditor, palette: ToolbarPalette) {
     val selection = editor.selection ?: return

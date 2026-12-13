@@ -20,8 +20,6 @@ class BundleHeaderManifestLimitTest {
                 z.closeEntry();identity.write(z);AnchorMetadata(identity.documentId).write(z)
             }
             var checks=0
-            // The declared size is already known. A bounded scan must reject before inflating it;
-            // the guard stops an old unbounded implementation without expanding the whole bomb.
             assertThrows(IllegalArgumentException::class.java) {BundleHeader.read(source,cancelled={++checks>30})}
             val bytes=source.readBytes();var at=0;var found=false
             while(at<bytes.size-46) {
@@ -32,7 +30,6 @@ class BundleHeaderManifestLimitTest {
                 at++
             }
             assertTrue(found);source.writeBytes(bytes)
-            // The header reads metadata only. The manifest reader enforces its expansion limit.
             assertEquals(identity, BundleHeader.read(source).identity)
             assertArrayEquals(bytes,source.readBytes())
         } finally {dir.deleteRecursively()}

@@ -24,7 +24,7 @@ class JsonPullStrictTest {
         rejects("\"123456789\"",8);rejects("123456789",8)
         val deep="[".repeat(257)+"0"+"]".repeat(257);rejects(deep)
         val default=JsonPull("[01,\"line\ntext\"]")
-        default.skipValue() // unchanged legacy forgiving path
+        default.skipValue()
     }
     @Test fun consumedPositionExcludesReadAheadAndSurvivesOneCharacterReadsAndRefills() {
         for(chunk in listOf(1,7,16384,32768)) {

@@ -21,7 +21,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 
-/** Uses PixelCopy on an actual on-screen GL Surface, never a bitmap drawn from the model. */
 class SurfaceCaptureInstrumentedTest {
     @Test fun capturesPixelsFromTheCurrentGlBuffer() = RenderHostFixture.withHost { fixture ->
         val firstPaper = Rgba(64, 64, 64)
@@ -50,8 +49,6 @@ class SurfaceCaptureInstrumentedTest {
             assertNull(result.bitmap)
             assertNull(result.platformStatus)
         } finally {
-            // setRenderer starts a GL thread even before attachment. Give this unused view a
-            // real detach so framework teardown can stop that thread as well.
             RenderHostFixture.onMain {
                 fixture.activity.host.addView(view, FrameLayout.LayoutParams(320, 240))
                 fixture.activity.host.removeView(view)
@@ -86,8 +83,6 @@ class SurfaceCaptureInstrumentedTest {
                 assertPaperPixel("old Surface", checkNotNull(first.bitmap).getPixel(160, 120), Rgba(64, 64, 64))
             } finally { first.bitmap?.recycle() }
 
-            // Use the mainline replacement protocol: only a completed framework detach permits
-            // a new View. A plain detach does not close this View's diagnostic capture service.
             RenderHostFixture.onMain {
                 fixture.activity.host.removeView(oldView)
                 assertTrue(oldView.detachedFromWindow)
@@ -121,8 +116,6 @@ class SurfaceCaptureInstrumentedTest {
                 assertFalse(oldDiagnostics.snapshot().attached)
             }
 
-            // Retiring the native View closes only its capture service. Its caller must not be
-            // silently redirected to the current editor View or consume the replacement's pixels.
             val retired = capture(oldView)
             try {
                 assertEquals(SurfaceCapture.Status.CLOSED, retired.status)
@@ -142,8 +135,6 @@ class SurfaceCaptureInstrumentedTest {
                 for (view in views) {
                     if (view.isAttachedToWindow) fixture.activity.host.removeView(view)
                     else if (!view.detachedFromWindow) {
-                        // setRenderer starts GLThread in the constructor. An assertion before
-                        // attach must still lead through real framework teardown for this View.
                         try { fixture.activity.host.addView(view, FrameLayout.LayoutParams(320, 240)) }
                         finally { fixture.activity.host.removeView(view) }
                     }
@@ -171,8 +162,6 @@ class SurfaceCaptureInstrumentedTest {
                                 throw IllegalStateException("controlled diagnostic consumer failure")
                             }
                         }
-                        // PixelCopy completion is delivered on Main. Keeping request/detach/replacement
-                        // in this turn makes close deterministically precede that native completion.
                         assertTrue(callbacks.isEmpty())
                         val pending = checkNotNull(pendingCapture(oldView))
                         destination = pending.javaClass.getDeclaredField("bitmap").apply { isAccessible = true }
@@ -193,7 +182,6 @@ class SurfaceCaptureInstrumentedTest {
                     assertEquals("the throwing callback stays consumed", expectedCallbacks, callbacks)
                     destination?.let { assertTrue(it.isRecycled) }
                 }
-                // With initializeCapture=false this is the retired View's first ever request.
                 val retired = capture(oldView)
                 try {
                     assertEquals(SurfaceCapture.Status.CLOSED, retired.status)
@@ -206,8 +194,6 @@ class SurfaceCaptureInstrumentedTest {
                     assertEquals(current.renderDiagnostics.viewId, result.before.state.viewId)
                 } finally { result.bitmap?.recycle() }
             } finally {
-                // A late native completion keeps its real bitmap/slot until it returns. Await it
-                // without blocking Main; do not reset the process budget or recycle it from the test.
                 try { awaitNativeCaptureReturn(oldView) } finally {
                     RenderHostFixture.onMain {
                         for (view in listOfNotNull(oldView, replacement)) {
@@ -223,7 +209,6 @@ class SurfaceCaptureInstrumentedTest {
         }
     }
 
-    /** Read ownership only; the test never completes or cancels a platform copy itself. Main only. */
     private fun pendingCapture(view: InfiniteCanvasView): Any? {
         val capture = InfiniteCanvasView::class.java.getDeclaredField("diagnosticCapture")
             .apply { isAccessible = true }.get(view) as Lazy<*>
@@ -279,8 +264,6 @@ class SurfaceCaptureInstrumentedTest {
     }
 
     private fun capturePaper(view: InfiniteCanvasView, expected: Rgba): Long = capturePair(view).use { pair ->
-        // This explicit instrumentation entry writes at most one bounded pair, replacing the
-        // previous paper colour's pair. Production capture never calls this exporter.
         exportPair(pair)
         assertTrue("Capture pair is not comparable: ${pair.reasons}", pair.comparable)
         val image = checkNotNull(pair.surface.bitmap)
@@ -320,8 +303,6 @@ class SurfaceCaptureInstrumentedTest {
         var screen: Bitmap? = null
         try {
             val screenBefore = screenSample(view)
-            // UiAutomation captures the composed display. Window PixelCopy would only copy the
-            // window's own buffer and is deliberately not substituted here.
             screen = PenTestRunner.instance.uiAutomation.takeScreenshot()
             val screenAfter = screenSample(view)
             val reasons = mutableListOf<String>()
@@ -358,7 +339,6 @@ class SurfaceCaptureInstrumentedTest {
         val surfaceFile = File(directory, "surface.png")
         val screenFile = File(directory, "screen.png")
         val metadataFile = File(directory, "pair.json")
-        // Remove metadata first so an interrupted overwrite cannot label a mixed pair as valid.
         for (file in listOf(metadataFile, surfaceFile, screenFile)) {
             check(!file.exists() || file.delete()) { "Could not replace ${file.name}" }
         }
@@ -431,13 +411,11 @@ class SurfaceCaptureInstrumentedTest {
     }
 }
 
-/** Shared real-window fixture; later resize/reattach tests can use the same host. */
 internal class RenderHostFixture private constructor(val activity: RenderHostTestActivity) {
     fun attach(view: View, width: Int, height: Int) = onMain {
         activity.host.addView(view, FrameLayout.LayoutParams(width, height))
     }
 
-    /** Wait for layout and two render completions without blocking the UI or GL thread. */
     fun awaitStableFrames(view: InfiniteCanvasView) {
         val laidOut = CountDownLatch(1)
         val listener = View.OnLayoutChangeListener { target, _, _, _, _, _, _, _, _ ->
@@ -467,7 +445,6 @@ internal class RenderHostFixture private constructor(val activity: RenderHostTes
             check(view.failure == null) { "GL renderer failed: ${view.failure}" }
         }
     }
-
 
     private fun awaitQuietDiagnostics(view: InfiniteCanvasView) {
         val finished = CountDownLatch(1)
@@ -517,7 +494,6 @@ internal class RenderHostFixture private constructor(val activity: RenderHostTes
                 return block(RenderHostFixture(activity))
             } finally {
                 onMain {
-                    // Detach the GL view synchronously even if an assertion or capture failed.
                     try { activity.host.removeAllViews() } finally { activity.finish() }
                 }
             }

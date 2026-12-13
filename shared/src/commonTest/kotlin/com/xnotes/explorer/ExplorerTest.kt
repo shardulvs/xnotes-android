@@ -77,8 +77,8 @@ class ExplorerTest {
     @Test
     fun datesUseLocalMidnightAcrossADaylightSavingChange() {
         val ny = TimeZone.of("America/New_York")
-        val beforeMidnight = at("2026-03-08", "04:30") // 23:30 on the 7th
-        val afterMidnight = at("2026-03-09", "04:10") // 00:10 on the 9th
+        val beforeMidnight = at("2026-03-08", "04:30")
+        val afterMidnight = at("2026-03-09", "04:10")
         assertEquals("2 days ago", formatWhen(TestWords, beforeMidnight, afterMidnight, "relative", false, true, ny))
         assertEquals("Yesterday", dateBucket(TestWords, at("2026-03-08", "05:30"), afterMidnight, ny).label)
     }

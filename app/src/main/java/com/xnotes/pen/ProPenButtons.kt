@@ -2,11 +2,6 @@ package com.xnotes.pen
 
 enum class PenBindingMode { HOLD, SELECT }
 
-/**
- * What one recorded button does: [action] on a press (held for [PenBindingMode.HOLD], picked for
- * [PenBindingMode.SELECT]), and optionally [double] on a quick second press. A double press only
- * selects a tool or runs a command; there is nothing to hold.
- */
 data class PenBinding(
     val action: String = "none",
     val mode: PenBindingMode = PenBindingMode.HOLD,
@@ -14,10 +9,8 @@ data class PenBinding(
 ) {
     companion object {
         val tools = PenActionIds.tools
-        /** Tools that cannot be borrowed: releasing a hold would switch away and drop the capture and its menu. */
         val selectOnly = setOf("screenshot")
         fun holds(binding: PenBinding) = binding.mode == PenBindingMode.HOLD && binding.action in tools && binding.action !in selectOnly
-        /** One-shot actions, the same ids the finger-tap gestures dispatch. */
         val commands = PenActionIds.commands
         val actions = tools + commands + "none"
         const val DEFAULT_DOUBLE_PRESS_MS = 300
@@ -27,25 +20,15 @@ data class PenBinding(
 
 data class PenButtonResult(val tool: String, val commands: List<String> = emptyList())
 
-/**
- * Pure edge tracking. Bits may be raw buttons in replay tests or recorded shortcut slots.
- *
- * A button with a [PenBinding.double] action: a hold still starts at once (the borrowed tool is
- * restored on release anyway), but a picked tool or a command waits [doublePressMs] for a second
- * press; [expire] runs it when nothing came. A second press in time runs only the double action.
- */
 class ProPenButtons(initialTool: String, private val doublePressMs: () -> Long = { PenBinding.DEFAULT_DOUBLE_PRESS_MS.toLong() }) {
     private var baseTool = initialTool
     private var previousMask = 0
     private val holds = linkedMapOf<Int, String>()
-    /** Press time of each double-capable button awaiting its second press, and the single action it holds back. */
     private data class FirstPress(val at: Long, val waiting: PenBinding?)
     private val firstPress = linkedMapOf<Int, FirstPress>()
 
-    /** When the oldest single press still waiting for a second runs, or null when none waits. */
     val nextDeadline: Long? get() = firstPress.values.filter { it.waiting != null }.minOfOrNull { it.at + doublePressMs() }
 
-    /** [at] is the event's uptime in ms; it only matters for buttons with a double action. */
     fun update(rawMask: Int, bindings: Map<Int, PenBinding>, at: Long = 0L): PenButtonResult {
         val commands = mutableListOf<String>()
         expireInto(at, commands)
@@ -77,7 +60,6 @@ class ProPenButtons(initialTool: String, private val doublePressMs: () -> Long =
         return PenButtonResult(holds.values.lastOrNull() ?: baseTool, commands)
     }
 
-    /** Run the single presses whose double-press window has closed by [at]. */
     fun expire(at: Long): PenButtonResult {
         val commands = mutableListOf<String>()
         expireInto(at, commands)
@@ -100,7 +82,6 @@ class ProPenButtons(initialTool: String, private val doublePressMs: () -> Long =
         }
     }
 
-    /** Explicit selection, excluding any borrowed HOLD tool. */
     val selectedTool: String get() = baseTool
 
     val observedButtons: Int get() = previousMask
@@ -119,13 +100,11 @@ class ProPenButtons(initialTool: String, private val doublePressMs: () -> Long =
         return PenButtonResult(holds.values.lastOrNull() ?: baseTool)
     }
 
-    /** An explicit selection wins over all older temporary selections, even the same tool. */
     fun select(tool: String) {
         baseTool = tool
         holds.clear()
     }
 
-    /** Losing focus cancels holds and presses still waiting for a second, retaining edges so a still-held command cannot fire twice. */
     fun reset(releasedButtons: Int = 0, observedButtons: Int = previousMask): PenButtonResult {
         previousMask = observedButtons and releasedButtons.inv()
         holds.clear()
@@ -133,7 +112,6 @@ class ProPenButtons(initialTool: String, private val doublePressMs: () -> Long =
         return PenButtonResult(baseTool)
     }
 
-    /** Hover exit also precedes contact: hide the temporary tool without inventing a release. */
     fun suspend(): PenButtonResult = PenButtonResult(baseTool)
 
 }

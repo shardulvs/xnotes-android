@@ -75,10 +75,8 @@ class PageStyleTemplateTest {
         val grid = s.withTemplate("grid", PageTemplates.NONE)
         assertEquals("grid", grid.template)
         assertTrue(grid.settings.isEmpty)
-        // The paper belongs to the level, not to the template.
         assertEquals(Rgba(9, 9, 9), grid.pageColor)
         assertEquals(s, s.withTemplate("lines", PageTemplates.NONE))
-        // Default on a page keeps them while it inherits the same template, and drops them otherwise.
         assertEquals(s.copy(template = null), s.withTemplate(null, "lines"))
         assertTrue(s.withTemplate(null, "dots").settings.isEmpty)
     }
@@ -92,9 +90,7 @@ class PageStyleTemplateTest {
         val follower = Page(100.0, 100.0).also { it.style = PageStyle(spacing = 30.0) }
         d.pages.addAll(listOf(grid, other, follower))
         d.keepBorrowedTemplateSettings()
-        // A built-in ruling borrowed everything from the note's built-in ruling, its own values winning.
         assertEquals(PageStyle(template = "grid", spacing = 20.0).withSettings(all.settings.copy(spacing = 20.0)), grid.style)
-        // Any other template borrowed only the colours.
         assertEquals(PageStyle(template = "abcdef0123456789", patternColor = Rgba(1, 2, 3), accentColor = Rgba(0, 0, 0)), other.style)
         assertEquals(PageStyle(spacing = 30.0), follower.style)
     }

@@ -11,7 +11,6 @@ internal data class NativeSplitOpenLayout(
     val secondPosition:Editor.ReadingPosition?=null,
 )
 
-/** A single native two-view adoption. Both actual models stay private until commit. */
 internal class PreparedNativeSplitOpen internal constructor(
     val first:Editor,
     val second:Editor,

@@ -6,13 +6,8 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * Contract for the iOS native libraries (docs/movinkpad/process/ipados-migration-plan-2026-11-23.md, "W1-B").
- * Runs on iosSimulatorArm64.
- */
 class NativeLibsSmokeTest {
 
-    /** A one-page 200 × 100 pt PDF with a black rectangle covering x 50–150, y 25–75 (PDF space). */
     private fun miniPdf(): ByteArray {
         val content = "0 0 0 rg 50 25 100 50 re f"
         val objects = listOf(
@@ -46,7 +41,6 @@ class NativeLibsSmokeTest {
             val pixels = doc.render(0, 200, 100)
             assertEquals(200 * 100, pixels.size)
             fun at(x: Int, y: Int) = pixels[y * 200 + x]
-            // Device space is top-down; the rectangle is centred either way.
             assertEquals(0xFF000000.toInt(), at(100, 50), "centre should be black ink")
             assertEquals(0xFFFFFFFF.toInt(), at(5, 5), "corner should be the white page")
             assertEquals(0xFFFFFFFF.toInt(), at(195, 95), "corner should be the white page")

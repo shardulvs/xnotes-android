@@ -4,7 +4,6 @@ import com.xnotes.core.tools.*
 import org.junit.Assert.*
 import org.junit.Test
 
-/** The canvas's mind map tool: a canvas-only edit tool. */
 class MapToolbarTest {
     private fun items(layout: ToolbarLayout) = layout.visibleSections.flatMap { it.visibleEntries }.map { it.item }
 

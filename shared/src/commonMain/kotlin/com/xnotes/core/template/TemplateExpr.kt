@@ -13,26 +13,21 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
 
-/** Thrown when an expression cannot be evaluated; the node holding it is skipped (SPEC §3). */
 class TemplateEvalException(message: String) : TemplateFailure(message)
 
 expect open class TemplateFailure(message: String?) : RuntimeException
 
-/** What `%` refers to for the property an expression sits in (SPEC §2). */
 enum class Axis { X, Y, SHORT, PLAIN }
 
-/** Names and the current box an expression is evaluated against. */
 interface ExprEnv {
     val boxW: Double
     val boxH: Double
     fun lookup(name: String): Double?
 }
 
-/** A parsed template expression (SPEC §3). Values are plain numbers; lengths are millimetres. */
 sealed class Expr {
     abstract fun eval(env: ExprEnv, axis: Axis): Double
 
-    /** The value when it depends on nothing, else null. */
     open val constant: Double? get() = null
 
     class Num(val v: Double) : Expr() {
@@ -81,7 +76,6 @@ sealed class Expr {
         }
     }
 
-    /** A value that failed to parse: evaluating it always fails, so its node is skipped. */
     class Invalid(val reason: String) : Expr() {
         override fun eval(env: ExprEnv, axis: Axis): Double = throw TemplateEvalException(reason)
     }
@@ -101,7 +95,6 @@ sealed class Expr {
         val FUNCTIONS: Set<String> = ARITY.keys + setOf("min", "max")
         val BUILTIN_NAMES = setOf("W", "H", "i", "j", "pi")
 
-        /** [text] parsed, or an [Invalid] explaining why not. Constant subtrees are folded. */
         fun parse(text: String): Expr {
             if (text.length > MAX_LENGTH) return Invalid("expression too long")
             return try {
@@ -114,7 +107,6 @@ sealed class Expr {
             }
         }
 
-        /** A literal length: a number with an optional mm/cm/in/pt unit, or null. */
         fun literalLength(text: String): Double? {
             val m = LITERAL.matchEntire(text) ?: return null
             val v = m.groupValues[1].toDoubleOrNull() ?: return null

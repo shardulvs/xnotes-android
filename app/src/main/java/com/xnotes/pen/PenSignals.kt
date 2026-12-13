@@ -4,7 +4,6 @@ import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
 
-/** Android translation shared by recording and playback; never modifies the raw event. */
 object PenSignals {
     fun isPen(event: MotionEvent): Boolean = (0 until event.pointerCount).any {
         event.getToolType(it) == MotionEvent.TOOL_TYPE_STYLUS || event.getToolType(it) == MotionEvent.TOOL_TYPE_ERASER

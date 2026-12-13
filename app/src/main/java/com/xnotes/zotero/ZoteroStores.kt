@@ -8,7 +8,6 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-/** JSON form of [ZoteroConfig]; [decode] rejects anything that is not a version-1 object it wrote. */
 object ZoteroConfigCodec {
     const val VERSION = 1
     fun encode(config: ZoteroConfig): String = JSONObject().apply {
@@ -33,14 +32,8 @@ object ZoteroConfigCodec {
     }
 }
 
-/** Which note a Zotero PDF became: the note is found again through its document UUID, wherever it was moved. */
 data class ZoteroLink(val libraryKey: String, val itemKey: String, val attachmentKey: String, val documentId: String, val md5: String?)
 
-/**
- * The links, in one JSON file. Writes go to a sibling temp file and replace [file] only when complete;
- * a failed write leaves the old file. A file that does not parse is kept untouched (renamed aside to
- * `<name>.corrupt-<millis>`) and the store starts empty.
- */
 class ZoteroLinkStore(private val file: File) {
     private var cached: Map<Pair<String, String>, ZoteroLink>? = null
 
@@ -64,7 +57,6 @@ class ZoteroLinkStore(private val file: File) {
     @Synchronized
     fun find(libraryKey: String, attachmentKey: String): ZoteroLink? = links()[libraryKey to attachmentKey]
 
-    /** Replaces any link for the same library + attachment. */
     @Synchronized
     fun put(link: ZoteroLink) {
         save(links() + ((link.libraryKey to link.attachmentKey) to link))
@@ -77,7 +69,6 @@ class ZoteroLinkStore(private val file: File) {
         if (key in current) save(current - key)
     }
 
-    /** Item keys of [libraryKey] with at least one link, to mark papers already opened. */
     @Synchronized
     fun linkedItems(libraryKey: String): Set<String> =
         links().values.filter { it.libraryKey == libraryKey }.mapTo(mutableSetOf()) { it.itemKey }

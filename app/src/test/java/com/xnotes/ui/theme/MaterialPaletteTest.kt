@@ -8,7 +8,7 @@ import org.junit.Test
 
 class MaterialPaletteTest {
 
-    private val seed = Rgba(0, 230, 118) // the default green accent
+    private val seed = Rgba(0, 230, 118)
 
     private fun luminance(c: Rgba): Double =
         (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) / 255.0
@@ -26,7 +26,6 @@ class MaterialPaletteTest {
         for (surfaceSeed in listOf(null, Rgba(122, 92, 255), Rgba(205, 169, 86))) {
             val p = Palette.materialLight(MaterialColors.seeded(seed, dark = false, surfaceSeed = surfaceSeed))
             for (c in listOf(p.paper, p.panel, p.menuBg, p.surface)) assertEquals(white, c)
-            // Pages read as sheets on the desk; controls on a white sheet sit a shade below it.
             assertTrue(luminance(p.bg) < 0.95)
             assertTrue(luminance(p.surfaceHi) < luminance(p.menuBg))
             for (c in listOf(p.bg, p.surfaceHi, p.border, p.paperBorder, p.text, p.textDim)) {
@@ -34,7 +33,6 @@ class MaterialPaletteTest {
                 assertEquals(c.g, c.b)
             }
             assertTrue(luminance(p.text) < 0.3)
-            // A white control's edge has to show on the desk, not only on a white sheet.
             assertTrue(luminance(p.bg) - luminance(p.border) > 0.1)
         }
     }

@@ -6,7 +6,6 @@ import org.junit.Test
 
 class ImageSampleSizeTest {
 
-    // A 12 MP phone photo.
     private val w = 4000
     private val h = 3000
 
@@ -36,7 +35,6 @@ class ImageSampleSizeTest {
             val ss = sampleSize(w, h, box, box)
             assertTrue(w / ss >= box || ss == 1)
             assertTrue(h / ss >= box || ss == 1)
-            // One step further would have been too small on some side.
             assertTrue(w / (ss * 2) < box || h / (ss * 2) < box)
         }
     }

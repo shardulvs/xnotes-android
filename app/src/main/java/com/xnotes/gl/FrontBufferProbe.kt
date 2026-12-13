@@ -3,17 +3,8 @@ package com.xnotes.gl
 import android.opengl.EGL14
 import android.util.Log
 
-/**
- * What this device will give an ordinary app that wants to draw into the buffer being scanned out.
- *
- * `HardwareBuffer.USAGE_FRONT_BUFFER` is one way to ask and is refused here; the other is
- * `EGL_KHR_mutable_render_buffer`, which switches an ordinary window surface between the back
- * buffer and the front one at runtime. This reports whether the extension is there and which of
- * the configs the canvas actually wants can carry it.
- */
 object FrontBufferProbe {
 
-    /** EGL_MUTABLE_RENDER_BUFFER_BIT_KHR, absent from the EGL14 constants. */
     const val MUTABLE_RENDER_BUFFER_BIT = 0x1000
 
     fun log() {

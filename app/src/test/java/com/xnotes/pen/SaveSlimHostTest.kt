@@ -31,15 +31,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/**
- * Save simplification and pause-only recovery (docs/movinkpad/storage/pause-only-recovery-2026-11-23.md).
- *
- * Only a file save encodes a document. A saved (clean, workspace-bound) document keeps no recovery
- * working copy at all: the pause record reopens it from its file (docs/movinkpad/storage/pause-only-recovery-2026-11-23.md).
- * Otherwise the working copy is reused (same model and revision), deferred to a pending bound file
- * save, or encoded. A checkpoint overtaken by newer state retries silently; only
- * an actual write failure reports "Could not update the recovery session".
- */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35])
 class SaveSlimHostTest {
@@ -53,7 +44,6 @@ class SaveSlimHostTest {
     private fun stats(editor: Editor) = editor.saveStats
     private fun recoveryError(f: EditorPageCopyFixture) = f.context.getString(com.xnotes.R.string.err_save_recovery_session)
 
-    /** Set from a scenario to let the looper-owning test thread advance Robolectric's main clock. */
     @Volatile private var advanceMainClockMs = 0L
 
     private fun runScenario(workspace: Boolean = true, block: suspend (EditorPageCopyFixture) -> Unit) {
@@ -64,8 +54,6 @@ class SaveSlimHostTest {
         val treeUri = DocumentsContract.buildTreeDocumentUri(f.authority, "root").toString()
         val singleton = NotebookStorage::class.java.getDeclaredField("instance").apply { isAccessible = true }
         val previous = singleton.get(null)
-        // The browse root lives in process-wide LiveSettings; isolate it so an earlier workspace
-        // scenario cannot leave this one bound. Null forces a reload from this fixture's own files.
         val live = com.xnotes.settings.LiveSettings::class.java.getDeclaredField("value").apply { isAccessible = true }
         val previousSettings = live.get(com.xnotes.settings.LiveSettings)
         live.set(com.xnotes.settings.LiveSettings, null)
@@ -136,7 +124,6 @@ class SaveSlimHostTest {
         withContext(Dispatchers.Main) { f.editor = Editor(f.context) }
     }
 
-    /** One coordinator checkpoint, as the observer and Activity.onPause() run it. */
     private suspend fun checkpoint(editor: Editor): Boolean {
         val coordinator = ColdPresentationCoordinator(editor, ColdPresentationBootstrap())
         try {
@@ -166,12 +153,9 @@ class SaveSlimHostTest {
     private fun canvasStrokes(editor: Editor) = editor.infinite.document.items.filterIsInstance<Stroke>().size
     private fun noteStrokes(editor: Editor) = editor.state.document.pages.first().items.filterIsInstance<Stroke>().size
 
-    /** What a canvas edit does: arm the 1.2 s file-save debounce. */
     private fun armCanvasSave(editor: Editor) = call(editor, "scheduleCanvasAutosave")
     private fun armNoteSave(editor: Editor) = call(editor, "scheduleAutosave")
     private fun stopCanvasDebounce(editor: Editor) { (field(editor, "canvasDebounceJob") as? Job)?.cancel() }
-
-    // --- exit: the file save is the only encode ---
 
     @Test fun pausingADirtyWorkspaceCanvasEncodesOnceAndKeepsNoBackupOnceSaved() = runScenario { f ->
         seedCanvas(f)
@@ -179,7 +163,6 @@ class SaveSlimHostTest {
             assertTrue(f.editor.openCanvasAsync(f.sourceUri, f.sourceDisplayName))
             assertEquals(f.sourceUri, f.editor.canvasAutosaveUri)
             addCanvasStroke(f.editor, 120.0); armCanvasSave(f.editor)
-            // Activity.onPause(): flush bound saves, await them, then checkpoint.
             f.editor.flushAutosaveAll()
             f.editor.awaitAutosaveWrites()
             assertFalse(f.editor.infinite.document.dirty)
@@ -275,8 +258,6 @@ class SaveSlimHostTest {
         assertTrue((marker(f).slots.single() as ColdNativeSlot.Note).reopenFromFile)
     }
 
-    // --- while writing: defer to the pending file save ---
-
     @Test fun aDirtyBoundCanvasDefersItsCheckpointToThePendingFileSaveWithoutAnError() = runScenario { f ->
         seedCanvas(f)
         withContext(Dispatchers.Main) {
@@ -359,14 +340,11 @@ class SaveSlimHostTest {
         assertEquals(0, stats(f.editor).checkpointDeferred.get())
     }
 
-    // --- errors: only real write failures are reported ---
-
     @Test fun aCheckpointOvertakenByANewStrokeRetriesSilently() = runScenario { f ->
         seedCanvas(f)
         withContext(Dispatchers.Main) {
             assertTrue(f.editor.openCanvasAsync(f.sourceUri, f.sourceDisplayName))
             addCanvasStroke(f.editor, 110.0); stopCanvasDebounce(f.editor)
-            // A stroke lands while the backup is being written (no presentation bump, as on device).
             f.editor.checkpointBeforeWriteHook = {
                 f.editor.checkpointBeforeWriteHook = null
                 addCanvasStroke(f.editor, 210.0)
@@ -402,8 +380,6 @@ class SaveSlimHostTest {
         assertEquals(0, stats(f.editor).checkpointSuperseded.get())
     }
 
-    // --- pacing ---
-
     @Test fun onlyContentChangesAdvanceTheContentVersionThatSelectsTheLongSettle() = runScenario { f ->
         seedCanvas(f)
         withContext(Dispatchers.Main) {
@@ -420,8 +396,6 @@ class SaveSlimHostTest {
         }
     }
 
-    // --- pause-only recovery: nothing records while editing or leaving, only Activity.onPause() ---
-
     private suspend fun awaitTrue(message: String, condition: suspend () -> Boolean) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10L)
         while (!condition()) {
@@ -430,7 +404,6 @@ class SaveSlimHostTest {
         }
     }
 
-    /** The real Home path: the Activity wires the departure gate to the coordinator. */
     private suspend fun withDepartureGate(f: EditorPageCopyFixture, block: suspend () -> Unit) {
         val coordinator = withContext(Dispatchers.Main) { ColdPresentationCoordinator(f.editor, ColdPresentationBootstrap()) }
         try {
@@ -499,7 +472,6 @@ class SaveSlimHostTest {
             f.editor.view.layout(0, 0, 1000, 800)
             f.addStroke(60.0, recordHistory = true); armNoteSave(f.editor)
         }
-        // Let the 1.2 s autosave debounce elapse on Robolectric's virtual clock, with no Activity pause.
         advanceMainClockMs = 1300L
         awaitTrue("The autosave must land") { f.writes.get() == 1 && withContext(Dispatchers.Main) { !f.editor.state.document.dirty } }
         assertEquals(0, stats(f.editor).checkpointStarted.get())

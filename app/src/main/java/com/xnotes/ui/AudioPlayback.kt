@@ -19,35 +19,20 @@ import androidx.core.content.ContextCompat
 import com.xnotes.core.model.AudioItem
 import com.xnotes.platform.AudioPositions
 
-/** What the player needs from the editor whose recording it plays. */
 interface AudioOwner {
-    /** Draw [item] again: its playhead moved, or the player opened or closed on it. */
     fun audioRepaint(item: AudioItem)
 
-    /** Whether [item] is still in this editor's document. */
     fun holdsAudio(item: AudioItem): Boolean
 
-    /** The key [AudioPositions] keeps recording [rid] of this editor's document under, or null when it has none. */
     fun audioPositionKey(rid: Int): String?
 
-    /** The recording could not be played. */
     fun audioFailed()
 
-    /** Nothing plays while something records, since it would be recorded too. */
     fun audioBusy()
 
-    /**
-     * Playback of recording [rid] moved from [from] to [to] ms; [rid] is null once the player has
-     * closed. The ink tied to it fades ahead of the playhead, and the view may follow it.
-     */
     fun audioPlayhead(rid: Int?, from: Int, to: Int)
 }
 
-/**
- * The one player in the app: one recording, for one editor, at a time. The toolbar chip and its
- * panel read [session]; the pill reads its own [AudioItem.playhead], which the player keeps moving.
- * It never plays off screen: the activity pauses it when it stops.
- */
 object AudioPlayback {
 
     class Session(val owner: AudioOwner, val item: AudioItem) {
@@ -61,10 +46,8 @@ object AudioPlayback {
     var session by mutableStateOf<Session?>(null)
         private set
 
-    /** Whether the view follows the ink being played; a scroll by hand turns it off, the panel back on. */
     var follow by mutableStateOf(true)
 
-    /** The playback speed, kept from one recording to the next. */
     var speed by mutableFloatStateOf(1f)
         private set
 
@@ -87,7 +70,6 @@ object AudioPlayback {
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
 
-    /** Headphones pulled out: stop talking out loud. */
     private val noisy = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) = pause()
     }
@@ -104,7 +86,6 @@ object AudioPlayback {
         AudioPositions.init(context)
     }
 
-    /** Open the player on [item] for [owner], closing any other, at [from] or where it was left; [play] starts it. */
     fun open(owner: AudioOwner, item: AudioItem, from: Int? = null, play: Boolean = true) {
         if (AudioRecording.session != null) {
             owner.audioBusy()
@@ -192,7 +173,6 @@ object AudioPlayback {
         if (session?.playing == true) pause() else play()
     }
 
-    /** Jump to [ms]; [exact] lands on it rather than on the nearest frame, which a drag along the scrubber can skip. */
     fun seek(ms: Int, exact: Boolean = true) {
         val s = session ?: return
         val to = ms.coerceIn(0, s.duration.coerceAtLeast(0))
@@ -216,7 +196,6 @@ object AudioPlayback {
         if (prepared && session?.playing == true) runCatching { mp.playbackParams = mp.playbackParams.setSpeed(speed) }
     }
 
-    /** End the session: the pill shows its length again and where it stood is remembered. */
     fun close() {
         val s = session ?: return
         main.removeCallbacks(tick)
@@ -238,19 +217,16 @@ object AudioPlayback {
         s.owner.audioRepaint(s.item)
     }
 
-    /** A scroll or zoom by hand in [owner] while its recording plays: the view stays where it is put. */
     fun userMoved(owner: AudioOwner) {
         val s = session ?: return
         if (s.owner === owner && s.playing) follow = false
     }
 
-    /** Play from a little before [ms], the moment ink was written: a finger tap on it during playback. */
     fun playFromMoment(ms: Int) {
         seek((ms - com.xnotes.core.audio.SyncIndex.LEAD_IN_MS).coerceAtLeast(0))
         play()
     }
 
-    /** A finger tap at [p] on [item]: the waveform plays from where it is touched, anywhere else plays or pauses. */
     fun tap(owner: AudioOwner, item: AudioItem, p: com.xnotes.core.geometry.Pt) {
         val s = session
         val at = if (com.xnotes.core.audio.AudioPill.onDisc(item, p)) null else com.xnotes.core.audio.AudioPill.seekAt(item, p)
@@ -261,12 +237,10 @@ object AudioPlayback {
         }
     }
 
-    /** Close the player if it is [owner]'s, as when that editor's note closes. */
     fun closeFor(owner: AudioOwner) {
         if (session?.owner === owner) close()
     }
 
-    /** [owner]'s document changed: once the edit settles, close the player if a delete, cut or undo took its pill. */
     fun closeIfGone(owner: AudioOwner) {
         val s = session?.takeIf { it.owner === owner } ?: return
         main.post { if (session === s && !owner.holdsAudio(s.item)) close() }

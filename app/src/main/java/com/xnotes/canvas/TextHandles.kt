@@ -7,15 +7,9 @@ import com.xnotes.core.geometry.Rect
 import com.xnotes.core.model.Rgba
 import com.xnotes.core.pal.Renderer
 
-/**
- * The selection handles text selections share (flow text, PDF text): Android's teardrops hung below
- * each end's caret, the hit test that picks one up, and the autoscroll while a drag holds near the
- * top or bottom edge. Points are in content space unless named viewport.
- */
 class TextHandles(private val state: CanvasState) {
     enum class Handle { START, END }
 
-    /** Made on the first autoscroll, so a drag that never nears an edge touches no looper. */
     private val handler by lazy { Handler(Looper.getMainLooper()) }
     private var velocity = 0.0
     private var dragAt: Pt? = null
@@ -32,13 +26,8 @@ class TextHandles(private val state: CanvasState) {
 
     private val radius: Double get() = RADIUS_DP * state.devicePxPerDp / state.zoom
 
-    /**
-     * The centre of the handle whose tip touches [tip], a caret's bottom: hung screen-down, away
-     * from the selection (down-left for the start handle, down-right for the end handle).
-     */
     fun center(tip: Pt, isStart: Boolean): Pt = Pt(if (isStart) tip.x - radius else tip.x + radius, tip.y + radius)
 
-    /** The classic Android teardrop: a circle whose squared-off quadrant puts a sharp tip at the caret's bottom. */
     fun draw(r: Renderer, center: Pt, isStart: Boolean, color: Rgba) {
         val radius = radius
         val tipX = if (isStart) center.x + radius else center.x - radius
@@ -46,7 +35,6 @@ class TextHandles(private val state: CanvasState) {
         r.fillRect(Rect(minOf(tipX, center.x), center.y - radius, radius, radius), color)
     }
 
-    /** The handle a press at [viewport] grabs, preferring the nearer of the two; a null centre is a handle not shown. */
     fun grab(viewport: Pt, start: Pt?, end: Pt?): Handle? {
         val hitRadius = HIT_DP * state.devicePxPerDp
         val dStart = start?.let { viewport.distanceTo(state.contentToViewport(it)) } ?: Double.MAX_VALUE
@@ -58,10 +46,6 @@ class TextHandles(private val state: CanvasState) {
         }
     }
 
-    /**
-     * Scrolls while a drag at [viewport] sits in the top or bottom edge zone, speed scaling with
-     * depth, calling [onStep] with the drag's latest point after each step.
-     */
     fun autoscroll(viewport: Pt, onStep: (Pt) -> Unit) {
         dragAt = viewport
         this.onStep = onStep

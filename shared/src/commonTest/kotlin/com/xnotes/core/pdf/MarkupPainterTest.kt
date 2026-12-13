@@ -20,7 +20,6 @@ import kotlin.test.Test
 
 class MarkupPainterTest {
 
-    /** Records what a markup paints, in the renderer's own coordinates. */
     private class Recorder : Renderer {
         val ops = ArrayList<String>()
         val layers = ArrayList<Triple<Rect, Double, BlendMode>>()
@@ -66,7 +65,6 @@ class MarkupPainterTest {
     private fun markup(type: MarkupType, vararg quads: TextQuad, note: String? = null) =
         TextMarkup("id", type, green, 0.5, quads.toList(), "text", note, 0L, 0L)
 
-    // A line 14 pt tall, so lines are 1 pt thick.
     private val upright = TextQuad(100f, 200f, 240f, 214f, 0)
 
     private fun near(expected: Double, actual: Double) = assertEquals(expected, actual, 1e-9)
@@ -113,7 +111,6 @@ class MarkupPainterTest {
 
     @Test
     fun turnedTextIsUnderlinedOnTheSideItsFeetFace() {
-        // Turned a quarter clockwise the glyphs' feet face left; half a turn, up; three quarters, right.
         val down = TextQuad(300f, 100f, 314f, 240f, 1)
         assertEquals(listOf(Pt(301.0, 100.0), Pt(301.0, 240.0)), MarkupPainter.lineOf(MarkupType.UNDERLINE, down))
         val upsideDown = TextQuad(100f, 200f, 240f, 214f, 2)
@@ -133,7 +130,6 @@ class MarkupPainterTest {
             assertEquals(MarkupPainter.frame(q, 0.0, 0.0).let { if (quarter % 2 == 0) it.x else it.y }, wave.first().let { if (quarter % 2 == 0) it.x else it.y }, 1e-9)
             assertEquals(MarkupPainter.frame(q, 140.0, 0.0).let { if (quarter % 2 == 0) it.x else it.y }, wave.last().let { if (quarter % 2 == 0) it.x else it.y }, 1e-9)
         }
-        // Upright: feet at y = 214, 1 pt thick, so the wave's lowest point is half a point above them.
         val ys = MarkupPainter.lineOf(MarkupType.SQUIGGLY, upright).map { it.y }
         near(213.5, ys.max())
         near(213.5 - 2 * 14.0 / 12, ys.min())
@@ -179,20 +175,16 @@ class MarkupPainterTest {
         val highlight = markup(MarkupType.HIGHLIGHT, upright)
         assertTrue(MarkupPainter.touches(highlight, 170.0, 220.0, 6.5))
         assertFalse(MarkupPainter.touches(highlight, 170.0, 220.0, 5.5))
-        // The underline runs at y = 213, a point thick: the rest of the line's box is not it.
         val underline = markup(MarkupType.UNDERLINE, upright)
         assertFalse(MarkupPainter.touches(underline, 170.0, 205.0, 2.0))
         assertTrue(MarkupPainter.touches(underline, 170.0, 210.0, 2.6))
         assertFalse(MarkupPainter.touches(underline, 170.0, 210.0, 2.4))
-        // The squiggle waves between about 211.2 and 213.5.
         val squiggly = markup(MarkupType.SQUIGGLY, upright)
         assertFalse(MarkupPainter.touches(squiggly, 170.0, 202.0, 2.0))
         assertTrue(MarkupPainter.touches(squiggly, 170.0, 212.3, 1.5))
-        // Turned a quarter, the underline runs down x = 301.
         val down = markup(MarkupType.UNDERLINE, TextQuad(300f, 100f, 314f, 240f, 1))
         assertTrue(MarkupPainter.touches(down, 304.0, 170.0, 2.6))
         assertFalse(MarkupPainter.touches(down, 310.0, 170.0, 2.0))
-        // A note is no part of what the eraser can reach past the line's end.
         assertFalse(MarkupPainter.touches(markup(MarkupType.STRIKEOUT, upright, note = "n"), 245.0, 203.0, 1.5))
     }
 }

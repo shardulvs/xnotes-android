@@ -2,7 +2,6 @@ package com.xnotes.format
 
 import com.xnotes.core.model.ReferenceIdentity
 
-/** Small, standalone envelope shared by byte-preserving migration and the native model codecs. */
 data class AnchorMetadata(val documentId:String) {
     init {ReferenceIdentity.requireUuid(documentId)}
     fun bytes()="""{"format":"xnotes-page-anchors","version":1,"documentId":"$documentId"}""".encodeToByteArray()
@@ -28,7 +27,6 @@ data class AnchorMetadata(val documentId:String) {
     }
 }
 
-/** Tracks raw page identities independently of forgiving object materialization. */
 internal class AnchorReadState(private val independentCopy:Boolean=false) {
     private val sourceIds=if(independentCopy) com.xnotes.core.util.identityMap<ReferenceIdentity,String>() else null
     private val ids=hashSetOf<String>()

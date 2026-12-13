@@ -6,11 +6,6 @@ import com.xnotes.canvas.ViewingMode
 import com.xnotes.core.model.Rgba
 import org.json.JSONObject
 
-/**
- * JSON (de)serialization for the global [ViewSettings] defaults (the View menu's Global
- * tab, stored in settings.json). Fields equal to [base] are omitted on write and every field is
- * forgiving on read, an absent one taking [base]'s value, so older files load with the default.
- */
 internal object ViewSettingsJson {
 
     fun write(o: JSONObject, s: ViewSettings, base: ViewSettings = ViewSettings()): JSONObject = o.apply {
@@ -44,18 +39,9 @@ internal object ViewSettingsJson {
     )
 }
 
-/** A blend-filter colour as `#rrggbb`; null when absent or malformed. Always opaque: alpha is
- *  meaningless for a blend and would otherwise break the identity ("off") comparison. */
 private fun blendColor(o: JSONObject, key: String): Rgba? =
     Rgba.fromHex(o.optString(key))?.withAlpha(255)
 
-/**
- * JSON (de)serialization for per-note [ViewOverrides], shared by the per-note view store
- * and the session sidecar. Null (inherit-the-default) fields are omitted on write and an
- * absent key reads back as null, so entries written before a field existed keep
- * inheriting it — including entries from the era when these values were per-note only,
- * whose explicitly-written fields load as overrides.
- */
 internal object ViewOverridesJson {
 
     fun write(o: JSONObject, s: ViewOverrides): JSONObject = o.apply {

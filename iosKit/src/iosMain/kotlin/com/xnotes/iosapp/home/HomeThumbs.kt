@@ -18,12 +18,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-/** What a tile shows of a document once it has been read: its first page or drawing, how many pages, and whether it marks up a PDF. */
 internal class DocPreview(val image: ImageBitmap?, val pages: Int, val pdf: Boolean)
 
-/** First-page previews for the home tiles, read one document at a time and kept for as long as the file is unchanged. */
 internal object HomeThumbs {
-    /** Long side of a rendered preview, in pixels: a medium tile at 2x with room to spare. */
     private const val EDGE = 480
     private val previews = mutableStateMapOf<String, DocPreview>()
     // PDFium and the document reader are not shared between threads; one reader keeps them serial.

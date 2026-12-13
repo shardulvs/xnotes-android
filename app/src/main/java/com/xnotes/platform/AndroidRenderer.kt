@@ -25,13 +25,6 @@ import com.xnotes.core.vector.VectorContour
 import com.xnotes.core.vector.VectorSeg
 import kotlin.math.atan2
 
-/**
- * A [Renderer] backed by an [android.graphics.Canvas]. The same implementation
- * draws to the on-screen view, into page-cache/thumbnail bitmaps, to PDF export
- *
- * Only translation and uniform scaling are used; the cumulative scale is tracked
- * so a cosmetic pen's width stays constant in device pixels regardless of zoom.
- */
 class AndroidRenderer(private val canvas: Canvas) : Renderer {
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -46,7 +39,6 @@ class AndroidRenderer(private val canvas: Canvas) : Renderer {
     private val layerPaint = Paint()
     private val mathInk by lazy { MathRendering.Ink() }
 
-    /** The platform blend for [blend], or null when it has none (SRC_OVER, or below API 29). */
     private fun nativeBlend(blend: BlendMode): android.graphics.BlendMode? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
         return when (blend) {
@@ -135,7 +127,6 @@ class AndroidRenderer(private val canvas: Canvas) : Renderer {
         canvas.drawColor(0, PorterDuff.Mode.CLEAR)
     }
 
-    /** Take each of [polygons] out of the clip, so what is drawn next leaves them alone. */
     fun clipOutPolygons(polygons: List<List<Pt>>) {
         for (poly in polygons) if (poly.size >= 3) canvas.clipOutPath(buildPath(poly, close = true, FillRule.NONZERO))
     }
@@ -197,7 +188,6 @@ class AndroidRenderer(private val canvas: Canvas) : Renderer {
         path.close()
     }
 
-    /** Continue [path] [sweep] degrees clockwise round the rim of disc ([cx], [cy], [r]) from its point along ([nx], [ny]). */
     private fun addRim(path: Path, cx: Float, cy: Float, r: Float, nx: Double, ny: Double, sweep: Double) {
         if (r <= 0f) return
         rimOval.set(cx - r, cy - r, cx + r, cy + r)
@@ -359,12 +349,6 @@ class AndroidRenderer(private val canvas: Canvas) : Renderer {
         canvas.restore()
     }
 
-    /**
-     * Draw an unrotated vector image by rasterizing only the part the clip can show. The clip is
-     * this canvas's own, so the destination surface bounds it: the sharp viewport asks for the
-     * visible sliver instead of the whole document at a 4096 px bucket. Returns false when the
-     * image isn't a vector (or the slice failed) so the caller falls back to the raster path.
-     */
     private fun drawVectorSlice(image: ImageData, dest: Rect, devW: Int, devH: Int, flip: Flip, part: Rect?): Boolean {
         val path = image.file.path
         if (!ImageDecoder.isVector(path)) return false
@@ -437,10 +421,8 @@ class AndroidRenderer(private val canvas: Canvas) : Renderer {
         canvas.drawText(text, x.toFloat(), baseline.toFloat(), paint)
     }
 
-    /** What drawing a formula that is not set yet does; the live canvas queues it rather than waits. */
     var mathPace = MathRendering.Pace.WAIT
 
-    /** How many stand-ins were drawn for formulas still being set. */
     var standIns = 0
         private set
 
@@ -518,7 +500,6 @@ class AndroidRenderer(private val canvas: Canvas) : Renderer {
     }
 
     companion object {
-        /** Long-edge cap (device px) for an on-screen image decode, so extreme zoom can't OOM. */
         private const val DECODE_CAP_PX = 4096
     }
 }

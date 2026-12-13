@@ -11,11 +11,6 @@ import java.util.zip.CheckedOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
-/**
- * Wraps a PDF export's output stream and throws the instant [cancelled] turns true, so PdfBox's
- * otherwise-uninterruptible `save()` (which writes the whole document in one call) aborts promptly
- * when the user taps Cancel, instead of running to completion on a background thread.
- */
 class CancellableOutputStream(
     private val out: OutputStream,
     private val cancelled: () -> Boolean,
@@ -29,26 +24,18 @@ class CancellableOutputStream(
     override fun close() { out.close() }
 }
 
-/**
- * Writes a batch PDF export into the file the user picked, a zip or a lone PDF. Each document renders whole into a scratch
- * file first, so one that fails leaves no broken entry, and only one is ever loaded at a time however long the batch.
- */
 class PdfBatch(
     private val scratchDir: File,
-    /** Writes [source] as a PDF to the stream, reporting its own progress and polling for a cancel. */
     private val render: (source: String, out: OutputStream, onProgress: (Int, Int) -> Unit, isCancelled: () -> Boolean) -> Unit,
     private val isCancelled: () -> Boolean,
     private val onProgress: (Progress) -> Unit,
 ) {
-    /** The picked file: opened once a document is ready for it, and thrown away when the export does not keep it. */
     interface Destination {
         fun open(): OutputStream
         fun discard()
     }
 
-    /** Document [index] of [count] (0 while gathering), called [name], at [done] of [total] in its render; a negative [total] marks its write, in permille. */
     class Progress(val index: Int, val count: Int, val name: String, val done: Int, val total: Int) {
-        /** The share of the whole batch done, a document's pages and its final write counting half each. */
         val fraction: Float
             get() {
                 if (count <= 0) return 0f
@@ -65,10 +52,8 @@ class PdfBatch(
         }
     }
 
-    /** How a batch ended: of the [found] documents, [written] made it into the destination, and [kept] says whether it was kept. */
     class Result(val found: Int, val written: Int, val cancelled: Boolean, val kept: Boolean)
 
-    /** Every document of [entries] as a PDF in a zip written to [dest], with the folders between them. */
     fun zip(entries: List<ExportZip.Entry>, dest: Destination): Result {
         val count = entries.count { it.source != null }
         var written = 0
@@ -117,7 +102,6 @@ class PdfBatch(
         return Result(count, if (kept) written else 0, isCancelled(), kept)
     }
 
-    /** The document [source], called [name], as a lone PDF written to [dest]. */
     fun single(source: String, name: String, dest: Destination): Result {
         var kept = false
         var scratch: File? = null
@@ -137,7 +121,6 @@ class PdfBatch(
         return Result(1, if (kept) 1 else 0, isCancelled(), kept)
     }
 
-    /** Renders [source] into [scratch] as document [index] of [count]; the CRC-32 of what landed, or null when it failed, wrote nothing or was cancelled. */
     private fun renderTo(scratch: File, source: String, index: Int, count: Int, name: String): Long? {
         onProgress(Progress(index, count, name, 0, 0))
         val crc = CRC32()
@@ -151,7 +134,6 @@ class PdfBatch(
         return if (ok && !isCancelled() && scratch.length() > 0) crc.value else null
     }
 
-    /** A zip entry kept as it is: PDFs are compressed inside already, so deflating them again buys little and costs time. */
     private fun stored(path: String, size: Long, crc: Long) = ZipEntry(path).apply {
         method = ZipEntry.STORED
         this.size = size

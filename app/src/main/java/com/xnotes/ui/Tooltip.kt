@@ -56,19 +56,10 @@ import kotlinx.coroutines.launch
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/** Which side of its anchor a tooltip opens on; it flips to the opposite side when there is no room. */
 internal enum class TipSide { BELOW, ABOVE, LEFT, RIGHT }
 
-/** Where tips open by default; a bar sets it so its tips open into the page, away from the screen edge. */
 internal val LocalTipSide = compositionLocalOf { TipSide.BELOW }
 
-/**
- * Names [content] while a pen or mouse hovers over it: an inverse chip that fades in after a short
- * wait, or at once while the pointer moves on from a neighbour whose tip was showing. [hint] is a
- * dimmer second line for a gesture the control hides; [shortcut] shows beside the name only while a
- * hardware keyboard is attached. A press hides the tip until the pointer leaves, so a tapped button
- * doesn't name itself again under the pen.
- */
 @Composable
 internal fun Tooltip(
     text: String,
@@ -87,7 +78,6 @@ internal fun Tooltip(
     }
 }
 
-/** Whether a hardware keyboard is there to press the shortcuts chrome names. */
 @Composable
 internal fun keyboardAttached(): Boolean {
     val c = LocalConfiguration.current
@@ -108,25 +98,21 @@ private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.trackHov
     }
 }
 
-/** What every tip shares: the one on screen, and when one was last seen, so a sweep along a bar keeps them coming at once. */
 private object Tips {
     var current: TipState? = null
     var lastSeen = Long.MIN_VALUE / 2
 
     fun warm(): Boolean = current != null || SystemClock.uptimeMillis() - lastSeen < TIP_WARM_MS
 
-    /** A press means the pen is acting, not browsing: the next tip waits its turn again. */
     fun cool() {
         lastSeen = Long.MIN_VALUE / 2
     }
 }
 
 private class TipState(private val scope: CoroutineScope) {
-    /** The popup is in the composition, fading in, shown or fading out. */
     var mounted by mutableStateOf(false)
         private set
 
-    /** Shown at once from a neighbour's tip, so it only fades, without the rise. */
     var warm by mutableStateOf(false)
         private set
 
@@ -135,7 +121,6 @@ private class TipState(private val scope: CoroutineScope) {
     private var suppressed = false
     private var releasedAt = Long.MIN_VALUE / 2
 
-    /** A pen re-enters just after a tap (its hover resumes on lift), which is no new visit. */
     private fun justReleased() = SystemClock.uptimeMillis() - releasedAt < TIP_SETTLE_MS
 
     fun enter() {
@@ -183,7 +168,6 @@ private class TipState(private val scope: CoroutineScope) {
         else fade.animateTo(1f, tween(TIP_IN_MS, easing = LinearOutSlowInEasing))
     }
 
-    /** Gone at once: the pen pressed, or a neighbour's tip took over. */
     private fun vanish() {
         job?.cancel()
         job = scope.launch { fade.snapTo(0f) }
@@ -200,7 +184,6 @@ private class TipState(private val scope: CoroutineScope) {
     }
 }
 
-/** Never focusable or touchable, so the pen hovers and taps straight through it. */
 private val TIP_WINDOW = PopupProperties(
     flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
     dismissOnBackPress = false,
@@ -277,10 +260,6 @@ private fun TipChip(text: String, hint: String?, shortcut: String?) {
     }
 }
 
-/**
- * Puts a tip on its [side] of the anchor, centred along it, or on the opposite side when that one
- * runs off the window; then slides it along to stay on screen. [placed] is the side it chose.
- */
 private class TipPlacement(private val side: TipSide, private val gap: Int) : PopupPositionProvider {
     var placed by mutableStateOf(side)
         private set
@@ -327,7 +306,6 @@ private val TIP_SHADOW_ROOM = 8.dp
 private val TIP_MAX_WIDTH = 280.dp
 private val TIP_KEY_SHAPE = RoundedCornerShape(4.dp)
 
-/** The keyboard shortcuts as tooltips spell them; the editors' key handlers are what they name. */
 internal object Keys {
     const val UNDO = "Ctrl+Z"
     const val REDO = "Ctrl+Shift+Z"

@@ -66,24 +66,24 @@ class TextFlowTest {
     fun wordBoundaryWalksForwardAcrossWordsPunctuationAndParagraphs() {
         val flow = flowOf("foo bar.baz", "next")
         fun fwd(g: Int) = flow.globalOffset(wordBoundary(flow, flow.posAtGlobal(g), forward = true))
-        assertEquals(3, fwd(0))   // over "foo", stop before the space
-        assertEquals(7, fwd(3))   // skip space, over "bar", stop before '.'
-        assertEquals(8, fwd(7))   // over "."
-        assertEquals(11, fwd(8))  // over "baz" to the paragraph end
-        assertEquals(16, fwd(11)) // skip newline, over "next"
-        assertEquals(16, fwd(16)) // already at the end: no move
+        assertEquals(3, fwd(0))
+        assertEquals(7, fwd(3))
+        assertEquals(8, fwd(7))
+        assertEquals(11, fwd(8))
+        assertEquals(16, fwd(11))
+        assertEquals(16, fwd(16))
     }
 
     @Test
     fun wordBoundaryWalksBackwardAcrossWordsPunctuationAndParagraphs() {
         val flow = flowOf("foo bar.baz", "next")
         fun back(g: Int) = flow.globalOffset(wordBoundary(flow, flow.posAtGlobal(g), forward = false))
-        assertEquals(12, back(16)) // over "next"
-        assertEquals(8, back(12))  // skip newline, over "baz"
-        assertEquals(7, back(8))   // over "."
-        assertEquals(4, back(7))   // over "bar"
-        assertEquals(0, back(4))   // skip space, over "foo"
-        assertEquals(0, back(0))   // already at the start: no move
+        assertEquals(12, back(16))
+        assertEquals(8, back(12))
+        assertEquals(7, back(8))
+        assertEquals(4, back(7))
+        assertEquals(0, back(4))
+        assertEquals(0, back(0))
     }
 
     @Test
@@ -97,7 +97,6 @@ class TextFlowTest {
 
     @Test
     fun everyHeadingLevelIsBiggerThanTheNextAndBiggerThanBody() {
-        // h5 and h6 both sat at body size once, which made three levels look alike.
         val body = TextFlow.DEFAULT_SIZE_PT
         val sizes = (1..Paragraph.MAX_HEADING).map { Paragraph.headingSizePt(it, body) }
         for (i in 0 until sizes.size - 1) {
@@ -109,7 +108,6 @@ class TextFlowTest {
 
     @Test
     fun factorySizeIsInverselyProportionalToTheScreensShorterSide() {
-        // A Galaxy Tab S9 FE (1440px at 280dpi) and a Galaxy A14 (1080px at 420dpi).
         assertEquals(12.0, FlowDefaults.sizeForScreen(1440 * 160 / 280.0), 0.0)
         assertEquals(24.0, FlowDefaults.sizeForScreen(1080 * 160 / 420.0), 0.0)
         assertEquals(8.0, FlowDefaults.sizeForScreen(823.0 * 1.5), 0.0)
@@ -126,7 +124,6 @@ class TextFlowTest {
         flow.defaultSizePt = 20.0
         assertEquals(2.0, heading.textSizePt(flow) / small, 1e-9)
         assertEquals(20.0, Paragraph().textSizePt(flow), 0.0)
-        // The level sizes a heading's text, so its own style leaves the size unset.
         assertTrue(Paragraph.HEADING_STYLE.bold)
         assertNull(Paragraph.HEADING_STYLE.sizePt)
     }

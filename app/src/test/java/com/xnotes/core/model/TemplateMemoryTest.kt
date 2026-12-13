@@ -53,7 +53,6 @@ class TemplateMemoryTest {
         val (follower, own, plain) = d.pages
         val m = TemplateMemory()
         val c = m.pickForNote(d, calligraphy)
-        // Only the follower with settings of its own changes; the page with its own template is left alone.
         assertEquals(listOf(follower), c.pages.keys.toList())
         d.take(c)
         assertTrue(follower.style.settings.isEmpty)
@@ -91,7 +90,6 @@ class TemplateMemoryTest {
         page.style = m.pickForPage(d, page, null)
         assertNull(page.style.template)
         assertEquals(30.0, page.style.spacing!!, 0.0)
-        // Naming the note's own template keeps what the page has.
         page.style = m.pickForPage(d, page, "lines")
         assertEquals(30.0, page.style.spacing!!, 0.0)
         page.style = m.pickForPage(d, page, "dots")
@@ -107,7 +105,6 @@ class TemplateMemoryTest {
         assertEquals(Rgba(9, 9, 9), s.pageColor)
         s = s.withTemplate("lines", PageTemplates.NONE, kept)
         assertEquals(lines, s.settings)
-        // A template left with nothing set leaves nothing behind.
         assertEquals(setOf("lines"), kept.keys)
     }
 

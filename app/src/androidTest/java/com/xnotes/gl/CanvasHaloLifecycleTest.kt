@@ -17,7 +17,6 @@ import org.junit.Test
 import java.nio.ByteBuffer
 import kotlin.math.abs
 
-/** Real ES3 pbuffers, not a window/Surface handoff or target-device compatibility test. */
 class CanvasHaloLifecycleTest {
     @Test fun realContextRecreationRebuildsBothHalosWithoutChangingSceneOrLift() = withEgl { egl ->
         withScene { scene ->
@@ -28,15 +27,10 @@ class CanvasHaloLifecycleTest {
             val revision = field<Int>(scene, "revision")
             val stats = scene.describe(GlStats())
 
-            // Destroy the actual old context/surface. Reusing a scene with only a changed integer
-            // would not reproduce the loss of the texture contents whose keys are being checked.
             egl.recreate()
             scene.onContextCreated(2)
             val target = field<GlowTarget>(scene, "glowTarget")
             assertTrue(target.resize(SIZE, SIZE, 2))
-            // Preallocate and explicitly clear the new cache layers: their initial contents are
-            // unspecified. The next draw sees an unchanged size, so only context invalidation can
-            // stop old CPU keys from treating these known-empty layers as cached halo pixels.
             clearCachedLayers(target)
             assertEquals(LIFT, field<LiftTransform>(scene, "liftAt"))
             assertEquals(revision, field<Int>(scene, "revision"))
@@ -56,8 +50,6 @@ class CanvasHaloLifecycleTest {
             val revision = field<Int>(scene, "revision")
             val program = checkNotNull(field<Any?>(scene, "ink"))
             try {
-                // Controlled fault injection, not a claim to reproduce a natural shader failure.
-                // Neither intermediate frame can reach the halo key/rebuild paths.
                 setField(scene, "ink", null)
                 draw(scene, FRAME.copy(widthPx = 160, heightPx = 160))
                 assertNull(field<String?>(scene, "haloKey"))
@@ -101,7 +93,6 @@ class CanvasHaloLifecycleTest {
             assertTrue(target.ready)
             assertEquals(GLES30.GL_NO_ERROR, GLES30.glGetError())
         } finally {
-            // This test never changes its context; these names still belong to the current one.
             target.release()
         }
     }
@@ -109,10 +100,6 @@ class CanvasHaloLifecycleTest {
     private fun withScene(block: (CanvasScene) -> Unit) {
         val store = GeometryStore()
         val scene = CanvasScene(store)
-        // The enclosing withEgl destroys every context and its objects, including partial setup.
-        // Do not release scene handles here: recreation may succeed but onContextCreated may fail
-        // halfway, leaving some names owned by the destroyed context. There are no decoded bitmaps,
-        // files, worker threads or posted decode tasks in this fixture that need separate cleanup.
         scene.decodeOn = { error("Halo fixture must not schedule an image decode") }
         scene.onContextCreated(1)
         val committed = neon(COMMITTED_Y)
@@ -157,8 +144,6 @@ class CanvasHaloLifecycleTest {
     private fun assertVisibleHalos(pixels: Pixels) {
         assertTrue("committed body must be drawn: $pixels", pixels.committedBody > 160)
         assertTrue("lifted body must be drawn at its translated position: $pixels", pixels.liftedBody > 160)
-        // These probes are ten pixels from a six-pixel-wide straight body; neither can pass on
-        // body/core rendering alone. A blank baseline cannot pass by comparing with another blank.
         assertTrue("committed outer halo must exceed the background: $pixels", pixels.committedHalo > pixels.background + 8)
         assertTrue("lifted outer halo must exceed the background: $pixels", pixels.liftedHalo > pixels.background + 8)
         assertTrue("the lift must not reset to its original position: $pixels", pixels.liftedBody > pixels.originalLiftLocation + 80)
@@ -235,7 +220,7 @@ class CanvasHaloLifecycleTest {
                 val configs = arrayOfNulls<EGLConfig>(1)
                 val count = IntArray(1)
                 assertTrue(EGL14.eglChooseConfig(display, intArrayOf(
-                    EGL14.EGL_RENDERABLE_TYPE, 0x40, // EGL_OPENGL_ES3_BIT_KHR
+                    EGL14.EGL_RENDERABLE_TYPE, 0x40,
                     EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
                     EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8,
                     EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_STENCIL_SIZE, 8, EGL14.EGL_NONE,

@@ -4,27 +4,10 @@ import com.xnotes.core.geometry.Pt
 import com.xnotes.core.geometry.Rect
 import kotlin.math.abs
 
-/**
- * Plans a square-cornered connector's route around the boxes in its way. Each end leaves its own box
- * straight out along one of its ways (a stub, clear of the box by the margin), and the stubs are
- * joined over a grid of lines through every obstacle's edges and the stubs themselves, cheapest
- * first, a bend costing as much as a stretch of line. A box an end sits inside cannot be gone round,
- * so it is dropped; when the search runs out of grid or of budget, a plain elbow joins the stubs and
- * crosses whatever it has to. It never fails. Pure, so it unit-tests.
- */
 object ConnectorRouter {
 
-    /**
-     * One end of a route: where it is, the ways it may set off (outward normals; none for a loose
-     * end, which may go any way), and the box it sets off from, null when it is not on one.
-     */
     class Port(val at: Pt, val ways: List<Pt> = emptyList(), val box: Rect? = null)
 
-    /**
-     * The route from [from] to [to], every segment along a page axis, keeping [margin] clear of
-     * [obstacles] and of the ports' own boxes where it can. The ports' boxes must not be among
-     * [obstacles]. [budget] caps the search, past which the plain elbow is taken.
-     */
     fun route(from: Port, to: Port, obstacles: List<Rect>, margin: Double, budget: Int = BUDGET): List<Pt> {
         val starts = stubs(from, margin)
         val ends = stubs(to, margin)
@@ -40,7 +23,6 @@ object ConnectorRouter {
         return Elbow.corners(found ?: plain(from, to, starts[0], ends[0]))
     }
 
-    /** Where a port's route leaves its box along each of its ways: the way, the point, the length out. */
     private class Stub(val dir: Int, val at: Pt, val length: Double)
 
     private fun stubs(p: Port, margin: Double): List<Stub> {
@@ -163,7 +145,6 @@ object ConnectorRouter {
         return listOf(from.at) + path + to.at
     }
 
-    /** The plain elbow between two stubs, square to the ways they leave and arrive by. */
     private fun plain(from: Port, to: Port, s: Stub, e: Stub): List<Pt> {
         val a = s.at
         val b = e.at
@@ -178,7 +159,6 @@ object ConnectorRouter {
         return listOf(from.at, a) + middle + listOf(b, to.at)
     }
 
-    /** [values] sorted, with any within a hair of the one before dropped. */
     private fun lines(values: List<Double>): DoubleArray {
         val sorted = values.filter { it.isFinite() }.sorted()
         val out = ArrayList<Double>(sorted.size)
@@ -186,7 +166,6 @@ object ConnectorRouter {
         return out.toDoubleArray()
     }
 
-    /** The index of the line in [lines] nearest [v]. */
     private fun indexOf(lines: DoubleArray, v: Double): Int {
         var lo = 0
         var hi = lines.size - 1
@@ -203,7 +182,6 @@ object ConnectorRouter {
 
     private fun opposite(d: Int): Int = (d + 2) % 4
 
-    /** A min-heap of search states keyed by their estimated cost. */
     private class Heap {
         private var keys = DoubleArray(64)
         private var vals = IntArray(64)
@@ -257,21 +235,16 @@ object ConnectorRouter {
     private const val LEFT = 2
     private const val UP = 3
 
-    /** No way yet: a loose start, which may set off any way without a bend. */
     private const val NONE = 4
     private const val STATES = 5
     private val UNIT = arrayOf(Pt(1.0, 0.0), Pt(0.0, 1.0), Pt(-1.0, 0.0), Pt(0.0, -1.0))
 
-    /** A bend costs as much line as this many margins. */
     private const val BEND_MARGINS = 3.0
 
-    /** What a bend halfway between the ends saves, as a share of a bend. */
     private const val MID_DISCOUNT = 0.02
 
-    /** How many search states may be expanded before the plain elbow is taken. */
     const val BUDGET = 40_000
 
-    /** Past this many grid nodes the search is not even tried. */
     private const val MAX_NODES = 250_000L
     private const val LINE_EPS = 1e-6
 }

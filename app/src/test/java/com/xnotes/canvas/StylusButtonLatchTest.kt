@@ -10,7 +10,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The side button as each kind of pen reports it, from the stylus-diagnostics reports. */
 class StylusButtonLatchTest {
 
     private val latch = StylusButtonLatch()
@@ -20,7 +19,6 @@ class StylusButtonLatchTest {
 
     @Test
     fun aHeldKeySurvivesHoverWithNoButton() {
-        // OnePlus Pad Go 2 Stylo: F21 down, then hover events with an empty buttonState.
         assertTrue(latch.onKey(KeyEvent.KEYCODE_F21, down = true))
         assertFalse(latch.onStylusMotion(0))
         assertEquals(BUTTON_1, latch.buttonWith(0))
@@ -38,7 +36,6 @@ class StylusButtonLatchTest {
 
     @Test
     fun aButtonInButtonStateLatchesAndLetsGo() {
-        // S-Pen: the button rides in buttonState, on the touch itself and while hovering.
         assertEquals(BUTTON_1, latch.buttonWith(MotionEvent.BUTTON_STYLUS_PRIMARY))
         assertFalse(latch.onStylusMotion(MotionEvent.BUTTON_STYLUS_PRIMARY))
         assertEquals(BUTTON_1, latch.buttonWith(0))
@@ -48,11 +45,9 @@ class StylusButtonLatchTest {
 
     @Test
     fun aSecondButtonInButtonStateIsTheSecondButton() {
-        // Positivo Vision Pen: its upper button rides on the stylus secondary line, hovering and touching.
         assertEquals(BUTTON_2, latch.buttonWith(MotionEvent.BUTTON_STYLUS_SECONDARY))
         assertFalse(latch.onStylusMotion(MotionEvent.BUTTON_STYLUS_SECONDARY))
         assertEquals(BUTTON_2, latch.buttonWith(0))
-        // Swapping buttons mid-hover hands over to the first.
         latch.onStylusMotion(MotionEvent.BUTTON_STYLUS_PRIMARY)
         assertEquals(BUTTON_1, latch.buttonWith(0))
         assertTrue(latch.onStylusMotion(0))
@@ -67,7 +62,6 @@ class StylusButtonLatchTest {
 
     @Test
     fun legacyBitsKeepTheirButtons() {
-        // Android before 6.0 put the stylus buttons on the mouse's secondary and tertiary lines.
         assertEquals(BUTTON_1, latch.buttonWith(MotionEvent.BUTTON_SECONDARY))
         assertEquals(BUTTON_2, latch.buttonWith(MotionEvent.BUTTON_TERTIARY))
         assertEquals(0, latch.buttonWith(MotionEvent.BUTTON_PRIMARY))
@@ -121,7 +115,6 @@ class StylusButtonLatchTest {
 
     @Test
     fun tapKeysAndOrdinaryKeysAreNotTheButton() {
-        // Vendor click keys (333, 600-604, 718) and page keys are only reachable as recorded mappings.
         val codes = listOf(333, 600, 604, 718, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_A)
         for (code in codes) assertFalse("$code", latch.onKey(code, down = true))
         assertFalse(latch.held)

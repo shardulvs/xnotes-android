@@ -39,9 +39,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Real Editor reopen/save/adopt paths, with actual ZIP bytes behind a file-backed target. */
 abstract class EditorSourceReopenContract {
-    /** The scenario runs off Main; the host keeps the real Main dispatcher moving. */
     protected abstract fun runSourceScenario(block: suspend (Context, File) -> Unit)
 
     private class Fixture(val context: Context, val root: File) {
@@ -143,7 +141,6 @@ abstract class EditorSourceReopenContract {
                     }
                     scopes.forEach { it.cancel() }
                     scopes.forEach { it.coroutineContext[Job]?.join() }
-                    // Flush notifications from completed jobs before observing each queue prefix.
                     suspendCancellableCoroutine<Unit> { waiter ->
                         Handler(Looper.getMainLooper()).post { waiter.resumeWith(Result.success(Unit)) }
                     }

@@ -23,7 +23,6 @@ class AnchorManifestTest {
         val item=pages.getJSONObject(0).getJSONArray("items").getJSONObject(0)
         assertFalse(item.has("reference_id"));assertFalse(item.getJSONObject("extension").getJSONArray("items").getJSONObject(0).has("reference_id"))
         assertFalse(json.getJSONObject("extension").getJSONArray("pages").getJSONObject(0).has("reference_id"))
-        // Independent byte oracle: remove exactly the newly introduced simple UUID properties.
         assertEquals(source,next.replace(Regex("(?:,)?\\\"reference_id\\\":\\\"[a-f0-9-]{36}\\\""),""))
         val (twice,again)=upgrade(next,true);assertEquals(next,twice);assertTrue(again.insertions.isEmpty());assertEquals(plan.identities,again.identities)
     }

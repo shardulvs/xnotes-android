@@ -7,11 +7,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * [CanvasState.isDocumentEndVisible] gates the pull-to-add-page elastic. It must stay false at the
- * top of a long document so a stray bottom scroll-clamp (e.g. a transient bad scroll/layout state on
- * first open) can never spuriously offer "pull to add page" while there is still document below.
- */
 class DocumentEndVisibleTest {
 
     private fun opened(pages: Int): CanvasState =
@@ -19,7 +14,7 @@ class DocumentEndVisibleTest {
             viewportW = 1000
             viewportH = 1400
             relayout()
-            establishInitialView() // fit width, pinned to the top of page 0
+            establishInitialView()
         }
 
     @Test fun endHiddenAtTopOfLongDocument() {
@@ -34,7 +29,7 @@ class DocumentEndVisibleTest {
     }
 
     @Test fun endVisibleForShortDocumentThatFits() {
-        val st = opened(1) // a single page that fits the viewport: its end is always on screen
+        val st = opened(1)
         assertTrue(st.isDocumentEndVisible())
     }
 }

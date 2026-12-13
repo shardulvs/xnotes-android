@@ -78,14 +78,12 @@ import kotlin.math.sin
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-// --- The 13×13 swatch matrix --------------------------------------------------------------------
 // 13 hues across; 12 hue×shade rows that ramp from a pale tint at the top, through the pure hue,
 // down to near-black at the bottom; then a 13th greyscale row (white → black). The deep bottom
 // rows are the ones the old 7-row grid lacked (it stopped at value 0.42).
 
 private val SWATCH_HUES: List<Double> = (0 until 13).map { it * 360.0 / 13.0 }
 
-/** (saturation, value) per row, top → bottom. */
 private val SWATCH_SHADES: List<Pair<Double, Double>> = listOf(
     0.18 to 1.00, // pale tint
     0.34 to 1.00,
@@ -104,36 +102,19 @@ private val SWATCH_SHADES: List<Pair<Double, Double>> = listOf(
 private const val CELL = 18 // swatch cell size outside the picker, dp
 private const val COLUMNS = 13
 
-/** The matrix's colours row by row: the twelve shades of each hue, then the greys. */
 private val SWATCHES: List<List<Rgba>> =
     SWATCH_SHADES.map { (s, v) -> SWATCH_HUES.map { ColorMath.hsvToRgb(it, s, v) } } +
         listOf((0 until COLUMNS).map { val g = ((1.0 - it / 12.0) * 255).roundToInt(); Rgba(g, g, g) })
 
 private val DIALOG_WIDTH = 300.dp
 
-/** How many recent colours the row over the matrix holds, each a circle this wide. */
 private const val RECENTS = 8
 private val RECENT_SIZE = 26.dp
 
-/** The gap between the recents and the matrix. */
 private val RECENTS_GAP = 10.dp
 
-/** [recents] filled out with the [toolbar]'s colours it lacks, so a new user's row is not empty. */
 internal fun recentsWith(recents: List<Rgba>, toolbar: List<Rgba>): List<Rgba> = (recents + toolbar).distinct()
 
-/**
- * The shared colour picker (spec 10 §4). Two tabs over one live colour:
- *  - **Swatches**: recent colours plus the [SWATCH_HUES]×[SWATCH_SHADES] matrix and a greyscale row.
- *  - **Spectrum**: a saturation/value field over a hue bar, drag to pick.
- * A footer under both tabs shows the colour the picker opened with beside the current one, with
- * editable HEX and R/G/B fields.
- *
- * Colours are opaque (the picker never sets alpha; tools that need translucency, e.g. the
- * highlighter, own their own opacity control). [onPick] fires on every *commit* — a swatch tap, a
- * spectrum release, or a field edit — never on each drag sample, so it won't flood undo history or
- * re-rasterise a page background mid-drag. [recents] may be empty (the page/pattern picker keeps no
- * recents); the row shows its first [RECENTS]. The popup stays open across picks and closes only via [onDismiss] (a tap outside).
- */
 @Composable
 internal fun ColorPickerPopup(
     initial: Rgba?,
@@ -232,7 +213,6 @@ private fun SwatchesTab(recents: List<Rgba>, current: Rgba, modifier: Modifier =
     }
 }
 
-/** A recent colour; the one in use shrinks inside a ring. */
 @Composable
 private fun RecentDot(color: Rgba, selected: Boolean, onClick: () -> Unit) {
     val palette = LocalPalette.current
@@ -243,7 +223,6 @@ private fun RecentDot(color: Rgba, selected: Boolean, onClick: () -> Unit) {
     )
 }
 
-/** The whole matrix as one drawing: flush cells, rounded outer corners, the chosen cell raised in a ring. */
 @Composable
 private fun SwatchMatrix(current: Rgba, onPick: (Rgba) -> Unit, modifier: Modifier = Modifier) {
     val pick = rememberUpdatedState(onPick)
@@ -284,7 +263,6 @@ private fun SwatchMatrix(current: Rgba, onPick: (Rgba) -> Unit, modifier: Modifi
     }
 }
 
-/** The full hue×shade matrix plus the greyscale row at fixed cell size, for menus outside the picker. */
 @Composable
 internal fun FullSwatchGrid(onPick: (Rgba) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(Space.s2)) {
@@ -322,16 +300,9 @@ private fun SwatchCell(color: Rgba, selected: Boolean, modifier: Modifier = Modi
     )
 }
 
-// --- Spectrum: a saturation/value field over a hue bar ------------------------------------------
-
 private val KNOB = 11.dp // the field knob's radius
 private val HUE_KNOB = 12.dp // the hue knob's radius, and how far the bar's ends sit in from its edges
 
-/**
- * The spectrum reports edits live through [onShade] and [onHue] (every touch sample) and once
- * through [onCommit] (on release), so the caller can paint a smooth preview without committing
- * each sample. The field fills whatever height the bar leaves.
- */
 @Composable
 private fun SpectrumTab(
     hue: Double,
@@ -383,14 +354,12 @@ private fun SpectrumTab(
     }
 }
 
-/** A round knob filled with the colour it stands on: a white rim, and a dark hairline to hold it on pale colours. */
 private fun DrawScope.drawKnob(at: Offset, radius: Float, rim: Float, fill: Color) {
     drawCircle(Color.Black.copy(alpha = 0.5f), radius + 1.dp.toPx(), at)
     drawCircle(Color.White, radius, at)
     drawCircle(fill, radius - rim, at)
 }
 
-/** Every touch sample of a press or drag goes to [onMove] with the target's size; [onEnd] fires once at release. */
 @Composable
 private fun Modifier.pickByDrag(onEnd: () -> Unit, onMove: (Offset, IntSize) -> Unit): Modifier {
     // The gesture coroutine outlives recompositions, so read the latest callbacks via refs.
@@ -413,8 +382,6 @@ private fun Modifier.pickByDrag(onEnd: () -> Unit, onMove: (Offset, IntSize) -> 
     }
 }
 
-// --- Footer: the colour before and now + HEX / R,G,B fields, shared by both tabs ----------------
-
 @Composable
 private fun ColorFooter(was: Rgba?, current: Rgba, onColor: (Rgba) -> Unit) {
     Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(Space.s6)) {
@@ -435,7 +402,6 @@ private fun ColorFooter(was: Rgba?, current: Rgba, onColor: (Rgba) -> Unit) {
     }
 }
 
-/** The colour the picker opened with beside the one it holds now; a tap on the first goes back to it. */
 @Composable
 private fun WasNow(was: Rgba?, current: Rgba, onRevert: () -> Unit) {
     val shape = MaterialTheme.shapes.small
@@ -463,7 +429,6 @@ private fun ChannelField(label: String, value: Int, onChange: (Int) -> Unit) {
     }
 }
 
-/** A sunken field under its [label]. */
 @Composable
 private fun LabelledField(label: String, modifier: Modifier = Modifier, field: @Composable () -> Unit) {
     val palette = LocalPalette.current
@@ -482,13 +447,6 @@ private fun LabelledField(label: String, modifier: Modifier = Modifier, field: @
     }
 }
 
-/**
- * A platform [EditText] (not a Compose `BasicTextField`) for the footer fields. Compose text fields
- * inside a popup window fight the soft keyboard — the keyboard can flash shut and the menu is left
- * shoved out of place. A native view owns a stable input connection and, via [onKeyPreIme], lets us
- * blur it (clearing the caret) when the keyboard is dismissed by the back gesture, which Compose has
- * no clean hook for. [value] drives the field when it isn't focused; edits flow out through [onText].
- */
 @Composable
 internal fun NativeField(
     value: String,
@@ -587,8 +545,6 @@ internal fun NativeField(
     )
 }
 
-/** [EditText] that reports a keyboard-dismissing BACK press so the caller can blur it (the platform
- *  otherwise keeps the field focused — and its caret blinking — after the keyboard slides away). */
 private class PickerEditText(context: Context) : EditText(context) {
     var onImeBack: (() -> Unit)? = null
 

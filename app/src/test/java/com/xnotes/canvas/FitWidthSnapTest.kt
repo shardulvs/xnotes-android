@@ -10,7 +10,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Guards directional fit snapping and resize re-fit without trapping zoom-in gestures. */
 class FitWidthSnapTest {
 
     private fun state(pages: Int = 1, viewportW: Int = 1000): CanvasState =
@@ -25,18 +24,18 @@ class FitWidthSnapTest {
         val fit = st.fitWidthZoom()
         assertFalse(st.fitWidthActive)
 
-        val z = st.snapZoomToFit(fit * 1.03) // inside the ±5% band
-        assertEquals(fit, z, 1e-9) // stuck exactly to fit-width
+        val z = st.snapZoomToFit(fit * 1.03)
+        assertEquals(fit, z, 1e-9)
         assertTrue(st.fitWidthActive)
     }
 
     @Test fun zoomOutsideBandPassesThroughAndClearsFit() {
         val st = state()
         val fit = st.fitWidthZoom()
-        st.fitWidthActive = true // pretend we were stuck; leaving the band must release
+        st.fitWidthActive = true
 
         val z = st.snapZoomToFit(fit * 1.3)
-        assertEquals(fit * 1.3, z, 1e-9) // raw zoom passes through untouched
+        assertEquals(fit * 1.3, z, 1e-9)
         assertFalse(st.fitWidthActive)
     }
 
@@ -159,12 +158,11 @@ class FitWidthSnapTest {
         val fit = st.fitHeightZoom()
         assertTrue(fit > 0.0)
 
-        val z = st.snapZoomToFit(fit * 1.03) // inside the same ±5% band as fit-width
+        val z = st.snapZoomToFit(fit * 1.03)
         assertEquals(fit, z, 1e-9)
         assertTrue(st.fitHeightActive)
         assertFalse(st.fitWidthActive)
 
-        // Pinching past the band releases the magnet like fit-width does.
         val out = st.snapZoomToFit(fit * 1.3)
         assertEquals(fit * 1.3, out, 1e-9)
         assertFalse(st.fitHeightActive)
@@ -177,8 +175,6 @@ class FitWidthSnapTest {
         st.relayout()
         val fitW = st.fitWidthZoom()
         val fitH = st.fitHeightZoom()
-        // A4 portrait in a 1000x1400 viewport: the two targets are distinct but close
-        // (fitH sits ~1% above fitW), so approach each from its far side.
         assertTrue(fitW < fitH)
         st.snapZoomToFit(fitH * 1.01)
         assertTrue(st.fitHeightActive)
@@ -207,7 +203,6 @@ class FitWidthSnapTest {
         val wide = st.zoom
         assertTrue(st.fitWidthActive)
 
-        // Sidebar opens: narrower viewport, same content width.
         st.viewportW = 776
         st.relayout()
         st.reflowFitWidthForResize()
@@ -221,7 +216,7 @@ class FitWidthSnapTest {
             val st = state(viewportW = 1000)
             st.insetLeft = 80.0
             st.freeMovement = free
-            st.minZoom = st.fitWidthZoom() * 1.5 // the page stays wider than the screen at "fit width"
+            st.minZoom = st.fitWidthZoom() * 1.5
             st.fitWidth()
             st.viewportW = 900
             st.relayout()
@@ -234,7 +229,7 @@ class FitWidthSnapTest {
     @Test fun resizeRefitsEvenWhenZoomLocked() {
         val st = state(viewportW = 1000)
         st.fitWidth()
-        st.zoomLocked = true // lock freezes user gestures, not the resize re-fit
+        st.zoomLocked = true
 
         st.viewportW = 776
         st.relayout()
@@ -249,7 +244,7 @@ class FitWidthSnapTest {
         st.sideMargin = 0.0
         st.relayout()
         val h = st.document.pages[0].height
-        assertEquals(st.viewportH / h, st.fitHeightZoom(), 1e-9) // no margin: the page fills the height
+        assertEquals(st.viewportH / h, st.fitHeightZoom(), 1e-9)
 
         st.sideMargin = 20.0
         st.relayout()
@@ -294,6 +289,6 @@ class FitWidthSnapTest {
         st.relayout()
         st.reflowFitWidthForResize()
 
-        assertEquals(2.5, st.zoom, 1e-9) // arbitrary zoom preserved
+        assertEquals(2.5, st.zoom, 1e-9)
     }
 }

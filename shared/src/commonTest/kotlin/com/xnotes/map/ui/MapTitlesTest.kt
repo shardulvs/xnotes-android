@@ -5,7 +5,6 @@ import com.xnotes.core.testkit.assertEquals
 import com.xnotes.core.testkit.assertTrue
 import kotlin.test.Test
 
-/** FakeTextMeasurer: 0.6 pt advance and 1.3 pt line height per point; titles are sized in canvas px. */
 class MapTitlesTest {
     private val titles = MapTitles(FakeTextMeasurer())
     private val pt = 27.0 / MapTitles.PX_PER_POINT

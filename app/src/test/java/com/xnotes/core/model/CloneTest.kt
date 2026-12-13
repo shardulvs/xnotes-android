@@ -44,9 +44,8 @@ class CloneTest {
             for (ii in a.items.indices) {
                 val sa = a.items[ii] as? Stroke ?: continue
                 val sb = b.items[ii] as Stroke
-                assertNotSame(sa, sb) // items are cloned...
-                assertEquals(sa.samples, sb.samples) // ...carrying the same sample values...
-                // ...over storage of their own: clearing the original leaves the copy intact.
+                assertNotSame(sa, sb)
+                assertEquals(sa.samples, sb.samples)
                 val copied = sb.samples.toList()
                 sa.setSamples(emptyList())
                 assertEquals(copied, sb.samples)
@@ -62,10 +61,10 @@ class CloneTest {
 
         assertEquals(doc.pages.size, snap.pages.size)
         for (pi in doc.pages.indices) {
-            assertNotSame(doc.pages[pi], snap.pages[pi]) // its own page...
-            assertNotSame(doc.pages[pi].items, snap.pages[pi].items) // ...and its own list...
+            assertNotSame(doc.pages[pi], snap.pages[pi])
+            assertNotSame(doc.pages[pi].items, snap.pages[pi].items)
             for (ii in doc.pages[pi].items.indices) {
-                assertSame(doc.pages[pi].items[ii], snap.pages[pi].items[ii]) // ...over the live items
+                assertSame(doc.pages[pi].items[ii], snap.pages[pi].items[ii])
             }
         }
     }
@@ -96,7 +95,6 @@ class CloneTest {
         assertSame(m, snap.pages[1].markups.single())
     }
 
-    /** The flow has no volatile-publish discipline, so it is the one thing still copied. */
     @Test fun snapshotCopiesTheFlow() {
         val doc = denseDoc()
         doc.flow.paragraphs.clear()

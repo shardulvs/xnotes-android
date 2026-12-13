@@ -6,16 +6,13 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-/** One laid-out shape, in page millimetres. Point arrays alternate x and y. */
 sealed class TPrim {
     abstract val bounds: Rect
 
-    /** A stroked polyline; [dashOff] of 0 means solid. */
     class Stroke(val pts: DoubleArray, val closed: Boolean, val width: Double, val dashOn: Double, val dashOff: Double) : TPrim() {
         override val bounds = pointBounds(pts).outset(width / 2.0)
     }
 
-    /** A nonzero fill of one or more rings, already joined into one point run. */
     class Fill(val pts: DoubleArray) : TPrim() {
         override val bounds = pointBounds(pts)
     }
@@ -24,7 +21,6 @@ sealed class TPrim {
         override val bounds = rect
     }
 
-    /** A filled ([fill]) or stroked ellipse. */
     class Ellipse(
         val cx: Double,
         val cy: Double,
@@ -41,12 +37,7 @@ sealed class TPrim {
     }
 }
 
-/**
- * A picture laid out (SPEC §5.3): [box] is the rectangle `fit` and the position place it in, all
- * in page mm, and only the part inside [clip] shows.
- */
 class TImage(val src: String, val box: Rect, val clip: Rect, val fit: ImageFit, val posX: Double, val posY: Double) {
-    /** Where a picture [iw] by [ih] pixels lands. */
     fun dest(iw: Double, ih: Double): Rect {
         if (fit == ImageFit.STRETCH || iw <= 0.0 || ih <= 0.0) return box
         val s = if (fit == ImageFit.CONTAIN) min(box.w / iw, box.h / ih) else max(box.w / iw, box.h / ih)
@@ -56,13 +47,8 @@ class TImage(val src: String, val box: Rect, val clip: Rect, val fit: ImageFit, 
     }
 }
 
-/**
- * Every shape of one colour: painted opaque together, then composited at [color]'s alpha (SPEC §7.1).
- * An [image] is a layer of its own, composited at [color]'s alpha, with no prims.
- */
 class TemplateLayer(val color: Rgba, val prims: List<TPrim>, val image: TImage? = null)
 
-/** A template laid out for one page: its colour layers in compositing order. */
 class TemplateOutput(val layers: List<TemplateLayer>) {
     val primCount: Int get() = layers.sumOf { it.prims.size }
 
@@ -86,11 +72,6 @@ internal fun pointBounds(pts: DoubleArray): Rect {
     return Rect(l, t, r - l, b - t)
 }
 
-/**
- * Geometric clipping against a rectangle, as SPEC §7.2 defines it. The rectangle is closed, except
- * along the edges it shares with the paper: a line lying exactly on the paper's edge, or a dot
- * centred on it, is dropped, so a ruling never sits half-visible on the edge of the page.
- */
 internal object TemplateClip {
     private const val EPS = 1e-9
     private const val LEFT = 1
@@ -98,7 +79,6 @@ internal object TemplateClip {
     private const val TOP = 4
     private const val BOTTOM = 8
 
-    /** The sides of [c] that lie on the paper's edge. */
     fun open(c: Rect, paper: Rect): Int =
         (if (abs(c.left - paper.left) < EPS) LEFT else 0) or
             (if (abs(c.right - paper.right) < EPS) RIGHT else 0) or
@@ -113,17 +93,12 @@ internal object TemplateClip {
         return if (r > l && bo > t) Rect(l, t, r - l, bo - t) else null
     }
 
-    /** Whether (x, y) is inside [c], counting its [open] sides as outside. */
     fun inside(x: Double, y: Double, c: Rect, open: Int): Boolean =
         side(x - c.left, open and LEFT) && side(c.right - x, open and RIGHT) &&
             side(y - c.top, open and TOP) && side(c.bottom - y, open and BOTTOM)
 
     private fun side(q: Double, open: Int) = if (open != 0) q > EPS else q >= -EPS
 
-    /**
-     * The parameter range of segment (x0,y0)-(x1,y1) inside [c], as `t0` and `t1` written to [out],
-     * or false when none of it is. A piece lying along one of the [open] sides counts as outside.
-     */
     fun segment(x0: Double, y0: Double, x1: Double, y1: Double, c: Rect, open: Int, out: DoubleArray): Boolean {
         val dx = x1 - x0
         val dy = y1 - y0
@@ -150,7 +125,6 @@ internal object TemplateClip {
         return true
     }
 
-    /** [pts] cut to [c], handing each surviving run to [emit] with whether it is still a closed ring. */
     fun polyline(pts: DoubleArray, closed: Boolean, c: Rect, open: Int, emit: (DoubleArray, Boolean) -> Unit) {
         val n = pts.size / 2
         if (n < 2) return
@@ -196,7 +170,6 @@ internal object TemplateClip {
         for (p in pieces) if (p.size >= 4) emit(p.toArray(), false)
     }
 
-    /** The part of polygon [pts] inside [c] (Sutherland-Hodgman against each edge). */
     fun polygon(pts: DoubleArray, c: Rect): DoubleArray {
         var cur = pts
         for (edge in 0 until 4) {
@@ -246,7 +219,6 @@ internal object TemplateClip {
     }
 }
 
-/** A growable point run. */
 internal class DoubleArrayBuilder(capacity: Int = 16) {
     private var a = DoubleArray(capacity)
     var size = 0

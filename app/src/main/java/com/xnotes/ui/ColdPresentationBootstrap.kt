@@ -6,7 +6,6 @@ import androidx.compose.runtime.setValue
 
 internal enum class ColdPresentationProblem { INVALID,UNAVAILABLE }
 
-/** Retained routing facts only. An attempt never retains an Activity, Editor or callback. */
 internal class ColdPresentationBootstrap : androidx.lifecycle.ViewModel() {
     internal class Host internal constructor(internal val token:Any,val retained:Boolean)
     private var token=Any()
@@ -31,7 +30,6 @@ internal class ColdPresentationBootstrap : androidx.lifecycle.ViewModel() {
         completed=true;presentation=value;problem=failure
         return true
     }
-    /** Accepted user intent retires preparation immediately, before its eventual adoption. */
     fun retire() {token=Any();completed=true;permitsLegacySession=false;if(problem!=ColdPresentationProblem.INVALID) problem=null}
     fun presented(value:LastPresentation) {completed=true;presentation=value;problem=null}
 }

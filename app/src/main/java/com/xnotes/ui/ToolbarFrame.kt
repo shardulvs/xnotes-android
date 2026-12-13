@@ -69,10 +69,8 @@ import com.xnotes.ui.theme.MinTouchTarget
 import com.xnotes.ui.theme.toComposeColor
 import com.xnotes.ui.theme.Space
 
-/** The toolbar look from Preferences, provided once above both panes. */
 val LocalToolbarLook = staticCompositionLocalOf { ToolbarLook() }
 
-/** What every toolbar widget sizes itself by, and which way the bar runs. */
 internal data class BarMetrics(
     val button: Dp,
     val circle: Dp,
@@ -82,11 +80,9 @@ internal data class BarMetrics(
     val label: TextUnit,
     val vertical: Boolean = false,
 ) {
-    /** Across the bar: one button with a little air either side. */
     val thickness: Dp get() = button + 8.dp
 }
 
-/** Every size keeps a [MinTouchTarget] button; smaller sizes shrink only what is drawn inside it. */
 internal fun barMetrics(size: ToolbarSize): BarMetrics = when (size) {
     ToolbarSize.COMPACT -> BarMetrics(MinTouchTarget, 32.dp, 20.dp, 24.dp, 22.dp, TextSize.caption)
     ToolbarSize.REGULAR -> BarMetrics(52.dp, 38.dp, 22.dp, 28.dp, 26.dp, TextSize.label)
@@ -95,22 +91,10 @@ internal fun barMetrics(size: ToolbarSize): BarMetrics = when (size) {
 
 internal val LocalBar = staticCompositionLocalOf { barMetrics(ToolbarSize.REGULAR) }
 
-/** Where a menu opens from its anchor; a side rail sets it so its menus open beside the rail. */
 internal val LocalMenuOffset = compositionLocalOf { DpOffset.Zero }
 
-/** What a floating bar covers of the canvas, for overlays that must stay out from under it. */
 internal val LocalToolbarCover = compositionLocalOf { PaddingValues(0.dp) }
 
-/**
- * Lays a pane out with its [bar] along the edge it was last put on. The bar, docked as a band or
- * floating as a pill, is handed to [content] to lay over its canvas, and [onCover] learns how many
- * px of each edge (left, top, right, bottom) it covers so the canvas keeps its pages clear of it.
- * [showToolbar] changes only chrome; the editor remains in the same native host.
- * [strip] runs along the bottom as the bar does, docked or floating, and over a bar that is there
- * too. A long press on the bar lifts it, and [onPlace] hears where it was put down. While
- * [reading], the bar fades off toward its edge, its room goes to the pages and [islands] lie over
- * the canvas in its place, covering nothing. While [hidden] (the tray's Hide toolbar) the bar is put away.
- */
 @Composable
 internal fun ColumnScope.ToolbarAround(
     bar: @Composable () -> Unit,
@@ -137,17 +121,12 @@ internal fun ColumnScope.ToolbarAround(
     )
 }
 
-/** How far a floating bar stands off its edge. */
 internal val FLOAT_MARGIN = Space.s8
 
 internal const val BAR_FADE_MS = 200
 internal const val BAR_DRIFT_MS = 260
 internal val BAR_DRIFT = 10.dp
 
-/**
- * Measures the bar as ever, but while [yielding] takes no room along its edge, so the pages have
- * it at once; the bar still draws there, over them, as it fades.
- */
 internal fun Modifier.yieldsRoom(yielding: Boolean, position: ToolbarPosition): Modifier = layout { measurable, constraints ->
     val p = measurable.measure(constraints)
     val across = position.vertical
@@ -159,13 +138,11 @@ internal fun Modifier.yieldsRoom(yielding: Boolean, position: ToolbarPosition): 
     }
 }
 
-/** Takes every touch on what it covers, so a fading bar's buttons can no longer be pressed. */
 @Composable
 internal fun BoxScope.TouchSink() {
     Box(Modifier.matchParentSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
 }
 
-/** What a bar [depth] deep on [position] and a strip [strip] tall along the bottom cover of the canvas. */
 private fun edgeCover(position: ToolbarPosition, depth: Dp, strip: Dp): PaddingValues = when (position) {
     ToolbarPosition.TOP -> PaddingValues.Absolute(top = depth, bottom = strip)
     ToolbarPosition.BOTTOM -> PaddingValues.Absolute(bottom = depth + strip)
@@ -173,7 +150,6 @@ private fun edgeCover(position: ToolbarPosition, depth: Dp, strip: Dp): PaddingV
     ToolbarPosition.RIGHT -> PaddingValues.Absolute(right = depth, bottom = strip)
 }
 
-/** Where a bar on [position] sits in its pane. */
 internal fun edgeOf(position: ToolbarPosition): Alignment = when (position) {
     ToolbarPosition.TOP -> Alignment.TopCenter
     ToolbarPosition.BOTTOM -> Alignment.BottomCenter
@@ -181,19 +157,14 @@ internal fun edgeOf(position: ToolbarPosition): Alignment = when (position) {
     ToolbarPosition.RIGHT -> AbsoluteAlignment.CenterRight
 }
 
-/** A toolbar lifted by a long press and carried to another edge of its pane. */
 internal class ToolbarMove {
-    /** The pane the bar is carried about, which the finger is placed in. */
     var area: LayoutCoordinates? = null
     var onPlace: (ToolbarPosition, Boolean) -> Unit = { _, _ -> }
 
-    /** How long the bar is when it hugs its tools, in px along its edge. */
     var hug by mutableFloatStateOf(0f)
 
-    /** How tall the strip along the bottom is, docked or floating, in px; 0 while it is hidden. */
     var strip by mutableIntStateOf(0)
 
-    /** Where the bar would land if put down now; null while it rests. */
     var landing by mutableStateOf<ToolbarLanding?>(null)
         private set
     private var from: ToolbarLanding? = null
@@ -203,7 +174,6 @@ internal class ToolbarMove {
         landing = from
     }
 
-    /** The finger is at [at] in [area]; [thickness] is the bar's, and with [density] gives the bands in px. */
     fun carry(at: Offset, thickness: Float, density: Float) {
         val home = from ?: return
         val size = area?.size ?: return
@@ -226,24 +196,16 @@ internal class ToolbarMove {
     }
 
     private companion object {
-        /** A docked bar floats once the finger is this far past its own thickness from the edge. */
         const val PULL_CLEAR_DP = 24f
 
-        /** A floating bar docks once the finger is pushed this near its edge. */
         const val PUSH_IN_DP = 12f
 
-        /** On an edge the bar did not come from, it docks within this of it. */
         const val OTHER_EDGE_DP = 32f
     }
 }
 
-/** The move a toolbar's long press drives; null where a bar cannot be carried. */
 internal val LocalToolbarMove = staticCompositionLocalOf<ToolbarMove?> { null }
 
-/**
- * The outline of where a carried bar would land: the whole edge docked, or as long as its tools
- * floating. [stripAt] is how tall the strip row is beside a bar docked on an edge.
- */
 @Composable
 internal fun BoxScope.ToolbarLandingMark(move: ToolbarMove, size: ToolbarSize) {
     val landing = move.landing ?: return
@@ -263,7 +225,6 @@ internal fun BoxScope.ToolbarLandingMark(move: ToolbarMove, size: ToolbarSize) {
     Box(Modifier.align(edgeOf(landing.position)).padding(bottom = strip).then(frame).background(accent.copy(alpha = 0.22f), shape).border(2.dp, accent, shape))
 }
 
-/** The bordered pill a floating toolbar is drawn as, and the format bar that floats with it. */
 @Composable
 internal fun Modifier.barPill(): Modifier {
     val palette = LocalPalette.current
@@ -271,7 +232,6 @@ internal fun Modifier.barPill(): Modifier {
     return clip(shape).background(palette.panel.toComposeColor()).border(1.dp, palette.border.toComposeColor(), shape)
 }
 
-/** Light docks white strips beside white pages, so a hairline on the strip's [side] facing them keeps the two apart. */
 @Composable
 internal fun Modifier.dockedEdge(side: ToolbarPosition): Modifier {
     val palette = LocalPalette.current
@@ -288,11 +248,6 @@ internal fun Modifier.dockedEdge(side: ToolbarPosition): Modifier {
     }
 }
 
-/**
- * A long press on the bar lifts it for [move]; the drag that follows carries it, and it is put down
- * where the finger leaves. Until the press has lasted, a tap, a scroll and a colour pulled off the
- * bar are all left alone.
- */
 private fun Modifier.carriesToolbar(move: ToolbarMove, look: ToolbarLook, thickness: Dp): Modifier {
     val where = arrayOfNulls<LayoutCoordinates>(1)
     return this
@@ -335,11 +290,6 @@ private fun Modifier.carriesToolbar(move: ToolbarMove, look: ToolbarLook, thickn
             }
         }
 }
-/**
- * The strip both toolbars are laid out in: a row along the top or bottom, a column down either
- * side. [content] runs along it, centred while it is short and scrolling once it runs long, and
- * [trailing] stays pinned at the end.
- */
 @Composable
 internal fun ToolbarFrame(
     trailing: (@Composable () -> Unit)? = null,

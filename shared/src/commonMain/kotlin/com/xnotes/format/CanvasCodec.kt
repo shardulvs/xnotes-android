@@ -54,28 +54,10 @@ import com.xnotes.core.util.Svg
 import com.xnotes.core.vector.PathFlattener
 import com.xnotes.map.MapModel
 
-/** Thrown when a file is not a valid `.xcanvas` bundle. */
 class XCanvasFormatException(message: String) : Exception(message)
 
-/**
- * Reads and writes the `.xcanvas` bundle: the same shape as `.xnote` (a ZIP with a deflated
- * `manifest.json` plus stored binary assets under `assets/`), but with no page array. The manifest
- * holds one flat item list in content space plus the canvas metadata a page has no place for: the
- * background ruling, the view the canvas was left at, and the named waypoints.
- *
- * This is a sibling of [DocumentCodec], not a mode of it. The two document models are different
- * enough that one codec serving both would branch in every method, and `DocumentCodec`'s emitted
- * bytes are pinned by a test, so its writers must not be refactored into shared helpers. The item
- * serialization here is deliberately identical to `.xnote`'s, so ink written by either format reads
- * the same way and a converter would be a straight copy.
- *
- * Loading is forgiving, exactly like `.xnote`: unknown item kinds are skipped, missing fields take
- * model defaults, and new optional fields are written only when set so older readers stay
- * compatible. Strokes stay editable vector samples; nothing is flattened.
- */
 class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: TextMeasurer) : CanvasStreamAdapters() {
 
-    /** Thrown out of [write] when [isCancelled] turns true mid-copy, so the caller can discard the partial file. */
     class WriteCancelled : Exception()
 
     fun write(doc: InfiniteDocument, out: Sink, isCancelled: () -> Boolean = { false }) {
@@ -104,13 +86,6 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
         }
     }
 
-    // --- model -> streaming json ---
-
-    /**
-     * The image entries a canvas needs, named in the order the manifest mentions them. The manifest
-     * walks the same items and takes the names from this list positionally, so there is one naming
-     * walk rather than two that could drift apart.
-     */
     private fun imageAssets(doc: InfiniteDocument): List<Pair<String, File>> {
         val out = ArrayList<Pair<String, File>>()
         for (item in doc.items) {
@@ -123,7 +98,6 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
         return out
     }
 
-    /** The recordings' entries, walked and named like [imageAssets]', each with its own format's extension. */
     private fun audioAssets(doc: InfiniteDocument): List<Pair<String, File>> {
         val out = ArrayList<Pair<String, File>>()
         for (item in doc.items) {
@@ -186,11 +160,6 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
         }
     }
 
-    /**
-     * The background ruling. Written in full rather than as a sparse override set: unlike a page,
-     * a canvas has no level below it to inherit from, so every field carries a real value and
-     * spelling them out keeps a reopened canvas immune to a change of defaults later.
-     */
     private fun writeBackground(j: JsonWrite, bg: CanvasBackground) {
         j.name("background").beginObject()
         j.name("pattern").value(bg.pattern.id)
@@ -318,7 +287,6 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
         j.endObject()
     }
 
-    /** Only on an item added during a recording, so every other item writes exactly as before. */
     private fun writeSync(j: JsonWrite, m: SyncMark) {
         j.name("rec").value(m.rid)
         j.name("rec_ms").value(m.ms)
@@ -396,12 +364,6 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
         j.endObject()
     }
 
-    /**
-     * A connector goes down as the plain polyline it draws, which older readers show as it is, and
-     * then as itself: its routing, its two ends (glued ones naming their item's id and point) and its
-     * route. Its style and label are a shape's.
-     */
-    /** A tape: its mode, the points it runs along and its width, colour and pattern. Peeling is never saved. */
     private fun writeTape(j: JsonWrite, t: TapeItem, layerId: String? = t.layerId) {
         val s = t.shape
         j.beginObject()
@@ -481,7 +443,6 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
         j.endObject()
     }
 
-    /** Where a connector end sits, and what it is glued to when that is in the file too. */
     private fun writeEnd(j: JsonWrite, e: ConnectorEnd, ids: Map<CanvasItem, Int>) {
         j.beginObject()
         j.name("at").beginArray().value(e.at.x).value(e.at.y).endArray()
@@ -496,16 +457,8 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
         j.beginArray().value(c.r).value(c.g).value(c.b).value(c.a).endArray()
     }
 
-    // --- streaming json -> model ---
-
-    /**
-     * Read a `.xcanvas` from [input]. When [imageDir] is non-null the inserted images are streamed
-     * out to fresh temp files there (never held in RAM) and the caller owns their lifetime; a null
-     * dir skips them, which is what a validation-only read wants.
-     */
     fun read(input: Source, imageDir: File? = null): InfiniteDocument = readDocument(input,imageDir,false).document
 
-    /** Preserve ordinary tolerance while reporting whether this actual decode lost any items. */
     fun readObserved(input: Source, imageDir: File) = readDocument(input, imageDir, false)
     class ObservedRead internal constructor(val document:InfiniteDocument,val complete:Boolean)
 
@@ -611,9 +564,6 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
 
     }
 
-
-
-    /** [peek] for a canvas that only comes as a stream. */
     fun peek(file: com.xnotes.kio.PositionedFile): CanvasPeek? = runCatching { ZipTail.readEntry(file, "manifest.json", ::peekManifest) }.getOrNull()
 
     fun peek(input: Source): CanvasPeek? = runCatching {
@@ -627,7 +577,6 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
         }
     }.getOrNull()
 
-    /** The header fields of manifest [json], stopping at the items; null when it isn't a canvas's. */
     fun peekManifest(json: Source): CanvasPeek? {
         val p = JsonPull(jsonChars(json))
         var isCanvas = false
@@ -660,7 +609,6 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
         val glue = GlueRead()
     }
 
-    /** An item parsed before its asset entry has streamed out of the zip, and the slot it goes back to. */
     private sealed class Pending(val index: Int, val asset: String)
 
     private class PendingImage(
@@ -750,7 +698,6 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
         p.endArray()
     }
 
-    /** One saved view. A malformed or non-object entry is skipped rather than failing the load. */
     private fun parseWaypoint(p: JsonPull, named: Boolean): Waypoint? {
         if (p.peek() != JsonPull.Token.BEGIN_OBJECT) {
             p.skipValue()
@@ -798,7 +745,6 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
         return complete
     }
 
-    /** Union of every kind's fields, so an item parses in one pass whatever its key order. */
     private class ItemScratch {
         var locked = false
         var group: Int? = null
@@ -853,7 +799,6 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
         var part: Rect? = null
     }
 
-    /** Stroke config fields as written; null = absent, so defaults resolve exactly as before. */
     private class ConfigScratch {
         var baseWidth: Double? = null
         var pressureEnabled: Boolean? = null
@@ -956,7 +901,6 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
         return read
     }
 
-    /** A tape, or null without the points it runs along. A strip or a rectangle keeps its axis's two ends. */
     private fun buildTape(s: ItemScratch): TapeItem? {
         val mode = TapeMode.fromId(s.mode)
         val points = s.points ?: return null
@@ -1050,7 +994,6 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
         return c
     }
 
-    /** Every point of an array, however few: a straight connector may bend just once. */
     private fun anyPoints(p: JsonPull): List<Pt>? {
         if (p.peek() != JsonPull.Token.BEGIN_ARRAY) {
             p.skipValue()
@@ -1084,11 +1027,6 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
         return EndRead(at, id, point)
     }
 
-    /**
-     * A connector from its stand-in polyline's fields and its own. Its ends stay loose until every
-     * item is read and [glue] can find what they name; a routing this version does not know draws
-     * as the line the stand-in runs along.
-     */
     private fun buildConnector(s: ItemScratch, cs: ConnectorScratch, glue: GlueRead): ConnectorItem {
         val pts = s.points.orEmpty()
         val from = cs.from?.at ?: pts.firstOrNull() ?: s.start ?: Pt.ZERO
@@ -1167,8 +1105,6 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
             }
     }
 
-    // --- streaming value helpers (mirroring org.json's forgiving opt* coercions) ---
-
     private fun ptOrNull(p: JsonPull): Pt? {
         if (p.peek() != JsonPull.Token.BEGIN_ARRAY) {
             p.skipValue()
@@ -1190,7 +1126,6 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
         return if (count >= 2) Pt(x, y) else null
     }
 
-    /** A picture's part as written, kept to the picture; null when there is nothing of it left, or all of it. */
     private fun partWithin(r: Rect): Rect? {
         val l = r.left.coerceIn(0.0, 1.0)
         val t = r.top.coerceIn(0.0, 1.0)
@@ -1232,32 +1167,23 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
     companion object {
         const val FORMAT = "xcanvas"
 
-        /** The manifest format of a canvas that holds mind maps; see [MapJson]. Released readers refuse it. */
         const val FORMAT_WITH_MAP = "xcanvas-map"
 
-        /** Whether a manifest's `format` names a canvas bundle, with or without maps. */
         fun isCanvasFormat(format: String?): Boolean = format == FORMAT || format == FORMAT_WITH_MAP
         const val VERSION = 1
 
-        /** File extension of the bundle, without the dot. */
         const val EXTENSION = InfiniteDocument.EXTENSION
 
-        /** The com.xnotes versionCode stamped into manifests this build writes. Old readers
-         *  ignore the unknown key; new readers use it to date a file's conventions. */
         const val WRITER = 47
 
-        /** Default shape outline colour for a shape whose stroke colour did not survive. */
         private val DEFAULT_SHAPE_STROKE = Rgba(0, 230, 118, 255)
 
-        /** How closely a curved connector's stand-in polyline follows it, in content px. */
         private const val STAND_IN_FLATTEN = 0.25
 
         private const val NOT_XCANVAS = "Not an xnotes canvas"
 
-        /** A recording is a STORED asset, its format's extension after the number. */
         private const val AUDIO_ASSET = "assets/audio-"
 
-        /** Node ink and layer validation also run before a raw bundle can be migrated in place. */
         fun readMapEntry(input: Source): MapModel {
             val reader = jsonChars(input, strict = true)
             return try {
@@ -1463,7 +1389,6 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
             return Rgba.fromList(channels)
         }
 
-        /** The edges an item was cut along, the broken ones left out. */
         private fun parseCuts(p: JsonPull): List<CutEdge> {
             if (p.strict && p.peek() != JsonPull.Token.BEGIN_ARRAY) throw XCanvasFormatException("Invalid stroke cuts")
             if (p.peek() != JsonPull.Token.BEGIN_ARRAY) {
@@ -1501,5 +1426,4 @@ class CanvasCodec(private val imageCodec: ImageCodec, private val textMeasurer: 
     }
 }
 
-/** What the explorer reads from a canvas without loading it. */
 class CanvasPeek(val created: Long?)

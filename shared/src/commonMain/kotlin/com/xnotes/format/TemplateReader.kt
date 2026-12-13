@@ -18,17 +18,8 @@ import com.xnotes.core.template.TemplateKind
 import com.xnotes.core.template.TemplateParam
 import com.xnotes.core.template.TextPart
 
-
-/** The file is not an xtemplate at all (as opposed to one with parts this reader skips). */
 class TemplateFormatException(message: String) : Exception(message)
 
-/**
- * Reads `.xtemplate` JSON (the xtemplate repo's SPEC.md) into a [Template]. Forgiving like the
- * document codecs: unknown properties are ignored, unknown node types and nodes with unusable
- * values are dropped, and a missing optional value takes its default. Only a file that is not a
- * template at all (not JSON, no `xtemplate` version, no `items`) or that breaks the size limits
- * is refused.
- */
 object TemplateReader {
 
     const val MAX_BYTES = 1 shl 20
@@ -51,8 +42,6 @@ object TemplateReader {
         val items = o["items"] as? List<*> ?: throw TemplateFormatException("missing items")
         return Builder(o).build(items)
     }
-
-    // --- JSON to a plain tree: Map, List, String, Double, Boolean, null ---
 
     private fun value(p: JsonPull, depth: Int): Any? {
         if (depth > 4 * MAX_DEPTH) throw TemplateFormatException("template nested too deeply")
@@ -82,7 +71,6 @@ object TemplateReader {
         }
     }
 
-    /** A node whose values cannot be used; dropped from the tree. */
     private class Unusable : com.xnotes.core.template.TemplateFailure(null)
 
     private class Builder(val top: Map<*, *>) {
@@ -278,7 +266,6 @@ object TemplateReader {
             return TNode.Text(s, texts, len(m, "x", Expr.ZERO), len(m, "y", Expr.ZERO), len(m, "select", I))
         }
 
-        /** `{expr}` and `{expr:0N}` interpolations with `{{`/`}}` escapes (SPEC §5.3). */
         private fun textParts(t: String): List<TextPart> {
             val out = ArrayList<TextPart>()
             val lit = StringBuilder()
@@ -417,7 +404,6 @@ object TemplateReader {
 
         private fun opt(v: Any?): Expr? = if (v == null) null else expr(v) ?: throw Unusable()
 
-        /** A number or an expression string; null for anything else. Unparseable text is unusable. */
         private fun expr(v: Any?): Expr? = when (v) {
             is Double -> Expr.Num(v)
             is String -> Expr.parse(v).also { if (it is Expr.Invalid) throw Unusable() }

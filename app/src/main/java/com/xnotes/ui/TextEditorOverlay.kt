@@ -48,10 +48,8 @@ import kotlin.math.roundToInt
 
 private val composeFamilies = java.util.concurrent.ConcurrentHashMap<String, FontFamily>()
 
-/** Drop memoized Compose families after a font import/removal changed resolution. */
 internal fun invalidateComposeFamilies() = composeFamilies.clear()
 
-/** Maps a [FontFace] to a Compose family: generic tokens directly, the rest via the catalog. */
 internal fun FontFace.toComposeFamily(): FontFamily = when (this) {
     FontFace.SANS -> FontFamily.SansSerif
     FontFace.SERIF -> FontFamily.Serif
@@ -62,14 +60,6 @@ internal fun FontFace.toComposeFamily(): FontFamily = when (this) {
     }
 }
 
-/**
- * Swallows the text field's bring-into-view requests. On focus (and every caret move) Compose
- * asks the platform to reveal the caret via requestRectangleOnScreen; with the keyboard open in
- * an edge-to-edge window, ViewRootImpl answers by panning the whole window, which visibly lifts
- * a box taller than the viewport. Dispatch stops at the nearest [BringIntoViewModifierNode], so
- * a no-op ancestor keeps the request from ever reaching the platform: the page must never move
- * on its own during a box edit.
- */
 private object NoBringIntoViewElement : ModifierNodeElement<NoBringIntoViewNode>() {
     override fun create() = NoBringIntoViewNode()
     override fun update(node: NoBringIntoViewNode) {}
@@ -81,51 +71,28 @@ private class NoBringIntoViewNode : Modifier.Node(), BringIntoViewModifierNode {
     override suspend fun bringIntoView(childCoordinates: LayoutCoordinates, boundsProvider: () -> Rect?) {}
 }
 
-/** What the text overlay and its style bar drive: a note's text boxes and labels, or a canvas's labels. */
 interface TextEditHost {
-    /** Colours for chrome drawn on the page itself (contrasting with the page in view), or null for the theme's. */
     val overlayPalette: com.xnotes.ui.theme.Palette? get() = null
-    /** Opaque editing paper only when the host needs it; notebook/PDF overlays remain transparent. */
     val editingBackground: androidx.compose.ui.graphics.Color? get() = null
 
-    /** Where the style bar sits and what it shows, or null to hide it. */
     val textBar: com.xnotes.canvas.TextBar?
 
-    /** Optional controlled IME state. Null keeps the existing note/canvas local state behavior. */
     val editingValue:TextFieldValue? get()=null
     fun acceptsEditingText(text:String):Boolean=true
     fun updateEditingValue(value:TextFieldValue) {updateEditingText(value.text)}
-    /** Host-local viewport px; default hosts intentionally do not auto-pan. */
     fun editingCaretChanged(bounds:com.xnotes.core.geometry.Rect) {}
 
-    /** Mirror the field's text back to the model. */
     fun updateEditingText(text: String)
 
-    /** A one-finger drag over the field: scroll the view and keep the edit open. */
     fun panWhileEditing(dxFinger: Float, dyFinger: Float)
 
     fun setTextFace(face: FontFace)
 
     fun setTextPointSize(size: Double)
 
-    /** End the edit with the model's text, or [text] when given. */
     fun commitText(text: String? = null)
 }
 
-/**
- * The in-place text-box editor (PAL §13): a native field overlaid on the canvas at the box's
- * on-screen position and size, with a zoom-scaled font matching the baked text. It does **not**
- * commit itself — the canvas is the single authority for ending an edit (tap outside / tool switch
- * / Back). It only mirrors keystrokes back to the model and grows with content.
- *
- * The field never scrolls its own text. It is measured with unbounded height so it sizes to its
- * content, and a one-finger drag on the box is rerouted to a document pan ([Editor.panWhileEditing])
- * with the edit kept live and the box following the page. The page never scrolls on its own — a
- * box must stay exactly where it is for the whole edit; reaching an off-screen caret is the
- * user's pan. The pan delta is taken in root coordinates (the field itself moves with the page,
- * so its own local frame would self-cancel). Touches off the box reach the canvas as before
- * (tap to commit, drag to scroll).
- */
 @Composable
 fun TextEditorOverlay(editor: TextEditHost, field: EditingField, caretGeometryRevision:Int=0) {
     val density = LocalDensity.current
@@ -155,14 +122,6 @@ fun TextEditorOverlay(editor: TextEditHost, field: EditingField, caretGeometryRe
     val heightDp = with(density) { field.height.toFloat().toDp() }
     val fontSp = with(density) { field.fontPx.toFloat().toSp() }
 
-    /**
-     * The field is measured through this wrapper with fully unbounded constraints and placed at
-     * the box's viewport position in raw px. Measured against the canvas area's own (bounded)
-     * constraints, a box taller than the screen would have its outer size clamped, and the text
-     * field would scroll its content to the end-of-text caret — a tall box visibly showed its
-     * tail at its top. Unbounded, the field is always exactly its content's size, so there is
-     * nothing to scroll and the text stays put; the host Box clips the overflow.
-     */
     Layout(content = {
         BasicTextField(
             value = value,

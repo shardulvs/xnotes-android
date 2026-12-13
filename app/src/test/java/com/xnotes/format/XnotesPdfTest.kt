@@ -31,10 +31,6 @@ import java.util.zip.Deflater
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-/**
- * The bytes of an xnotes PDF, on PDFs built by hand the way PdfBox and other writers lay them out.
- * What these protect is a note that reopens: every case ends by reading the note back out of the file.
- */
 class XnotesPdfTest {
 
     private val latin = Charsets.ISO_8859_1
@@ -56,7 +52,6 @@ class XnotesPdfTest {
         return buf.array()
     }
 
-    /** The note inside [pdf], which has to be ours. */
     private fun noteIn(pdf: File): ByteArray = pdf.rw { ch ->
         val ours = XnotesPdf.inspect(ch) as XnotesPdf.Inspection.Ours
         readAll(XnotesPdf.embedded(ch, ours)!!)
@@ -66,13 +61,10 @@ class XnotesPdfTest {
 
     private fun stamp(pdf: File): Boolean = pdf.rw { XnotesPdf.stamp(it) }
 
-    /** Bytes that read like the inside of a PDF, which a stored `source.pdf` puts in the middle of the note. */
     private fun note(tag: String, size: Int = 600): ByteArray {
         val seed = "PK $tag 1 0 obj << /Length 9 >> stream\nendstream endobj xref trailer startxref 9 %%EOF\n".toByteArray(latin)
         return ByteArray(size) { seed[it % seed.size] }
     }
-
-    // --- PDFs by hand ---
 
     private fun body(note: ByteArray) = MiniPdf.body(note)
 
@@ -85,8 +77,6 @@ class XnotesPdfTest {
         val w = word.toByteArray(latin)
         return (from..bytes.size - w.size).any { i -> w.indices.all { bytes[i + it] == w[it] } }
     }
-
-    // --- the marker ---
 
     @Test fun anExportIsOursOnceItsLengthIsStamped() {
         val note = note("first")
@@ -121,7 +111,7 @@ class XnotesPdfTest {
 
     @Test fun theNoteIsFoundBehindALongTable() {
         val note = note("far")
-        val pdf = temp(exported(note, extraObjects = 3000)) // a table far longer than the stretch read from the end
+        val pdf = temp(exported(note, extraObjects = 3000))
         assertTrue(stamp(pdf))
 
         assertArrayEquals(note, noteIn(pdf))
@@ -139,8 +129,6 @@ class XnotesPdfTest {
         assertArrayEquals(note, noteIn(pdf))
     }
 
-    // --- another app ---
-
     @Test fun bytesAppendedByAnotherAppAreNoticed() {
         val note = note("mine")
         val pdf = temp(exported(note))
@@ -154,7 +142,6 @@ class XnotesPdfTest {
         assertArrayEquals(note, back)
     }
 
-    /** An incremental update by another app: one more object, a table, and a trailer pointing back at ours. */
     private fun updateBy(pdf: File, keepsOurKey: Boolean) {
         val prev = String(pdf.readBytes(), latin).let { it.substring(it.lastIndexOf("startxref") + 9).trim().lines().first().toInt() }
         val base = pdf.length().toInt()
@@ -204,13 +191,10 @@ class XnotesPdfTest {
         val pdf = temp(bytes)
         stamp(pdf)
         val stamped = pdf.readBytes()
-        // The same file with a byte gone from its middle: the marker's length no longer fits it.
         val damaged = temp(stamped.copyOfRange(0, 40) + stamped.copyOfRange(41, stamped.size))
 
         assertTrue(damaged.rw { XnotesPdf.inspect(it) } is XnotesPdf.Inspection.Unreadable)
     }
-
-    // --- tails ---
 
     @Test fun aTailCarriesTheNewerNoteAndLeavesTheExportUntouched() {
         val pdf = temp(exported(note("old")))
@@ -256,7 +240,6 @@ class XnotesPdfTest {
 
         assertEquals("the earlier tail is not cut", first.end, second.start)
         assertArrayEquals(note("second session", 700), noteIn(pdf))
-        // What the first session left is still a whole file of ours underneath.
         val under = pdf.rw { ch ->
             val w = FileWindow(ch, 0L, first.end)
             readAll(XnotesPdf.embedded(w, XnotesPdf.inspect(w) as XnotesPdf.Inspection.Ours)!!)
@@ -297,7 +280,7 @@ class XnotesPdfTest {
         w.put("\n")
         val xref = own.toInt() + w.out.size()
         w.put("9 0 obj\n<<\n/Type /XRef\n/Size 10\n/W [1 2 0]\n/Index [9 1]\n/Root 1 0 R\n/Prev $prev\n/Filter /FlateDecode\n/Length 5\n>>\nstream\r\n")
-        w.out.write(byteArrayOf(120, 1, 3, 0, 0)) // rows this never has to read
+        w.out.write(byteArrayOf(120, 1, 3, 0, 0))
         w.put("\r\nendstream\nendobj\n")
         w.end(xref)
         FileOutputStream(pdf, true).use { it.write(w.out.toByteArray()) }
@@ -307,8 +290,6 @@ class XnotesPdfTest {
         val back = pdf.rw { ch -> readAll(XnotesPdf.embedded(FileWindow(ch, 0L, found.ownLength), found.own)!!) }
         assertArrayEquals(note, back)
     }
-
-    // --- a write that stopped part way ---
 
     private fun torn(pdf: File): XnotesPdf.Inspection.Torn = pdf.rw { XnotesPdf.inspect(it) } as XnotesPdf.Inspection.Torn
 
@@ -323,7 +304,6 @@ class XnotesPdfTest {
         val tail = appendTail(whole, note("never finished", 9000))!!
         val full = whole.readBytes()
 
-        // In its first line, in its head, in the note, in the closing bytes, and one byte short of done.
         for (cut in listOf(export + 5, export + 20, tail.zipStart + 4000, tail.zipStart + tail.zipLength + 30, tail.end - 1)) {
             val pdf = temp(full.copyOfRange(0, cut.toInt()))
 
@@ -332,7 +312,6 @@ class XnotesPdfTest {
             assertFalse(found.own.stale)
             assertArrayEquals(older, noteUnder(pdf, found))
 
-            // Cut back to what is whole, it is ours again and takes the next save.
             pdf.rw { it.truncate(found.ownLength) }
             assertFalse(ours(pdf)!!.stale)
             assertNotNull(appendTail(pdf, note("saved after all")))
@@ -361,7 +340,6 @@ class XnotesPdfTest {
 
         pdf.rw { XnotesPdf.openTail(it, tail) }
 
-        // A crash here must not leave a file that reads as whole around a half-spliced note.
         val found = torn(pdf)
         assertEquals(tail.start, found.ownLength)
         assertArrayEquals(older, noteUnder(pdf, found))
@@ -379,7 +357,6 @@ class XnotesPdfTest {
         val tail = appendTail(pdf, note("saved", 3000))!!
         val next = zipFile(note("too short a source", 2000))
 
-        // A source that runs dry part way, as a failing read would.
         val threw = pdf.rw { ch ->
             FileInputStream(next).use { zip ->
                 runCatching { XnotesPdf.rewriteTail(ch, tail, FileWindow(zip.channel, 0L, 2500L)) }.isFailure
@@ -403,7 +380,6 @@ class XnotesPdfTest {
         val one = pdf.rw { XnotesPdf.ending(it) }
         assertFalse(fresh.contentEquals(one))
 
-        // The same length of note with other bytes in it is another save.
         tail = pdf.rw { ch -> FileInputStream(zipFile(note("two", 800))).use { XnotesPdf.rewriteTail(ch, tail, it.channel) } }!!
         assertFalse(one.contentEquals(pdf.rw { XnotesPdf.ending(it) }))
         assertEquals(pdf.length(), tail.end)
@@ -415,7 +391,6 @@ class XnotesPdfTest {
         val newer = note("through two channels", 2600)
 
         RandomAccessFile(pdf, "rw").use { raf ->
-            // What Android gives for a provider's file: a channel that only reads and one that only writes.
             val ch = ReadWriteChannel(FileInputStream(raf.fd).channel, FileOutputStream(raf.fd).channel)
             val tail = FileInputStream(zipFile(newer)).use { XnotesPdf.appendTail(ch, it.channel) }!!
             assertEquals(ch.size(), tail.end)
@@ -434,8 +409,6 @@ class XnotesPdfTest {
         assertNull(appendTail(pdf, note("x")))
         assertArrayEquals(before, pdf.readBytes())
     }
-
-    // --- the note spliced in place, as the editor saves ---
 
     private val codec = DocumentCodec(FakeImageCodec(), FakeTextMeasurer())
 
@@ -456,7 +429,6 @@ class XnotesPdfTest {
 
     private fun bundle(doc: Document): ByteArray = ByteArrayOutputStream().also { codec.write(doc, it) }.toByteArray()
 
-    /** The editor's in-place save, on the note inside [pdf]: its manifest replaced, then the tail closed again. */
     private fun splice(pdf: File, tail: XnotesPdf.Tail, doc: Document): XnotesPdf.Tail = pdf.rw { ch ->
         val assets = codec.imageAssets(doc)
         val ordered = ZipTail.read(tail.window(ch))!!.entries.sortedBy { it.localOffset }
@@ -501,7 +473,6 @@ class XnotesPdfTest {
             val back = readBack(inside)
             assertEquals(strokes + 1, back.pages[0].items.size)
             assertArrayEquals(pixels, (back.pages[0].items[0] as ImageItem).image.file.readBytes())
-            // Taken out of the PDF, the note is an ordinary bundle with nothing odd about its offsets.
             val names = ArrayList<String>()
             ZipInputStream(ByteArrayInputStream(inside)).use { zis ->
                 var e = zis.nextEntry
@@ -528,8 +499,6 @@ class XnotesPdfTest {
         }
     }
 
-    // --- the window ---
-
     @Test fun aWindowReadsAndWritesOnlyItsStretch() {
         val file = temp(ByteArray(100) { it.toByte() })
         file.rw { ch ->
@@ -540,9 +509,9 @@ class XnotesPdfTest {
             assertEquals(40.toByte(), buf.get(0))
             assertEquals(-1, w.read(ByteBuffer.allocate(4), 20L))
 
-            w.write(ByteBuffer.wrap(byteArrayOf(1, 2, 3)), 18L) // one byte past its end: it grows
+            w.write(ByteBuffer.wrap(byteArrayOf(1, 2, 3)), 18L)
             assertEquals(21L, w.size())
-            w.truncate(5L) // and cutting it cuts the file there
+            w.truncate(5L)
             assertEquals(5L, w.size())
         }
         assertEquals(45L, file.length())

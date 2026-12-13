@@ -15,10 +15,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The text markup tool's drag: from where it presses, a character at a time. */
 class PdfTextToolDragTest {
 
-    /** h0 e1 l2 l3 o4 _5 w6 o7 r8 l9 d10 in 6 pt cells from x = 10 (the first l at 22-28), 12 pt tall from y = 20. */
     private val text = FakePageText().line("hello world", 10f, 20f).build()
 
     private val pending = ArrayList<() -> Unit>()
@@ -32,7 +30,6 @@ class PdfTextToolDragTest {
         }
     }
 
-    // At 72 dpi a page-space px is a point.
     private val state = CanvasState(Document(mutableListOf(Page(300.0, 200.0, pdfPage = 0)), dpi = 72), FakeSurfaceFactory(), Palette.DEFAULT).apply {
         viewportW = 800
         viewportH = 1000
@@ -48,19 +45,18 @@ class PdfTextToolDragTest {
         ctrl.onSettled = { settled++ }
     }
 
-    /** The viewport point over page point ([x], [y]). */
     private fun at(x: Double, y: Double): Pt = state.contentToViewport(state.fromPageSpace(0, Pt(x, y)))
 
     @Test
     fun aMarkingDragHandsOverTheCharactersItCrossed() {
-        ctrl.beginToolDrag(0, Pt(23.0, 26.0), mark = true) // short of the first l's middle: before it
+        ctrl.beginToolDrag(0, Pt(23.0, 26.0), mark = true)
         assertTrue(ctrl.marking)
-        ctrl.dragTo(at(36.0, 26.0)) // short of the o's middle
+        ctrl.dragTo(at(36.0, 26.0))
         assertEquals(TextSelection(TextPos(0, 2), TextPos(0, 4)), ctrl.selection)
         ctrl.release()
         assertEquals(listOf(TextSelection(TextPos(0, 2), TextPos(0, 4))), marked)
         assertEquals(0, settled)
-        assertTrue(ctrl.marking) // drawn as the mark until the marks are made
+        assertTrue(ctrl.marking)
         ctrl.clear()
         assertFalse(ctrl.marking)
     }

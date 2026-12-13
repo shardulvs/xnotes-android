@@ -4,11 +4,6 @@ import com.xnotes.core.pal.assetPath
 import com.xnotes.kio.openRead
 import com.xnotes.core.pal.AssetFile as File
 
-/**
- * Sniffs whether a file holds SVG markup. Every raster image format opens with a binary magic
- * number, so a leading '<' (after an optional UTF-8 BOM and whitespace) means vector markup.
- * Content-based on purpose: inserted images live in extension-less temp files.
- */
 object Svg {
     fun isSvgFile(file: File): Boolean = runCatching {
         openRead(file.assetPath()).use { input ->

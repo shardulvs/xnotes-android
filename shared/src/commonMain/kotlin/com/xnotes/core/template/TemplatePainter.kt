@@ -9,14 +9,6 @@ import com.xnotes.core.pal.Pen
 import com.xnotes.core.pal.Renderer
 import kotlin.math.max
 
-/**
- * Paints a [TemplateOutput] through the PAL, in page-local content space (the page's top-left at
- * the origin, [scale] content px per mm). Each colour layer is drawn opaque inside one alpha layer,
- * so crossings never darken and PDF export (which honours a layer's alpha but not a fill's) matches
- * the screen. [region] is the page-local rect being painted; shapes outside it are skipped.
- * [minLine] is the thinnest line in px, so a thumbnail's ruling never fades below a pixel.
- * [picture] finds an image layer's picture by its `src`; without one, images draw nothing.
- */
 object TemplatePainter {
 
     fun paint(r: Renderer, out: TemplateOutput, scale: Double, region: Rect, minLine: Double = 0.0, picture: (String) -> ImageData? = { null }) {

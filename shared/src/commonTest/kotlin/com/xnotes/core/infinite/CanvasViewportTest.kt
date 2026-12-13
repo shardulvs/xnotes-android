@@ -58,7 +58,7 @@ class CanvasViewportTest {
     @Test fun cullRectGrowsByDeviceMargin() {
         val v = viewport(1000, 800)
         v.zoom = 4.0
-        val cull = v.cullRect(margin = 80.0) // 80 device px = 20 content px at 4x
+        val cull = v.cullRect(margin = 80.0)
         assertEquals(-20.0, cull.x, 1e-9)
         assertEquals(250.0 + 40.0, cull.w, 1e-9)
     }
@@ -67,7 +67,6 @@ class CanvasViewportTest {
         val v = viewport()
         v.zoom = 2.0
         v.panByViewport(100.0, -40.0)
-        // Dragging right moves content right, so the left edge steps back by 100/2 content px.
         assertEquals(-50.0, v.scrollX, 1e-9)
         assertEquals(20.0, v.scrollY, 1e-9)
     }
@@ -136,7 +135,6 @@ class CanvasViewportTest {
         val v = viewport(1000, 800)
         val content = Rect(0.0, 0.0, 2000.0, 1000.0)
         v.fit(content, padPx = 100.0)
-        // Width binds: 800 available px over 2000 content px.
         assertEquals(800.0 / 2000.0, v.zoom, 1e-9)
         val vis = v.visibleContentRect()
         assertTrue(vis.x <= content.left)

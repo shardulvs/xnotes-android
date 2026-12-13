@@ -26,7 +26,6 @@ class TypedTextsTest {
 
     private val measurer = FakeTextMeasurer()
 
-    /** Pages one 12 pt line tall (15.6 px) and ten chars wide (7.2 px each), so every line is a page. */
     private fun flowOf(vararg texts: String): TextFlow = TextFlow().apply {
         margins = FlowMargins(0.0, 0.0, 0.0, 0.0)
         texts.forEach { paragraphs += Paragraph(mutableListOf(Run(it))) }

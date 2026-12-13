@@ -108,26 +108,22 @@ class AiWebToolsTest {
             runBlocking { AiConnection { Sse(400, "") }.complete(config, listOf(AiMessage("user", "q")), emptyList(), AiWebTools.definitions(), "auto") {} }
         }
         assertEquals(400, error.status)
-        // Without tools a 400 is an ordinary failure, not a reason to retry.
         val plain = assertThrows(IllegalStateException::class.java) {
             runBlocking { AiConnection { Sse(400, "") }.stream(config, listOf(AiMessage("user", "q"))) {} }
         }
         assertFalse(plain is AiToolsUnsupported)
     }
 
-    /** One OpenAI-style chunk per token, with the envelope real providers repeat on every chunk. */
     private fun tokens(count: Int, field: String = "content", piece: String = "字") = buildString {
         repeat(count) { append("""data: {"id":"chatcmpl-0123456789abcdef0123456789abcdef","object":"chat.completion.chunk","created":1762230000,"model":"deepseek-reasoner","system_fingerprint":"fp_0123456789_prod0820_fp8_kvcache","choices":[{"index":0,"delta":{"$field":"$piece"},"logprobs":null,"finish_reason":null}]}""").append("\n\n") }
         append("data: [DONE]\n\n")
     }
 
     @Test fun longAnswerFitsTheConfiguredOutputLength() {
-        // 20k tokens of envelope is ~5 MB of stream: the old 1 MB stream cap stopped it after ~4k tokens.
         val long = config.copy(maxTokens = AiProtocol.MAX_MAX_TOKENS)
         val reply = runBlocking { AiConnection { Sse(200, tokens(20000)) }.complete(long, listOf(AiMessage("user", "q")), emptyList(), null, "auto") {} }
         assertEquals(20000, reply.content.length)
         val thinking = runBlocking { AiConnection { Sse(200, tokens(6000, "reasoning_content", "想".repeat(50))) }.complete(long, listOf(AiMessage("user", "q")), emptyList(), null, "auto") {} }
-        // 300k characters of thinking: past the old fixed 256k reasoning cap.
         assertEquals(300_000, thinking.reasoning.length)
     }
 

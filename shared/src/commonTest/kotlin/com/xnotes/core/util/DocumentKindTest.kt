@@ -16,7 +16,6 @@ class DocumentKindTest {
     }
 
     @Test fun aPdfIsNotADocumentWhilePdfDocumentsAreOff() {
-        // The original PDF stays immutable: a .pdf is an import source, never a listed document.
         assertFalse(DocumentKind.PDF_DOCUMENTS_ENABLED)
         assertNull(DocumentKind.ofName("Lecture 3.pdf"))
         assertNull(DocumentKind.ofName("scan.PDF"))
@@ -30,7 +29,6 @@ class DocumentKindTest {
         assertEquals("Lecture 3.pdf", DocumentKind.stripSuffix("Lecture 3.pdf"))
         assertEquals("Lecture 3.pdf", DocumentKind.withSuffix("Lecture 3", DocumentKind.PDF))
         assertEquals("Lecture 3.pdf", DocumentKind.withSuffix("Lecture 3.pdf", DocumentKind.PDF))
-        // A PDF renamed with a note's extension typed in still ends up a PDF.
         assertEquals("Lecture 3.pdf", DocumentKind.withSuffix(DocumentKind.stripSuffix("Lecture 3.xnote"), DocumentKind.PDF))
     }
 }

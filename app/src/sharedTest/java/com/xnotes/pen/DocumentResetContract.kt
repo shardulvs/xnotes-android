@@ -28,7 +28,6 @@ import com.xnotes.ui.theme.Palette
 import org.junit.Assert.*
 import org.junit.Test
 
-/** A model replacement drops the outgoing draft and tap sequence without editing either model. */
 abstract class DocumentResetContract {
     protected abstract fun runOnMain(block: () -> Unit)
     private var clock = 1000L
@@ -156,8 +155,6 @@ abstract class DocumentResetContract {
         var labelsOpened = 0
         val input = InteractionController(state, History(), AndroidTextMeasurer(), {},
             onTextEditStart = { if (it != null) labelsOpened++ })
-        // With finger drawing off, PEN lets fingers pan without selecting the shape. That makes
-        // a normal two-tap label edit observable through the public text-editor state.
         input.setTool(Tool.PEN)
         fun at() = state.contentToViewport(state.fromPageSpace(0, Pt(200.0, 180.0)))
         tap(input::onTouch, at())
@@ -210,7 +207,6 @@ abstract class DocumentResetContract {
             assertEquals(0, effects)
             assertTrue(old.pages.single().markups.isEmpty())
             assertTrue(next.pages.single().markups.isEmpty())
-            // This source and location really can select a word after the reset.
             pdf.longPress(0, Pt(12.0, 26.0)) { fail("fresh PDF word was not found") }
             assertNotNull(pdf.selection)
             assertFalse(pdf.selection!!.isEmpty)
@@ -228,7 +224,7 @@ abstract class DocumentResetContract {
         input.setTool(Tool.INSERT_SPACE)
         fun at(local: Pt) = state.contentToViewport(state.fromPageSpace(0, local))
         val from = at(Pt(100.0, 250.0))
-        val edge = Pt(from.x, 990.0) // starts the real bottom-edge autoscroll path
+        val edge = Pt(from.x, 990.0)
         send(input::onTouch, MotionEvent.ACTION_DOWN, from, stylus = true)
         send(input::onTouch, MotionEvent.ACTION_MOVE, edge, stylus = true)
         assertNotNull(state.roomView)

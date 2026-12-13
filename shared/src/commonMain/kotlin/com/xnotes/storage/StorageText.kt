@@ -2,11 +2,6 @@ package com.xnotes.storage
 
 import kotlin.concurrent.Volatile
 
-/**
- * User-visible storage messages (exceptions that reach dialogs and the message bar). [zh] is the canonical
- * Simplified Chinese text and the JVM default; the app installs an Android resource lookup at startup
- * (see ui/StorageMessageResources.kt). Persisted names, keys and file names are intentionally not here.
- */
 enum class StorageMsg(val zh: String) {
     MIGRATION_RECOVERY_PENDING("上次的恢复还没处理完，请先处理，再保存。"),
     MIGRATION_RECOVERY_INVALID("恢复资料缺失、损坏或无法识别，已全部保留。请先检查当前文件，再选择恢复方式。"),

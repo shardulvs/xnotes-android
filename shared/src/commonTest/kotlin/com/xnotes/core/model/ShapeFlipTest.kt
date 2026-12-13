@@ -24,7 +24,6 @@ class ShapeFlipTest {
 
     private fun shape(kind: ShapeKind) = ShapeItem(kind, Pt(10.0, 20.0), Pt(130.0, 100.0), ink, 2.0)
 
-    /** Every point a shape's paths name: contour starts, segment ends and curve handles. */
     private fun points(s: ShapeItem): List<Pt> = s.paths().flatMap { p ->
         p.contours.flatMap { c ->
             listOf(c.start) + c.segments.flatMap { seg ->

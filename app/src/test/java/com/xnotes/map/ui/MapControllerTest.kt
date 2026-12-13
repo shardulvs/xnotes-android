@@ -22,8 +22,6 @@ class MapControllerTest {
 
     private fun root(title: String = "root", at: Pt = Pt(0.0, 0.0)): NodeId = x.f.root(title, at)
 
-    // ---- who takes a press ----
-
     @Test fun aFingerTapSelectsANodeUnderAnyTool() {
         val r = root()
         for (tool in listOf(Tool.PAN, Tool.PEN, Tool.ERASER, Tool.SHAPE, Tool.MAP)) {
@@ -69,8 +67,6 @@ class MapControllerTest {
         assertFalse(x.tap(x.center(r)))
         assertNull(c.inkTarget(x.center(r)))
     }
-
-    // ---- taps ----
 
     @Test fun tappingTheSelectedNodeOpensItsTitle() {
         val r = root("old")
@@ -148,8 +144,6 @@ class MapControllerTest {
         assertFalse(c.isEditingTitle)
     }
 
-    // ---- handles ----
-
     @Test fun theChildHandleSitsOnTheGrowthSideAndTheSiblingHandleAcrossIt() {
         val r = root()
         val a = x.f.child(r, "a")
@@ -175,11 +169,9 @@ class MapControllerTest {
     }
 
     @Test fun zoomedOutHandlesSitOnTheLineNotOverTheNeighbours() {
-        // Below the root, so both children grow to the same side whatever the root's balance.
         val p = x.f.child(root(), "p")
         val a = x.f.child(p, "a")
         val b = x.f.child(p, "b")
-        // At zoom 0.25 a 48 px target has a 96 canvas-unit radius, far wider than the layout's gaps.
         c.select(p)
         val child = c.chrome(0.25, 48.0)!!.handles.single { it.kind == MapController.HandleKind.CHILD }
         assertTrue(child.center.x > x.rect(p).right)
@@ -220,8 +212,6 @@ class MapControllerTest {
         assertEquals(12.0, c.chrome(2.0, 48.0)!!.handles.single { it.kind == MapController.HandleKind.CHILD }.radius, 1e-9)
     }
 
-    // ---- resizing ----
-
     private fun grip() = c.chrome(1.0, 48.0)!!.handles.single { it.kind == MapController.HandleKind.RESIZE }
 
     @Test fun theResizeGripSitsAtTheSelectedNodesBottomRightCorner() {
@@ -235,12 +225,10 @@ class MapControllerTest {
 
     @Test fun draggingTheGripPreviewsThenResizesInOneStep() {
         val r = root()
-        // counted first: counting undoes everything, which clears the selection
         val undo = x.f.undoCount()
         c.select(r)
         val start = x.rect(r)
         val g = grip().center
-        // pressed just inside the node's own corner: the grip wins over the node it belongs to
         val at = Pt(start.right - 2.0, start.bottom - 2.0)
         val before = x.state
         assertTrue(c.press(at, 1.0, 48.0, finger = false, eraser = false, tool = Tool.PEN, connector = false, fingerDraws = false))
@@ -273,7 +261,6 @@ class MapControllerTest {
     @Test fun aPenStrokeInANodeIsCutAtItsWholeBox() {
         val r = root()
         val keeps = com.xnotes.core.model.CutEdges::keeps
-        // No area yet: the first stroke sizes it, so only the left and top edges hold.
         val bare = x.rect(r)
         val first = c.inkCuts(x.center(r))
         assertEquals(2, first.size)
@@ -285,7 +272,6 @@ class MapControllerTest {
         val box = x.rect(r)
         val cuts = c.inkCuts(Pt(box.centerX, box.top + 5.0))
         assertEquals(4, cuts.size)
-        // The title line and the padding are writable too.
         assertTrue(keeps(cuts, box.left + 1.0, box.top + 1.0, 0.0))
         assertTrue(keeps(cuts, box.right - 1.0, box.bottom - 1.0, 0.0))
         assertFalse(keeps(cuts, box.right + 1.0, box.centerY, 0.0))
@@ -326,8 +312,6 @@ class MapControllerTest {
         assertEquals(second, x.state.parent[e.draft!!.node])
     }
 
-    // ---- drags ----
-
     @Test fun draggingANodeToEmptySpaceNudgesItAsOneStep() {
         val r = root()
         val a = x.f.child(r, "a")
@@ -335,7 +319,7 @@ class MapControllerTest {
         val steps = x.f.undoCount()
         x.gesture(start, Pt(start.x + 40.0, start.y + 100.0), Pt(start.x + 50.0, start.y + 120.0))
         assertEquals(Vec(50.0, 120.0), x.state.offsets[a])
-        assertEquals(a, c.selected) // before undoCount(), whose undo of a's creation clears it
+        assertEquals(a, c.selected)
         assertEquals(steps + 1, x.f.undoCount())
     }
 
@@ -392,8 +376,6 @@ class MapControllerTest {
         c.cancel()
     }
 
-    // ---- relations ----
-
     @Test fun theConnectorToolDrawsARelationBetweenTwoNodes() {
         val a = root("a")
         val b = root("b", at = Pt(600.0, 0.0))
@@ -431,8 +413,6 @@ class MapControllerTest {
         assertTrue(x.state.relations.isEmpty())
     }
 
-    // ---- ink ----
-
     @Test fun writingIntoANodeBeingCreatedKeepsItWithoutWords() {
         val r = root()
         c.select(r)
@@ -445,8 +425,6 @@ class MapControllerTest {
         assertEquals(1, x.state.nodes.getValue(draft).ink.strokes.size)
         assertFalse(c.isEditingTitle)
     }
-
-    // ---- selection and history ----
 
     @Test fun aSelectedNodeThatGoesAwayIsNoLongerSelected() {
         val r = root()
@@ -504,7 +482,6 @@ class MapControllerTest {
     }
 }
 
-/** The ends of the relation line between [a] and [b] as shown. */
 object MapProjectionTestHelpers {
     fun ends(x: ControllerFixture, a: NodeId, b: NodeId): Pair<Pt, Pt> =
         MapProjection.relationEnds(x.rect(a), x.rect(b))!!

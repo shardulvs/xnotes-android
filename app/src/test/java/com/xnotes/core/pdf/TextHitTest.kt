@@ -5,7 +5,6 @@ import org.junit.Test
 
 class TextHitTest {
 
-    /** "Hello world" (0-10, x 72..138, y 72..84), CR LF (11, 12), "second line" (13-23, y 90..102). */
     private val page = FakePageText().line("Hello world", 72f, 72f).line("second line", 72f, 90f).build()
 
     @Test

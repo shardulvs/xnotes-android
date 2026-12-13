@@ -25,17 +25,14 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** A text box's own frame: what is painted behind and around its text. All off by default. */
 data class BoxStyle(
     val fill: Rgba? = null,
     val border: Rgba? = null,
     val borderWidth: Double = 0.0,
     val corner: Double = 0.0,
 ) {
-    /** Whether the frame draws an outline of its own. */
     val outlined: Boolean get() = border != null && borderWidth > 0.0
 
-    /** Whether there is anything to see of the frame at all. */
     val visible: Boolean get() = fill != null || outlined
 
     companion object {
@@ -45,7 +42,6 @@ data class BoxStyle(
     }
 }
 
-/** What a new text box starts as: the Text box tool's defaults. A null [color] follows the theme. */
 data class BoxDefaults(
     val face: FontFace = FontFace.SANS,
     val sizePt: Double = TextFlow.DEFAULT_SIZE_PT,
@@ -53,7 +49,6 @@ data class BoxDefaults(
     val box: BoxStyle = BoxStyle.NONE,
 )
 
-/** What a text box last set: its lines, the size they take, and a copy of the text no edit can reach. */
 class BoxContent(
     val frame: FlowFrame,
     val w: Double,
@@ -62,15 +57,6 @@ class BoxContent(
     val plain: String,
 )
 
-/**
- * A box of rich text placed on the page: a small [flow] of its own, set by the same engine as the
- * note's flowing text. [pos] is the top-left of the text and [width] what it wraps at; the box
- * stands [PAD_X] and [PAD_Y] out from that, so a file written before boxes had an inset still puts
- * every word where it was. With [autoWidth] nothing wraps and the box is as wide as its text.
- *
- * The flow is only edited on the main thread, and [reflow] must follow every edit: it publishes
- * [content], which is all that painting, bounds and saving read, on any thread.
- */
 class TextItem(
     var pos: Pt,
     width: Double,
@@ -79,7 +65,6 @@ class TextItem(
     private val measurer: TextMeasurer,
 ) : CanvasItem, Resizable {
 
-    /** A box of plain [text] in one style, as files before rich text held and tests build. */
     constructor(
         pos: Pt,
         width: Double = DEFAULT_WIDTH,
@@ -102,7 +87,6 @@ class TextItem(
     private val host = measurer as? BoxTextHost
     private val layout = FlowLayout(measurer, host?.math).also { l -> l.autoColor = { host?.autoColor() } }
 
-    /** The formula showing its source because the caret is in it, as the layout asks while the box is typed in. */
     var revealedMath: (Paragraph) -> Int
         get() = layout.revealedMath
         set(value) {
@@ -112,12 +96,10 @@ class TextItem(
     private var wrapWidth = width
     private var hugs = autoWidth
 
-    /** The wrap width of the text; ignored while [autoWidth] is on. */
     var width: Double
         get() = wrapWidth
         set(value) = wrap(value, hugs)
 
-    /** Whether the box is as wide as its text, with nothing wrapped. */
     var autoWidth: Boolean
         get() = hugs
         set(value) = wrap(wrapWidth, value)
@@ -128,7 +110,6 @@ class TextItem(
     var content: BoxContent = typeset()
         private set
 
-    /** The base text colour, or null to follow the host's theme. */
     var color: Rgba?
         get() = flow.defaultColor
         set(value) {
@@ -136,7 +117,6 @@ class TextItem(
             reflow()
         }
 
-    /** The base colour as drawn: [color], or what following the theme resolves to. */
     var rgba: Rgba
         get() = content.frame.defaultColor
         set(value) {
@@ -157,7 +137,6 @@ class TextItem(
             reflow()
         }
 
-    /** The words alone. Setting them drops every style but the box's base one. */
     var text: String
         get() = content.plain
         set(value) {
@@ -167,18 +146,12 @@ class TextItem(
         }
 
     val font get() = FontSpec(pointSize, face)
-    /** A writer's own copy: its flow is detached, so later edits cannot reach what is being saved. */
     internal fun copyForWrite(): TextItem = copy()
 
-    /** Lay the flow out afresh and publish it. Call after anything that changes the text or its styles. */
     fun reflow() {
         content = typeset()
     }
 
-    /**
-     * [reflow] after an edit of the text: a box hugging its text grows away from the edge its
-     * first line is aligned to, so a centred label stays centred where it was put.
-     */
     fun retype() {
         val before = content.w
         reflow()
@@ -191,7 +164,6 @@ class TextItem(
         }
     }
 
-    /** Set the wrap width and whether the box hugs its text, in one layout. */
     fun wrap(width: Double, autoWidth: Boolean) {
         if (width == wrapWidth && autoWidth == hugs) return
         wrapWidth = width
@@ -211,7 +183,6 @@ class TextItem(
         return BoxContent(frame, w, h, flow.deepCopy(), flow.plainText())
     }
 
-    /** Where the text itself sits, inside the inset. */
     fun textRect(): Rect = content.let { Rect(pos.x, pos.y, it.w, it.h) }
 
     override fun bounds(): Rect = content.let { Rect(pos.x - PAD_X, pos.y - PAD_Y, it.w + 2 * PAD_X, it.h + 2 * PAD_Y) }
@@ -291,12 +262,6 @@ class TextItem(
         reflow()
     }
 
-    /**
-     * Text never rotates. A uniform (corner) scale grows every text size with the box; a scale
-     * along x alone sets the wrap width, which ends the box hugging its text. Height always
-     * follows the text, and the inset does not scale, so the box is not quite the size the scale
-     * asks for: the corner or edge the scale holds still is what stays where it is.
-     */
     override fun applyTransform(t: Affine) {
         val b = bounds()
         if (!t.isAxisAligned || t.a <= 0.0 || t.d <= 0.0) {
@@ -322,7 +287,6 @@ class TextItem(
         pos = Pt(held.x - u * (now.w + 2 * PAD_X) + PAD_X, held.y - v * (now.h + 2 * PAD_Y) + PAD_Y)
     }
 
-    /** Multiply every text size in the box by [s]; the caller sets the text afresh. */
     private fun scaleText(s: Double) {
         flow.defaultSizePt *= s
         for (para in flow.paragraphs) {
@@ -336,7 +300,6 @@ class TextItem(
         }
     }
 
-    /** An independent copy: its own flow, the same place, look and frame. */
     fun copy(): TextItem = TextItem(pos, width, autoWidth, flow.deepCopy(), measurer).also { it.box = box }
 
     companion object {
@@ -346,20 +309,15 @@ class TextItem(
         val DEFAULT_FACE = FontFace.MONO
         val DEFAULT_COLOR = Rgba(236, 236, 236, 255)
 
-        /** The inset between the box's edge and its text: about 2 mm of paper, a little less above and below. */
         const val PAD_X = 12.0
         const val PAD_Y = 8.0
 
-        /** The narrowest text a box holds, which is also what an empty one takes. */
         const val MIN_TEXT_WIDTH = FlowLayout.MIN_LINE_WIDTH
 
-        /** Room past the measured text of a hugging box, so rounding never wraps its last word. */
         private const val HUG_SLACK = 1.0
 
-        /** A page no box runs off the end of. */
         private const val TALL = 1.0e7
 
-        /** Margins are zero, so the dpi they would be read at does not matter. */
         private const val LAYOUT_DPI = 150
 
         private const val CORNER_STEPS = 6
@@ -371,7 +329,6 @@ class TextItem(
             it.paragraphs.addAll(plainParagraphs(text))
         }
 
-        /** An empty flow set up for a box: no margins, the box's base style. */
         fun boxFlow(rgba: Rgba?, pointSize: Double, face: FontFace): TextFlow = TextFlow().also {
             it.margins = FlowMargins(0.0, 0.0, 0.0, 0.0)
             it.defaultColor = rgba
@@ -379,7 +336,6 @@ class TextItem(
             it.defaultFace = face
         }
 
-        /** [b] with its corners rounded to [radius], as a closed ring. */
         fun roundedRect(b: Rect, radius: Double): List<Pt> {
             val out = ArrayList<Pt>(4 * (CORNER_STEPS + 1))
             fun arc(cx: Double, cy: Double, from: Double) {
@@ -397,7 +353,6 @@ class TextItem(
     }
 }
 
-/** A snapshot of a text box's restylable properties (colour, size, face) for undo. */
 data class TextStyle(val rgba: Rgba, val pointSize: Double, val face: FontFace) {
     fun applyTo(t: TextItem) {
         // A box following the theme stays following it unless the colour really changed.
@@ -411,7 +366,6 @@ data class TextStyle(val rgba: Rgba, val pointSize: Double, val face: FontFace) 
     }
 }
 
-/** Snapshot of a text box's transformable geometry: place, wrap width, and every text size a scale changes. */
 private data class TextSnapshot(
     val pos: Pt,
     val width: Double,

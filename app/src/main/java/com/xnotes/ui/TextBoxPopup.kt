@@ -20,16 +20,10 @@ import com.xnotes.core.model.Rgba
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
 
-/** The fill a box takes when one is first turned on: a sticky note's yellow. */
 private val FIRST_FILL = Rgba(255, 241, 150, 255)
 
-/** The thickness a border takes when its colour is picked while it has none. */
 private const val FIRST_BORDER = 1.5
 
-/**
- * A card of a text box's frame: fill and border colour, each with None, then border thickness and
- * corner roundness. [onChange] hears every move; its flag is true while a slider is still dragged.
- */
 @Composable
 internal fun BoxStyleCard(style: BoxStyle, recents: List<Rgba>, onChange: (BoxStyle, preview: Boolean) -> Unit) {
     val ink = LocalPalette.current.text
@@ -66,11 +60,6 @@ internal fun BoxStyleCard(style: BoxStyle, recents: List<Rgba>, onChange: (BoxSt
     })
 }
 
-/**
- * The Text box tool's popup (re-tap the armed tool): what a new box starts as. Font, size and
- * text colour (Auto follows the theme), then its frame, which is off until set. App-wide, and
- * never changed by styling a box.
- */
 @Composable
 internal fun TextBoxConfigPopup(editor: Editor, onDismiss: () -> Unit) {
     val palette = LocalPalette.current
@@ -104,7 +93,6 @@ internal fun TextBoxConfigPopup(editor: Editor, onDismiss: () -> Unit) {
     }
 }
 
-/** "Box style" on a selected text box: the same frame controls, applied live to that box. */
 @Composable
 internal fun BoxStylePopup(host: SelectionMenuHost, onDismiss: () -> Unit) {
     val box = host.selectedTextBox() ?: return

@@ -4,7 +4,6 @@ import java.io.File
 import java.lang.ref.WeakReference
 import kotlinx.coroutines.CompletableDeferred
 
-/** A recreated Activity takes over its physical pane. Stale input and IO callbacks then retire. */
 internal class SessionOwner private constructor() {
     private val retired = CompletableDeferred<Unit>()
     val onRetired get() = retired.onAwait

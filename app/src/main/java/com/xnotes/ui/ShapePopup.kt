@@ -49,12 +49,6 @@ import com.xnotes.ui.theme.toComposeColor
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/**
- * The shape tool's popup: its chips page by page, swiped sideways, the connectors below them the
- * same way, then the settings the chosen chip takes. A closed chip offers a fill with its own
- * colour, an open one or a connector a head at either end, and a star or polygon a minus/plus for
- * its count.
- */
 @Composable
 fun ShapeConfigPopup(editor: ToolPopupHost, onDismiss: () -> Unit) {
     var config by remember { mutableStateOf(editor.hostShapeConfig) }
@@ -123,7 +117,6 @@ fun ShapeConfigPopup(editor: ToolPopupHost, onDismiss: () -> Unit) {
     }
 }
 
-/** The shape chips, [ShapePresets.COLUMNS] to a row, one family to a page. */
 @Composable
 private fun ShapePager(config: ShapeConfig, onPage: (Int) -> Unit, onPick: (ShapePreset) -> Unit) {
     val pages = ShapePresets.pages
@@ -136,7 +129,6 @@ private fun ShapePager(config: ShapeConfig, onPage: (Int) -> Unit, onPick: (Shap
     }
 }
 
-/** The connector chips, [ConnectorPresets.COLUMNS] to a row, two rows to a page. */
 @Composable
 private fun ConnectorPager(config: ShapeConfig, onPage: (Int) -> Unit, onPick: (ConnectorPreset) -> Unit) {
     val pages = ConnectorPresets.pages
@@ -149,10 +141,6 @@ private fun ConnectorPager(config: ShapeConfig, onPage: (Int) -> Unit, onPick: (
     }
 }
 
-/**
- * Chips swiped sideways a page at a time: the page's caption above with its dots, and every page
- * [rows] chips tall so a swipe never makes the popup jump. Remembers its page through [onPage].
- */
 @Composable
 private fun ChipPager(
     pageCount: Int,
@@ -180,11 +168,6 @@ private fun ChipPager(
     }
 }
 
-/**
- * The fill's colour: the outline's own, or one of the toolbar's swatches, the same ones in the same
- * order. Tapping the chosen swatch again opens the picker on it, as the toolbar does, and the swatch
- * takes the new colour everywhere.
- */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FillColourRow(chosen: Rgba?, ink: Rgba, host: SwatchHost, onPick: (Rgba?) -> Unit) {
@@ -245,7 +228,6 @@ private fun Swatch(color: Rgba, selected: Boolean, label: String?, mark: Boolean
     if (label != null) Tooltip(label) { body() } else body()
 }
 
-/** One end's head: a segment for each, drawn on a short line. */
 @Composable
 private fun HeadRow(caption: String, chosen: Head, atStart: Boolean, onPick: (Head) -> Unit) {
     val heads = Head.entries
@@ -255,7 +237,6 @@ private fun HeadRow(caption: String, chosen: Head, atStart: Boolean, onPick: (He
     }
 }
 
-/** A star's points or a polygon's sides, a step at a time within what the kind can draw. */
 @Composable
 private fun CountRow(config: ShapeConfig, onChange: (Int) -> Unit) {
     val range = config.chip.kind.nRange ?: return
@@ -423,10 +404,8 @@ private fun headLabel(head: Head): Int = when (head) {
     Head.HOLLOW_DIAMOND -> R.string.head_hollow_diamond
 }
 
-/** The menu, and how far its chip cards sit their chips in from its edge. */
 private const val MENU_WIDTH = 300
 private const val INSET = 10
 
-/** A chip is 38 dp across; six of them and their gaps fill a chip card's 260 dp, to within 2. */
 private const val CHIP = 38
 private const val GAP = 6

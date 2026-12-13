@@ -51,26 +51,16 @@ import kotlin.time.Clock
 private sealed interface Listing {
     data object Loading : Listing
     data object Failed : Listing
-    /**
-     * [opened] is set for Recent: when each was opened, in the order to show them. [flat] lists come from many
-     * folders (Recent, search, a colour) and show where each is; [pinned] are the top folder's pinned notes.
-     */
     data class Ready(val entries: List<IosDocumentEntry>, val opened: Map<Path, Long>? = null, val flat: Boolean = false,
                      val pinned: List<IosDocumentEntry> = emptyList()) : Listing
 }
 
-/** What the new-item sheet is naming. */
 internal enum class Naming(val title: String, val confirm: String, val placeholder: String) {
     NOTE("new_note", "create", "untitled"),
     CANVAS("new_canvas", "create", "untitled"),
     FOLDER("new_folder", "create", "folder_name"),
 }
 
-/**
- * The home screen after Android's: a floating sidebar (or its rail), and beside it the folder's files under a
- * header and chip row, with a round button for new things. [open] shows a document, [restore] its unsaved
- * changes, and [created] takes a document just made; it answers false when the screen has moved on.
- */
 @Composable
 internal fun HomeScreen(state: HomeState, dark: Boolean, open: (Path) -> Unit, restore: (LiteRecovery) -> Unit, created: (LiteOpen.Opened) -> Boolean) {
     val p = HomePalette.forTheme(dark)
@@ -184,7 +174,6 @@ private fun Files(state: HomeState, listing: Listing, dark: Boolean, columns: In
     }
 }
 
-/** The items the new-item menu and an empty folder offer. */
 private class Create(val icon: androidx.compose.ui.graphics.vector.ImageVector, val menu: String, val short: String, val naming: Naming?)
 
 private val creates = listOf(
@@ -194,7 +183,6 @@ private val creates = listOf(
     Create(XnotesIcons.newFolder, "new_folder_menu", "folder", Naming.FOLDER),
 )
 
-/** Who is creating something, and the sheet naming it; shared by the round button and an empty folder's buttons. */
 internal class Creator {
     var naming by mutableStateOf<Naming?>(null)
     var error by mutableStateOf<String?>(null)
@@ -215,7 +203,6 @@ private fun RowScope.CreateActions(state: HomeState) {
     }
 }
 
-/** Imports a picked PDF into the folder shown and opens it, through the screen's [Creator]. */
 @Composable
 private fun rememberImporter(state: HomeState): (Path?) -> Unit {
     val creator = LocalCreator.current
@@ -243,8 +230,6 @@ private fun rememberImporter(state: HomeState): (Path?) -> Unit {
 
 private val LocalOnCreated = staticCompositionLocalOf<(LiteOpen.Opened) -> Boolean> { { false } }
 
-/** A PDF's name without its extension, for the note made from it. */
-/** What lies at [paths] now, for the lists that gather items from many folders. */
 private fun entriesAt(paths: List<Path>): List<IosDocumentEntry> {
     val folders = HashMap<Path, Map<Path, IosDocumentEntry>>()
     return paths.mapNotNull { path ->
@@ -253,7 +238,6 @@ private fun entriesAt(paths: List<Path>): List<IosDocumentEntry> {
     }
 }
 
-/** Recent's documents as they are now; ones that have gone are left out but kept in the list, as on Android. */
 private fun recentEntries(recents: List<RecentDoc>): List<IosDocumentEntry> = recents.mapNotNull { r ->
     val info = KFiles.system.metadataOrNull(r.path)?.takeIf { it.isRegularFile && it.symlinkTarget == null } ?: return@mapNotNull null
     val kind = DocumentKind.ofName(r.path.name)?.takeIf { it != DocumentKind.MIND_MAP } ?: return@mapNotNull null
@@ -284,7 +268,6 @@ private fun NewButton(state: HomeState, modifier: Modifier) {
     }
 }
 
-/** The sheet naming a new note, canvas or folder in [folder], and making it. */
 @Composable
 private fun NameSheet(state: HomeState, folder: Path) {
     val creator = LocalCreator.current
@@ -317,7 +300,6 @@ private fun NameSheet(state: HomeState, folder: Path) {
         onDismiss = { if (!creator.busy) creator.naming = null })
 }
 
-/** Unsaved changes kept from notes that closed unexpectedly, each to restore or let go. */
 @Composable
 private fun RecoveryPane(state: HomeState, recoveries: List<LiteRecovery>, restore: (LiteRecovery) -> Unit) {
     val p = LocalHome.current
@@ -344,7 +326,6 @@ private fun RecoveryPane(state: HomeState, recoveries: List<LiteRecovery>, resto
     }
 }
 
-/** The screen's passing message, gone after a few seconds. */
 @Composable
 private fun Notice(state: HomeState, modifier: Modifier) {
     val p = LocalHome.current

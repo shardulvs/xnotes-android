@@ -2,7 +2,6 @@ package com.xnotes.ui
 
 import com.xnotes.core.util.DocumentKind
 
-/** The explorer keeps the user's selection order when offering its two-file open action. */
 internal fun splitPairSelection(entries:Collection<BrowseEntry>,allowNativePairs:Boolean=true):List<String>? {
     val files=entries.filterNot {it.isDir}
     val kinds=files.map {DocumentKind.ofName(it.name)}

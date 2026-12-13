@@ -15,10 +15,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
 
-/**
- * Device test2: a finger held on empty canvas opens the canvas menu even with nothing copied, so
- * "Copy canvas link" and "Insert image" can be reached. The stylus still never pops it.
- */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35])
 class CanvasLongPressMenuTest {

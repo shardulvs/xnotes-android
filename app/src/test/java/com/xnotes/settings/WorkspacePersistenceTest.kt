@@ -33,7 +33,6 @@ class WorkspacePersistenceTest {
         val path = File(tmp.root, "settings.json")
         val original = Settings(browseRoot = "content://notes/tree/original")
         assertTrue(JsonStore(path).writeChecked(original.toJson()))
-        // A non-empty pending directory prevents the atomic store from staging the new file.
         File(tmp.root, "settings.json.pending").mkdir()
         File(tmp.root, "settings.json.pending/keep").writeText("occupied")
         assertFalse(JsonStore(path).writeChecked(original.copy(browseRoot = "content://notes/tree/other").toJson()))

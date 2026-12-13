@@ -5,7 +5,6 @@ import com.xnotes.R
 import com.xnotes.ai.AiMsg
 import com.xnotes.ai.AiText
 
-/** Exhaustive so every message keeps a resource under R8 shrinking and new entries fail to compile. */
 internal fun AiMsg.resId(): Int = when (this) {
     AiMsg.CONFIG_MODEL_KEY_REQUIRED -> R.string.ai_msg_config_model_key_required
     AiMsg.CONFIG_KEY_INVALID -> R.string.ai_msg_config_key_invalid
@@ -111,7 +110,6 @@ internal fun AiMsg.resId(): Int = when (this) {
     AiMsg.CONFIG_TOKEN_FIELD_INVALID -> R.string.ai_msg_config_token_field_invalid
 }
 
-/** Routes AI backend messages through Android resources so they follow the app locale. */
 fun installAiText(context: Context) {
     val app = context.applicationContext
     AiText.lookup = { m, a -> app.getString(m.resId(), *a) }

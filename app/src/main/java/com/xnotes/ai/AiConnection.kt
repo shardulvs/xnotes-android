@@ -20,41 +20,23 @@ data class AiModelOverride(
     val thinkingLevels: Map<String, String>? = null,
 )
 
-/**
- * One model provider, configured as DeepSeek Harness configures a route: its own endpoint, key, model
- * list and thinking-field format. [id] is permanent — chats and the default name a provider by it — so
- * it is generated once and never shown; [name] is the editable label. [api] is the OpenAI format it speaks
- * (see [AiApi]): Chat Completions or Responses.
- */
 data class AiProvider(
     val id: String = java.util.UUID.randomUUID().toString(),
     val name: String = "", val url: String = "", val key: String = "",
     val models: List<String> = emptyList(),
     val thinkingFormat: String = AiThinking.AUTO,
     val api: String = AiApi.AUTO,
-    /** Models this provider paints pictures with (its Images API), kept apart from the chat [models]. */
     val imageModels: List<String> = emptyList(),
     val thinkingLevels: Map<String, String>? = null,
     val modelOverrides: Map<String, AiModelOverride> = emptyMap(),
 ) {
     internal fun levelsFor(model: String): Map<String, String>? = modelOverrides[model]?.thinkingLevels ?: thinkingLevels
 
-    /** The saved chat models in the user's order, trimmed and without repeats. */
     val modelChoices: List<String> get() = models.map(String::trim).filter(String::isNotEmpty).distinct()
-    /** The saved image models, likewise. */
     val imageChoices: List<String> get() = imageModels.map(String::trim).filter(String::isNotEmpty).distinct()
-    /** The label, else the endpoint host, so an unnamed provider still reads as something. */
     val label: String get() = name.trim().ifEmpty { runCatching { java.net.URI(url.trim()).host }.getOrNull().orEmpty().ifEmpty { url.trim() } }
 }
 
-/**
- * The AI setup, resolved to one route. [providers] are the configured providers and [provider] the
- * default one's ID; [url], [key], [models], [thinkingFormat] and [api] belong to the route in use and are
- * filled by [route]. A config without providers (tests, the request builder) is a single bare route.
- * [model] is the default for new chats, [effort] the default thinking level ("" leaves it to the
- * provider), [instructions] the user's own system prompt for answers. [searchByDefault] and
- * [attachPdfByDefault] are how a new chat starts out.
- */
 data class AiConfig(
     val url: String = "", val model: String = "", val key: String = "", val searchKey: String = "",
     val models: List<String> = emptyList(),
@@ -67,22 +49,17 @@ data class AiConfig(
     val attachPdfByDefault: Boolean = false,
     val providers: List<AiProvider> = emptyList(),
     val provider: String = "",
-    /** The provider and model that paint pictures (an OpenAI-style Images API); none when [imageModel] is blank. */
     val imageProvider: String = "",
     val imageModel: String = "",
 ) {
-    /** This setup sending picture requests to [imageModel] through [imageProvider]; null when none is set up. */
     fun imageRoute(): AiConfig? {
         val model = imageModel.trim().takeIf { it.isNotEmpty() } ?: return null
         val p = providerOf(imageProvider) ?: return null
         return copy(provider = p.id, url = p.url, key = p.key, models = p.modelChoices, thinkingFormat = p.thinkingFormat, api = p.api, model = model)
     }
-    /** The saved pick list in the user's order, always holding the default model. */
     val modelChoices: List<String> get() = (if (model.trim() in models.map(String::trim)) models else listOf(model) + models).map(String::trim).filter(String::isNotEmpty).distinct()
-    /** PDF tool steps must return bare JSON: no thinking, no user prompt. */
     fun forTools(): AiConfig = copy(effort = "", instructions = "")
     fun providerOf(id: String): AiProvider? = providers.firstOrNull { it.id == id }
-    /** The API this route's answers go through, resolved for its endpoint. */
     fun api(): String = AiApi.resolve(api, url)
 
     fun effectiveThinkingLevels(providerId: String = provider, modelName: String = model): Map<String, String> {
@@ -102,19 +79,11 @@ data class AiConfig(
             else -> throw IllegalArgumentException(AiText.t(AiMsg.CONFIG_TOKEN_FIELD_INVALID))
         }
     }
-    /**
-     * This setup sending [model] through provider [id]. A provider that no longer exists leaves the
-     * route without endpoint or key, so nothing is sent until another model is picked.
-     */
     fun route(id: String, model: String): AiConfig {
         if (providers.isEmpty()) return copy(model = model)
         val p = providerOf(id) ?: return copy(provider = id, url = "", key = "", models = emptyList(), thinkingFormat = AiThinking.AUTO, api = AiApi.AUTO, model = model)
         return copy(provider = p.id, url = p.url, key = p.key, models = p.modelChoices, thinkingFormat = p.thinkingFormat, api = p.api, model = model)
     }
-    /**
-     * After providers were edited or deleted: the default stays where it was if it still exists, else
-     * moves to the first provider and its first model, so settings never save a dangling default.
-     */
     fun withValidDefault(): AiConfig {
         // A picture model whose provider is gone, or no longer lists it, is dropped, never moved to another provider.
         val image = if (providerOf(imageProvider)?.imageChoices?.contains(imageModel.trim()) != true) copy(imageProvider = "", imageModel = "") else this
@@ -124,14 +93,11 @@ data class AiConfig(
         val routed = image.route(p.id, model.trim().takeIf { it in p.modelChoices } ?: p.modelChoices.firstOrNull().orEmpty())
         return routed.copy(effort = AiThinking.normalizeEffort(routed.effort, routed.availableEfforts()))
     }
-    /** The provider a model picked before providers existed belongs to: the default's if it lists it. */
     fun ownerOf(model: String): String? =
         (listOfNotNull(providerOf(provider)) + providers).firstOrNull { model.trim() in it.modelChoices }?.id
 }
 
-/** Keystore-encrypted, atomic, excluded from Android backup and note exports. */
 class AiConfigStore(context: Context) {
-    /** The default system prompt in the UI language, for a setup that has never chosen one. */
     private val defaultInstructions = AiDefaults.instructions(context.resources.configuration.locales[0].toLanguageTag())
     private val file = AtomicFile(File(context.noBackupFilesDir, "ask-ai.config"))
     private fun key(): SecretKey {
@@ -160,22 +126,15 @@ class AiConfigStore(context: Context) {
     }
     fun clear() = file.delete()
 
-
     companion object {
-        /** The ID a single-provider setup from before providers existed migrates to; fixed so chats keep it. */
         const val LEGACY_PROVIDER = "default"
         const val MAX_PROVIDERS = 20
 
-        /** The providers [config] holds, or its bare route as one provider when it has none. */
         internal fun providersOf(config: AiConfig): List<AiProvider> = config.providers.ifEmpty {
             if (config.url.isBlank() && config.key.isBlank() && config.modelChoices.isEmpty()) emptyList()
             else listOf(AiProvider(LEGACY_PROVIDER, "", config.url, config.key, config.modelChoices, config.thinkingFormat))
         }
 
-        /**
-         * The stored form. The default provider's endpoint, key and models are also written at the top
-         * level, where builds from before providers read them, so going back keeps the default working.
-         */
         fun encode(config: AiConfig): JSONObject {
             val providers = providersOf(config)
             val current = providers.firstOrNull { it.id == config.provider } ?: providers.firstOrNull()
@@ -193,7 +152,6 @@ class AiConfigStore(context: Context) {
                 .put("imageProvider", config.imageProvider).put("imageModel", config.imageModel.trim())
         }
 
-        /** A stored setup, resolved to its default route; one from before providers becomes [LEGACY_PROVIDER]. */
         fun decode(json: JSONObject, defaultInstructions: String): AiConfig {
             fun strings(from: JSONObject) = from.optJSONArray("models")?.let { list -> (0 until list.length()).mapNotNull { list.opt(it) as? String } } ?: emptyList()
             fun format(from: JSONObject) = from.optString("thinkingFormat", AiThinking.AUTO).takeIf { it in AiThinking.FORMATS } ?: AiThinking.AUTO
@@ -230,7 +188,6 @@ class AiConfigStore(context: Context) {
             return routed.copy(effort = AiThinking.normalizeEffort(routed.effort, routed.availableEfforts()))
         }
 
-        /** What one provider needs before it can be kept: an HTTPS endpoint, a key and at least one model. */
         fun validateProvider(p: AiProvider) {
             AiProtocol.endpoint(p.url)
             // A provider may serve chat, pictures or both; it needs at least one model of either kind.
@@ -255,7 +212,6 @@ class AiConfigStore(context: Context) {
             }
         }
 
-        /** Everything [save] refuses, checked before anything is written; the previous file stays. */
         fun validate(config: AiConfig) {
             val providers = providersOf(config)
             require(providers.isNotEmpty()) { AiText.t(AiMsg.CONFIG_MODEL_KEY_REQUIRED) }
@@ -286,33 +242,23 @@ class AiConfigStore(context: Context) {
 
 interface AiTransport {
     fun cancel()
-    /** DeepSeek Search API sources for [query]; [question] goes along as `ori_question`. */
     fun search(key: String, query: String, question: String = ""): List<AiWebSource>
-    /** A page's Markdown through the DeepSeek Fetch API. */
     fun fetch(key: String, url: String): String
     suspend fun stream(config: AiConfig, messages: List<AiMessage>, delta: suspend (String) -> Unit)
-    /**
-     * One streamed completion that may end in tool calls. Without [tools] it is a plain [stream];
-     * with them, a provider that refuses tool calling throws [AiToolsUnsupported].
-     */
     suspend fun complete(config: AiConfig, messages: List<AiMessage>, tail: List<JSONObject>, tools: org.json.JSONArray?, toolChoice: String, delta: suspend (String) -> Unit): AiReply {
         check(tools == null && tail.isEmpty()) { AiText.t(AiMsg.REQUEST_FAILED) }
         val text = StringBuilder()
         stream(config, messages) { text.append(it); delta(it) }
         return AiReply(text.toString())
     }
-    /** A picture for [prompt] from [config]'s image model (see [AiImages]). */
     fun image(config: AiConfig, prompt: String): AiImage = throw IllegalStateException(AiText.t(AiMsg.IMAGE_MODEL_REQUIRED))
 }
 
-/** One request, no redirects/retries/logging; cancellation closes the active socket. */
 class AiConnection(private val openConnection: (String) -> HttpURLConnection = { URL(it).openConnection() as HttpURLConnection }) : AiTransport {
     companion object {
-        /** A failed request's message, with the provider's reason when it gave one. */
         fun httpFailure(status: Int, detail: String): String =
             if (detail.isEmpty()) AiText.t(AiMsg.REQUEST_HTTP_FAILED, status) else AiText.t(AiMsg.REQUEST_HTTP_FAILED_DETAIL, status, detail)
 
-        /** At most 64 KiB of an error response, or "" when there is none to read. */
         private fun errorBody(conn: HttpURLConnection): String = runCatching {
             (conn.errorStream ?: conn.inputStream)?.use { input ->
                 val bytes = java.io.ByteArrayOutputStream()
@@ -333,7 +279,6 @@ class AiConnection(private val openConnection: (String) -> HttpURLConnection = {
         DeepSeekSearch.sources(post(DeepSeekSearch.ENDPOINT, key, DeepSeekSearch.request(query, question), 30000, AiMsg.SEARCH_HTTP_FAILED, AiMsg.SEARCH_RESPONSE_TOO_LARGE))
     override fun fetch(key: String, url: String): String =
         DeepSeekSearch.content(post(DeepSeekSearch.FETCH_ENDPOINT, key, DeepSeekSearch.fetchRequest(url), 60000, AiMsg.FETCH_HTTP_FAILED, AiMsg.FETCH_RESPONSE_TOO_LARGE))
-    /** A JSON POST to an official DeepSeek tools endpoint with the separate search key. */
     private fun post(endpoint: String, key: String, body: JSONObject, readTimeout: Int, httpFailed: AiMsg, tooLarge: AiMsg): String {
         require(key.isNotBlank() && !key.contains('\n') && !key.contains('\r')) { AiText.t(AiMsg.SEARCH_KEY_REQUIRED) }
         val bytes = body.toString().toByteArray(Charsets.UTF_8)
@@ -400,7 +345,6 @@ class AiConnection(private val openConnection: (String) -> HttpURLConnection = {
             return AiImages.decode(result.toString())
         } finally { conn.disconnect(); connection = null }
     }
-    /** The provider's OpenAI-style model list (GET /models); sent only when the user asks for it in settings. */
     fun listModels(url: String, key: String): List<String> {
         require(key.isNotBlank() && !key.contains('\n') && !key.contains('\r')) { AiText.t(AiMsg.CONFIG_MODEL_KEY_REQUIRED) }
         val conn = openConnection(AiProtocol.modelsEndpoint(url))
@@ -431,14 +375,8 @@ class AiConnection(private val openConnection: (String) -> HttpURLConnection = {
     override suspend fun stream(config: AiConfig, messages: List<AiMessage>, delta: suspend (String) -> Unit) {
         complete(config, messages, emptyList(), null, "auto", delta)
     }
-    /** The request refused the thinking field it carried; nothing of the answer has arrived yet. */
     private class ThinkingRefused(val rawError: String) : Exception()
 
-    /**
-     * Models without reasoning refuse a thinking level (OpenAI's GPT-4o answers `reasoning_effort` with
-     * HTTP 400), so a refusal that names the field is sent again once without it, and the model and level
-     * are then sent without it for the rest of the session. The reply says so.
-     */
     override suspend fun complete(config: AiConfig, messages: List<AiMessage>, tail: List<JSONObject>, tools: org.json.JSONArray?, toolChoice: String, delta: suspend (String) -> Unit): AiReply {
         if (AiThinking.refuses(config)) return send(config.copy(effort = ""), messages, tail, tools, toolChoice, delta).copy(thinkingDropped = true)
         return try {

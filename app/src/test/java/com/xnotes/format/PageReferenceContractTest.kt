@@ -15,7 +15,6 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Page references cannot impose identity or count requirements on individual drawing objects. */
 class PageReferenceContractTest {
     private val codec=DocumentCodec(FakeImageCodec(),FakeTextMeasurer())
     private val owner="00000000-0000-0000-0000-000000000001"

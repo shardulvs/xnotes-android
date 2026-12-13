@@ -7,23 +7,13 @@ import com.xnotes.format.TemplateReader
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * Writes an `.xtemplate` through the configured AI provider, in place of copying the guide into another
- * AI assistant. The bundled guide (templates/AI.md) is the system prompt, with a note that the reply
- * comes back through the API: one JSON block, shapes and text only, since nothing here can run code
- * or make pictures. Each reply is read as the library would read it and checked; one that cannot be
- * used goes back to the model with the reason, a few times, before the attempt fails.
- */
 object AiTemplateGen {
     const val MAX_ATTEMPTS = 3
-    /** Output room for a template and a reasoning model's thinking, whatever the chat's own limit. */
     const val MIN_OUTPUT_TOKENS = 16000
     const val MAX_REQUEST = 2000
 
-    /** Where the one picture of a cover painted here sits in its package; its extension follows the image's format. */
     const val PICTURE_SRC = "images/cover.png"
 
-    /** Overrides the guide's "What to hand back", which assumes a chat assistant that makes files. */
     private fun inApp(kind: TemplateKind, picture: Boolean) = if (picture) """
 
 ## In-app generation (this replaces "What to hand back")
@@ -58,15 +48,12 @@ make pictures, and the app reads your reply directly.
   request.
 """
 
-    /** The system prompt: [guide] and the in-app note. */
     fun instructions(guide: String, kind: TemplateKind, picture: Boolean = false): String = guide.trimEnd() + "\n" + inApp(kind, picture)
 
-    /** The picture description in [reply]'s last ```prompt block, or null. */
     fun extractPrompt(reply: String): String? =
         Regex("```prompt[ \\t]*\\r?\\n(.*?)```", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)).findAll(reply).lastOrNull()
             ?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
 
-    /** The template in [reply]: its last ```json block, else its last fenced block, else its outermost braces. */
     fun extract(reply: String): String? {
         val blocks = Regex("```([A-Za-z]*)[ \\t]*\\r?\\n(.*?)```", RegexOption.DOT_MATCHES_ALL).findAll(reply).toList()
         blocks.lastOrNull { it.groupValues[1].equals("json", ignoreCase = true) }?.let { return it.groupValues[2].trim() }
@@ -76,11 +63,6 @@ make pictures, and the app reads your reply directly.
         return if (start in 0 until end) reply.substring(start, end + 1) else null
     }
 
-    /**
-     * [text] when it is a usable template of [kind]; otherwise an [IllegalArgumentException] whose
-     * message tells the model what to fix. The reader drops what it cannot use without a word, so
-     * the nodes it kept are counted against those written.
-     */
     fun check(text: String, kind: TemplateKind, picture: Boolean = false): String {
         val template = try { TemplateReader.read(text) } catch (e: TemplateFormatException) {
             throw IllegalArgumentException("It is not a valid xtemplate: ${e.message}.")
@@ -124,21 +106,12 @@ make pictures, and the app reads your reply directly.
         }
     }
 
-    /** What the user sees while a template is made. */
     sealed interface Stage {
-        /** Text arriving: [chars] so far, in [attempt] of [MAX_ATTEMPTS]. */
         data class Writing(val attempt: Int, val chars: Int) : Stage
         data class Checking(val attempt: Int) : Stage
-        /** The image model painting the cover's picture. */
         data object Painting : Stage
     }
 
-    /**
-     * The routes a template is made through: the text model [text] (provider ID and model) picked on the
-     * form, else [config]'s default; the image model's provider [imageProvider] and [imageModel] picked
-     * there, each else the image model set in AI settings. A provider that no longer exists is never
-     * swapped for another; an image route without a model name is none.
-     */
     fun routes(config: AiConfig, text: Pair<String, String>?, imageProvider: String?, imageModel: String?): Pair<AiConfig, AiConfig?> {
         val writer = text?.takeIf { (p, m) -> config.providerOf(p) != null && m.isNotBlank() }?.let { (p, m) -> config.route(p, m.trim()) } ?: config
         val provider = imageProvider ?: config.imageProvider
@@ -147,16 +120,8 @@ make pictures, and the app reads your reply directly.
         return writer to painter
     }
 
-    /** A made template: plain [json], or [json] and the [picture] it names at [src] in its package. */
     class Generated(val json: String, val picture: AiImage? = null, val src: String = PICTURE_SRC)
 
-    /**
-     * A checked template of [kind] for [request], from [config]'s default provider and model with
-     * [guide] as the system prompt. With [painter] (an image model's route, covers only) the
-     * template is built around one picture that model then paints from the description the text
-     * model wrote. Throws [IllegalStateException] with a user-facing reason when no usable template
-     * came back.
-     */
     suspend fun generate(
         config: AiConfig, client: AiTransport, guide: String, request: String, kind: TemplateKind,
         painter: AiConfig? = null, stage: suspend (Stage) -> Unit = {},

@@ -35,7 +35,6 @@ class NeonPaintBoundsTest {
         assertTrue("paintBounds top should be smaller than bounds top", pb.top < b.top)
         assertTrue("paintBounds right should be larger than bounds right", pb.right > b.right)
         assertTrue("paintBounds bottom should be larger than bounds bottom", pb.bottom > b.bottom)
-        // wide glowR = max(4.0 * (1.8 + 5.0 * 0.6), 6.0) = max(19.2, 6.0) = 19.2; expansion = 19.2*2+4 = 42.4
         val expectedExpansion = 42.4
         assertEquals(expectedExpansion, b.left - pb.left, 0.01)
         assertEquals(expectedExpansion, pb.right - b.right, 0.01)
@@ -47,7 +46,6 @@ class NeonPaintBoundsTest {
     }
 
     @Test fun highlighterNeonFlagIgnored() {
-        // Highlighter never glows even when neon=true
         val s = Stroke(Tool.HIGHLIGHTER, ToolConfig(baseWidth = 16.0, neon = true, neonStrength = 1.0))
         s.addSample(Sample(0.0, 0.0, 1.0))
         s.addSample(Sample(50.0, 0.0, 1.0))
@@ -63,7 +61,6 @@ class NeonPaintBoundsTest {
         assertTrue(pb.top < b.top)
         assertTrue(pb.right > b.right)
         assertTrue(pb.bottom > b.bottom)
-        // glowR = max(3.0 * (1.2 + 2.6 * 0.6), 4.0) = max(8.28, 4.0) = 8.28; expansion = 8.28*2+4 = 20.56
         val expectedExpansion = 20.56
         assertEquals(expectedExpansion, b.left - pb.left, 0.01)
     }

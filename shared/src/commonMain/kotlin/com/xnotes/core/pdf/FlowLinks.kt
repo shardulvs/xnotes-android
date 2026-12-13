@@ -4,22 +4,12 @@ import com.xnotes.core.geometry.Rect
 import com.xnotes.core.text.FlowFrame
 import com.xnotes.core.text.TextFlow
 
-/**
- * One line's share of [link] in the flow: its box on page [page] (page-local content px) and the
- * paragraph characters [start, end) it covers there. A link wrapped over two lines is two of these.
- */
 class PlacedLink(val page: Int, val rect: Rect, val link: TextLink, val para: Int, val start: Int, val end: Int) {
     val uri: String get() = link.uri
 }
 
-/**
- * The links of a laid-out flow: the text the user linked, and the addresses written out in
- * prose, headings, lists and tables. Code does not link its addresses, the way a Markdown
- * renderer leaves an address in code alone, and neither does maths.
- */
 object FlowLinks {
 
-    /** The links of each paragraph that has any, by paragraph index. */
     fun find(flow: TextFlow): Map<Int, List<TextLink>> {
         val found = HashMap<Int, List<TextLink>>()
         for ((i, para) in flow.paragraphs.withIndex()) {
@@ -37,7 +27,6 @@ object FlowLinks {
         return found
     }
 
-    /** The stretches of [runs] linked to an address, neighbouring runs with the same one joined. */
     private fun linkedRuns(runs: List<com.xnotes.core.text.Run>): List<TextLink> {
         val out = mutableListOf<TextLink>()
         var at = 0

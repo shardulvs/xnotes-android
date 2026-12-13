@@ -77,7 +77,6 @@ class AiSessionsTest {
             assertEquals("existing", blocked.readText())
         } finally { job.cancelAndJoin(); dir.deleteRecursively() }
     }
-    /** A scripted provider: each [complete] call gets the next reply, or answers [final] once tools are withheld. */
     private class ToolModel(val script: List<(List<org.json.JSONObject>, org.json.JSONArray?, String) -> AiReply>, val sources: (String) -> List<AiWebSource> = { emptyList() }) : AiTransport {
         val searches = mutableListOf<Pair<String, String>>()
         val requests = mutableListOf<Triple<List<org.json.JSONObject>, org.json.JSONArray?, String>>()

@@ -10,20 +10,13 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
 
-/**
- * Writes a picture again as just part of itself, in a new file, keeping its kind: a JPEG stays a
- * JPEG, a PNG or WebP stays lossless, and an SVG keeps its drawing behind a narrower viewBox.
- */
 object ImageCropper {
 
-    /** A crop's longest side and pixel count at most; a bigger part is read at a power-of-two reduction. */
     private const val MAX_SIDE = 8192
     private const val MAX_PIXELS = 48_000_000L
 
-    /** The JPEG quality a cropped photo is saved at. */
     private const val JPEG_QUALITY = 95
 
-    /** The part [part] (whole pixels of its [w] by [h]) of the picture in [file], as a new file in [dir]; null when it failed. IO. */
     fun crop(file: File, w: Int, h: Int, part: Rect, dir: File): ImageData? = runCatching {
         if (part.w < 1.0 || part.h < 1.0) return@runCatching null
         if (ImageDecoder.isVector(file.path)) cropSvg(file, w, h, part, dir) else cropRaster(file, part, dir)
@@ -63,7 +56,6 @@ object ImageCropper {
         }
     }
 
-    /** For kinds the region decoder cannot read: the whole picture at [sample], then the part cut out of it. */
     private fun wholeThenCut(file: File, region: android.graphics.Rect, sample: Int): Bitmap? {
         val full = BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
         val l = (region.left / sample).coerceIn(0, full.width - 1)
@@ -73,7 +65,6 @@ object ImageCropper {
         return Bitmap.createBitmap(full, l, t, w, h).also { if (it !== full) full.recycle() }
     }
 
-    /** An SVG keeps all its drawing; its viewBox, and its width and height with it, close in on [part]. */
     private fun cropSvg(file: File, w: Int, h: Int, part: Rect, dir: File): ImageData? {
         val text = file.readText()
         val start = Regex("<svg[\\s>]").find(text)?.range?.first ?: return null
@@ -101,7 +92,6 @@ object ImageCropper {
         }
     }
 
-    /** [tag] with its [attr] length scaled by [k], its unit kept; left as it is when it has none or it is a percentage. */
     private fun scaled(tag: String, attr: String, k: Double): String {
         val m = Regex("(?<=\\s)$attr\\s*=\\s*([\"'])\\s*([0-9.+\\-eE]+)([a-z]*)\\s*\\1").find(tag) ?: return tag
         val v = m.groupValues[2].toDoubleOrNull() ?: return tag

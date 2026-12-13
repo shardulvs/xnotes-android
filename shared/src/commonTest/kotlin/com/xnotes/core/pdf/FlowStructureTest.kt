@@ -21,7 +21,6 @@ class FlowStructureTest {
     private fun para(text: String = "x", list: ListKind = ListKind.NONE, indent: Int = 0, heading: Int = 0, code: String? = null) =
         Paragraph(mutableListOf(Run(text)), list = list, indent = indent, codeLang = code, headingLevel = heading)
 
-    /** The subtree as nested type names, e.g. "L(LI(Lbl LBody))". */
     private fun shape(n: StructNode): String =
         if (n.kids.isEmpty()) n.type else n.type + n.kids.joinToString(" ", "(", ")") { shape(it) }
 
@@ -77,7 +76,6 @@ class FlowStructureTest {
     fun aTableIsAFullGridWithHeaderCellsScopedToColumns() {
         val table = FlowTable(FlowTable.even(2), style = TableStyle(headerRow = true))
         fun cell(text: String, start: Boolean = true) = Paragraph(mutableListOf(Run(text)), table = table, cellStart = start)
-        // Three cells in two columns: the second row has one cell missing.
         val t = tree(cell("a"), cell("b"), cell("b2", start = false), cell("c"), para())
         val tab = t.blocks[0]
         assertEquals("Table(TR(TH(P) TH(P P)) TR(TD(P) TD))", shape(tab))

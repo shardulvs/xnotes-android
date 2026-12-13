@@ -42,24 +42,6 @@ import kotlin.math.cos
 import kotlin.math.sin
 import com.xnotes.core.pal.BlendMode as PalBlend
 
-/**
- * A [Renderer] that writes **vector** PDF operators into a PdfBox content stream, so exported ink
- * and shapes stay as real paths and the imported PDF page underneath is never rasterized. One
- * instance draws the annotation layer of a single page; [PdfExporter] sets up the per-page mapping.
- *
- * Coordinates: the model paints in *content pixels* (top-left origin, y-down, page sized at the
- * document dpi). PDF user space is points (bottom-left origin, y-up), offset to the page's crop box.
- * Rather than push a flipped CTM — which would also mirror placed images and text — this maps every
- * point in software: `user = (ox + x·sx, oy + y·sy)` with `sx = +s, sy = −s, s = 72/dpi`. On a
- * source page turned by /Rotate that is an upright frame, which the stream's one `cm` ([turn])
- * takes into user space, so ink, text and images sit upright on the page as displayed.
- *
- * A layer is a PDF transparency group, so translucent ink and the highlighter's multiply stay vector.
- * Only neon, whose glow is a blur, is rasterized by the exporter and handed back via
- * [drawItemBitmap]; the glow methods here are inert, so they never silently flatten anything to a
- * crisp-but-wrong vector shape. When the export is tagged, every primitive first tells the page's
- * [PageTagger] what it is about to draw.
- */
 internal class PdfBoxRenderer(
     pageStream: PDPageContentStream,
     private val ctx: PdfExportContext,
@@ -72,12 +54,10 @@ internal class PdfBoxRenderer(
 
     private val doc: PDDocument get() = ctx.doc
 
-    /** Where drawing goes: the page's stream, or the group of the innermost open layer. */
     private var cs: PDPageContentStream = pageStream
 
     private val tagger: PageTagger? = ctx.tags?.page(page, pageStream)
 
-    /** Open layers; their content is tagged as a whole where the group is painted, never inside it. */
     private var layers = 0
 
     init {
@@ -95,13 +75,11 @@ internal class PdfBoxRenderer(
 
     private class Frame(val ox: Double, val oy: Double, val sx: Double, val sy: Double, val layer: Layer?)
 
-    /** An open layer: its group, the stream it is painted into, and the opacity and blend it is painted with. */
     private class Layer(val form: PDFormXObject, val outer: PDPageContentStream, val state: PDExtendedGraphicsState)
 
     private fun ux(x: Double): Float = (ox + x * sx).toFloat()
     private fun uy(y: Double): Float = (oy + y * sy).toFloat()
 
-    // --- transform stack ---
     override fun save() {
         stack.addLast(Frame(ox, oy, sx, sy, null))
         cs.saveGraphicsState()
@@ -129,11 +107,6 @@ internal class PdfBoxRenderer(
         PalBlend.SRC_OVER -> null
     })
 
-    /**
-     * Open a layer as an isolated transparency group, drawn into until the matching [restore] paints
-     * it at [alpha] with [blend]: the whole layer composites once, as on screen, so overlapping
-     * shapes inside it never compound.
-     */
     private fun saveLayer(bounds: Rect, alpha: Double, blend: BlendMode?) {
         tag()
         cs.saveGraphicsState()
@@ -149,7 +122,6 @@ internal class PdfBoxRenderer(
         layers++
     }
 
-    /** [rect] (content space) in the space this renderer writes in, before [turn]. */
     private fun userBox(rect: Rect): PDRectangle {
         val x0 = ux(rect.left)
         val x1 = ux(rect.right)
@@ -158,11 +130,6 @@ internal class PdfBoxRenderer(
         return PDRectangle(minOf(x0, x1), minOf(y0, y1), abs(x1 - x0), abs(y1 - y0))
     }
 
-    /**
-     * Run [paint] at [color]'s own opacity. PDF keeps opacity in the graphics state rather than
-     * the colour, so a translucent colour gets a state of its own, scoped by q/Q. Inside a layer
-     * the group carries the layer's opacity, so this one is the colour's alone.
-     */
     private inline fun translucent(color: Rgba, paint: () -> Unit) {
         if (color.a >= 255) return paint()
         cs.saveGraphicsState()
@@ -185,7 +152,6 @@ internal class PdfBoxRenderer(
         // Export draws unclipped: the PDF page already bounds its content and no vectorized item clips.
     }
 
-    /** Clip to what room left of an item it cut; scoped by the q/Q of the [save] round it. */
     override fun clipPolygon(points: List<Pt>) {
         if (points.size < 3) return
         polyPath(points, close = true)
@@ -196,7 +162,6 @@ internal class PdfBoxRenderer(
         // No meaningful "clear to transparent" on an append stream; unused by export.
     }
 
-    // --- fills ---
     override fun fillBackground(rect: Rect, color: Rgba) = fillRect(rect, color)
 
     override fun fillRect(rect: Rect, color: Rgba) {
@@ -240,7 +205,6 @@ internal class PdfBoxRenderer(
         }
     }
 
-    // --- outlines ---
     override fun strokeRect(rect: Rect, pen: Pen) {
         tag()
         translucent(pen.color) {
@@ -280,7 +244,6 @@ internal class PdfBoxRenderer(
         }
     }
 
-    // --- paths ---
     override fun fillPath(contours: List<VectorContour>, color: Rgba, rule: FillRule) {
         if (contours.isEmpty()) return
         tag()
@@ -301,7 +264,6 @@ internal class PdfBoxRenderer(
         }
     }
 
-    // --- raster ---
     override fun drawRaster(raster: RasterSurface, dest: Rect, src: Rect?) {
         val bmp = (raster as? AndroidRasterSurface)?.bitmap ?: return
         if (bmp.isRecycled) return
@@ -348,12 +310,6 @@ internal class PdfBoxRenderer(
         if (angle == 0.0) placeBitmap(bmp, dest) else placeTurnedBitmap(bmp, dest, angle)
     }
 
-    /**
-     * Place a bitmap turned [angle] radians clockwise about [dest]'s centre, as a placement matrix
-     * rather than a resampled bitmap, so the exported pixels are the source's own. The matrix maps
-     * the unit square: content space is y-down and user space is y-up, so the page sees the turn
-     * mirrored, which is the sign flip on the sine terms.
-     */
     private fun placeTurnedBitmap(bmp: Bitmap, dest: Rect, angle: Double) {
         if (bmp.isRecycled) return
         val img = LosslessFactory.createFromImage(doc, bmp)
@@ -372,18 +328,11 @@ internal class PdfBoxRenderer(
         cs.drawImage(img, matrix)
     }
 
-    /** Place a pre-rendered item bitmap (an effect item the exporter rasterized) at its content rect. */
     fun drawItemBitmap(bmp: Bitmap, dest: Rect) {
         tag()
         placeBitmap(bmp, dest)
     }
 
-    /**
-     * A text box, as real text: laid out by the same [AndroidText.layout] the screen draws it with,
-     * then written a word and a space at a time where that layout puts them. Asking the layout for
-     * each position, rather than summing advances, keeps tab stops and right-to-left lines where
-     * the screen has them.
-     */
     override fun drawText(text: String, rect: Rect, font: FontSpec, color: Rgba, flags: TextFlags) {
         if (text.isEmpty()) return
         val layout = AndroidText.layout(text, rect.w.toInt(), AndroidText.textPaint(font), flags)
@@ -436,7 +385,6 @@ internal class PdfBoxRenderer(
         tagger?.boxLink = -1
     }
 
-    /** True inside [drawTextTurned], whose text the page's upright annotations cannot follow. */
     private var turning = false
 
     // The turn goes into the stream as a cm about the rect's centre, so the text stays real text.
@@ -468,7 +416,6 @@ internal class PdfBoxRenderer(
         tagger?.end()
     }
 
-    /** Close the page's open marked content. Call once the page is painted, before its stream ends. */
     fun endPage() {
         tagger?.close()
     }
@@ -520,7 +467,6 @@ internal class PdfBoxRenderer(
         showRun(PdfText.Run(listOf(glyph), doubleArrayOf(0.0)), outer.left, baseline, sizePx, color)
     }
 
-    /** A closed ellipse at ([cx], [cy]) with radii [rx] (and [ry]) in whatever space [sb] is in. */
     private fun ellipseOps(sb: StringBuilder, rx: Double, cy: Double, ry: Double, cx: Double = rx) {
         val k = 0.5522847498307936
         fun p(x: Double, y: Double) {
@@ -553,16 +499,11 @@ internal class PdfBoxRenderer(
         tagger?.boxLink = -1
     }
 
-    /** Make [link]'s share of the flow open its address when clicked. */
     fun addFlowLink(link: PlacedLink) {
         val annot = linkAnnotation(link.rect, link.uri) ?: return
         tagger?.annotateFlow(annot.cosObject, link.para, link.link)
     }
 
-    /**
-     * Make [rect] (content space) open [uri] when clicked, drawing nothing: an address in the text
-     * looks exactly as it does on screen, and the link lies over it. Null for an empty [rect].
-     */
     private fun linkAnnotation(rect: Rect, uri: String): PDAnnotationLink? {
         if (rect.w <= 0.0 || rect.h <= 0.0) return null
         val link = PDAnnotationLink()
@@ -576,7 +517,6 @@ internal class PdfBoxRenderer(
         return link
     }
 
-    /** [rect] (content space) in the page's user space, where annotations are placed: [turn] doesn't reach them. */
     private fun userRect(rect: Rect): PDRectangle {
         if (turn == Affine.IDENTITY) return PDRectangle(ux(rect.left), uy(rect.bottom), (rect.w * abs(sx)).toFloat(), (rect.h * abs(sy)).toFloat())
         val box = Rect.bounding(listOf(Pt(ox + rect.left * sx, oy + rect.top * sy), Pt(ox + rect.right * sx, oy + rect.bottom * sy)).map(turn::apply))
@@ -592,11 +532,6 @@ internal class PdfBoxRenderer(
         showRun(run, x, baseline, font.pointSize * AndroidText.POINTS_TO_PX, color)
     }
 
-    /**
-     * Write [run] as one text object with its origin at ([x], [baseline]) in content space, in a
-     * font of [sizePx] content px. Glyphs of one run can live in several of the export's fonts, so
-     * the font is switched wherever the next glyph needs another; the pen carries across.
-     */
     private fun showRun(run: PdfText.Run, x: Double, baseline: Double, sizePx: Double, color: Rgba) = translucent(color) {
         val size = (sizePx * abs(sy)).toFloat()
         cs.beginText()
@@ -647,7 +582,6 @@ internal class PdfBoxRenderer(
         cs.drawImage(img, llx, lly, w, h)
     }
 
-    // --- helpers ---
     private fun setFill(c: Rgba) {
         cs.setNonStrokingColor(c.r / 255f, c.g / 255f, c.b / 255f)
     }
@@ -709,7 +643,6 @@ internal class PdfBoxRenderer(
     }
 
     companion object {
-        /** Long-edge cap (px) for an exported image XObject: keeps detail without ballooning the PDF. */
         private const val EXPORT_CAP_PX = 4096
 
         private const val HEX = "0123456789ABCDEF"

@@ -56,21 +56,13 @@ import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
 import kotlin.math.roundToInt
 
-/*
- * The pieces of a tool's menu, the one a second tap on an armed tool opens. They are the settings
- * panel's sheet, cards and controls at a menu's width, so the two read as one design.
- */
-
 internal val TOOL_MENU_WIDTH = 300.dp
 
-/** A card's rows start and end this far in. */
 private val ROW_START = 14.dp
 private val ROW_END = 10.dp
 
-/** One group of a card: a row, or a switch and the sliders it opens. */
 internal typealias MenuGroup = @Composable ColumnScope.() -> Unit
 
-/** A tool's menu: its [title], an optional [action] at the title's end, and the cards of [content]. */
 @Composable
 internal fun ToolMenu(
     title: String,
@@ -109,7 +101,6 @@ internal fun ToolMenu(
     }
 }
 
-/** A card of [groups], a hairline between each; nothing when there are none. */
 @Composable
 internal fun MenuCard(groups: List<MenuGroup>) {
     if (groups.isEmpty()) return
@@ -121,7 +112,6 @@ internal fun MenuCard(groups: List<MenuGroup>) {
     }
 }
 
-/** A switch across the card, the whole row its target. */
 @Composable
 internal fun MenuSwitch(label: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     val palette = LocalPalette.current
@@ -145,7 +135,6 @@ internal fun MenuSwitch(label: String, checked: Boolean, enabled: Boolean = true
     }
 }
 
-/** A [label] with its control at the row's end. */
 @Composable
 internal fun MenuRow(label: String, content: @Composable RowScope.() -> Unit) {
     Row(
@@ -164,10 +153,6 @@ internal fun MenuRow(label: String, content: @Composable RowScope.() -> Unit) {
     }
 }
 
-/**
- * A slider under its [label] and value. One a switch opens is its [child] and sits close under it.
- * It lands on whole numbers unless given another [step], so the value shown is the value given.
- */
 @Composable
 internal fun MenuSlider(
     label: String,
@@ -195,10 +180,6 @@ internal fun MenuSlider(
     }
 }
 
-/**
- * A slider whose [shown] value reads dim while it follows a default ([own] false); with its own
- * value it takes the accent and, given [onReset], a way back to the default.
- */
 @Composable
 internal fun ParamSlider(
     label: String,
@@ -253,10 +234,6 @@ internal fun ParamSlider(
     }
 }
 
-/**
- * A colour on a card: [label], and Default beside the colour. Its picker offers the [role]'s
- * circles first, and the colour last picked joins the front of them.
- */
 @Composable
 internal fun ColourRow(label: String, value: Rgba?, suggested: Rgba, store: SwatchStore, role: SwatchRole, onChange: (Rgba?) -> Unit) {
     MenuRow(label) {
@@ -278,13 +255,11 @@ internal fun ColourRow(label: String, value: Rgba?, suggested: Rgba, store: Swat
     }
 }
 
-/** A segmented choice across the top of a card. */
 @Composable
 internal fun MenuSegmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     Box(Modifier.padding(start = Space.s12, top = Space.s12, end = Space.s12)) { PanelSegmented(options, selected, onSelect) }
 }
 
-/** A segmented choice of [icons], each named by its tip. */
 @Composable
 internal fun IconSegmented(icons: List<ImageVector>, labels: List<String>, selected: Int, height: Dp = 36.dp, onSelect: (Int) -> Unit) {
     val palette = LocalPalette.current
@@ -301,7 +276,6 @@ internal fun IconSegmented(icons: List<ImageVector>, labels: List<String>, selec
     }
 }
 
-/** Minus, the [value], plus: a number stepped one at a time. */
 @Composable
 internal fun MenuStepper(
     value: String,
@@ -349,7 +323,6 @@ private fun StepperEnd(icon: ImageVector, label: String, enabled: Boolean, onCli
     }
 }
 
-/** An icon tile of a single-choice grid, such as the shapes; the chosen one is filled. */
 @Composable
 internal fun MenuTile(icon: ImageVector, label: String, selected: Boolean, size: Dp, onClick: () -> Unit) {
     val palette = LocalPalette.current
@@ -372,7 +345,6 @@ internal fun MenuTile(icon: ImageVector, label: String, selected: Boolean, size:
     }
 }
 
-/** A button on the sheet under the cards, such as the tape's Reveal all. */
 @Composable
 internal fun MenuAction(label: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val palette = LocalPalette.current

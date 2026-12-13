@@ -7,7 +7,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** A page layer is cached in bands; these pin how a footprint is cut into them. */
 class BandGridTest {
 
     private fun grid(h: Double = 1000.0, res: Double = 2.0, sideways: Boolean = false, gutter: Int = 8) =
@@ -65,7 +64,7 @@ class BandGridTest {
 
     @Test fun aRectJustPastASeamStillMeetsTheBandWhoseGutterHoldsIt() {
         val g = grid()
-        val below = Rect(0.0, g.shown(1).top + 1.0, 10.0, 2.0) // 2 to 6 rows into band 1
+        val below = Rect(0.0, g.shown(1).top + 1.0, 10.0, 2.0)
         assertEquals(1..1, g.meeting(below))
         assertEquals("band 0 holds those rows in its gutter", 0..1, g.meeting(below, held = true))
         val deep = Rect(0.0, g.shown(1).top + 20.0, 10.0, 2.0)

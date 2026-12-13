@@ -1,6 +1,5 @@
 package android.util
 
-/** PdfBox logs through this, and the stub in android.jar throws, so the JVM tests bring their own. */
 object Log {
     @JvmStatic fun v(tag: String?, msg: String?): Int = 0
     @JvmStatic fun v(tag: String?, msg: String?, tr: Throwable?): Int = 0

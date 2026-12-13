@@ -21,7 +21,6 @@ class ConnectorRouterTest {
 
     private fun port(box: Rect, at: Pt, way: Pt) = ConnectorRouter.Port(at, listOf(way), box)
 
-    /** Every segment runs along a page axis, from the start port to the end port. */
     private fun assertSquare(route: List<Pt>, from: Pt, to: Pt) {
         assertEquals(from, route.first())
         assertEquals(to, route.last())
@@ -32,7 +31,6 @@ class ConnectorRouterTest {
         }
     }
 
-    /** True when some segment of [route] runs through [r]'s inside. */
     private fun crosses(route: List<Pt>, r: Rect): Boolean {
         for (i in 1 until route.size) {
             val a = route[i - 1]
@@ -79,7 +77,6 @@ class ConnectorRouterTest {
         assertSquare(route, Pt(0.0, 30.0), Pt(400.0, 30.0))
         assertFalse(crosses(route, a))
         assertFalse(crosses(route, b))
-        // It leaves against its start's way out and arrives from beyond the end's.
         assertTrue(route[1].x < 0.0)
         assertTrue(route[route.size - 2].x > 400.0)
     }
@@ -89,7 +86,6 @@ class ConnectorRouterTest {
         val b = Rect(100.0, 300.0, 100.0, 60.0)
         val from = ConnectorRouter.Port(Pt(100.0, 60.0), listOf(right, down), a)
         val route = ConnectorRouter.route(from, port(b, Pt(150.0, 300.0), up), emptyList(), margin)
-        // Out along the bottom edge's line and straight down is one bend; out downward is two.
         assertEquals(listOf(Pt(100.0, 60.0), Pt(150.0, 60.0), Pt(150.0, 300.0)), route)
     }
 

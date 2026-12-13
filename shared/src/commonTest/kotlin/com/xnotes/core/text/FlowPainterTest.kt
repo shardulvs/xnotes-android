@@ -26,7 +26,6 @@ class FlowPainterTest {
         return r
     }
 
-    /** The recorded (x, baseline) of the drawTextRun op for [text], parsed tolerance-friendly. */
     private fun runAt(ops: List<String>, text: String): Pair<Double, Double> {
         val op = ops.first { it.startsWith("drawTextRun:$text@") }
         val (x, y) = op.substringAfter('@').split(',')
@@ -77,7 +76,6 @@ class FlowPainterTest {
             paragraphs.add(Paragraph(mutableListOf(Run("c")), codeLang = "python"))
         }
         val ops = paint(frameOf(flow)).ops
-        // One rect for the two-line block, one for the separate single-line block.
         assertEquals(2, ops.count { it == "fillRect" })
     }
 
@@ -108,7 +106,6 @@ class FlowPainterTest {
         assertTrue(ops2.contains("fillRect"))
     }
 
-    /** Records the colour each text run and bullet is painted in. */
     private class Inks(val inner: FakeRenderer = FakeRenderer()) : Renderer by inner {
         val texts = mutableMapOf<String, Rgba>()
         var bullet: Rgba? = null
@@ -162,7 +159,6 @@ class FlowPainterTest {
         assertFalse(ops.any { it.startsWith("drawTextRun:two@") })
     }
 
-    /** A backend that writes real text, recording like [FakeRenderer] and noting each text mark. */
     private class TextWriter(val inner: FakeRenderer = FakeRenderer()) : Renderer by inner {
         override val writesText: Boolean get() = true
 
@@ -217,14 +213,12 @@ class FlowPainterTest {
             ),
             ops,
         )
-        // FakeTextMeasurer: 7.2 px a character, so each piece starts at its own character's x.
         assertEquals(4 * 7.2, runAt(r.inner.ops, "a.io").first, 1e-9)
         assertEquals(8 * 7.2, runAt(r.inner.ops, ").").first, 1e-9)
     }
 
     @Test
     fun aLineWrappedAtASpaceEndsInIt() {
-        // 16 characters fit a line, so the paragraph wraps at the space after its first word.
         val flow = TextFlow().apply { paragraphs.add(Paragraph(mutableListOf(Run("abcdefghijklm nopq")))) }
         flow.margins = FlowMargins(0.0, 0.0, 0.0, 0.0)
         val frame = layout.layout(flow, listOf(PageBox(16 * 7.2, 100.0)), 150)

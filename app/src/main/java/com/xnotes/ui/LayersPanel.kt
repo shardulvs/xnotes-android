@@ -75,11 +75,6 @@ fun LayersSidebar(editor: InfiniteEditor) {
     }
 }
 
-/**
- * Docked, nonmodal layer stack. Dragging previews a destination; only dropping edits the model.
- * [edit] is for changes that leave every layer's contents alone (visibility, lock, name, order, a new
- * empty layer); [delete] and [moveSelection] move objects and go through the content path themselves.
- */
 @Composable
 private fun LayersPanel(
     layers: DrawingLayers,

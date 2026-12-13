@@ -8,11 +8,6 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
-/**
- * OpenCode-style layered AI config file: full settings JSON export (keys redacted by default),
- * Merge & Replace import preserving local keys and provider IDs, per-provider and per-model
- * thinking-level request field overrides, and strict validation.
- */
 class AiConfigFileTest {
     private val user = listOf(AiMessage("user", "问题"))
 
@@ -104,7 +99,6 @@ class AiConfigFileTest {
             parsed.providerOf("relay-1")!!.modelOverrides["claude-opus-5-5"]!!.thinkingLevels!!.keys,
         )
         assertEquals(emptyMap<String, String>(), parsed.providerOf("relay-1")!!.modelOverrides["plain-model"]!!.thinkingLevels)
-        // Explicit empty searchKey clears it rather than keeping the old one.
         val clearedSearch = JSONObject(redacted).put("searchKey", "").toString()
         val afterClear = AiConfigFile.parseAndApply(clearedSearch, existing, "Default", AiConfigFile.ImportMode.REPLACE)
         assertEquals("", afterClear.searchKey)
@@ -141,21 +135,18 @@ class AiConfigFileTest {
         assertTrue(added.id.isNotBlank())
         assertEquals("Second Provider", added.name)
         assertEquals("sk-openai-new-999999", added.key)
-        // Unmentioned top-level fields stay from existing in MERGE mode.
         assertEquals(8192, merged.maxTokens)
         assertEquals("sk-search-secret-987654", merged.searchKey)
     }
 
     @Test fun layeredThinkingLevelsAndTokenFieldApplyInPrecedenceOrder() {
         val cfg = baseConfig()
-        // 1. Model override wins over provider levels and default tokenField.
         val gptBody = AiProtocol.request(cfg.route("relay-1", "gpt-6.2-astra").copy(effort = "xhigh"), user)
         assertTrue(gptBody.has("max_completion_tokens"))
         assertFalse(gptBody.has("max_tokens"))
         assertEquals("xhigh", gptBody.getString("reasoning_effort"))
         assertEquals(listOf("", "medium", "xhigh"), cfg.availableEfforts("relay-1", "gpt-6.2-astra"))
 
-        // 2. Claude custom level name ("budget-16k") merges nested JSON object; default tokenField remains max_tokens.
         val claudeBody = AiProtocol.request(cfg.route("relay-1", "claude-opus-5-5").copy(effort = "budget-16k"), user)
         assertTrue(claudeBody.has("max_tokens"))
         assertFalse(claudeBody.has("max_completion_tokens"))
@@ -163,20 +154,17 @@ class AiConfigFileTest {
         assertEquals(16000, claudeBody.getJSONObject("thinking").getInt("budget_tokens"))
         assertEquals(listOf("", "off", "budget-16k"), cfg.availableEfforts("relay-1", "claude-opus-5-5"))
 
-        // 3. Model with empty thinkingLevels map exposes only "" (default) and sends no thinking field even if effort was set.
         assertEquals(listOf(""), cfg.availableEfforts("relay-1", "plain-model"))
         val plainBody = AiProtocol.request(cfg.route("relay-1", "plain-model").copy(effort = "high"), user)
         assertFalse(plainBody.has("reasoning_effort"))
         assertFalse(plainBody.has("thinking"))
 
-        // 4. Model without override inherits provider-level thinkingLevels.
         val inheritedCfg = cfg.copy(
             providers = listOf(relayProvider.copy(models = relayProvider.models + "other-model")),
         )
         assertEquals(listOf("", "low", "high", "xhigh"), inheritedCfg.availableEfforts("relay-1", "other-model"))
         val otherBody = AiProtocol.request(inheritedCfg.route("relay-1", "other-model").copy(effort = "low"), user)
         assertEquals("low", otherBody.getString("reasoning_effort"))
-        // Effort not in provider's custom map sends nothing.
         val offBody = AiProtocol.request(inheritedCfg.route("relay-1", "other-model").copy(effort = AiThinking.OFF), user)
         assertFalse(offBody.has("reasoning_effort"))
     }
@@ -188,7 +176,6 @@ class AiConfigFileTest {
         val p = decoded.providerOf("relay-1")!!
         assertEquals(relayProvider.thinkingLevels, p.thinkingLevels)
         assertEquals(relayProvider.modelOverrides, p.modelOverrides)
-        // A provider with null thinkingLevels stays null (not turned into emptyMap).
         val bare = AiConfig(
             providers = listOf(AiProvider("p1", "Bare", "https://api.openai.com/v1", "sk-12345678", listOf("gpt-6.2"))),
             provider = "p1",
@@ -206,22 +193,18 @@ class AiConfigFileTest {
         assertThrows(IllegalArgumentException::class.java) {
             AiConfigFile.parseAndApply("""{"version": 99, "providers": []}""", existing, "Default")
         }
-        // Reserved protocol keys inside a custom thinking payload must be refused.
         for (reserved in listOf("model", "messages", "stream", "tools", "tool_choice")) {
             assertThrows("reserved key $reserved must be rejected", IllegalArgumentException::class.java) {
                 AiThinking.validatePayload("high", """{"$reserved": "evil"}""")
             }
         }
-        // Non-object payload (array or primitive) must be rejected.
         assertThrows(IllegalArgumentException::class.java) {
             AiThinking.validatePayload("high", """["high"]""")
         }
-        // Invalid tokenField must be rejected by validateProvider.
         val badToken = relayProvider.copy(modelOverrides = mapOf("gpt-6.2-astra" to AiModelOverride(tokenField = "max_out")))
         assertThrows(IllegalArgumentException::class.java) {
             AiConfigStore.validateProvider(badToken)
         }
-        // Too many custom thinking levels must be rejected.
         val tooMany = (0..AiThinking.MAX_CUSTOM_LEVELS).associate { "lvl$it" to """{"reasoning_effort":"high"}""" }
         assertThrows(IllegalArgumentException::class.java) {
             AiConfigStore.validateProvider(relayProvider.copy(thinkingLevels = tooMany))
@@ -230,7 +213,6 @@ class AiConfigFileTest {
 
     @Test fun crossHostImportWithRedactedKeyDoesNotLeakSavedKeyWhileSameHostPathChangePreservesIt() {
         val existing = baseConfig()
-        // Same provider id, different host, redacted key -> must NOT copy relay-1's key to the new host.
         val crossHost = """
             {
               "version": 1,
@@ -252,7 +234,6 @@ class AiConfigFileTest {
             AiConfigFile.parseAndApply(crossHost, existing, "Default", AiConfigFile.ImportMode.REPLACE)
         }
 
-        // Same host with an updated path preserves the existing key.
         val sameHostPathChange = """
             {
               "version": 1,
@@ -292,13 +273,11 @@ class AiConfigFileTest {
         val exported = AiConfigFile.exportJson(bare, includeKeys = false, includeEffectiveThinking = true)
         assertTrue("exported JSON should display expanded levels", JSONObject(exported).getJSONArray("providers").getJSONObject(0).has("thinkingLevels"))
 
-        // Edit only maxTokens and re-apply: provider should still keep thinkingLevels == null so future format switches propagate.
         val editedTokens = JSONObject(exported).put("maxTokens", 8192).toString(2)
         val reapplied = AiConfigFile.parseAndApply(editedTokens, bare, "Default", AiConfigFile.ImportMode.REPLACE)
         assertEquals(8192, reapplied.maxTokens)
         assertNull("untouched expanded default thinkingLevels must stay null", reapplied.providerOf("p1")!!.thinkingLevels)
 
-        // Modifying a level inside thinkingLevels DOES materialize explicit thinkingLevels.
         val editedLevels = JSONObject(exported).apply {
             getJSONArray("providers").getJSONObject(0).getJSONObject("thinkingLevels")
                 .put("custom", JSONObject("""{"reasoning_effort":"high"}"""))
@@ -314,7 +293,6 @@ class AiConfigFileTest {
 
         val existing = baseConfig()
         val rendered = AiConfigFile.exportJson(existing, includeKeys = false, includeEffectiveThinking = true)
-        // User edits maxTokens in the JSON text without saving yet, then merges another provider file.
         val unsavedJson = JSONObject(rendered).put("maxTokens", 16000).toString(2)
         val incoming = """
             {
@@ -333,7 +311,6 @@ class AiConfigFileTest {
         assertEquals("unsaved maxTokens edit must survive merge import", 16000, merged.maxTokens)
         assertEquals(2, merged.providers.size)
 
-        // Invalid unsaved JSON must abort merge import rather than silently discarding user edits.
         assertThrows(IllegalArgumentException::class.java) {
             applyAiConfigImport(incoming, "{broken", rendered, existing, "Default", AiConfigFile.ImportMode.MERGE)
         }
@@ -349,12 +326,10 @@ class AiConfigFileTest {
         assertTrue(dupRename.isFailure)
         assertEquals("dup", dupRename.exceptionOrNull()!!.message)
 
-        // Updating an existing level under its own name succeeds.
         val selfEdit = validateThinkingLevelEntry("low", """{"reasoning_effort":"minimal"}""", existingKeys, editingKey = "low", duplicateError = "dup")
         assertTrue(selfEdit.isSuccess)
         assertEquals("low", selfEdit.getOrThrow().first)
 
-        // Renaming to a fresh name succeeds.
         val freshRename = validateThinkingLevelEntry("ultra", """{"reasoning_effort":"xhigh"}""", existingKeys, editingKey = "low", duplicateError = "dup")
         assertTrue(freshRename.isSuccess)
         assertEquals("ultra", freshRename.getOrThrow().first)

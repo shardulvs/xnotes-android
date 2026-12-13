@@ -30,7 +30,6 @@ internal sealed interface SplitRecentWrite {
     data object Failed:SplitRecentWrite
 }
 
-/** Shared ordering for repeatable recent arrangements; no cold-presentation or source authority. */
 internal class SplitRecentWriter private constructor(private val filesDir:File,private val fileOps:FileOps) {
     internal class Ticket internal constructor(internal val issuer:SplitRecentWriter,internal val epoch:Long,internal val explicit:Boolean) {
         internal val submitted=AtomicBoolean(false)
@@ -66,7 +65,6 @@ internal class SplitRecentWriter private constructor(private val filesDir:File,p
         } finally {initialResult.complete(Unit)}
     }}
 
-    /** Registration never performs IO or invokes a caller callback under its short memory lock. */
     fun reserve(explicit:Boolean=false):Ticket=synchronized(registration) {Ticket(this,++epoch,explicit)}
 
     fun submit(ticket:Ticket,request:SplitOpenRequest.Native):Deferred<SplitRecentWrite> {
@@ -89,7 +87,6 @@ internal class SplitRecentWriter private constructor(private val filesDir:File,p
         return result
     }
 
-    /** Wait only for the prefix already accepted at this call; future reservations are unrelated. */
     suspend fun awaitAccepted() {
         val accepted=synchronized(registration) {tail}
         accepted?.join()

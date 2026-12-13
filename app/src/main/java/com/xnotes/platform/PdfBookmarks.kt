@@ -19,26 +19,15 @@ import com.xnotes.core.pdf.Outline
 import com.xnotes.core.pdf.OutlineNode
 import kotlin.math.roundToInt
 
-/**
- * An export's bookmarks: the source PDF's own, and one per heading of the flow, nested by level
- * and opening at the heading itself. When the file has any, it opens with the bookmarks showing.
- */
 internal object PdfBookmarks {
 
-    /**
-     * Where [heading]'s bookmark opens: its [page] in the export, [left] (null keeps the view's)
-     * and [top] there in points, and its tagged [element].
-     */
     class Anchor(val heading: Heading, val page: PDPage, val left: Float?, val top: Float, val element: COSDictionary?)
 
-    /** A source bookmark copied for the export, and whether it showed its children. */
     class Entry(val item: PDOutlineItem, val open: Boolean)
 
-    /** Walking a damaged outline stops after this many bookmarks, or this deep. */
     private const val MAX_ENTRIES = 2000
     private const val MAX_DEPTH = 32
 
-    /** Add [sources] and then [anchors] to the end of [doc]'s outline. */
     fun write(doc: PDDocument, sources: List<OutlineNode<Entry>>, anchors: List<Anchor>) {
         val catalog = doc.documentCatalog
         val outline = runCatching { catalog.documentOutline }.getOrNull() ?: PDDocumentOutline()
@@ -72,11 +61,6 @@ internal object PdfBookmarks {
         return item
     }
 
-    /**
-     * [src]'s own bookmarks for an export rebuilt from its pages, each pointed at the export page
-     * showing its page ([pageAt] of a source page index; null when the export left that page out).
-     * A bookmark whose page was left out goes, and its children move up into its place.
-     */
     fun remapped(src: PDDocument, pageAt: (Int) -> PDPage?): List<OutlineNode<Entry>> {
         val root = runCatching { src.documentCatalog.documentOutline }.getOrNull() ?: return emptyList()
         var seen = 0
@@ -93,7 +77,6 @@ internal object PdfBookmarks {
         return Outline.remap(items) { copy(src, it, pageAt) }
     }
 
-    /** [item] for the export, or null when its page is not in it. */
     private fun copy(src: PDDocument, item: PDOutlineItem, pageAt: (Int) -> PDPage?): Entry? {
         val out = PDOutlineItem()
         out.title = item.title.orEmpty()

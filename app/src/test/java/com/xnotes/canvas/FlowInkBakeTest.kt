@@ -19,11 +19,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Locks the baked-flow contract: the flow paints onto the ink layer before the
- * items (text under ink), a lifted flow leaves the screen caches, and region
- * repairs repaint the flow beneath surviving ink.
- */
 class FlowInkBakeTest {
 
     private class RecordingSurface(override val width: Int, override val height: Int) : RasterSurface {

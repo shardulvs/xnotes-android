@@ -94,7 +94,6 @@ import kotlinx.coroutines.delay
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/** One-tap filename templates offered beside the free-text field. */
 private val NAME_TEMPLATE_PRESETS = listOf(
     NameTemplate.DEFAULT,
     "note_YYYY-MM-DD",
@@ -113,11 +112,6 @@ private val tapGestureOptions = listOf(
     "debug" to R.string.show_debug_menu,
 )
 
-/**
- * Preferences as a backstage pane (spec 10 §8). Edits apply live — each change is
- * pushed straight to the [Editor] (and persisted), so theme/page tweaks are seen
- * immediately, including in the surrounding backstage.
- */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PreferencesPane(
@@ -776,7 +770,6 @@ internal fun ColorDot(color: Color, selected: Boolean, enabled: Boolean = true, 
     )
 }
 
-/** A spectrum wheel signals that this dot opens the full picker. */
 private val spectrumBrush = Brush.sweepGradient(
     listOf(
         Color(0xFFFF0000), Color(0xFFFFFF00), Color(0xFF00FF00),
@@ -784,11 +777,6 @@ private val spectrumBrush = Brush.sweepGradient(
     ),
 )
 
-/**
- * A spectrum dot that opens [grid], a popup of colour swatches — shared by the accent and
- * page-colour rows. Until a colour outside the row's presets is chosen the dot shows the
- * spectrum wheel; once one is, it fills with that colour and reads as selected.
- */
 @Composable
 internal fun ColorPickerDot(
     current: Rgba?,
@@ -820,11 +808,6 @@ internal fun ColorPickerDot(
     }
 }
 
-/**
- * "None, or a colour" as one control: [noneLabel] (Off, Default, Auto) beside the colour, each a
- * tap away. A tap on the colour while it is chosen opens [picker]. While none is chosen the colour
- * side shows the one last used here, else [suggested], and a tap brings that back.
- */
 @Composable
 internal fun ColorOrNone(
     noneLabel: String,
@@ -897,17 +880,11 @@ internal fun ColorOrNone(
     }
 }
 
-/** Where each [SwatchRole]'s circles are kept: the settings file, shared by every row of that role. */
 interface SwatchStore {
     fun swatches(role: SwatchRole): List<Rgba>
     fun setSwatch(role: SwatchRole, index: Int, color: Rgba)
 }
 
-/**
- * A role's five colour circles. A tap applies one; a tap on the one already [selected] opens the
- * picker and recolours that circle, as the toolbar's pen swatches do. Emits the circles straight
- * into the caller's row, so a Default chip can sit before them.
- */
 @Composable
 internal fun SwatchCircles(store: SwatchStore, role: SwatchRole, selected: Rgba?, onPick: (Rgba) -> Unit) {
     var swatches by remember(role) { mutableStateOf(store.swatches(role)) }
@@ -924,13 +901,6 @@ internal fun SwatchCircles(store: SwatchStore, role: SwatchRole, selected: Rgba?
     }
 }
 
-/** One tappable colour cell in a picker grid. */
-/**
- * The colour-code picker shown inside a note/folder's overflow menu: a None row to clear the colour,
- * then the picker's full matrix (pale tints through near-black plus the greyscale row). [onPick] is
- * called with null for None. Rendered directly inside the menu's own dropdown column, under a row
- * leading back to the menu's own rows when it has them ([onBack]).
- */
 @Composable
 internal fun ColorCodeMenuContent(onBack: (() -> Unit)? = null, onPick: (Rgba?) -> Unit) {
     val palette = LocalPalette.current
@@ -943,11 +913,6 @@ internal fun ColorCodeMenuContent(onBack: (() -> Unit)? = null, onPick: (Rgba?) 
     Box(Modifier.padding(start = Space.s12, end = Space.s12, top = Space.s4, bottom = Space.s4)) { FullSwatchGrid { onPick(it) } }
 }
 
-/**
- * Page/pattern colour picker: the shared [ColorPickerPopup] (Swatches + Spectrum tabs, full
- * 13×13 range from pale tint to near-black plus a greyscale row, and HEX/RGB fields), so paper-like
- * and muted page backgrounds are reachable, not just the saturated ones. It keeps no recents list.
- */
 @Composable
 internal fun PageColorGridPopup(initial: Rgba?, onDismiss: () -> Unit, onPick: (Rgba) -> Unit) {
     ColorPickerPopup(initial = initial, recents = emptyList(), onDismiss = onDismiss, onPick = onPick)
@@ -962,10 +927,6 @@ private fun CheckRow(label: String, checked: Boolean, onChange: (Boolean) -> Uni
     }
 }
 
-/**
- * One side of a custom page, in millimetres. The field keeps whatever is typed so a number can be
- * cleared and retyped; only a value that parses inside the settable range reaches the preference.
- */
 @Composable
 private fun MillimetreField(label: String, value: Double, onChange: (Double) -> Unit) {
     var text by remember { mutableStateOf(formatMm(value)) }

@@ -1,10 +1,5 @@
 package com.xnotes.core.fill
 
-/**
- * The outlines of a set of cells, traced along the cells' own edges, and those outlines rid of
- * their stair steps. An area's outer edge runs clockwise on screen and a hole's the other way, so a
- * parity fill draws either. Where two cells meet only at a corner, the trace keeps them apart.
- */
 internal object CellContours {
 
     private const val RIGHT = 0
@@ -12,7 +7,6 @@ internal object CellContours {
     private const val LEFT = 2
     private const val UP = 3
 
-    /** Every closed outline of the cells set in [inside] ([w] x [h]): corner coordinates x, y at each turn. */
     fun trace(inside: ByteArray, w: Int, h: Int): List<IntArray> {
         val cw = w + 1
         val edges = ByteArray(cw * (h + 1))
@@ -62,7 +56,6 @@ internal object CellContours {
         return rings
     }
 
-    /** [ring] (x, y pairs, closed) with every point within [tolerance] of its neighbours' chord dropped. */
     fun simplify(ring: IntArray, tolerance: Double): DoubleArray {
         val n = ring.size / 2
         if (n < 4) return DoubleArray(ring.size) { ring[it].toDouble() }
@@ -92,7 +85,6 @@ internal object CellContours {
         return out
     }
 
-    /** Douglas-Peucker between points [from] and [to] (exclusive span, [to] == [n] meaning point 0 again). */
     private fun reduce(ring: IntArray, n: Int, from: Int, to: Int, tolerance: Double, keep: BooleanArray) {
         val stack = ArrayDeque<Long>()
         stack.addLast(from.toLong() shl 32 or to.toLong())

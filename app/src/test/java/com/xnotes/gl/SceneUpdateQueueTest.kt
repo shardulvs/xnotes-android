@@ -131,7 +131,6 @@ class SceneUpdateQueueTest {
                             throw error
                         }
                     } catch (_: IllegalArgumentException) {
-                        // Recovery inside the block cannot turn this into a complete scene update.
                     }
                 }
                 queue.post("after")

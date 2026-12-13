@@ -10,7 +10,6 @@ import kotlin.random.Random
 
 class SearchTextTest {
 
-    /** The source text of each match of [query] in [source], traced back through the map. */
     private fun found(source: String, query: String, matchCase: Boolean = false, wholeWords: Boolean = false): List<String> {
         val t = SearchText.of(source)
         val m = t.find(SearchQuery(query, matchCase, wholeWords))

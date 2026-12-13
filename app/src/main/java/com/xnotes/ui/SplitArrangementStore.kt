@@ -13,8 +13,6 @@ internal sealed interface SplitArrangementRead {
     data class Ready(val request:SplitOpenRequest):SplitArrangementRead
 }
 
-
-/** Only private arrangement JSON is accessed here. Source references are never opened. */
 internal class SplitArrangementStore(private val filesDir:File) {
 
     fun readManaged(uri:String):SplitArrangementRead = try {
@@ -43,7 +41,6 @@ internal class SplitArrangementStore(private val filesDir:File) {
     }
 }
 
-/** These paths grant access only to app-private arrangement JSON, never to its source URIs. */
 internal object SplitArrangementPaths {
     fun root(filesDir:File)=filesDir.canonicalFile.also {require(it.isDirectory)}
     fun directory(filesDir:File,create:Boolean):File {

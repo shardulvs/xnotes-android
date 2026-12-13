@@ -4,15 +4,8 @@ import java.net.URI
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** [images] are base64 PNG screenshots, in the order they were taken. */
 data class AiMessage(val role: String, val text: String, val images: List<String> = emptyList(), val searchContext: String = "", val pdf: AiPdf? = null)
 
-/**
- * Thinking depth. Providers disagree on the field, so [format] picks it: OpenAI-style
- * `reasoning_effort`, OpenRouter `reasoning`, DeepSeek `thinking.type` (on/off only) or
- * DashScope/Qwen `enable_thinking` (on/off only). [AUTO] chooses by the provider host.
- * An empty level sends nothing and leaves the provider's own default.
- */
 object AiThinking {
     const val AUTO = "auto"
     const val OPENAI = "openai"
@@ -24,7 +17,6 @@ object AiThinking {
     const val ON = "on"
     private val gradedLevels = listOf(OFF, "minimal", "low", "medium", "high", "xhigh")
     private val toggleLevels = listOf(OFF, ON)
-    /** Built-in choices for graded formats, including the provider default. */
     val LEVELS = listOf("") + gradedLevels
     const val MAX_CUSTOM_LEVELS = 20
     val RESERVED_REQUEST_KEYS = setOf("model", "messages", "stream", "tools", "tool_choice")
@@ -85,7 +77,6 @@ object AiThinking {
         }
     }
 
-    /** The request field [apply] writes for [format] at [url]. */
     fun field(format: String, url: String): String = when (resolve(format, url)) {
         DEEPSEEK -> "thinking"
         QWEN -> "enable_thinking"
@@ -132,7 +123,6 @@ object AiThinking {
         return rejected?.groupValues?.get(1) == (if (effort == OFF) "none" else effort)
     }
 
-    /** Endpoint, model and level found this session to be refused; their requests go without the field. */
     private val refusing = java.util.concurrent.ConcurrentHashMap.newKeySet<List<String>>()
 
     private fun key(config: AiConfig): List<String>? {
@@ -169,32 +159,20 @@ object AiProtocol {
     const val DEFAULT_MAX_TOKENS = 4096
     const val MIN_MAX_TOKENS = 256
     const val MAX_MAX_TOKENS = 131072
-    /**
-     * Characters of answer, reasoning and tool arguments one reply may carry: a token is at most a
-     * few characters, so this follows the user's output length instead of a fixed cap.
-     */
     fun replyBudget(maxTokens: Int): Int = maxTokens.coerceIn(MIN_MAX_TOKENS, MAX_MAX_TOKENS) * 8
-    /**
-     * Raw stream characters one reply may take. Every chunk repeats its JSON envelope (id, model,
-     * choices…), often for a single token, so this must sit far above [replyBudget].
-     */
     fun streamBudget(maxTokens: Int): Long = maxOf(4L * 1024 * 1024, maxTokens.coerceIn(MIN_MAX_TOKENS, MAX_MAX_TOKENS) * 512L)
     const val MAX_INSTRUCTIONS = 4000
     const val MAX_MODELS = 200
-    /** Screenshots one question may carry; more are refused with a notice, never dropped. */
     const val MAX_IMAGES = 6
 
-    /** GET /models beside /chat/completions, under the same validated base URL. */
     fun modelsEndpoint(raw: String): String = base(raw) + "/models"
 
-    /** Model IDs from an OpenAI-style `{"data":[{"id":…}]}` list, deduplicated and sorted. */
     fun models(json: String): List<String> {
         val data = JSONObject(json).optJSONArray("data") ?: throw IllegalStateException(AiText.t(AiMsg.MODELS_INVALID_REPLY))
         return (0 until data.length()).mapNotNull { (data.optJSONObject(it)?.opt("id") as? String)?.trim()?.takeIf { id -> id.isNotEmpty() && id.length <= 200 } }
             .distinct().sortedBy { it.lowercase() }.take(2000)
     }
 
-    /** The validated base URL, without a pasted `/chat/completions` or `/responses` endpoint. */
     fun base(raw: String): String {
         val uri = try { URI(raw.trim()) } catch (_: java.net.URISyntaxException) {
             throw IllegalArgumentException(AiText.t(AiMsg.ENDPOINT_INVALID))
@@ -205,14 +183,9 @@ object AiProtocol {
 
     fun endpoint(raw: String): String = base(raw) + "/chat/completions"
 
-    /** Where [config]'s answers are requested, in the API its provider speaks. */
     fun endpoint(config: AiConfig): String = base(config.url) + if (config.api() == AiApi.RESPONSES) "/responses" else "/chat/completions"
     fun request(model: String, messages: List<AiMessage>): JSONObject = request(AiConfig(model = model), messages)
 
-    /**
-     * [tail] holds this answer's tool rounds (assistant tool calls and tool results) after [messages];
-     * [tools] offers native tool calls with [toolChoice], "none" forcing an answer from what was gathered.
-     */
     fun request(config: AiConfig, messages: List<AiMessage>, tail: List<JSONObject> = emptyList(), tools: JSONArray? = null, toolChoice: String = "auto"): JSONObject =
         request(config, messages, tail, tools, toolChoice, AiThinking.resolvePayload(config))
 
@@ -255,17 +228,11 @@ object AiProtocol {
             .also { if (tools != null) it.put("tools", tools).put("tool_choice", toolChoice) }
     }
 
-    /**
-     * OpenAI's own API has replaced `max_tokens` with `max_completion_tokens` and rejects the old
-     * field on its reasoning models (o-series, GPT-5 and later) with HTTP 400. Other OpenAI-compatible
-     * providers mostly still read only `max_tokens`, so the newer field goes to OpenAI alone.
-     */
     fun tokenField(url: String): String {
         val host = runCatching { URI(url.trim()).host.orEmpty().lowercase() }.getOrDefault("")
         return if (host == "api.openai.com") "max_completion_tokens" else "max_tokens"
     }
 
-    /** Longest provider error message shown with a failed request. */
     const val ERROR_DETAIL_MAX = 300
     const val RAW_ERROR_MAX = 16384
 
@@ -292,11 +259,6 @@ object AiProtocol {
         return boundedError(maskSecrets(report, keysToMask))
     }
 
-    /**
-     * The message of an OpenAI-style error body (`{"error":{"message":…}}`, or `error` / `message` as a
-     * string), on one line, bounded, and with [key] masked in case a provider echoes it; "" when the
-     * body is not such JSON, so HTML pages and other noise are never shown.
-     */
     fun providerError(body: String, key: String): String = providerError(body, listOf(key))
 
     internal fun providerError(body: String, keys: Collection<String>): String {

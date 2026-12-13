@@ -14,7 +14,6 @@ import com.xnotes.core.testkit.assertEquals
 import com.xnotes.core.testkit.assertTrue
 import kotlin.test.Test
 
-/** Guards the page the infinite canvas's PDF export cuts for itself. */
 class CanvasPdfLayoutTest {
 
     private val dpi = PageSize.DEFAULT_DPI
@@ -37,7 +36,6 @@ class CanvasPdfLayoutTest {
     }
 
     @Test fun aTinyDoodleStillGetsAVisibleMargin() {
-        // 2% of 4px would be sub-pixel; the floor is what makes the edge show at all.
         val cover = CanvasPdfLayout.of(Rect(0.0, 0.0, 4.0, 4.0), dpi).cover
         assertTrue("margin at least the floor", -cover.left >= 0.08 * dpi - 1e-9)
     }
@@ -48,15 +46,12 @@ class CanvasPdfLayoutTest {
     }
 
     @Test fun aCanvasPastThePdfCeilingShrinksInsteadOfCropping() {
-        // 60000 content px at 150 dpi is 28800 pt — twice what a PDF page may be.
         val l = CanvasPdfLayout.of(Rect(0.0, 0.0, 60_000.0, 6_000.0), dpi)
         assertTrue("width fits the ceiling", l.widthPoints <= CanvasPdfLayout.MAX_PAGE_POINTS + 1e-6)
         assertTrue("height fits the ceiling", l.heightPoints <= CanvasPdfLayout.MAX_PAGE_POINTS + 1e-6)
         assertEquals("longest side pinned to the ceiling", CanvasPdfLayout.MAX_PAGE_POINTS, l.widthPoints, 1e-6)
         assertTrue("shrunk below 1:1", l.scale < base)
-        // Aspect ratio survives: the whole page shrinks, it is not squashed on one axis.
         assertEquals(l.cover.w / l.cover.h, l.widthPoints / l.heightPoints, 1e-9)
-        // And the ruling coarsens as it would on screen at that zoom.
         assertTrue("reads as zoomed out", l.zoomEquivalent(dpi) < 1.0)
     }
 
@@ -89,10 +84,6 @@ class CanvasPdfLayoutTest {
         )
     }
 
-    // The invariant the export stands on: the page is cut from contentBounds, so every item has to
-    // land inside it. Real items rather than bare rectangles, because a stroke's paint bounds include
-    // its ribbon width and a shape's its stroke weight — the outsets that a cover cut too tight would
-    // shave off the edge of the page.
     @Test fun everyItemLandsInsideTheExportedPage() {
         val doc = InfiniteDocument(dpi = dpi)
         doc.add(stroke(-4_000.0, -2_500.0, -3_900.0, -2_400.0))
@@ -110,14 +101,12 @@ class CanvasPdfLayoutTest {
         }
     }
 
-    // A single dot has almost no extent, and must still give a page cut to the dot rather than
-    // tripping the degenerate-bounds check and falling back to a blank A4 with nothing on it.
     @Test fun aSingleDotGetsATinyPageNotTheBlankFallback() {
         val doc = InfiniteDocument(dpi = dpi)
         doc.add(Stroke(Tool.PEN, ToolDefaults.configFor(Tool.PEN), mutableListOf(Sample(500.0, 500.0, 1.0))))
         val nib = doc.contentBounds()!!
         val l = CanvasPdfLayout.of(nib, dpi)
-        assertEquals((nib.w + 2 * 0.08 * dpi) * base, l.widthPoints, 1e-9) // the nib plus the margin floor
+        assertEquals((nib.w + 2 * 0.08 * dpi) * base, l.widthPoints, 1e-9)
         assertEquals(base, l.scale, 1e-12)
         assertTrue("not the A4 fallback", l.widthPoints < 100.0)
     }

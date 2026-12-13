@@ -93,7 +93,6 @@ class DocumentCodecTest {
     private fun imageFile(bytes: ByteArray = byteArrayOf(1, 2, 3, 4)): File =
         File.createTempFile("img", null).apply { writeBytes(bytes); deleteOnExit() }
 
-    /** The manifest's JSON text out of a written bundle. */
     private fun manifestOf(bundle: ByteArray): String {
         ZipInputStream(ByteArrayInputStream(bundle)).use { zis ->
             var e = zis.nextEntry
@@ -299,8 +298,6 @@ class DocumentCodecTest {
         }
         assertTrue(names.contains("manifest.json"))
         assertTrue(names.contains("assets/image-000.png"))
-        // The manifest goes last, always: an in-place save replaces the tail of the file, which
-        // only works while nothing sits behind it. See ZipTail.
         assertEquals("manifest.json", names.last())
     }
 
@@ -371,18 +368,16 @@ class DocumentCodecTest {
         val srcDir = java.nio.file.Files.createTempDirectory("xnote-src").toFile()
         val outDir = java.nio.file.Files.createTempDirectory("xnote-out").toFile()
         try {
-            val pdf = java.io.File(srcDir, "in.pdf").apply { writeBytes(byteArrayOf(37, 80, 68, 70)) } // "%PDF"
+            val pdf = java.io.File(srcDir, "in.pdf").apply { writeBytes(byteArrayOf(37, 80, 68, 70)) }
             val doc = Document.blank(count = 1)
             doc.pages[0].pdfPage = 0
             doc.pdfFile = pdf
             val out = ByteArrayOutputStream()
             codec.write(doc, out)
-            // Reading with a pdfDir streams the embedded PDF back out to a fresh file (never into RAM).
             val back = codec.read(ByteArrayInputStream(out.toByteArray()), outDir)
             assertNotNull(back.pdfFile)
             assertEquals(0, back.pages[0].pdfPage)
             assertArrayEquals(byteArrayOf(37, 80, 68, 70), back.pdfFile!!.readBytes())
-            // Reading without a pdfDir skips the PDF entirely (validation-only reads).
             val noPdf = codec.read(ByteArrayInputStream(out.toByteArray()))
             assertNull(noPdf.pdfFile)
         } finally {
@@ -440,9 +435,9 @@ class DocumentCodecTest {
         val s = roundTrip(doc).pages[0].items[0] as Stroke
         assertEquals(Tool.SPEED, s.tool)
         assertEquals(0.8, s.config.speedStrength, 1e-9)
-        assertEquals(2.5, s.speedScale, 1e-9)       // gesture-speed scale survives
+        assertEquals(2.5, s.speedScale, 1e-9)
         assertEquals(3, s.samples.size)
-        assertEquals(16.0, s.samples[1].t, 1e-9)   // the 4th sample element survives
+        assertEquals(16.0, s.samples[1].t, 1e-9)
         assertEquals(33.0, s.samples[2].t, 1e-9)
     }
 
@@ -495,11 +490,11 @@ class DocumentCodecTest {
 
         val items = roundTrip(doc).pages[0].items
         assertTrue((items[0] as Stroke).config.neon)
-        assertEquals(0.85, (items[0] as Stroke).config.neonStrength, 1e-9)   // intensity survives
+        assertEquals(0.85, (items[0] as Stroke).config.neonStrength, 1e-9)
         val taper = items[1] as Stroke
         assertTrue(taper.config.taperEnabled)
-        assertEquals(0.30, taper.config.taperMinFactor, 1e-9)   // tip-width floor survives
-        assertEquals(0.0, taper.samples[0].t, 1e-9)   // non-speed stroke writes no time
+        assertEquals(0.30, taper.config.taperMinFactor, 1e-9)
+        assertEquals(0.0, taper.samples[0].t, 1e-9)
     }
 
     @Test fun penOpacityRoundTripsAndATurnedOffOneWritesNone() {
@@ -522,8 +517,6 @@ class DocumentCodecTest {
     }
 
     @Test fun legacyTaperLengthLoadsAsEnabledTaper() {
-        // Files written before the whole-stroke taper carry taper_length but no taper_enabled; a
-        // positive legacy length must still load as an enabled taper so old notes keep tapering.
         val out = ByteArrayOutputStream()
         java.util.zip.ZipOutputStream(out).use {
             it.putNextEntry(java.util.zip.ZipEntry("manifest.json"))
@@ -536,11 +529,10 @@ class DocumentCodecTest {
         }
         val stroke = codec.read(ByteArrayInputStream(out.toByteArray())).pages[0].items[0] as Stroke
         assertTrue(stroke.config.taperEnabled)
-        assertEquals(0.30, stroke.config.taperMinFactor, 1e-9)   // legacy taper assumes the legacy tip
+        assertEquals(0.30, stroke.config.taperMinFactor, 1e-9)
     }
 
     @Test fun taperZeroTipWidthRoundTripsAsZero() {
-        // A deliberately sharp taper (0% tip) must survive as 0, not pick up the legacy default.
         val doc = Document(dpi = 150)
         val page = Page(100.0, 100.0)
         page.items.add(Stroke(Tool.TAPER, ToolConfig(taperEnabled = true, taperMinFactor = 0.0), mutableListOf(Sample(1.0, 2.0, 1.0), Sample(8.0, 9.0, 1.0))))
@@ -563,12 +555,11 @@ class DocumentCodecTest {
         val doc = codec.read(ByteArrayInputStream(out.toByteArray()))
         val stroke = doc.pages[0].items[0] as Stroke
         assertEquals(ToolConfig().baseWidth, stroke.config.baseWidth, 1e-9)
-        assertEquals(InkPalette.LEGACY, stroke.config.rgba) // the ink default when it was written, not today's
+        assertEquals(InkPalette.LEGACY, stroke.config.rgba)
         assertNull(doc.pdfFile)
     }
 
     @Test fun itemKeyOrderDoesNotMatter() {
-        // The streaming parser must not depend on "kind" (or any key) coming first.
         val out = ByteArrayOutputStream()
         java.util.zip.ZipOutputStream(out).use {
             it.putNextEntry(java.util.zip.ZipEntry("manifest.json"))
@@ -586,10 +577,6 @@ class DocumentCodecTest {
     }
 
     @Test fun legacyFileInkCompactsOnLoad() {
-        // No "writer" field = written before pen-up sample reduction shipped: dense ink is
-        // compacted once at load. 100 collinear samples 0.2 px apart carry nothing the ribbon
-        // needs beyond the ends and the EMA gap cap. Reads the master switch like the two pen-up
-        // paths do, so the test turns it on for itself rather than depending on how it is left.
         val samples = (0 until 100).joinToString(",") { "[${it * 0.2},5,1]" }
         val out = ByteArrayOutputStream()
         java.util.zip.ZipOutputStream(out).use {
@@ -611,12 +598,10 @@ class DocumentCodecTest {
         assertTrue(doc.compactedOnLoad)
         assertTrue("dense legacy ink should compact", stroke.samples.size < 30)
         assertEquals(Sample(0.0, 5.0, 1.0), stroke.samples.first())
-        assertEquals(19.8, stroke.samples.last().x, 1e-4) // samples are stored as float offsets
+        assertEquals(19.8, stroke.samples.last().x, 1e-4)
     }
 
     @Test fun currentWriterInkIsNotRecompacted() {
-        // A file this codec wrote carries writer=43, so its (already pen-up-reduced) ink must
-        // load back sample-for-sample.
         val doc = Document(dpi = 150)
         val page = Page(100.0, 100.0)
         page.items.add(
@@ -643,8 +628,6 @@ class DocumentCodecTest {
     }
 
     @Test fun imageKeepsItsZOrderSlot() {
-        // Image files stream out of the zip after the manifest, so image items are
-        // inserted late; they must still land between the items they were drawn between.
         val doc = Document(dpi = 150)
         val page = Page(200.0, 200.0)
         page.items.add(Stroke(Tool.PEN, ToolConfig(), mutableListOf(Sample(1.0, 1.0, 1.0))))
@@ -736,11 +719,6 @@ class DocumentCodecTest {
     }
 
     @Test fun manifestBytesMatchTheHistoricalForm() {
-        // The streaming writer must emit the form the org.json DOM produced on Android
-        // (key order, integral doubles as longs, escaped slashes); the only departure is
-        // that sample values serialize rounded (x/y 2dp, pressure 3dp). The writer stamp is
-        // the versionCode, so it is read from the codec rather than typed in: spelled out it
-        // turns every release bump into a failing test.
         val doc = Document(dpi = 150)
         doc.style = PageStyle(template = PagePattern.LINES.id, spacing = 48.0)
         doc.bookmarks.add(Bookmark(0, "Intro"))
@@ -784,14 +762,11 @@ class DocumentCodecTest {
             manifest,
         )
 
-        // And the escaped slash must come back out as a plain one.
         val back = codec.read(ByteArrayInputStream(out.toByteArray()))
         assertEquals("a/b\n\"c\"", (back.pages[0].items[1] as TextItem).text)
     }
 
     @Test fun samplesRoundTripAtWritePrecision() {
-        // Samples serialize rounded to 0.01 px / 0.001 pressure; the read-back must land
-        // exactly on the rounded values (and a re-save of those is then byte-stable).
         val doc = Document(dpi = 150)
         val page = Page(100.0, 100.0)
         page.items.add(
@@ -803,17 +778,12 @@ class DocumentCodecTest {
         )
         doc.pages.add(page)
 
-        // Samples are held as float offsets, so a read-back lands on the float nearest the written
-        // decimal rather than on the decimal itself. That is ~1e-5 here, three orders below the
-        // 0.01 the format stores, so it cannot change what the next write emits.
         val once = roundTrip(doc)
         val back = (once.pages[0].items[0] as Stroke).samples[0]
         assertEquals(369.67, back.x, 1e-4)
         assertEquals(33.31, back.y, 1e-4)
         assertEquals(0.032, back.pressure, 1e-6)
 
-        // The property that actually matters: writing is a fixed point, so a note re-saved
-        // untouched does not drift sample by sample.
         val twice = (roundTrip(once).pages[0].items[0] as Stroke).samples[0]
         assertEquals(back.x, twice.x, 0.0)
         assertEquals(back.y, twice.y, 0.0)
@@ -821,7 +791,6 @@ class DocumentCodecTest {
     }
 
     @Test fun olderNotesKeepWhatTheirPagesBorrowedAcrossTemplates() {
-        // No "writer" field: written when a page's built-in ruling took the note's spacing and colour.
         val out = ByteArrayOutputStream()
         java.util.zip.ZipOutputStream(out).use {
             it.putNextEntry(java.util.zip.ZipEntry("manifest.json"))
@@ -846,7 +815,7 @@ class DocumentCodecTest {
 
     @Test fun pageStyleRoundTrips() {
         val doc = Document(dpi = 150)
-        doc.style = PageStyle(template = PagePattern.LINES.id, spacing = 48.0) // document-wide ("all pages")
+        doc.style = PageStyle(template = PagePattern.LINES.id, spacing = 48.0)
         val page = Page(1240.0, 1754.0)
         page.style = PageStyle(
             pageColor = Rgba(20, 20, 20),
@@ -860,7 +829,7 @@ class DocumentCodecTest {
 
         assertEquals(PagePattern.LINES.id, back.style.template)
         assertEquals(48.0, back.style.spacing!!, 1e-9)
-        assertNull(back.style.pageColor) // unset fields stay null (inherit)
+        assertNull(back.style.pageColor)
         val s = back.pages[0].style
         assertEquals(Rgba(20, 20, 20), s.pageColor)
         assertEquals(PagePattern.GRID.id, s.template)
@@ -883,7 +852,6 @@ class DocumentCodecTest {
         assertEquals(Rgba(1, 2, 3, 4), back.style.accentColor)
         assertEquals(mapOf("gap" to 2.5), back.style.params)
         assertEquals(mapOf("frame" to Rgba(9, 8, 7)), back.pages[0].style.colors)
-        // Only templates a style names are carried.
         assertEquals(mapOf("0123456789abcdef" to text), back.templates)
     }
 
@@ -965,15 +933,13 @@ class DocumentCodecTest {
 
     @Test fun emptyStyleReadsBackEmpty() {
         val doc = Document(dpi = 150)
-        doc.pages.add(Page(100.0, 100.0)) // default (empty) styles on page + document
+        doc.pages.add(Page(100.0, 100.0))
         val back = roundTrip(doc)
         assertTrue(back.style.isEmpty)
         assertTrue(back.pages[0].style.isEmpty)
     }
 
     @Test fun partialStyleFieldsTakeDefaults() {
-        // A page whose style sets only the pattern: every other field inherits (stays null), and a
-        // manifest with no document-level "style" reads back an empty document style.
         val out = ByteArrayOutputStream()
         java.util.zip.ZipOutputStream(out).use {
             it.putNextEntry(java.util.zip.ZipEntry("manifest.json"))
@@ -1043,7 +1009,6 @@ class DocumentCodecTest {
             }
             return codec.read(ByteArrayInputStream(out.toByteArray())).newPageSize
         }
-        // A size this build lacks, or no object at all, leaves added pages copying the page before.
         assertNull(read("{\"size\":\"b5\",\"orientation\":\"landscape\"}"))
         assertNull(read("\"a4\""))
         assertEquals(PageSizeChoice(PageSize.A5), read("{\"size\":\"A5\"}"))
@@ -1326,8 +1291,6 @@ class DocumentCodecTest {
         assertEquals(3, back[1].group)
     }
 
-    // --- rich text boxes ---
-
     private fun boxDoc(box: TextItem): Document = Document(dpi = 150).also { doc ->
         doc.pages.add(Page(400.0, 400.0).also { it.items.add(box) })
     }
@@ -1362,7 +1325,6 @@ class DocumentCodecTest {
         assertEquals(com.xnotes.core.text.ParaAlign.CENTER, first.align)
         assertEquals(com.xnotes.core.text.ListKind.CHECK, back.flow.paragraphs[1].list)
         assertTrue(back.flow.paragraphs[1].checked)
-        // A box's flow has no page margins, whatever the flow file says of them.
         assertEquals(com.xnotes.core.text.FlowMargins(0.0, 0.0, 0.0, 0.0), back.flow.margins)
         assertEquals(box.bounds(), back.bounds())
     }
@@ -1389,7 +1351,6 @@ class DocumentCodecTest {
     @Test fun aHuggingAutoColouredBoxComesBackAsOne() {
         val box = TextItem(Pt(10.0, 10.0), text = "label", rgba = null, pointSize = 12.0, face = FontFace.SANS, measurer = FakeTextMeasurer(), autoWidth = true)
         val manifest = manifestOf(bundleOf(boxDoc(box)))
-        // The width an older reader wraps at is the width the text takes.
         assertTrue(manifest.contains("\"width\":${box.textRect().w.toInt()}"))
         val back = roundTrip(boxDoc(box)).pages[0].items[0] as TextItem
         assertTrue(back.autoWidth)

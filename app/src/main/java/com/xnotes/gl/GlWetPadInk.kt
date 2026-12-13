@@ -11,38 +11,15 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.math.floor
 import kotlin.math.max
 
-/**
- * The stroke under the pen, drawn into the front buffer.
- *
- * The buffer is the one being scanned out, so a present may only touch pixels it is about to put
- * back correctly. That is the whole shape of this class: work out the damage, rebuild every pixel
- * of it from geometry, and put it down in one blit. Nothing is copied forward and nothing
- * accumulates, so a tail that retracts is not a special case.
- *
- * Ink is antialiased by a multisampled buffer the size of the damage, because the fragment shader
- * emits flat colour and no config with the mutable-render-buffer bit has samples of its own. The
- * resolve is a blit with identical source and destination rectangles, which is the form GLES3
- * allows out of a multisampled read.
- *
- * ### Threads
- *
- * The main thread owns the queue and the session; the render thread owns every GL object and never
- * reads the model. What crosses is the view baked at pen down and triangles that were built
- * before they were handed over. The viewport cannot move while a stroke is down, which is what lets
- * the session be baked once.
- */
 class GlWetPadInk {
 
-    /** Everything a present needs from the main thread, baked at pen down and never revisited. */
     private class Session(
-        /** Counts up per stroke, so a batch can say which view it was meshed through. */
         val serial: Long,
         val scrollX: Double,
         val scrollY: Double,
         val zoom: Double,
         val width: Int,
         val height: Int,
-        /** Where the stroke is allowed to show, in view pixels: a page's paper, or the surface. */
         val clip: PixelRect,
         val lightBlackInk: Boolean,
     ) {
@@ -51,10 +28,8 @@ class GlWetPadInk {
         val painted = PixelRect()
     }
 
-    /** Triangles handed over, already meshed. A run is appended once; the tail replaces the last. */
     private class Batch(val serial: Long, val parts: List<MeshPart>, val settled: Boolean)
 
-    /** An uploaded slice with the pixels it can reach, so a present that misses it can skip it. */
     private class Piece(val slice: BufferSlice, val bounds: PixelRect?)
 
     private val pending = ConcurrentLinkedQueue<Batch>()
@@ -62,18 +37,10 @@ class GlWetPadInk {
     @Volatile
     private var session: Session? = null
 
-    /**
-     * The session [end] put down, kept so a stroke starting on the same view can pick it up.
-     *
-     * Volatile because the pad drops it from whichever thread queued the release that wipes it.
-     */
     @Volatile
     private var frozen: Session? = null
 
-    /** Serials handed out, read and written on the main thread only. */
     private var serials = 0L
-
-    // --- render thread ---
 
     private var current: Session? = null
     private var contextGen = -1
@@ -93,7 +60,6 @@ class GlWetPadInk {
     private var scratchH = 0
     private var scratchSamples = 0
 
-    /** Smallest scratch this stroke may use, and the largest bucket it has asked for, per axis. */
     private var floorW = SCRATCH_MIN
     private var floorH = SCRATCH_MIN
     private var peakW = SCRATCH_MIN
@@ -102,12 +68,10 @@ class GlWetPadInk {
     private val damage = PixelRect()
     private val lastTail = PixelRect()
 
-    /** What the last present drew, in view pixels, for the debug readout. */
     @Volatile
     var lastDamage = ""
         private set
 
-    /** Snapshot all four bounds together, without waiting on GL work. */
     fun strokeBox(): android.graphics.Rect? {
         val box = (session ?: frozen)?.painted ?: return null
         return synchronized(box) {
@@ -115,18 +79,10 @@ class GlWetPadInk {
         }
     }
 
-    /** Why the last present drew nothing, for the trace. */
     @Volatile
     var why = ""
         private set
 
-    // --- main thread ---
-
-    /**
-     * Take the stroke. The view given here is the view the whole stroke is painted through, and
-     * [clip] is the only part of the surface it may reach, in view pixels: the paged canvas clips
-     * live ink to the paper it is on, and a pen crossing the edge must meet it here too.
-     */
     fun begin(
         scrollX: Double,
         scrollY: Double,
@@ -148,13 +104,6 @@ class GlWetPadInk {
         return true
     }
 
-    /**
-     * Pick the frozen stroke's view back up for a stroke starting on exactly it, so the ink already
-     * on the pad stays where it is and this one is laid over the top.
-     *
-     * Exact equality on every number, because the alternative to being the same view is being a
-     * slightly wrong one, and the ink already down cannot be redrawn through the new one.
-     */
     fun extend(
         scrollX: Double,
         scrollY: Double,
@@ -179,14 +128,12 @@ class GlWetPadInk {
         return true
     }
 
-    /** Ribbon that has stopped moving, added to what is already down. */
     fun appendRun(parts: List<MeshPart>) {
         if (parts.isEmpty()) return
         val s = session ?: return
         pending.add(Batch(s.serial, parts, settled = true))
     }
 
-    /** The points still in play, replacing whatever was there. */
     fun setTail(parts: List<MeshPart>) {
         val s = session ?: return
         pending.add(Batch(s.serial, parts, settled = false))
@@ -199,21 +146,16 @@ class GlWetPadInk {
         session = null
     }
 
-    /** Drop both, for a surface that is going away and taking every pixel on it. */
     fun forget() {
         session = null
         frozen = null
     }
 
-    /** Drop only the frozen one, for a wipe: nothing that survives it can be joined. */
     fun forgetFrozen() {
         frozen = null
     }
 
-    /** Whether a stroke is live, so the pad knows whether a beat has anything to do. */
     val active: Boolean get() = session != null
-
-    // --- render thread ---
 
     fun onContextCreated(gen: Int) {
         contextGen = gen
@@ -235,12 +177,6 @@ class GlWetPadInk {
         current = null
     }
 
-    /**
-     * Paint one present into the bound front buffer, and say whether anything was written.
-     *
-     * [samples] is what the canvas got for its own surface, so live ink is antialiased to the same
-     * standard as the ink it will become.
-     */
     fun draw(surfaceW: Int, surfaceH: Int, samples: Int): Boolean {
         val s = session ?: run { why = "no session"; return false }
         val program = ink ?: run { why = "no shader"; return false }
@@ -317,15 +253,12 @@ class GlWetPadInk {
         return true
     }
 
-    /** Wipe the whole surface, for the moment the canvas takes the stroke back. */
     fun clearSurface() {
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         GLES30.glDisable(GLES30.GL_SCISSOR_TEST)
         GLES30.glClearColor(0f, 0f, 0f, 0f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
     }
-
-    // --- internals ---
 
     private fun startSession(s: Session) {
         current = s
@@ -341,15 +274,6 @@ class GlWetPadInk {
         damage.clear()
     }
 
-    /**
-     * Take everything the main thread has handed over for *this* stroke, and work out what it
-     * dirtied.
-     *
-     * A present reads the session once and can still be here when the next pen down installs the
-     * following one, so a batch says which view it was meshed through rather than being assumed to
-     * belong to whatever is being drawn. Anything older is left over from a stroke already handed
-     * over; anything newer belongs to a present that has not started yet, and waits for it.
-     */
     private fun drain(s: Session) {
         while (true) {
             val batch = pending.peek() ?: break
@@ -376,7 +300,6 @@ class GlWetPadInk {
         }
     }
 
-    /** Upload each part and record where it lands, which is both the damage and the cull's box. */
     private fun upload(parts: List<MeshPart>, into: GeometryStore, s: Session): List<Piece> {
         if (parts.isEmpty()) return emptyList()
         val built = ArrayList<Piece>(parts.size)
@@ -394,7 +317,6 @@ class GlWetPadInk {
         return built
     }
 
-    /** The content-space box of one mesh's triangles. */
     private fun boundsOf(p: DoubleArray): Rect? {
         var lo0 = Double.MAX_VALUE
         var lo1 = Double.MAX_VALUE
@@ -416,11 +338,6 @@ class GlWetPadInk {
         return Rect(lo0, lo1, hi0 - lo0, hi1 - lo1)
     }
 
-    /**
-     * Draw the pieces that reach the damage, which is what keeps a present the size of what moved
-     * rather than the size of the stroke. A long stroke is nearly all somewhere else, and a
-     * rectangle test throws it out before a vertex is transformed.
-     */
     private fun drawBuffer(program: InkShader, store: GeometryStore, pieces: List<Piece>) {
         if (pieces.isEmpty()) return
         if (!store.bindForDraw(contextGen)) return
@@ -444,15 +361,6 @@ class GlWetPadInk {
         if (start >= 0) store.drawRange(start, count)
     }
 
-    /**
-     * The multisampled buffer a present draws into, and the single-sampled twin it resolves to.
-     *
-     * A full clear is the fast path on a tiler, so the way to stop paying for a screenful of
-     * samples to paint a sliver is to make the attachment smaller rather than to scissor the clear.
-     * The two sides are bucketed apart because a stroke's damage is a sliver and a square around it
-     * is mostly waste. Grow-only within a stroke, since reallocating mid-stroke costs a present,
-     * and each stroke starts at what the last one turned out to need.
-     */
     private fun ensureScratch(w: Int, h: Int, samples: Int): Boolean {
         val want = wantedSamples(samples)
         if (scratchFbo != 0 && resolveFbo != 0 && scratchW == w && scratchH == h && scratchSamples == want) {
@@ -467,7 +375,6 @@ class GlWetPadInk {
         return true
     }
 
-    /** A colour-only framebuffer of renderbuffers, because nothing ever samples either of these. */
     private fun framebuffer(w: Int, h: Int, samples: Int): Int? {
         val fbo = IntArray(1)
         val rb = IntArray(1)
@@ -524,18 +431,12 @@ class GlWetPadInk {
     private companion object {
         const val TAG = "xnotes.gl"
 
-        /** The largest scratch side, in pixels; a damage wider than this is clamped to it. */
         const val SCRATCH_MAX = 1024
 
         const val SCRATCH_MIN = 16
 
-        /** Read only, and only from the render thread, which is the only thread with a context. */
         val INVALIDATE_COLOR = intArrayOf(GLES30.GL_COLOR_ATTACHMENT0)
 
-        /**
-         * Pixels a damaged box grows on every side: one for its own antialiasing, and the width a
-         * sub-pixel stroke is pushed back out to before its alpha is taken instead.
-         */
         val OUTSET = WetDamage.OUTSET + InkShader.MIN_HALF_WIDTH_PX
     }
 }

@@ -9,11 +9,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Table layout against the fake measurer: a char is 7.2 wide and a line 15.6
- * tall at 12pt; pages are margin-less and 200 wide; tables have no padding, so
- * each 2-column cell is exactly 100 wide.
- */
 class FlowTableLayoutTest {
 
     private val layout = FlowLayout(FakeTextMeasurer())
@@ -22,7 +17,6 @@ class FlowTableLayoutTest {
 
     private fun para(text: String) = Paragraph(if (text.isEmpty()) mutableListOf() else mutableListOf(Run(text)))
 
-    /** "top", a table of [cells] (row-major, '\n' = more paragraphs in a cell), then [end]. */
     private fun flow(cols: Int, cells: List<String>, style: TableStyle = bare, end: String = "end"): TextFlow {
         val table = FlowTable(FlowTable.even(cols), List(cells.size / cols) { 0.0 }, style)
         return TextFlow().apply {
@@ -65,7 +59,6 @@ class FlowTableLayoutTest {
 
     @Test
     fun cellTextWrapsAtTheColumnWidth() {
-        // 20 chars at 7.2 = 144 > 100: wraps after the space.
         val frame = layout.layout(flow(2, listOf("aaaaaaaaa bbbbbbbbbb", "b")), pages(1), 150)
         assertEquals(2, frame.lines.count { it.second.paraIndex == 1 })
     }
@@ -79,7 +72,6 @@ class FlowTableLayoutTest {
 
     @Test
     fun aRowThatDoesNotFitMovesWhole() {
-        // 50 tall pages: "top" + two rows fit, the third row moves.
         val frame = layout.layout(flow(2, listOf("a", "b", "c", "d", "e", "f")), pages(2, 50.0), 150)
         assertEquals(listOf(0, 1), frame.pages[0].tables.single().rows.map { it.row })
         val second = frame.pages[1].tables.single()
@@ -122,14 +114,10 @@ class FlowTableLayoutTest {
         val frame = layout.layout(flow(2, listOf("abcdef", "b", "c", "d")), pages(1), 150)
         val t = frame.pages[0].tables.single()
         val mid = t.rows[0].top + 7.8
-        // On "abcdef" (0..43.2), clear of the rules.
         assertEquals(true, frame.tablePressAt(0, Pt(20.0, mid), 3.0)!!.second)
-        // Right of the text in the same cell: empty space holds the table.
         assertEquals(false, frame.tablePressAt(0, Pt(70.0, mid), 3.0)!!.second)
-        // On the column rule, and just outside the table's top edge.
         assertEquals(false, frame.tablePressAt(0, Pt(101.0, mid), 3.0)!!.second)
         assertEquals(false, frame.tablePressAt(0, Pt(20.0, t.top - 2.0), 3.0)!!.second)
-        // Clear of the table: no hold at all.
         assertEquals(null, frame.tablePressAt(0, Pt(20.0, 5.0), 3.0))
     }
 
@@ -139,7 +127,6 @@ class FlowTableLayoutTest {
         assertEquals(3, frame.moveVertical(FlowPos(1, 1), 1)!!.para)
         assertEquals(5, frame.moveVertical(FlowPos(3, 0), 1)!!.para)
         assertEquals(1, frame.moveVertical(FlowPos(0, 1), 1)!!.para)
-        // From x = 158.4 below the table: the bottom cell of the right column.
         assertEquals(4, frame.moveVertical(FlowPos(5, 22), -1)!!.para)
     }
 
@@ -166,7 +153,6 @@ class FlowTableLayoutTest {
         table.widths = layout.fitColumns(f, table, 200.0)
         assertEquals(1.0, table.widths.sum(), 1e-9)
         assertTrue(table.widths[1] > 0.7)
-        // The name column still fits its longest word ("Name" = 4 x 7.2).
         assertTrue(table.widths[0] * 200.0 >= 28.8 - 1e-9)
         val fitted = layout.layout(f, pages(1), 150).pages[0].tables.single().let { it.bottom - it.top }
         assertTrue(fitted < evenHeight)
@@ -200,15 +186,12 @@ class FlowTableLayoutTest {
 
     @Test
     fun theRightEdgeTravelsWithTheFinger() {
-        // A half-width table in a 600 wide text column, so 300 wide, dragged 60 left.
         assertEquals(240.0 / 600.0, FlowTable.widthAfterDrag(0.5, 300.0, -60.0), 1e-9)
         assertEquals(360.0 / 600.0, FlowTable.widthAfterDrag(0.5, 300.0, 60.0), 1e-9)
     }
 
     @Test
     fun everyStepOfADragTakesTheSameWidthOffTheEdge() {
-        // The travel is cumulative from the grab, so the width it divides by has to be too:
-        // reading the shrinking table instead made each step overshoot the one before.
         for (n in 1..5) {
             val w = FlowTable.widthAfterDrag(0.5, 300.0, -30.0 * n) * 600.0
             assertEquals(300.0 - 30.0 * n, w, 1e-9)
@@ -237,7 +220,6 @@ class FlowTableLayoutTest {
         val r = FakeRenderer()
         FlowPainter.paintPage(r, frame, 0, Rect(0.0, 0.0, 200.0, 400.0))
         val firstText = r.ops.indexOfFirst { it.startsWith("drawTextRun") }
-        // Header + one band, then 4 horizontal rules and 3 verticals of 3 row segments each.
         assertEquals(2 + 4 + 9, r.ops.subList(0, firstText).count { it == "fillRect" })
     }
 }

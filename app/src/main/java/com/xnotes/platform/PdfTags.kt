@@ -21,16 +21,8 @@ import com.xnotes.core.pdf.StructNode
 import com.xnotes.core.pdf.TextLink
 import java.util.IdentityHashMap
 
-/**
- * The logical structure of a tagged export: which element each piece of the drawing belongs to,
- * and the order a screen reader meets them in. Pages record their content through a [PageTagger]
- * as they paint; [finish] writes the structure tree, its parent tree and the catalog entries a
- * tagged PDF carries. Each page reads as the flow blocks that start on it, then its text boxes top
- * to bottom, its images, and its handwriting as one figure.
- */
 internal class PdfTags(private val doc: PDDocument, private val setup: Setup) {
 
-    /** What the document is called and in, and what its figures say to a reader. */
     class Setup(val title: String, val lang: String, val altDrawing: String, val altImage: String)
 
     private var flow: FlowStructure.Tree? = null
@@ -38,7 +30,6 @@ internal class PdfTags(private val doc: PDDocument, private val setup: Setup) {
     private val flowLinks = HashMap<Long, StructNode>()
     private val formulas = HashMap<Long, StructNode>()
 
-    /** What each element holds, in drawing order: [Mcid]s, [Annot]s and elements set inline. */
     private val content = IdentityHashMap<StructNode, MutableList<Any>>()
     private val pages = mutableListOf<PageTags>()
     private val annots = mutableListOf<Annot>()
@@ -48,23 +39,19 @@ internal class PdfTags(private val doc: PDDocument, private val setup: Setup) {
 
     private class Annot(val page: PageTags, val dict: COSDictionary, val key: Int, val owner: StructNode)
 
-    /** The flow this export paints, and the links in each of its paragraphs. */
     fun useFlow(tree: FlowStructure.Tree, links: Map<Int, List<TextLink>>) {
         flow = tree
         this.links = links
     }
 
-    /** Start tagging [pd], whose content goes to [cs]. */
     fun page(pd: PDPage, cs: PDPageContentStream): PageTagger = PageTagger(this, PageTags(pd).also { pages += it }, cs)
 
     private fun contentOf(node: StructNode): MutableList<Any> = content.getOrPut(node) { mutableListOf() }
 
-    /** A new [type] element set inside [parent] where its drawing has got to. */
     private fun inline(parent: StructNode, type: String): StructNode = StructNode(type).also { contentOf(parent) += it }
 
     private fun key(para: Int, at: Int): Long = (para.toLong() shl 32) or (at.toLong() and 0xFFFFFFFFL)
 
-    /** The element flow characters [start, end) of [para] belong to: a link inside it, or the paragraph's own. */
     fun flowText(para: Int, start: Int, end: Int): StructNode? {
         val node = flow?.textOf(para) ?: return null
         val link = links[para]?.firstOrNull { end > start && start >= it.start && end <= it.end } ?: return node
@@ -83,13 +70,11 @@ internal class PdfTags(private val doc: PDDocument, private val setup: Setup) {
         return formulas.getOrPut(key(para, start)) { inline(parent, "Formula").apply { alt = latex } }
     }
 
-    /** Tie link annotation [annot] on [page] to [link] in flow paragraph [para]. */
     fun annotateFlow(page: PageTags, annot: COSDictionary, para: Int, link: TextLink) {
         val parent = flow?.textOf(para) ?: return
         annotate(page, annot, flowLink(para, link, parent))
     }
 
-    /** Give text markup annotation [annot] on [pd] an Annot element of its own saying [alt], read after the page's drawing. */
     fun markup(pd: PDPage, annot: COSDictionary, alt: String) {
         val page = pages.lastOrNull { it.pd.cosObject === pd.cosObject } ?: return
         val node = StructNode("Annot").also { it.alt = alt }
@@ -106,7 +91,6 @@ internal class PdfTags(private val doc: PDDocument, private val setup: Setup) {
         page.pd.cosObject.setName(COSName.getPDFName("Tabs"), "S")
     }
 
-    /** One page's share of the structure: its marked content and the parts only it has. */
     inner class PageTags(val pd: PDPage) {
         val index = pages.size
         private var key = -1
@@ -120,10 +104,8 @@ internal class PdfTags(private val doc: PDDocument, private val setup: Setup) {
         private val imageOf = IdentityHashMap<Mark.Image, StructNode>()
         private val boxLinks = HashMap<Pair<Mark.TextBox, Int>, StructNode>()
 
-        /** The page's key in the parent tree, or -1 while it has no marked content. */
         val parentKey: Int get() = key
 
-        /** A new marked-content id on this page, belonging to [owner]. */
         fun mcid(owner: StructNode): Int {
             if (key < 0) {
                 key = nextKey++
@@ -146,7 +128,6 @@ internal class PdfTags(private val doc: PDDocument, private val setup: Setup) {
             }
         }
 
-        /** Text box [mark]'s paragraph, or the element of its link number [link] when that is not -1. */
         fun textBox(mark: Mark.TextBox, link: Int): StructNode {
             val p = boxOf.getOrPut(mark) { StructNode("P").also { boxes += mark.bounds to it } }
             if (link < 0) return p
@@ -154,11 +135,8 @@ internal class PdfTags(private val doc: PDDocument, private val setup: Setup) {
         }
     }
 
-    // --- writing ---
-
     private val elems = IdentityHashMap<StructNode, COSDictionary>()
 
-    /** Write the structure and mark the document as tagged. Call once, after the last page. */
     fun finish() {
         val root = StructNode("Document")
         val shows = { n: StructNode -> content[n]?.isNotEmpty() == true }
@@ -186,10 +164,8 @@ internal class PdfTags(private val doc: PDDocument, private val setup: Setup) {
         doc.version = 1.7f
     }
 
-    /** The element written for [node], once [finish] has run; null for a part that showed nothing. */
     fun elementOf(node: StructNode): COSDictionary? = elems[node]
 
-    /** The first page anything in [node]'s subtree was drawn on. */
     private fun firstPage(node: StructNode): Int {
         var best = Int.MAX_VALUE
         for (item in content[node].orEmpty()) {
@@ -252,7 +228,6 @@ internal class PdfTags(private val doc: PDDocument, private val setup: Setup) {
         isDirect = true
     }
 
-    /** Parent tree entries in key order: each page's elements by marked-content id, each annotation's element. */
     private fun parentTree(): COSArray {
         val entries = ArrayList<Pair<Int, com.tom_roush.pdfbox.cos.COSBase>>()
         for (page in pages) {
@@ -287,7 +262,6 @@ internal class PdfTags(private val doc: PDDocument, private val setup: Setup) {
     }
 
     companion object {
-        /** What [item] is to a reader: an image, a text box, or part of the page's drawing. */
         fun markOf(item: CanvasItem): Mark = when (item) {
             is ImageItem -> Mark.Image()
             is TextItem -> Mark.TextBox(item.bounds())
@@ -296,12 +270,6 @@ internal class PdfTags(private val doc: PDDocument, private val setup: Setup) {
     }
 }
 
-/**
- * Marks one page's content stream as it is drawn. Each drawing primitive asks for the sequence it
- * belongs in before writing anything; a run of primitives with one owner shares one sequence, and
- * anything a reader should skip goes in an artifact. A sequence opened inside a saved graphics
- * state ends before that state is restored, so the two always nest.
- */
 internal class PageTagger(private val tags: PdfTags, val page: PdfTags.PageTags, private val cs: PDPageContentStream) {
 
     enum class Kind { GRAPHIC, TEXT }
@@ -311,7 +279,6 @@ internal class PageTagger(private val tags: PdfTags, val page: PdfTags.PageTags,
     private var owner: StructNode? = null
     private var depth = 0
 
-    /** Which link of the text box being drawn the next glyphs are, or -1 for none. */
     var boxLink = -1
 
     fun begin(mark: Mark) {
@@ -322,7 +289,6 @@ internal class PageTagger(private val tags: PdfTags, val page: PdfTags.PageTags,
         if (marks.isNotEmpty()) marks.removeAt(marks.size - 1)
     }
 
-    /** About to draw [kind] content (a formula when [latex] is set) at graphics-state depth [at]. */
     fun draw(kind: Kind, at: Int, latex: String? = null) {
         val want = ownerFor(kind, latex)
         if (open && want === owner) return
@@ -337,7 +303,6 @@ internal class PageTagger(private val tags: PdfTags, val page: PdfTags.PageTags,
         depth = at
     }
 
-    /** The graphics state is about to go back to depth [to]. */
     fun restoring(to: Int) {
         if (open && depth > to) close()
     }

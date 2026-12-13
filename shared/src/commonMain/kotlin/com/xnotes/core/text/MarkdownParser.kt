@@ -19,13 +19,8 @@ abstract class MarkdownSyntax internal constructor() {
         "svg" to "xml", "xsd" to "xml", "xsl" to "xml", "xslt" to "xml", "plist" to "xml",
     )
 
-    /** Common fence-info aliases to the bundled grammar ids. */
     fun normalizeLang(id: String): String = LANG_ALIASES[id] ?: id
 
-    /**
-     * The address a link written to [dest] opens, or null when it is not one this app can
-     * open: a web or mail address. A "www." host is taken as the web address it names.
-     */
     fun linkTarget(dest: String): String? {
         val d = dest.trim()
         return when {

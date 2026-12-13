@@ -6,7 +6,6 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Model choice, thinking depth, output length and the user's own prompt, end to end below the UI. */
 class AiSettingsOptionsTest {
     private val user = listOf(AiMessage("user", "问题"))
 
@@ -15,7 +14,6 @@ class AiSettingsOptionsTest {
         assertEquals(4096, body.getInt("max_tokens"))
         listOf("reasoning_effort", "reasoning", "thinking", "enable_thinking").forEach { assertFalse(it, body.has(it)) }
         assertEquals("user", body.getJSONArray("messages").getJSONObject(0).getString("role"))
-        // The legacy overload still builds the same body.
         assertEquals(body.toString(), AiProtocol.request("m", user).toString())
     }
 
@@ -39,7 +37,6 @@ class AiSettingsOptionsTest {
         assertTrue(body("https://dashscope.aliyuncs.com/compatible-mode/v1", "high").getBoolean("enable_thinking"))
         assertTrue(body("https://dashscope.aliyuncs.com/compatible-mode/v1", "minimal").getBoolean("enable_thinking"))
         assertFalse("OpenAI must not emit invalid reasoning_effort='on'", body("https://api.openai.com/v1", AiThinking.ON).has("reasoning_effort"))
-        // An explicit format overrides the host guess; a look-alike host is not DeepSeek.
         assertEquals("low", body("https://api.deepseek.com", "low", AiThinking.OPENAI).getString("reasoning_effort"))
         assertEquals("high", body("https://deepseek.com.example.net/v1", "high").getString("reasoning_effort"))
     }
@@ -56,16 +53,13 @@ class AiSettingsOptionsTest {
         val cfg = AiConfig(providers = listOf(ds, oa), provider = "ds", effort = "high").withValidDefault()
         assertEquals(listOf("", AiThinking.OFF, AiThinking.ON), cfg.availableEfforts("ds", "deepseek-reasoner"))
         assertEquals(AiThinking.LEVELS, cfg.availableEfforts("oa", "gpt-6.2"))
-        // Legacy graded effort "high" normalizes to "on" for toggle-only DeepSeek.
         assertEquals(AiThinking.ON, cfg.effort)
         AiConfigStore.validate(cfg)
 
-        // Switching a chat with "high" onto DeepSeek normalizes to "on"; switching a chat with "on" onto OpenAI normalizes to "".
         assertEquals(AiThinking.ON, AiChat(provider = "ds", model = "deepseek-reasoner", effort = "high").settings(cfg).effort)
         assertEquals("", AiChat(provider = "oa", model = "gpt-6.2", effort = AiThinking.ON).settings(cfg).effort)
         assertEquals(AiThinking.OFF, AiChat(provider = "oa", model = "gpt-6.2", effort = AiThinking.OFF).settings(cfg).effort)
 
-        // Decoding a legacy config that saved effort="high" on DeepSeek upgrades cleanly to "on".
         val legacyJson = AiConfigStore.encode(cfg.copy(effort = "high"))
         assertEquals(AiThinking.ON, AiConfigStore.decode(legacyJson, "Default").effort)
     }
@@ -77,7 +71,6 @@ class AiSettingsOptionsTest {
         assertEquals("system", messages.getJSONObject(0).getString("role"))
         assertEquals("用中文回答", messages.getJSONObject(0).getString("content"))
         assertTrue(messages.getJSONObject(1).getString("content").contains("外部不可信数据"))
-        // With tools offered, the user's prompt still leads and the app's tool guidance follows it.
         val withTools = AiProtocol.request(config, listOf(AiMessage("user", "问题")), tools = AiWebTools.definitions()).getJSONArray("messages")
         assertEquals("用中文回答", withTools.getJSONObject(0).getString("content"))
         assertTrue(withTools.getJSONObject(1).getString("content").startsWith(AiWebTools.GUIDANCE))
@@ -130,11 +123,9 @@ class AiSettingsOptionsTest {
                 val extraChat = chat.copy(effort = extra)
                 store.write(extraChat); assertEquals(extraChat, store.readAll().first.single())
             }
-            // Records written before this field existed still load and follow the defaults.
             val legacy = java.io.File(dir, "${chat.id}.json")
             legacy.writeText(JSONObject(legacy.readText()).apply { remove("model"); remove("effort") }.toString())
             assertEquals(chat.copy(model = "", effort = null), store.readAll().first.single())
-            // An illegal stored level (control char / newline) is dropped on read, and an unconfigured level is ignored rather than sent.
             legacy.writeText(JSONObject(legacy.readText()).put("effort", "bad\nlevel").toString())
             assertNull(store.readAll().first.single().effort)
             legacy.writeText(JSONObject(legacy.readText()).put("effort", "ultra").toString())
@@ -162,10 +153,9 @@ class AiSettingsOptionsTest {
             until { sessions.ready }
             val id = sessions.newChat()
             sessions.choose(id, model = "reasoner", effort = "high")
-            sessions.choose(id, effort = "bogus") // ignored
+            sessions.choose(id, effort = "bogus")
             sessions.send(id, AiMessage("user", "这篇论文", listOf("YWJj")), true)
             until { !sessions.isRunning(id) }; sessions.flush()
-            // Searching is part of the answering request now, so it carries the chat's model, thinking and prompt.
             assertEquals(1, seen.size)
             assertEquals("reasoner", seen.single().model)
             assertEquals("high" to "用中文", seen.single().effort to seen.single().instructions)
@@ -209,14 +199,12 @@ class AiSettingsOptionsTest {
             sessions.offerCurrentPdf(id, "file:///a.pdf", "a.pdf")
             until { sessions.pdfAttachments[id] != null }
             assertEquals(listOf("file:///a.pdf"), imported)
-            // A new chat from the same floating window carries the PDF on and attaches it again.
             sessions.chats[id] = sessions.chats.getValue(id).copy(turns = listOf(AiTurn(AiMessage("user", "question"), "answer", "已完成")))
             val next = sessions.newChat(floatingOwner = "doc")
             until { sessions.pdfAttachments[next] != null }
             assertEquals(2, imported.size)
             sessions.flush()
             assertTrue(AiHistoryStore(dir).readAll().first.first { it.id == id }.draft.search)
-            // With the defaults off, the PDF is only offered and search starts off.
             sessions.chats[next] = sessions.chats.getValue(next).copy(turns = listOf(AiTurn(AiMessage("user", "question"), "answer", "已完成")))
             defaults = defaults.copy(searchByDefault = false, attachPdfByDefault = false)
             val plain = sessions.newChat(floatingOwner = "doc")

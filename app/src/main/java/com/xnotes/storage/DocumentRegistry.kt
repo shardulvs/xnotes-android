@@ -8,7 +8,6 @@ import android.provider.DocumentsContract
 import java.io.File
 import java.util.UUID
 
-/** Native location index plus authoritative independent-original identities. IO callers only. */
 class DocumentRegistry internal constructor(context: Context, private val probe: SameFileProbe) : SQLiteOpenHelper(context, File(context.noBackupFilesDir, "document-registry.db").absolutePath, null, 4) {
     constructor(context: Context) : this(context, AndroidSameFileProbe(context.contentResolver))
 
@@ -34,8 +33,6 @@ class DocumentRegistry internal constructor(context: Context, private val probe:
         if(oldVersion<3) createOriginalPdfs(db)
         createAliasExpectations(db)
     }
-    /** A previously observed key still protects its UUID if either grant is later revoked.
-     * These are expectations only: never count or resolve one as an available file. */
     private fun createAliasExpectations(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE location_alias_expectations(location_key TEXT PRIMARY KEY NOT NULL,uri TEXT NOT NULL," +
             "document_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE)")
@@ -44,7 +41,6 @@ class DocumentRegistry internal constructor(context: Context, private val probe:
         db.execSQL("CREATE TABLE original_pdf_documents(id TEXT PRIMARY KEY NOT NULL,resource_sha TEXT NOT NULL UNIQUE,title TEXT NOT NULL,page_count INTEGER NOT NULL,generation INTEGER NOT NULL,deleted INTEGER NOT NULL,row_schema INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE original_pdf_pages(document_id TEXT NOT NULL REFERENCES original_pdf_documents(id),ordinal INTEGER NOT NULL,page_id TEXT NOT NULL UNIQUE,PRIMARY KEY(document_id,ordinal))")
     }
-    /** No location/document FK: losing a location or removing an index row must not erase evidence. */
     private fun createPageContracts(db:SQLiteDatabase) {
         db.execSQL("CREATE TABLE page_reference_contracts(document_id TEXT PRIMARY KEY NOT NULL)")
     }
@@ -120,7 +116,6 @@ class DocumentRegistry internal constructor(context: Context, private val probe:
         db.delete("locations", "location_key=?", arrayOf(key))
         db.execSQL("INSERT OR REPLACE INTO location_alias_expectations(location_key,uri,document_id) VALUES(?,?,?)", arrayOf(key, uri, id))
     }
-    /** Includes unavailable locations and orphaned monotonic contracts; an empty file is not identity proof. */
     internal fun verifyCreation(id:String,kind:String,uri:String,allowRegisteredHere:Boolean=false,pageReferences:Boolean=false) {
         verifyCreation(readableDatabase,id,kind,uri,allowRegisteredHere,pageReferences)
     }
@@ -135,12 +130,10 @@ class DocumentRegistry internal constructor(context: Context, private val probe:
         if(!fresh && !same) throw ReferenceContractViolation(StorageMsg.REFERENCE_WRITE_CONTEXT_INVALID)
         return locations
     }
-    /** The final recheck and registration are indivisible even if another caller updated the index during IO. */
     internal fun registerCreated(id:String,kind:String,name:String,uri:String,pageReferences:Boolean) = transaction {db->
         val verified = verifyCreation(db,id,kind,uri,true,pageReferences)
         register(db,id,kind,name,uri,pageReferences,creationLocations = verified)
     }
-    /** Existing native recovery cannot reassign a location changed during PDF protection/IO. */
     internal fun registerObserved(header:com.xnotes.format.BundleHeader,kind:String,name:String,uri:String,uniqueSource:Boolean=false) = transaction {db->
         val id=header.identity?.documentId ?: throw ReferenceContractViolation(StorageMsg.REFERENCE_IDENTITY_MISSING)
         if(kind !in setOf("xnote","xcanvas")) throw ReferenceContractViolation(StorageMsg.REFERENCE_WRITE_CONTEXT_INVALID)
@@ -152,7 +145,6 @@ class DocumentRegistry internal constructor(context: Context, private val probe:
         }
         register(db,id,kind,name,uri,header.anchors!=null,uniqueSource)
     }
-    /** One query freezes the location expectation and its monotonic contract together. */
     fun expectationAt(uri: String): ReferenceExpectation? {
         val key = locationKey(uri)
         return readableDatabase.rawQuery(
@@ -163,7 +155,6 @@ class DocumentRegistry internal constructor(context: Context, private val probe:
             arrayOf(key, key),
         ).use { c -> if (c.moveToFirst()) ReferenceExpectation(c.getString(0), c.getInt(1) != 0) else null }
     }
-    /** Also works after every old location/document row was removed or the file moved externally. */
     fun expectationForId(id:String):ReferenceExpectation = readableDatabase.rawQuery(
         "SELECT EXISTS(SELECT 1 FROM page_reference_contracts WHERE document_id=?)",arrayOf(id),
     ).use {c->check(c.moveToFirst());ReferenceExpectation(id,c.getInt(0)!=0)}
@@ -172,8 +163,6 @@ class DocumentRegistry internal constructor(context: Context, private val probe:
     internal fun nameForId(id:String):String? = readableDatabase.rawQuery("SELECT name FROM documents WHERE id=?",arrayOf(id)).use {if(it.moveToFirst()) it.getString(0) else null}
     internal fun kindForId(id:String):String? = readableDatabase.rawQuery("SELECT kind FROM documents WHERE id=?",arrayOf(id)).use {if(it.moveToFirst()) it.getString(0) else null}
     fun idAt(uri: String): String? = expectationAt(uri)?.documentId
-    /** Provider document keys already identify tree and direct grants from the same provider.
-     * Cross-key equivalence is always proved anew; never use it as a stored write permit. */
     internal fun sameLocation(a: String, b: String): Boolean =
         locationKey(a) == locationKey(b) || probe.sameFile(a, b) == true
 
@@ -195,12 +184,9 @@ class DocumentRegistry internal constructor(context: Context, private val probe:
         return kept
     }
 
-    /** Under an existing identity observation, verify the source without retiring our own ticket
-     * by compacting legacy rows. An as-yet unregistered source has no competing location. */
     internal fun hasCompetingLocation(id: String, uri: String): Boolean =
         locationUris(readableDatabase, id, availableOnly = true).any { !sameLocation(it, uri) }
 
-    /** Older registries can already contain both rows before the next folder observation. */
     fun locations(id: String): List<String> {
         val found = locationUris(readableDatabase, id, availableOnly = true)
         if (found.size < 2) return found
@@ -235,7 +221,6 @@ class DocumentRegistry internal constructor(context: Context, private val probe:
     fun owners(prefix: String): Set<String> = readableDatabase.rawQuery("SELECT DISTINCT owner FROM resource_refs WHERE owner LIKE ?",arrayOf("$prefix%" )).use { c -> buildSet { while(c.moveToNext()) add(c.getString(0)) } }
     fun knownLocations(): List<String> = readableDatabase.rawQuery("SELECT uri FROM locations",null).use { c -> buildList { while(c.moveToNext()) add(c.getString(0)) } }
     internal data class MapLocation(val id:String,val name:String,val uri:String,val available:Boolean)
-    /** Discovery hints only; callers still read the actual graph and classify its library location. */
     internal fun knownMapLocations(limit:Int=4097,documentId:String?=null):List<MapLocation> {
         require(limit in 1..4097)
         val where=if(documentId==null) "" else " AND d.id=?"
@@ -253,7 +238,6 @@ class DocumentRegistry internal constructor(context: Context, private val probe:
         val stored = resource(resource.id)
         check(stored?.digest == resource.digest && stored.path == resource.path && stored.size == resource.size) { "Resource registration conflict" }
     }
-    /** Owner replacement is one transaction: no intermediate unreferenced window. */
     fun references(owner: String, resources: Set<String>) = transaction { db ->
         for (id in resources) check(resource(id) != null) { StorageText.t(StorageMsg.PDF_RESOURCE_UNREGISTERED) }
         val previous=referenceIds(owner)
@@ -266,7 +250,6 @@ class DocumentRegistry internal constructor(context: Context, private val probe:
         UUID.randomUUID().toString().also { db.execSQL("INSERT INTO leases(token,resource_id,expires) VALUES(?,?,?)", arrayOf<Any>(it, resourceId, until)); liveLeases[it]=resourceId }
     }
     fun release(token: String) { liveLeases.remove(token); writableDatabase.execSQL("DELETE FROM leases WHERE token=?", arrayOf(token)) }
-    /** Delete only app-owned, unreferenced resources; expired leases of dead processes do not pin forever. */
     fun collect(now: Long, retainMillis: Long, root: File): Int = transaction { db ->
         db.execSQL("DELETE FROM leases WHERE expires<?", arrayOf(now))
         val candidates = db.rawQuery("SELECT id,path FROM resources r WHERE owned=1 AND created<? AND NOT EXISTS(SELECT 1 FROM resource_refs WHERE resource_id=r.id) AND NOT EXISTS(SELECT 1 FROM leases WHERE resource_id=r.id)", arrayOf((now-retainMillis).toString())).use { c -> buildList { while (c.moveToNext()) add(c.getString(0) to c.getString(1)) } }

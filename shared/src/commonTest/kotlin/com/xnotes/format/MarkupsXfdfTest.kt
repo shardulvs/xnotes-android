@@ -62,7 +62,6 @@ class MarkupsXfdfTest {
         assertSameMarkup(src[0].markups[0].copy(note = "check eq. 4\nand <this> & that\nok"), back[0].markups[0])
         assertSameMarkup(src[0].markups[1], back[0].markups[1])
         assertSameMarkup(src[2].markups[0], back[2].markups[0])
-        // An empty note reads back as none.
         assertSameMarkup(src[2].markups[1].copy(note = null), back[2].markups[1])
     }
 
@@ -81,7 +80,6 @@ class MarkupsXfdfTest {
     fun coordsAreInTheSourcePagesUserSpace() {
         val src = pages(1)
         src[0].markups = listOf(markup(MarkupType.HIGHLIGHT, upright))
-        // Turned a quarter clockwise: display (x, y) is user (left + y, bottom + x).
         val xml = MarkupsXfdf.write(src) { PdfPageGeometry.of(10.0, 20.0, 622.0, 812.0, 90) }.decodeToString()
         val coords = Regex(""" coords="([^"]*)"""").find(xml)!!.groupValues[1]
         assertEquals("210,120,210,260.5,224.25,120,224.25,260.5", coords)
@@ -112,13 +110,13 @@ class MarkupsXfdfTest {
         val h = two[0].markups.single()
         assertEquals(MarkupType.HIGHLIGHT, h.type)
         assertEquals(Rgba(255, 255, 0), h.color)
-        assertEquals(1_767_225_600_000L, h.created) // 2026-01-01 UTC
+        assertEquals(1_767_225_600_000L, h.created)
         assertEquals(h.created, h.modified)
         assertNull(h.note)
         val u = two[1].markups.single()
         assertEquals(0.4, u.intensity, 1e-9)
         assertEquals(0, u.quads.single().quarter)
-        assertEquals(1_767_303_245_000L, u.modified) // 03:04:05 at +05:30 is 21:34:05 the day before
+        assertEquals(1_767_303_245_000L, u.modified)
         MarkupsXfdf.readInto(two, "<xfdf><annots><highlight".encodeToByteArray())
         assertEquals(1, two[0].markups.size)
     }

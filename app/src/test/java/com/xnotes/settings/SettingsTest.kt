@@ -22,7 +22,6 @@ class SettingsTest {
         assertEquals("right", Preferences.fromJson(JSONObject().put("new_split_position", "invalid")).newSplitPosition)
     }
 
-
     @Test fun emptyJsonYieldsDefaults() {
         val s = Settings.fromJson(JSONObject())
         assertEquals(InkPalette.dark, s.toolbarColorsDark)
@@ -34,7 +33,6 @@ class SettingsTest {
         assertEquals(PageSize.A4, s.prefs.defaultPageSize)
         assertEquals("system", s.prefs.uiAppearance)
         assertEquals(com.xnotes.canvas.ViewSettings(keepImages = true), s.viewDefaultsLight)
-        // PDF pages keep their colours in night mode too: black ink on them stays black.
         assertEquals(com.xnotes.canvas.ViewSettings(keepImages = true), s.viewDefaultsDark)
     }
 
@@ -90,7 +88,6 @@ class SettingsTest {
     }
 
     @Test fun legacyPdfDarkModeSeedsTheViewDefaults() {
-        // Settings written before the View menu's Global tab: the old checkboxes migrate.
         val legacy = JSONObject().put(
             "prefs",
             JSONObject().put("pdf_dark_mode", true).put("pdf_keep_image_colors", true),
@@ -100,7 +97,6 @@ class SettingsTest {
             assertEquals(100, vs.invert)
             assertTrue(vs.keepImages)
         }
-        // Once written back, the migrated defaults persist on their own.
         val back = Settings.fromJson(s.toJson())
         for (vs in listOf(back.viewDefaultsLight, back.viewDefaultsDark)) {
             assertEquals(100, vs.invert)
@@ -173,7 +169,6 @@ class SettingsTest {
         val off = Settings().configFor(Tool.ERASER).copy(eraseMarkups = false)
         val json = Settings(tools = mapOf(Tool.ERASER to off)).toJson()
         assertFalse(Settings.fromJson(json).configFor(Tool.ERASER).eraseMarkups)
-        // Settings saved before the switch existed read as on.
         json.getJSONObject("tools").getJSONObject("eraser").remove("erase_markups")
         assertTrue(Settings.fromJson(json).configFor(Tool.ERASER).eraseMarkups)
     }
@@ -195,7 +190,6 @@ class SettingsTest {
         val on = Settings().configFor(Tool.ERASER).copy(scribbleErase = true)
         val json = Settings(tools = mapOf(Tool.ERASER to on)).toJson()
         assertTrue(Settings.fromJson(json).configFor(Tool.ERASER).scribbleErase)
-        // Settings saved before the switch existed read as off.
         json.getJSONObject("tools").getJSONObject("eraser").remove("scribble_erase")
         assertFalse(Settings.fromJson(json).configFor(Tool.ERASER).scribbleErase)
     }
@@ -220,7 +214,6 @@ class SettingsTest {
     }
 
     @Test fun retiredStylusTapSettingsAreIgnoredOnLoad() {
-        // Settings saved before recorded pen mappings replaced them still load, and are not written back.
         val json = Settings(prefs = Preferences(twoFingerTap = "undo")).toJson()
         json.getJSONObject("prefs").put("stylus_double_tap", "toggle_eraser").put("stylus_button_tap", "toggle_pan")
             .put("stylus_button_1_tap", "toggle_previous").put("stylus_button_2_tap", "undo").put("pen_button_2_tool", "pan")
@@ -231,7 +224,6 @@ class SettingsTest {
     }
 
     @Test fun frontBufferingIsOnUntilItIsTurnedOff() {
-        // Settings written before the switch existed, which is every install that has one.
         assertFalse(Settings.fromJson(JSONObject()).prefs.disableFrontBuffering)
         val back = Settings.fromJson(Settings(prefs = Preferences(disableFrontBuffering = true)).toJson()).prefs
         assertTrue(back.disableFrontBuffering)
@@ -261,7 +253,6 @@ class SettingsTest {
         assertEquals(PageSize.CUSTOM, back.defaultPageSize)
         assertEquals(254.0, back.customPageWidthMm, 1e-9)
         assertEquals(127.0, back.customPageHeightMm, 1e-9)
-        // Taken as typed: the landscape chip does not swap a custom page's sides.
         val (w, h) = back.newPagePixels(150)
         assertEquals(1500.0, w, 1e-6)
         assertEquals(750.0, h, 1e-6)
@@ -299,7 +290,6 @@ class SettingsTest {
         assertEquals(15, s.toolbarColorsLight.size)
     }
 
-    // The single swatch set every version before the light and dark sets wrote.
     private val oldSwatches = listOf(
         Rgba(0, 230, 118), Rgba(236, 236, 236), Rgba(255, 92, 92), Rgba(255, 199, 64), Rgba(88, 196, 255),
         Rgba(199, 134, 255), Rgba(128, 128, 128), Rgba(255, 145, 60), Rgba(255, 105, 180), Rgba(70, 120, 255),
@@ -552,7 +542,6 @@ class SettingsTest {
     }
 
     @Test fun separateToneSeedsMergeOnTheActiveModesColours() {
-        // Dual tone active, with an older single-tone accent saved beside it.
         val dual = Preferences.fromJson(JSONObject().put("material_mode", "dual").put("material_single_seed", "#009688")
             .put("material_seed", "#ff6b9a").put("material_dual_tone", true).put("material_surface_seed", "#7a5cff"))
         assertEquals(MaterialColourMode.CUSTOM, dual.materialMode)
@@ -577,7 +566,6 @@ class SettingsTest {
     }
 
     @Test fun untouchedMorningMovesToBubblegum() {
-        // What a two-tone install that never changed its colours saved while Morning was the default.
         val loaded = Preferences.fromJson(JSONObject().put("material_mode", "dual")
             .put("material_seed", "#9a7c42").put("material_dual_tone", true).put("material_surface_seed", "#3d75e6"))
         assertEquals(MaterialColourMode.CUSTOM, loaded.materialMode)
@@ -708,7 +696,6 @@ class SettingsTest {
         assertTrue(back.slashCommands)
     }
 
-
     @Test fun theShapeToolsChipFillAndHeadsRoundTrip() {
         val shape = com.xnotes.core.tools.ShapeConfig(
             preset = "arrow", fill = true, fillColor = com.xnotes.core.model.Rgba(1, 2, 3),
@@ -755,7 +742,6 @@ class SettingsTest {
         )
         val back = Settings.fromJson(Settings().copy(textBox = box).toJson())
         assertEquals(box, back.textBox)
-        // Unset, it stays the factory's and is not written.
         assertEquals(null, Settings.fromJson(Settings().toJson()).textBox)
     }
 }

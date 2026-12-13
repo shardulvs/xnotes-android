@@ -19,14 +19,6 @@ import android.graphics.fonts.Font
 import android.graphics.text.MeasuredText
 import androidx.annotation.RequiresApi
 
-/**
- * A canvas that paints nothing and records what is drawn on it instead, every call as a filled
- * outline in the canvas's own coordinates: how a formula the LaTeX library draws becomes vector
- * glyph content. Text turns into its glyph outlines and strokes into the outlines they cover, so
- * all of it comes out as fills. A call it cannot turn into outlines (a bitmap, a mesh) marks the
- * capture [incomplete], and the caller falls back to the formula's bitmap rather than exporting
- * part of it.
- */
 internal class OutlineCapture : Canvas() {
 
     class Shape(val path: Path, val argb: Int)
@@ -90,7 +82,6 @@ internal class OutlineCapture : Canvas() {
 
     override fun getHeight(): Int = HUGE
 
-    // --- text ---
     override fun drawText(text: CharArray, index: Int, count: Int, x: Float, y: Float, paint: Paint) =
         text(String(text, index, count), 0, count, x, y, paint)
 
@@ -135,7 +126,6 @@ internal class OutlineCapture : Canvas() {
 
     override fun drawTextOnPath(text: String, path: Path, hOffset: Float, vOffset: Float, paint: Paint) = unsupported()
 
-    // --- shapes ---
     override fun drawPath(path: Path, paint: Paint) = record(Path(path), paint)
 
     override fun drawRect(left: Float, top: Float, right: Float, bottom: Float, paint: Paint) =
@@ -212,7 +202,6 @@ internal class OutlineCapture : Canvas() {
 
     override fun drawRegion(region: Region, paint: Paint) = record(region.boundaryPath, paint)
 
-    // --- what has no outline ---
     override fun drawPaint(paint: Paint) {
         if (Color.alpha(paint.color) != 0) unsupported()
     }

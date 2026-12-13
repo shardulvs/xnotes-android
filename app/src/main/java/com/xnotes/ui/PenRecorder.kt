@@ -25,7 +25,6 @@ import com.xnotes.pen.*
 import com.xnotes.ui.theme.*
 import kotlinx.coroutines.delay
 
-/** Scoped to this visible recording surface. Disposal removes the Activity key interceptor. */
 @Composable
 internal fun PenRecorder(onRecorded: (List<PenTrigger>) -> Unit, onFailed: (PenRecording.Failure) -> Unit) {
     val input = remember { PenRecordingInput() }

@@ -16,7 +16,6 @@ import kotlin.math.roundToInt
 internal val black = Rgba(0, 0, 0)
 internal val white = Rgba(255, 255, 255)
 
-/** Render the new-note form's selected sheet with the same paper and templates as an opened note. */
 fun previewNotePage(setup: LiteNoteSetup, catalog: TemplateCatalog, cover: Boolean, edge: Int, dark: Boolean): UIImage {
     val doc = setup.newDocument { _, _ -> }
     val index = if (!cover && setup.cover != null) 1 else 0

@@ -3,20 +3,12 @@ package com.xnotes.gl
 import java.util.ArrayDeque
 import java.util.concurrent.atomic.AtomicLong
 
-/**
- * Bounded, process-local rendering metadata. Never accepts model data, file names or error text.
- *
- * This observes the existing renderer; it does not schedule frames or grant rendering ownership.
- * All snapshots are copied under one lock so UI/GL callbacks cannot publish mixed identities.
- * Document and scene revisions are intentionally absent until those identities exist in runtime.
- */
 class RenderDiagnostics(
     private val capacity: Int = 64,
     private val nanoTime: () -> Long = System::nanoTime,
 ) {
     data class Size(val width: Int, val height: Int)
     data class ContextToken(val viewId: Long, val attachmentId: Long, val contextId: Long)
-    /** Application-observed target, not a framework buffer identity or rendering permission. */
     data class TargetToken(val context: ContextToken, val surfaceRevision: Long)
     data class DrawnFrame(
         val frameId: Long,
@@ -51,9 +43,7 @@ class RenderDiagnostics(
         val surfaceAvailable: Boolean,
         val layoutSize: Size,
         val holderSize: Size,
-        /** Last viewport size configured by onSurfaceChanged, not a per-frame GL state query. */
         val rendererSize: Size,
-        /** Renderer callback completed; neither eglSwapBuffers success nor presentation is known. */
         val latestFrame: DrawnFrame?,
         val events: List<Event>,
     )
@@ -87,7 +77,6 @@ class RenderDiagnostics(
         record(Kind.ATTACHED)
     }
 
-    /** Called before framework teardown can wait for the old render thread. */
     @Synchronized fun detached() {
         attached = false
         surfaceAvailable = false
@@ -152,7 +141,6 @@ class RenderDiagnostics(
         return TargetToken(context!!, surfaceRevision)
     }
 
-    /** Called after drawing, before GLSurfaceView's swap. Regular frames never enter the ring. */
     @Synchronized fun frameDrawn(target: TargetToken?, width: Int, height: Int): Boolean {
         if (target == null || !surfaceAvailable || !currentContext(target.context) ||
             target.surfaceRevision != surfaceRevision) return false

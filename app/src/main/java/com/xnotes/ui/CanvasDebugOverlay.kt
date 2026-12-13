@@ -27,18 +27,6 @@ import kotlinx.coroutines.delay
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/**
- * The GL canvas's debug HUD, toggled by a four-finger tap like the paged canvas's.
- *
- * It reports rather more than the paged one because the GL path has failure modes the paged path
- * simply does not have. Buffers that grow without bound, an EGL context silently rebuilt under the
- * app, a cull that stopped culling, a draw-call count creeping up as the geometry buffer
- * fragments, a driver that quietly refused multisampling: none of those show as anything but "it
- * feels wrong" until you can read them.
- *
- * Drawn as Compose over the surface rather than inside the GL frame, so it costs the render thread
- * nothing and cannot itself perturb what it is measuring.
- */
 @Composable
 fun CanvasDebugOverlay(editor: InfiniteEditor) {
     if (!editor.debugVisible) return
@@ -143,10 +131,6 @@ private data class MemorySample(
     val gfxMb: Double = 0.0,
 )
 
-/**
- * Total, native and graphics memory. [Debug.getMemoryInfo] walks `/proc/self/smaps`, so it is far
- * too heavy to read every refresh and is sampled a quarter as often as the rest.
- */
 private fun sampleMemory(): MemorySample {
     val info = Debug.MemoryInfo()
     Debug.getMemoryInfo(info)

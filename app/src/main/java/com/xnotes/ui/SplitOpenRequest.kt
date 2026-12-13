@@ -14,7 +14,6 @@ internal sealed interface SplitOpenRequest {
     data object LegacyMapSplit:SplitOpenRequest
 }
 
-/** Arrangement descriptions are not capabilities to read, save or adopt either source. */
 internal object SplitOpenCodec {
     const val MAX_BYTES=NativeSplitOpenParser.MAX_BYTES
     private const val MAX_DEPTH=32
@@ -82,7 +81,6 @@ internal object SplitOpenCodec {
         return bytes
     }
 
-    /** Reject lenient token/comment syntax before either platform's recursive JSON parser runs. */
     internal fun checkJsonEnvelope(text:String) {
         require(text.length<=MAX_BYTES)
         var depth=0;var quoted=false;var escaped=false;var unicodeLeft=0;var literalStart=-1

@@ -48,7 +48,6 @@ class FlowMergeTest {
         assertEquals(16.0, body.sizePt)
         assertEquals(FontFace("serif"), body.face)
         assertEquals(Rgba(10, 20, 30, 255), body.color)
-        // A heading's size comes from its level, and a size it set itself stays.
         assertEquals(30.0, dst.paragraphs[2].runs.single().style.sizePt)
     }
 

@@ -7,7 +7,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
-/** The sources panel sits beside its node, never over the node or the node's action bar (device test2). */
 class MapSourcesPanelPlacementTest {
     private val window = IntSize(2880, 1800)
     private val panel = IntSize(600, 260)
@@ -23,7 +22,6 @@ class MapSourcesPanelPlacementTest {
     }
 
     @Test fun aNodeWithRoomOnItsRightGetsThePanelThere() {
-        // Device test2: node "Src" at about (705, 890)-(790, 955), bar above it.
         val node = IntRect(705, 890, 790, 955)
         val bar = IntRect(455, 790, 1040, 860)
         val at = sourcesPanelPlacement(node, bar, panel, window, gap)
@@ -58,7 +56,7 @@ class MapSourcesPanelPlacementTest {
 
     @Test fun aNodeNearTheTopKeepsThePanelInsideTheWindow() {
         val node = IntRect(400, 10, 480, 60)
-        val bar = IntRect(200, 80, 780, 140) // bar below: no room above the node
+        val bar = IntRect(200, 80, 780, 140)
         val at = sourcesPanelPlacement(node, bar, panel, window, gap)
         assertClear(at, node, bar)
     }

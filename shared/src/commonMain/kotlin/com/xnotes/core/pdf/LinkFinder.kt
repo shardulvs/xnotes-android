@@ -1,13 +1,7 @@
 package com.xnotes.core.pdf
 
-/** A link found in text: characters [start, end) and the address it opens. */
 data class TextLink(val start: Int, val end: Int, val uri: String)
 
-/**
- * Finds what a reader would take for a link in plain text: `http://` and `https://` addresses,
- * `www.` hosts and email addresses. Punctuation that ends a sentence is left out of the link, and
- * so is a closing bracket the link did not open, so "(see www.a.org)." links just the host.
- */
 object LinkFinder {
 
     private val PATTERN = Regex(
@@ -41,7 +35,6 @@ object LinkFinder {
         return out
     }
 
-    /** The end of a match once trailing punctuation and unopened closing brackets are dropped. */
     private fun trimmedEnd(text: String, start: Int, end: Int): Int {
         var e = end
         while (e > start) {

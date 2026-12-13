@@ -7,7 +7,6 @@ import com.xnotes.platform.JsonStore
 import org.json.JSONObject
 import java.util.UUID
 
-/** The original recording and its checked journal outlive temporary decoded editor assets. */
 internal class RecordingRecoveryStore(val directory:File,
     private val publishMetadata:(File,JSONObject)->Boolean={file,json->JsonStore(file).writeChecked(json)}) {
     private val bindings=hashMapOf<String,Any>()
@@ -166,7 +165,6 @@ internal class RecordingRecoveryStore(val directory:File,
         if(side!=null && side.exists() && !side.delete()) return false
         bindings.remove(candidate.id);applyingDocuments = null;return true
     }
-    /** Explicit live-recording discard keeps the bytes briefly for its existing Undo action. */
     @Synchronized fun discardMetadata(candidate:Candidate):Boolean {
         val actual=list().firstOrNull {it.id==candidate.id} ?: return false
         val side=actual.metadata ?: return true

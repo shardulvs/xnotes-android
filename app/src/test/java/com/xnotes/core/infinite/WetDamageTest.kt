@@ -6,10 +6,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The damage rectangle decides what a front-buffered present is allowed to clear, so every case
- * here is really the same question: can this box leave a pixel of the last tail behind?
- */
 class WetDamageTest {
 
     private fun rect(l: Int, t: Int, r: Int, b: Int) = PixelRect(l, t, r, b)

@@ -2,36 +2,16 @@ package com.xnotes.core.text
 
 import com.xnotes.core.util.codePointText
 
-/**
- * The pending accent of a physical keyboard's dead key. On international layouts the
- * accent keys (' ` ^ ~ ") type nothing on their own and compose with the character that
- * follows, so a hardware key reports the accent with a flag set instead of a code point.
- * The flow caret inserts hardware keys itself rather than through the IME mirror, so it
- * has to run that composition; feeding the flagged value straight to a code point is
- * what crashed the editor on ' and `.
- *
- * The flag and mask mirror `KeyCharacterMap.COMBINING_ACCENT` / `COMBINING_ACCENT_MASK`,
- * and [combine] is the platform seam for `KeyCharacterMap.getDeadChar`, which answers from
- * the layout the user actually selected, so no accent table is spelled out here. It also
- * resolves the same dead key pressed twice, and a dead key followed by a space, to the
- * plain spacing accent.
- */
 class DeadKeyLatch(private val combine: (accent: Int, ch: Int) -> Int) {
 
     private var pending = 0
 
-    /** True while an accent is waiting for the character it composes with. */
     val armed: Boolean get() = pending != 0
 
-    /** Abandon a waiting accent: the caret moved away, or the session ended. */
     fun clear() {
         pending = 0
     }
 
-    /**
-     * The text [unicodeChar] types, or null when it typed nothing (the key only armed an
-     * accent, or carried no character at all).
-     */
     fun accept(unicodeChar: Int): String? {
         if (unicodeChar and COMBINING_ACCENT != 0) return arm(unicodeChar and COMBINING_ACCENT_MASK)
         val accent = pending

@@ -42,13 +42,6 @@ import kotlin.math.roundToInt
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/**
- * Floating font/size bar for the active text box (the one being edited, or a lone
- * selected one). Anchored above the box; colour is driven by the toolbar swatches,
- * so this carries only the family picker and a point-size stepper. When the box is
- * merely selected (not editing) the generic selection menu also sits above it, so
- * this bar stacks one row higher.
- */
 @Composable
 fun TextStyleBar(editor: TextEditHost) {
     val bar = editor.textBar ?: return

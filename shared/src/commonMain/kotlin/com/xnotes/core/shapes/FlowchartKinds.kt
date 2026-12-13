@@ -13,7 +13,6 @@ import kotlin.math.sqrt
 // connector and extract are chips of Basic kinds; these are the rest. A drag may mirror a symbol
 // but never turns it over, which would make it another symbol (Merge is Extract upside down).
 
-/** A straight-edged symbol whose corners come from [corners]. */
 internal class FlowPolygonKind(
     id: String,
     override val flips: Flip,
@@ -29,7 +28,6 @@ internal class FlowPolygonKind(
     }
 }
 
-/** Preparation: a hexagon pointed at both ends, the knob pulling the points in. */
 internal class PreparationKind(id: String) : ShapeKind(id) {
     override val isClosed get() = true
     override val iconAspect get() = 1.5
@@ -52,7 +50,6 @@ internal class PreparationKind(id: String) : ShapeKind(id) {
     }
 }
 
-/** An outline with stroked detail inside it: predefined process, internal storage, sort, summing junction, or. */
 internal class FlowDetailKind(
     id: String,
     override val flips: Flip,
@@ -72,7 +69,6 @@ internal class FlowDetailKind(
     )
 }
 
-/** A curved symbol drawn by [contours] (the first is the outline, any more are detail strokes). */
 internal class FlowCurvedKind(
     id: String,
     override val flips: Flip,
@@ -95,7 +91,6 @@ internal class FlowCurvedKind(
     }
 }
 
-/** Glue points on the middles of the box's four sides, facing straight out. */
 internal fun cardinalConnections(box: Rect): List<ConnectionPoint> = listOf(
     ConnectionPoint(Pt(box.centerX, box.top), listOf(Pt(0.0, -1.0))),
     ConnectionPoint(Pt(box.right, box.centerY), listOf(Pt(1.0, 0.0))),
@@ -103,7 +98,6 @@ internal fun cardinalConnections(box: Rect): List<ConnectionPoint> = listOf(
     ConnectionPoint(Pt(box.left, box.centerY), listOf(Pt(-1.0, 0.0))),
 )
 
-/** [box]'s four corners and four side middles, with their outward normals. */
 internal fun boxConnections(box: Rect): List<ConnectionPoint> =
     ShapeKind.polygonConnections(listOf(box.topLeft, Pt(box.right, box.top), Pt(box.right, box.bottom), Pt(box.left, box.bottom)))
 
@@ -111,7 +105,6 @@ private fun rectContour(b: Rect) = ShapePath.lines(listOf(b.topLeft, Pt(b.right,
 
 private fun segment(a: Pt, b: Pt) = ShapePath.lines(listOf(a, b), closed = false)
 
-/** The document symbol: square top, a wave along the bottom that dips on the left and rises on the right. */
 internal fun documentContour(b: Rect): VectorContour {
     val a = b.h * 0.08
     val base = b.bottom - a
@@ -341,10 +334,8 @@ internal object FlowchartKinds {
         OFF_PAGE, MERGE, DATABASE, DIRECT_ACCESS, DISPLAY, DELAY, STORED_DATA, SORT, SUMMING, OR,
     )
 
-    /** A database's cap: never more than a quarter of its height or a fifth of its width's worth. */
     private fun cap(b: Rect) = min(0.25 * b.h, 0.4 * b.w)
 
-    /** A drum's end: never more than a quarter of its width or most of its height. */
     private fun side(b: Rect) = min(0.25 * b.w, 0.8 * b.h)
 
     private fun delayRadius(b: Rect) = min(b.h / 2.0, b.w)

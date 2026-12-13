@@ -2,7 +2,6 @@ package com.xnotes.format
 
 import okio.*
 
-/** Validate map references before copying a bundle without decoding its drawing items. */
 internal fun MapJson.validateForCopy(zip: BundleDirectory, cancelled: () -> Boolean) {
     val map = zip.open(ENTRY).use {
         CanvasCodec.readMapEntry(it.cancellable(cancelled))

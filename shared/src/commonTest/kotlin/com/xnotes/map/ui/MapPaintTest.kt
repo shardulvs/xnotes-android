@@ -11,7 +11,6 @@ import com.xnotes.core.testkit.assertEquals
 import com.xnotes.core.testkit.assertTrue
 import kotlin.test.Test
 
-/** The map drawn away from its editor: file tiles, page thumbnails and previews. */
 class MapPaintTest {
 
     private val measurer = FakeTextMeasurer()

@@ -7,7 +7,6 @@ import com.xnotes.kio.PositionedFile
 import com.xnotes.kio.openRead
 import okio.*
 
-/** Metadata only. Absence is a header with null fields; null from the channel API means use fallback. */
 class BundleHeader private constructor(
     val identity:BundleIdentity?,val anchors:AnchorMetadata?,private val rawAnchors:ByteArray?,
 ) {
@@ -44,7 +43,6 @@ class BundleHeader private constructor(
                 header
             }
         }
-        /** Does not own or reposition the channel. Unsupported directory layouts require the File API. */
         fun read(channel:PositionedFile,cancelled:()->Boolean={false}):BundleHeader? {
             check(!cancelled()) {"Bundle header cancelled"}
             val directory=ZipTail.read(channel, allowComment = true) ?: return null

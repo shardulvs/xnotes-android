@@ -18,26 +18,16 @@ import com.hrm.latex.renderer.model.LatexFontFamilies
 import com.hrm.latex.renderer.model.defaultLatexFontFamilies
 import com.hrm.latex.renderer.model.toContext
 
-/**
- * The few calls that set a formula once and then both measure and draw it from that one layout,
- * rather than through the library's public measurer and exporter, which each lay it out again. The
- * library marks them internal, so they are kept to this one file, where a library update that moves
- * them fails the build here rather than somewhere far away.
- */
 object LatexInternals {
 
-    /** The library's default fonts, read through the composition exactly as its own composables do. */
     @Composable
     fun defaultFonts(): LatexFontFamilies = defaultLatexFontFamilies()
 
-    /** [latex] parsed; empty when nothing in it sets. */
     fun parse(latex: String): List<LatexNode> =
         IncrementalLatexParser().apply { append(latex) }.getCurrentDocument().children
 
-    /** The font metrics every [layout] shares; the library builds a fresh one per formula otherwise. */
     internal fun metrics(fonts: LatexFontFamilies): Any = MathFontProviderFactory.create(fonts)
 
-    /** [nodes] laid out, as a handle for the calls below; null when they set nothing. */
     internal fun layout(
         nodes: List<LatexNode>,
         config: LatexConfig,
@@ -55,19 +45,13 @@ object LatexInternals {
 
     internal fun height(layout: Any): Float = (layout as LatexRenderResult).canvasHeight
 
-    /** How far below the top of the box [width] and [height] describe the formula's baseline sits. */
     internal fun baseline(layout: Any): Float = (layout as LatexRenderResult).let { it.layout.baseline + it.verticalPadding }
 
-    /** Draw [layout] into [scope] as the library's renderer does over a transparent background. */
     internal fun draw(scope: DrawScope, layout: Any) {
         val r = layout as LatexRenderResult
         r.layout.draw(scope, r.horizontalPadding, r.verticalPadding)
     }
 
-    /**
-     * Whether [nodes] paint in colours of their own rather than only the text colour: `\color` and
-     * its kin, links, and commands the library does not know, which it marks in red.
-     */
     fun ownColors(nodes: List<LatexNode>): Boolean =
         nodes.any { root -> root.fold(false) { found, n -> found || n.ownsColor() } }
 

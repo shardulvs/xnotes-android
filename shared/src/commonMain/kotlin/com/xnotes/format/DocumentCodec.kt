@@ -67,54 +67,33 @@ import com.xnotes.core.model.BoxStyle
 import com.xnotes.core.text.CharStyle
 import com.xnotes.core.text.TextFlow
 
-/** Thrown when a file is not a valid `.xnote` bundle. */
 class XNoteFormatException(message: String) : Exception(message)
 
-/**
- * Reads and writes the native `.xnote` bundle (spec 08): a ZIP with a deflated
- * `manifest.json` plus stored binary assets (`assets/image-NNN.png`,
- * `assets/source.pdf`). Strokes are kept as editable vector samples; nothing is
- * flattened. Loading is forgiving — unknown item kinds are skipped and missing
- * fields take model defaults.
- */
 class DocumentCodec(
     private val imageCodec: ImageCodec,
     private val textMeasurer: TextMeasurer,
-    /** How page [Int] of a document's PDF maps to its points as displayed, when the PDF is at hand, for the markups' PDF coordinates. */
     private val pdfGeometry: (Document, Int) -> PdfPageGeometry? = { _, _ -> null },
 ) : DocumentStreamAdapters() {
 
-    /** Resolves only validated content IDs in the application-owned PDF store. */
     var resolvePdf: ((String) -> File)? = null
 
-    /** Thrown out of [write] when [isCancelled] turns true mid-copy, so the caller can discard the partial file. */
     class WriteCancelled : Exception()
 
-    /** Where a [write] spent its time, for the debug overlay: the deflated manifest (and the flow
-     *  entry with it) against the stored assets streamed in behind it. Milliseconds. */
     class WriteTiming {
         var manifestMs = 0L
         var assetsMs = 0L
 
-        /** Of [manifestMs], the part spent inside the deflater; the rest generated the JSON.
-         *  [manifestBytes] is the uncompressed size that went in. */
         var deflateMs = 0L
         var manifestBytes = 0L
     }
 
-    /** Where a [read] spent its time, the mirror of [WriteTiming]. Milliseconds. */
     class ReadTiming {
-        /** Inside the inflater and the stream under it, reading the manifest entry. */
         var inflateMs = 0L
 
-        /** Turning that text into the model: everything in the manifest parse that is not [inflateMs]. */
         var parseMs = 0L
 
-        /** Streaming the images and the embedded PDF out to their own files. */
         var assetsMs = 0L
 
-        /** Re-simplifying ink from a writer older than sample reduction, which builds every
-         *  stroke's ribbon to do it. Zero for anything this build wrote. */
         var compactMs = 0L
     }
 
@@ -155,11 +134,6 @@ class DocumentCodec(
         }
     }
 
-    /**
-     * The entries that follow the assets: the flow, when there is one, and the manifest. Split out
-     * because [ZipTail] rewrites exactly this part of an existing bundle in place, and the two must
-     * produce the same thing.
-     */
     internal fun writeTail(
         zos: BundleWriter,
         doc: Document,
@@ -203,11 +177,9 @@ class DocumentCodec(
         }
     }
 
-    /** [page]'s map into PDF user space: its source page's, else its own points with y up. */
     private fun geometryOf(doc: Document, page: Page): PdfPageGeometry =
         page.pdfKey?.let { pdfGeometry(doc, it) } ?: PdfPageGeometry.flipped(page.height * 72.0 / doc.dpi)
 
-    /** The embedded templates [doc]'s styles name, in key order; built-in rulings need none. */
     fun usedTemplates(doc: Document): List<Pair<String, String>> =
         usedTemplateKeys(doc).mapNotNull { k -> doc.templates[k]?.let { k to it } }
 
@@ -218,11 +190,6 @@ class DocumentCodec(
         return keys.sorted().toSet()
     }
 
-    /**
-     * Every STORED entry ahead of the tail, in the order it is written: [images], the recordings,
-     * the packaged templates the styles name, then the source PDF. An in-place save checks a bundle
-     * against this.
-     */
     fun storedEntries(
         doc: Document,
         images: List<Pair<String, File>>,
@@ -235,11 +202,6 @@ class DocumentCodec(
         return out
     }
 
-    /**
-     * The image entries a document needs, named in the order the manifest mentions them. The
-     * manifest walks the same pages and items and takes the names from this list positionally, so
-     * there is one naming walk rather than two that could drift apart.
-     */
     fun imageAssets(doc: Document): List<Pair<String, File>> {
         val out = ArrayList<Pair<String, File>>()
         for (page in doc.pages) {
@@ -254,10 +216,6 @@ class DocumentCodec(
         return out
     }
 
-    /**
-     * The recordings' entries, walked and named like [imageAssets]': the manifest takes them
-     * positionally from this list. Each keeps its own format's extension, which a reader reads back.
-     */
     fun audioAssets(doc: Document): List<Pair<String, File>> {
         val out = ArrayList<Pair<String, File>>()
         for (page in doc.pages) {
@@ -268,8 +226,6 @@ class DocumentCodec(
         }
         return out
     }
-
-    // --- model -> streaming json ---
 
     private fun writeManifest(j: JsonWrite, doc: Document, assets: List<Pair<String, File>>, audio: List<Pair<String, File>>) {
         j.beginObject()
@@ -347,7 +303,6 @@ class DocumentCodec(
         j.endObject()
     }
 
-    /** The room Insert space opened on a page, written only when there is some. */
     private fun writeRooms(j: JsonWrite, rooms: List<Room>) {
         if (rooms.isEmpty()) return
         j.name("rooms").beginArray()
@@ -365,7 +320,6 @@ class DocumentCodec(
         j.endArray()
     }
 
-    /** The edges room cut an item along, each its point and outward normal, written only when it was cut. */
     private fun writeCuts(j: JsonWrite, cuts: List<CutEdge>) {
         if (cuts.isEmpty()) return
         j.name("cuts").beginArray()
@@ -471,16 +425,11 @@ class DocumentCodec(
         j.endObject()
     }
 
-    /** Only on an item added during a recording, so every other item writes exactly as before. */
     private fun writeSync(j: JsonWrite, m: SyncMark) {
         j.name("rec").value(m.rid)
         j.name("rec_ms").value(m.ms)
     }
 
-    /**
-     * The first fields are a plain box as every version reads it: where its text starts, what it
-     * wraps at, its words and one style. What only a rich box has follows, each field only when set.
-     */
     private fun writeText(j: JsonWrite, t: TextItem, id: Int?, layerId: String? = t.layerId) {
         // Published whole, so a keystroke landing mid-write cannot tear it.
         val c = t.content
@@ -516,7 +465,6 @@ class DocumentCodec(
         j.endObject()
     }
 
-    /** Whether [flow] holds anything its plain text and the box's one style do not say. */
     private fun isRich(flow: TextFlow): Boolean =
         flow.paragraphs.any { p -> !p.isDefaultStyle() || p.runs.any { it.style != CharStyle.DEFAULT } }
 
@@ -594,12 +542,6 @@ class DocumentCodec(
         j.endObject()
     }
 
-    /**
-     * A connector goes down as the plain polyline it draws, which older readers show as it is, and
-     * then as itself: its routing, its two ends (glued ones naming their item's id and point) and its
-     * route. Its style and label are a shape's.
-     */
-    /** A tape: its mode, the points it runs along and its width, colour and pattern. Peeling is never saved. */
     private fun writeTape(j: JsonWrite, t: TapeItem, layerId: String? = t.layerId) {
         val s = t.shape
         j.beginObject()
@@ -679,7 +621,6 @@ class DocumentCodec(
         j.endObject()
     }
 
-    /** Where a connector end sits, and what it is glued to when that is on the page too. */
     private fun writeEnd(j: JsonWrite, e: ConnectorEnd, ids: Map<CanvasItem, Int>) {
         j.beginObject()
         j.name("at").beginArray().value(e.at.x).value(e.at.y).endArray()
@@ -694,7 +635,6 @@ class DocumentCodec(
         j.beginArray().value(c.r).value(c.g).value(c.b).value(c.a).endArray()
     }
 
-    /** A page/document style, written only when something is overridden (forgiving: fields are optional). */
     private fun writeStyle(j: JsonWrite, s: PageStyle) {
         if (s.isEmpty) return
         j.name("style").beginObject()
@@ -731,7 +671,6 @@ class DocumentCodec(
         j.endObject()
     }
 
-    /** A page/document margin override, written only when an edge is set (fractions 0..1). */
     private fun writeMargins(j: JsonWrite, m: PageMargins) {
         if (m.isEmpty) return
         j.name("margins").beginObject()
@@ -746,7 +685,6 @@ class DocumentCodec(
         j.endObject()
     }
 
-    /** The size of pages added to the note, written only when it sets one (else they copy the page before). */
     private fun writeNewPageSize(j: JsonWrite, c: PageSizeChoice) {
         j.name("new_page_size").beginObject()
         j.name("size").value(c.size.name.lowercase())
@@ -756,16 +694,9 @@ class DocumentCodec(
         j.endObject()
     }
 
-    /**
-     * Read a `.xnote` from [input]. When [pdfDir] is non-null an embedded source PDF, and when
-     * [imageDir] is non-null the inserted images, are streamed out to fresh temp files in those dirs
-     * (so neither is ever held in RAM) and the caller owns those files' lifetime. When a dir is null
-     * that asset is skipped, which is what validation-only reads want.
-     */
     fun read(input:Source,pdfDir:File?=null,imageDir:File?=null,timing:ReadTiming?=null,pdfStore:((Source)->File)?=null):Document =
         readDocument(input,pdfDir,imageDir,timing,pdfStore,false)
 
-    /** Observe actual page/item survival without changing the ordinary tolerant reader. */
     fun readObserved(input:Source,pdfDir:File,imageDir:File,timing:ReadTiming?=null,
         pdfStore:((Source)->File)?=null):ObservedRead {
         var complete = false
@@ -785,10 +716,8 @@ class DocumentCodec(
 
     class ObservedRead internal constructor(val document:Document,val complete:Boolean)
 
-    /** Explicit recovery copy: validate the source first, then mint independent identities without cloning sample arrays. */
     fun readInkCopy(input:Source,imageDir:File?=null):Document = readDocument(input,null,imageDir,null,null,true)
 
-    /** Open entries independently so a cached PDF can be skipped without inflating it. */
     internal fun readNote(directory: BundleDirectory, assets: File, pdfStore: (Source) -> File): Document {
         var complete = false
         val note = readDocument(null, assets, assets, null, pdfStore, false, requireCompleteItems = true,
@@ -1036,8 +965,6 @@ class DocumentCodec(
 
     }
 
-    // --- streaming json -> model ---
-
     private class ParsedManifest(val independentCopy:Boolean,val requireCompleteItems:Boolean=false) {
         var complete=true
         fun lost() {complete=false;if(requireCompleteItems) throw XNoteFormatException("A note body element could not be decoded")}
@@ -1058,7 +985,6 @@ class DocumentCodec(
         val pageGlue = ArrayList<GlueRead>()
     }
 
-    /** An item parsed before its asset entry has streamed out of the zip, and the slot it goes back to. */
     private sealed class Pending(val index: Int, val asset: String)
 
     private class PendingImage(
@@ -1091,9 +1017,6 @@ class DocumentCodec(
         val layerId: String? = com.xnotes.core.model.DrawingLayers.DEFAULT,
     ) : Pending(index, asset)
 
-
-
-    /** [peek] for a note that only comes as a stream: reads through to the manifest, skipping what comes before it. */
     fun peek(file: com.xnotes.kio.PositionedFile): NotePeek? = runCatching { ZipTail.readEntry(file, "manifest.json", ::peekManifest) }.getOrNull()
 
     fun peek(input: Source): NotePeek? = runCatching {
@@ -1107,7 +1030,6 @@ class DocumentCodec(
         }
     }.getOrNull()
 
-    /** The header fields and the page count of manifest [json], skipping every page's contents; null when it isn't a note's. */
     fun peekManifest(json: Source): NotePeek? {
         val p = JsonPull(jsonChars(json))
         var isNote = false
@@ -1273,7 +1195,6 @@ class DocumentCodec(
         p.endArray()
     }
 
-    /** Union of every kind's fields, so an item parses in one pass whatever its key order. */
     private class ItemScratch {
         var locked = false
         var group: Int? = null
@@ -1341,7 +1262,6 @@ class DocumentCodec(
         var part: Rect? = null
     }
 
-    /** Stroke config fields as written; null = absent, so defaults resolve exactly as before. */
     private class ConfigScratch {
         var baseWidth: Double? = null
         var pressureEnabled: Boolean? = null
@@ -1464,7 +1384,6 @@ class DocumentCodec(
         return read
     }
 
-    /** A tape, or null without the points it runs along. A strip or a rectangle keeps its axis's two ends. */
     private fun buildTape(s: ItemScratch): TapeItem? {
         val mode = TapeMode.fromId(s.mode)
         val points = s.points ?: return null
@@ -1592,7 +1511,6 @@ class DocumentCodec(
         return c
     }
 
-    /** Every point of an array, however few: a straight connector may bend just once. */
     private fun anyPoints(p: JsonPull): List<Pt>? {
         if (p.peek() != JsonPull.Token.BEGIN_ARRAY) {
             p.skipValue()
@@ -1626,11 +1544,6 @@ class DocumentCodec(
         return EndRead(at, id, point)
     }
 
-    /**
-     * A connector from its stand-in polyline's fields and its own. Its ends stay loose until the
-     * page's items are all read and [glue] can find what they name; a routing this version does not
-     * know draws as the line the stand-in runs along.
-     */
     private fun buildConnector(s: ItemScratch, cs: ConnectorScratch, glue: GlueRead): ConnectorItem {
         val pts = s.points.orEmpty()
         val from = cs.from?.at ?: pts.firstOrNull() ?: s.start ?: Pt.ZERO
@@ -1822,7 +1735,6 @@ class DocumentCodec(
         return PageMargins(clamp(left), clamp(top), clamp(right), clamp(bottom), color)
     }
 
-    /** The note's size for added pages; null (copy the page before) when absent or naming a size this build lacks. */
     private fun parseNewPageSize(p: JsonPull): PageSizeChoice? {
         if (p.peek() != JsonPull.Token.BEGIN_OBJECT) {
             p.skipValue()
@@ -1880,8 +1792,6 @@ class DocumentCodec(
             }
     }
 
-    // --- streaming value helpers (mirroring org.json's forgiving opt* coercions) ---
-
     private fun doubleOr(p: JsonPull, def: Double): Double = doubleOrNull(p) ?: def
 
     private fun doubleOrNull(p: JsonPull): Double? = when (p.peek()) {
@@ -1904,11 +1814,6 @@ class DocumentCodec(
         }
     }
 
-    /**
-     * A box's own fields say its place, base style and frame; its rich text, when it has any, is
-     * the flow beside them, read for its paragraphs alone. Without one, or with one that will not
-     * parse, the plain words stand.
-     */
     private fun buildText(s: ItemScratch): TextItem {
         val color = if (s.autoColor) null else s.rgba ?: TextItem.DEFAULT_COLOR
         val face = FontFace.fromId(s.fontFace)
@@ -1995,7 +1900,6 @@ class DocumentCodec(
         return if (count >= 2) Pt(x, y) else null
     }
 
-    /** A page's room as written, the broken rooms left out and the rest within the page and apart. */
     private fun parseRooms(p: JsonPull): List<Room> {
         if (p.peek() != JsonPull.Token.BEGIN_ARRAY) {
             p.skipValue()
@@ -2029,7 +1933,6 @@ class DocumentCodec(
         return out
     }
 
-    /** [rooms] a [width] by [height] page can hold: in order, apart, and leaving the page some size of its own. */
     private fun roomsWithin(rooms: List<Room>, width: Double, height: Double): List<Room> {
         if (rooms.isEmpty()) return rooms
         val out = ArrayList<Room>()
@@ -2047,7 +1950,6 @@ class DocumentCodec(
         return out.sortedWith(compareBy<Room>({ it.sideways }, { it.at }))
     }
 
-    /** The edges an item was cut along, the broken ones left out. */
     private fun parseCuts(p: JsonPull): List<CutEdge> {
         if (p.peek() != JsonPull.Token.BEGIN_ARRAY) {
             p.skipValue()
@@ -2065,7 +1967,6 @@ class DocumentCodec(
         return out
     }
 
-    /** A picture's part as written, kept to the picture; null when there is nothing of it left, or all of it. */
     private fun partWithin(r: Rect): Rect? {
         val l = r.left.coerceIn(0.0, 1.0)
         val t = r.top.coerceIn(0.0, 1.0)
@@ -2120,38 +2021,27 @@ class DocumentCodec(
         const val FORMAT = "xnote"
         const val VERSION = 1
 
-        /** The com.xnotes versionCode stamped into manifests this build writes ("writer"), kept
-         *  in step with the release that carries it. Old readers ignore the unknown key. */
         const val WRITER = 67
 
-        /** Writers at/after this versionCode reduce ink samples at pen-up; ink from older
-         *  writers (or files with no "writer" at all) is compacted once at load instead. */
         private const val SIMPLIFIED_SINCE = 43
 
-        /** Pages in notes from writers before this versionCode borrowed template settings; they are copied in at load. */
         private const val OWN_TEMPLATE_SETTINGS_SINCE = 67
 
         private const val NOT_XNOTE = "Not an xnotes document"
 
-        /** How closely a curved connector's stand-in polyline follows it, in content px. */
         private const val STAND_IN_FLATTEN = 0.25
 
         private const val TEMPLATE_DIR = "templates/"
 
-        /** A recording is a STORED asset too, its format's extension after the number. */
         private const val AUDIO_ASSET = "assets/audio-"
 
-        /** [ext] as an entry may carry it: short and plain, or the generic "m4a". */
         fun audioExt(ext: String): String = ext.lowercase().takeIf { Regex("[a-z0-9]{1,5}").matches(it) } ?: "m4a"
 
-        /** A packaged template is a STORED asset, a name older readers skip rather than misread as text. */
         private const val TEMPLATE_ASSET = "assets/template-"
         private const val TEMPLATE_EXT = ".xtemplate"
 
-        /** What a template key may look like: it becomes part of a zip entry name. */
         val TEMPLATE_KEY = Regex("[A-Za-z0-9._-]{1,64}")
     }
 }
 
-/** What the explorer shows about a note without loading it. */
 class NotePeek(val pages: Int, val hasPdf: Boolean, val created: Long?)

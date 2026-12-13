@@ -19,7 +19,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.nio.ByteBuffer
 
-/** Layer visibility is a draw-time filter: hidden records stay resident and nothing re-uploads. */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35])
 class CanvasSceneHiddenLayersTest {
@@ -60,7 +59,6 @@ class CanvasSceneHiddenLayersTest {
         assertEquals(vertices, f.store.usedVertices)
     }
 
-    /** A stroke the front buffer held reaches the scene after its order: it takes its ordered place, under a mind map node over it. */
     @Test fun anItemThatArrivesAfterItsOrderTakesItsOrderedPlace() = withScene { f ->
         val ink = strokeAt(20.0, "base")
         val node = strokeAt(30.0, "base")
@@ -72,7 +70,6 @@ class CanvasSceneHiddenLayersTest {
         f.put(held)
         f.drain()
         assertEquals(listOf<CanvasItem>(ink, held, node), f.visibleItems())
-        // One that no order has placed still goes on top.
         val fresh = strokeAt(50.0, "base")
         f.put(fresh)
         f.drain()
@@ -90,7 +87,6 @@ class CanvasSceneHiddenLayersTest {
     @Test fun upsertSnapshotsTheLayerOnTheProducer() = withScene { f ->
         val ink = strokeAt(20.0, "base")
         f.put(ink)
-        // Changed after posting and before the consumer drains: the record keeps what was sent.
         ink.layerId = "upper"
         f.scene.setHiddenLayers(setOf("upper"))
         f.drain()

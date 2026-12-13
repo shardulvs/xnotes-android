@@ -95,7 +95,6 @@ class DocumentRegistrySameFileTest {
             old.register(id, "xcanvas", "copied", copy)
             old.register(other, "xnote", "other", elsewhere, pageReferences = true)
             assertEquals(4, old.knownLocations().size)
-            // The exact schema installed when the duplicate was originally reported.
             old.writableDatabase.execSQL("DROP TABLE location_alias_expectations")
             old.writableDatabase.version = 3
         }

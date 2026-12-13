@@ -79,13 +79,11 @@ import java.time.YearMonth
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/** Columns the grid shows at [size], from the screen's width so folding the sidebar never reflows it. */
 internal fun gridColumns(screenWidthDp: Int, size: TileSize): Int {
     val tile = when (size) { TileSize.S -> 180f; TileSize.M -> 240f; TileSize.L -> 320f; TileSize.XL -> 420f }
     return Math.round(screenWidthDp / tile).coerceIn(1, 10)
 }
 
-/** Columns the gallery shows at [size]: as many upright pages as stand side by side in [width], the explorer's beside the rail. */
 internal fun galleryColumns(width: Dp, size: TileSize): Int {
     val page = (galleryShelf(size) - 14.dp) * A4_RATIO + 8.dp
     return ((width + GALLERY_GAP) / (page + GALLERY_GAP)).toInt().coerceAtLeast(1)
@@ -97,10 +95,6 @@ private val GALLERY_GAP = 28.dp
 
 internal fun timelineCard(size: TileSize): Dp = when (size) { TileSize.S -> 110.dp; TileSize.M -> 140.dp; TileSize.L -> 180.dp; TileSize.XL -> 230.dp }
 
-/**
- * Grid: the chip row, the top folder's pinned notes on a shelf, folders in a row of chips (or mixed in as cards),
- * then file cards under their group headings.
- */
 @Composable
 internal fun GridBody(b: ExplorerBody, state: LazyGridState, columns: Int, chips: @Composable (Dp) -> Unit, top: (LazyGridScope.() -> Unit)?, modifier: Modifier = Modifier) {
     LazyVerticalGrid(
@@ -133,7 +127,6 @@ internal fun GridBody(b: ExplorerBody, state: LazyGridState, columns: Int, chips
     }
 }
 
-/** List: the chip row, the top folder's pinned notes on a shelf and a header of sortable column names, all scrolling away with one row per item. */
 @Composable
 internal fun ListBody(
     b: ExplorerBody,
@@ -208,7 +201,6 @@ private fun ColumnHead(
     }
 }
 
-/** Gallery: whole first pages standing on shelves, a shelf per group, the chip row and folders as a row of chips on top. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun GalleryBody(b: ExplorerBody, state: LazyGridState, columns: Int, chips: @Composable (Dp) -> Unit, top: (LazyGridScope.() -> Unit)?, modifier: Modifier = Modifier) {
@@ -251,7 +243,6 @@ internal fun GalleryBody(b: ExplorerBody, state: LazyGridState, columns: Int, ch
     }
 }
 
-/** A gallery shelf's or a section's heading: its icon or colour, label and count over a hairline running to the edge. */
 @Composable
 private fun SectionHeader(label: String, count: Int, color: com.xnotes.core.model.Rgba? = null, icon: ImageVector? = null) {
     val palette = LocalPalette.current
@@ -264,7 +255,6 @@ private fun SectionHeader(label: String, count: Int, color: com.xnotes.core.mode
     }
 }
 
-/** The top folder's pinned notes on a shelf of their own that scrolls sideways, closed by the heading over the folder's own items. */
 @Composable
 private fun PinnedShelf(b: ExplorerBody, whole: Boolean, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth()) {
@@ -278,10 +268,6 @@ private fun PinnedShelf(b: ExplorerBody, whole: Boolean, modifier: Modifier = Mo
     }
 }
 
-/**
- * Columns: one column per folder along the path from the top folder, then a preview of the picked file.
- * [levels] is that path, (document id, name) from the top down; [arrange] sorts and filters a folder's listing.
- */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ColumnsBody(
@@ -379,13 +365,8 @@ internal fun ColumnsBody(
     }
 }
 
-/** When [e] sits on the Timeline: the day it was created, or last saved when the view asks or no creation time is known. */
 internal fun ExplorerView.timelineTime(e: BrowseEntry): Long = if (timelineByCreated && e.created > 0) e.created else e.modified
 
-/**
- * Timeline: every file under the folder, a row per day it was created (or last saved) on, for one month at a
- * time. A heat strip across the top counts the files each day; tapping a day scrolls to it.
- */
 @Composable
 internal fun TimelineBody(
     b: ExplorerBody,

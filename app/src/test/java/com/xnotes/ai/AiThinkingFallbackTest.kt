@@ -9,7 +9,6 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Models without reasoning refuse a thinking level; the answer goes on without it, and the turn says so. */
 class AiThinkingFallbackTest {
     private val user = listOf(AiMessage("user", "问题"))
     private val gpt4o = """{"error":{"message":"Unrecognized request argument supplied: reasoning_effort","type":"invalid_request_error","param":null}}"""
@@ -26,7 +25,6 @@ class AiThinkingFallbackTest {
         override fun getErrorStream() = ByteArrayInputStream(body.toByteArray())
     }
 
-    /** A connection handing out [fakes] in order, keeping them to look at what each request carried. */
     private class Script(vararg fakes: Fake) {
         val queue = ArrayDeque(fakes.toList())
         val used = mutableListOf<Fake>()
@@ -42,10 +40,8 @@ class AiThinkingFallbackTest {
         val first = script.client.complete(c, user, emptyList(), null, "auto") {}
         assertEquals("好", first.content); assertTrue(first.thinkingDropped)
         assertEquals("high", script.body(0).getString("reasoning_effort")); assertFalse(script.body(1).has("reasoning_effort"))
-        // The model and level are known now: the next request goes straight without the field.
         val next = AiConnection { script.queue.removeFirst().also { script.used += it } }.complete(c, user, emptyList(), null, "auto") {}
         assertTrue(next.thinkingDropped); assertFalse(script.body(2).has("reasoning_effort")); assertEquals(3, script.used.size)
-        // Another level of the same model, or the same level of another model, is still tried as asked.
         assertFalse(AiThinking.refuses(c.copy(effort = "low"))); assertFalse(AiThinking.refuses(c.copy(model = "gpt-5")))
     }
 
@@ -84,7 +80,6 @@ class AiThinkingFallbackTest {
         assertTrue(first.thinkingDropped)
         assertEquals("none", script.body(0).getString("reasoning_effort"))
         assertFalse(script.body(1).has("reasoning_effort"))
-        // Remembered for this endpoint + model + level, while another level still sends its value.
         val next = AiConnection { script.queue.removeFirst().also { script.used += it } }.complete(c, user, emptyList(), null, "auto") {}
         assertTrue(next.thinkingDropped)
         assertFalse(script.body(2).has("reasoning_effort"))

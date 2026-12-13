@@ -3,15 +3,8 @@ package com.xnotes.core.text
 import com.xnotes.core.pal.MathBox
 import kotlin.math.max
 
-/**
- * How big a formula probably sets, read off its LaTeX alone: the room a layout holds open while
- * the real box is worked out elsewhere. It only has to be near, since the line reflows when the
- * real one lands, but the nearer it is the less moves then. The figures are ems, fitted to what
- * the renderer measures, and every formula reads as display style because that is how it sets.
- */
 object MathEstimate {
 
-    /** [latex] at [em] content px to the em. Never throws, whatever the source. */
     fun box(latex: String, em: Double): MathBox {
         val b = Reader(latex).all()
         return MathBox(
@@ -21,7 +14,6 @@ object MathEstimate {
         )
     }
 
-    /** A box in ems: [w] wide, reaching [up] above the baseline and [down] below it. */
     private class Box(val w: Double, val up: Double, val down: Double, val limits: Boolean = false) {
         fun scaled(k: Double) = Box(w * k, up * k, down * k)
 
@@ -31,7 +23,6 @@ object MathEstimate {
     private class Reader(private val s: String) {
         private var i = 0
 
-        /** The whole source, read on past anything unbalanced that would end a [sequence] early. */
         fun all(): Box {
             var b = sequence(0)
             while (i < s.length) {
@@ -41,7 +32,6 @@ object MathEstimate {
             return b
         }
 
-        /** Atoms up to the end, a closing brace, or where an environment's cell or row ends. */
         fun sequence(depth: Int, inCell: Boolean = false): Box {
             var w = 0.0
             var up = 0.0
@@ -80,7 +70,6 @@ object MathEstimate {
             }
         }
 
-        /** A braced group, or the single atom standing where one was expected. */
         private fun group(depth: Int): Box {
             skipSpaces()
             if (i >= s.length) return Box(0.0, 0.0, 0.0)
@@ -91,7 +80,6 @@ object MathEstimate {
             return b
         }
 
-        /** Raw text in braces, as `\text` takes it. */
         private fun textGroup(): Box {
             skipSpaces()
             if (i >= s.length || s[i] != '{') return Box(0.0, 0.0, 0.0)
@@ -214,7 +202,6 @@ object MathEstimate {
             return Box(max(num.w, den.w) + FRAC_PAD, AXIS + gap + num.down + num.up, den.up + den.down)
         }
 
-        /** `\left` … `\right`: the content, with fences that grow to cover it about the axis. */
         private fun delimited(depth: Int): Box {
             skipDelimiter()
             val inner = sequence(depth)
@@ -227,7 +214,6 @@ object MathEstimate {
             return Box(inner.w + 2 * fence, AXIS + half, half - AXIS)
         }
 
-        /** A matrix, cases or alignment: rows of cells, stacked about the axis. */
         private fun environment(depth: Int): Box {
             val name = braced()
             if (name == "array" || name == "alignedat") braced()

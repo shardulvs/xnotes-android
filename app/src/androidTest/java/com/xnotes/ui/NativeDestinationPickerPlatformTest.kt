@@ -20,7 +20,6 @@ import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Real platform registry/bundle restoration; no claim of an actual process-kill or SAF provider test. */
 class NativeDestinationPickerPlatformTest {
     private class NoViews:AbstractApplier<Unit>(Unit) {
         override fun insertTopDown(index:Int,instance:Unit)=Unit

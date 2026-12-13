@@ -12,17 +12,6 @@ import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 
 enum class LegacySessionWrite { SAVED,NEEDS_BODY,FAILED }
 
-/**
- * Persists the working session — the open document (including unsaved edits) plus
- * the view state (zoom/scroll) — under a private directory, so relaunching reopens
- * the last note where the user left off instead of a blank one.
- *
- * The document is written in the normal `.xnote` format via [DocumentCodec]; the
- * file's identity ([Document.path]/[Document.displayName]/[Document.dirty], which
- * the codec doesn't carry) and the view state go in a small sidecar JSON.
- * Legacy callers remain best-effort; checked writes report failures. The body and sidecar are
- * individually replaced, not one crash-atomic publication. Missing or corrupt sessions restore nothing.
- */
 class SessionStore(private val dir: File, private val codec: DocumentCodec, private val pdfDir: File, private val imageDir: File) {
 
     init { LegacySessionBodyCandidates.cleanup(dir) }
@@ -30,8 +19,6 @@ class SessionStore(private val dir: File, private val codec: DocumentCodec, priv
     private val metaFile = File(dir, "session.json")
     private val meta = JsonStore(metaFile)
 
-
-    /** Captured separately from the body, so a view-only refresh never needs a live model. */
     data class Metadata(
         val path:String?,
         val displayName:String?,
@@ -43,7 +30,6 @@ class SessionStore(private val dir: File, private val codec: DocumentCodec, priv
         val viewOverrides:ViewOverrides,
     )
 
-    /** A restored session: the document plus the view state to reapply. */
     class Snapshot(
         val document: Document,
         val zoom: Double,
@@ -53,11 +39,6 @@ class SessionStore(private val dir: File, private val codec: DocumentCodec, priv
         val viewOverrides: ViewOverrides,
     )
 
-    /**
-     * Save [document] and view state. Pass [writeDocument] = false to refresh only
-     * the (cheap) view-state sidecar when the document content hasn't changed since
-     * the last save — avoiding re-serializing a large note on every pause.
-     */
     fun save(
         document: Document,
         zoom: Double,
@@ -70,8 +51,6 @@ class SessionStore(private val dir: File, private val codec: DocumentCodec, priv
         saveChecked(if(writeDocument || !docFile.exists()) document else null,
             Metadata(document.path,document.displayName,document.dirty,zoom,scrollX,scrollY,zoomLocked,viewOverrides))
     }
-
-    /** A null body only refreshes metadata; the caller must supply a fixed body after NEEDS_BODY. */
 
     fun saveChecked(document: Document?, metadata: Metadata): LegacySessionWrite = try {
         LegacySessionBodyCandidates.cleanup(dir)
@@ -89,7 +68,6 @@ class SessionStore(private val dir: File, private val codec: DocumentCodec, priv
     fun clear() { clearChecked() }
     fun clearChecked(): Boolean = runCatching { deleteBody(); Files.deleteIfExists(metaFile.toPath()); true }.getOrDefault(false)
 
-    /** Load the saved session, or null when there is none or it can't be read. */
     fun load(): Snapshot? {
         if (!docFile.exists()) return null
         val doc = runCatching { FileInputStream(docFile).use { codec.readSession(it, pdfDir, imageDir) } }.getOrNull() ?: return null
@@ -147,7 +125,6 @@ internal object LegacySessionBodyCandidates {
                 java.nio.file.LinkOption.NOFOLLOW_LINKS)
             actual.isRegularFile && identity!=null && actual.fileKey()==identity
         }.getOrDefault(false)
-        /** Releasing registration must never delete a foreign replacement at this pathname. */
         internal fun unregister()=synchronized(gate) {if(!closed) {closed=true;active.remove(key)};Unit}
         override fun close()=synchronized(gate) {
             if(!closed) {

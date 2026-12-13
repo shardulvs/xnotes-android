@@ -4,16 +4,6 @@ import android.opengl.GLES30
 import com.xnotes.core.infinite.CanvasProjection
 import com.xnotes.core.model.Rgba
 
-/**
- * Draws committed geometry. Zoom and scroll arrive as uniforms and the vertices never move, which
- * is the whole point of the design: nothing is rasterized at a scale that can then be wrong, so a
- * pinch has no blur to resolve when it settles.
- *
- * The vertex shader reassembles a world position from the chunk index and local offset the store
- * split it into. Every intermediate stays small: the chunk difference is a handful of units for
- * anything on screen, and the local offset is under one chunk, so the arithmetic is as exact a
- * hundred million pixels out as it is at the origin.
- */
 class InkShader(contextGen: Int) {
 
     private val program = GlProgram.build(VERTEX_SRC, FRAGMENT_SRC, contextGen)
@@ -26,11 +16,6 @@ class InkShader(contextGen: Int) {
 
     fun release() = program.release()
 
-    /**
-     * Bind the program for a frame. [camChunkX]/[camChunkY] are the chunk the viewport's origin
-     * falls in, and [localScrollX]/[localScrollY] the scroll expressed inside that chunk, so both
-     * the uniform and the attribute stay under a chunk's span.
-     */
     fun begin(
         camChunkX: Double,
         camChunkY: Double,
@@ -58,16 +43,6 @@ class InkShader(contextGen: Int) {
         clearOverride()
     }
 
-    /**
-     * Draw this batch mapped, for a selection being dragged.
-     *
-     * A drag used to move the model itself, which meant re-tessellating and re-uploading every
-     * selected item on every touch sample. The vertices never needed to move: the whole design puts
-     * the view in a uniform, and a drag is the same kind of thing.
-     *
-     * [pivotX]/[pivotY] are in the camera's own chunk frame, the same frame the vertices rebuild
-     * themselves in, so nothing large is ever subtracted from anything large.
-     */
     fun setLift(
         pivotX: Double,
         pivotY: Double,
@@ -91,16 +66,10 @@ class InkShader(contextGen: Int) {
         program.set("uTranslate", 0f, 0f)
     }
 
-    /**
-     * Narrow the ribbon about its own centreline. Neon's white-hot core is the body's very
-     * geometry at a fraction of the width, so scaling the stored spine offset draws it from the
-     * same vertices rather than from a second tessellation and a second copy in the buffer.
-     */
     fun setWidthScale(scale: Double) {
         program.set("uWidthScale", scale.toFloat())
     }
 
-    /** Draw with [color] instead of the baked vertex colour, for neon's body and core layers. */
     fun setOverride(color: Rgba) {
         program.set("uOverride", color.r / 255f, color.g / 255f, color.b / 255f, color.a / 255f)
         program.set("uOverrideMix", 1f)
@@ -118,11 +87,6 @@ class InkShader(contextGen: Int) {
     }
 
     companion object {
-        /**
-         * Narrowest half-width a line is ever rasterized at, in device pixels. Below this a line
-         * is pushed back out to it and the width it gained is taken out of its alpha, so it fades
-         * evenly instead of breaking into a crawling dotted shimmer.
-         */
         val MIN_HALF_WIDTH_PX = CanvasProjection.MIN_HALF_WIDTH_PX.toFloat()
 
         private val VERTEX_SRC = """#version 300 es

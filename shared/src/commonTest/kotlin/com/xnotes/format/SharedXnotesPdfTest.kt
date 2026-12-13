@@ -11,10 +11,6 @@ import com.xnotes.kio.*
 import okio.*
 import kotlin.test.AfterTest
 
-/**
- * The bytes of an xnotes PDF, on PDFs built by hand the way PdfBox and other writers lay them out.
- * What these protect is a note that reopens: every case ends by reading the note back out of the file.
- */
 class SharedXnotesPdfTest {
 
     private val fs = KFiles.system
@@ -28,7 +24,6 @@ class SharedXnotesPdfTest {
     private fun readAll(region: FileRegion) = region.sourceAt(0).buffer().use { it.readByteArray() }
     private fun ByteArray.latin() = CharArray(size) { (this[it].toInt() and 255).toChar() }.concatToString()
 
-    /** The note inside [pdf], which has to be ours. */
     private fun noteIn(pdf: Path): ByteArray = pdf.rw { ch ->
         val ours = XnotesPdf.inspect(ch) as XnotesPdf.Inspection.Ours
         readAll(XnotesPdf.embedded(ch, ours)!!)
@@ -38,13 +33,10 @@ class SharedXnotesPdfTest {
 
     private fun stamp(pdf: Path): Boolean = pdf.rw { XnotesPdf.stamp(it) }
 
-    /** Bytes that read like the inside of a PDF, which a stored `source.pdf` puts in the middle of the note. */
     private fun note(tag: String, size: Int = 600): ByteArray {
         val seed = "PK $tag 1 0 obj << /Length 9 >> stream\nendstream endobj xref trailer startxref 9 %%EOF\n".encodeToByteArray()
         return ByteArray(size) { seed[it % seed.size] }
     }
-
-    // --- PDFs by hand ---
 
     private fun body(note: ByteArray) = MiniPdf.body(note)
 
@@ -57,8 +49,6 @@ class SharedXnotesPdfTest {
         val w = word.encodeToByteArray()
         return (from..bytes.size - w.size).any { i -> w.indices.all { bytes[i + it] == w[it] } }
     }
-
-    // --- the marker ---
 
     @Test fun anExportIsOursOnceItsLengthIsStamped() {
         val note = note("first")
@@ -93,7 +83,7 @@ class SharedXnotesPdfTest {
 
     @Test fun theNoteIsFoundBehindALongTable() {
         val note = note("far")
-        val pdf = temp(exported(note, extraObjects = 3000)) // a table far longer than the stretch read from the end
+        val pdf = temp(exported(note, extraObjects = 3000))
         assertTrue(stamp(pdf))
 
         assertArrayEquals(note, noteIn(pdf))
@@ -111,8 +101,6 @@ class SharedXnotesPdfTest {
         assertArrayEquals(note, noteIn(pdf))
     }
 
-    // --- another app ---
-
     @Test fun bytesAppendedByAnotherAppAreNoticed() {
         val note = note("mine")
         val pdf = temp(exported(note))
@@ -126,7 +114,6 @@ class SharedXnotesPdfTest {
         assertArrayEquals(note, back)
     }
 
-    /** An incremental update by another app: one more object, a table, and a trailer pointing back at ours. */
     private fun updateBy(pdf: Path, keepsOurKey: Boolean) {
         val prev = pdf.readBytes().latin().let { it.substring(it.lastIndexOf("startxref") + 9).trim().lines().first().toInt() }
         val base = pdf.length().toInt()
@@ -176,13 +163,10 @@ class SharedXnotesPdfTest {
         val pdf = temp(bytes)
         stamp(pdf)
         val stamped = pdf.readBytes()
-        // The same file with a byte gone from its middle: the marker's length no longer fits it.
         val damaged = temp(stamped.copyOfRange(0, 40) + stamped.copyOfRange(41, stamped.size))
 
         assertTrue(damaged.rw { XnotesPdf.inspect(it) } is XnotesPdf.Inspection.Unreadable)
     }
-
-    // --- tails ---
 
     @Test fun aTailCarriesTheNewerNoteAndLeavesTheExportUntouched() {
         val pdf = temp(exported(note("old")))
@@ -228,7 +212,6 @@ class SharedXnotesPdfTest {
 
         assertEquals("the earlier tail is not cut", first.end, second.start)
         assertArrayEquals(note("second session", 700), noteIn(pdf))
-        // What the first session left is still a whole file of ours underneath.
         val under = pdf.rw { ch ->
             val w = FileRegion(ch, 0L, first.end)
             readAll(XnotesPdf.embedded(w, XnotesPdf.inspect(w) as XnotesPdf.Inspection.Ours)!!)
@@ -269,7 +252,7 @@ class SharedXnotesPdfTest {
         w.put("\n")
         val xref = own.toInt() + w.out.size()
         w.put("9 0 obj\n<<\n/Type /XRef\n/Size 10\n/W [1 2 0]\n/Index [9 1]\n/Root 1 0 R\n/Prev $prev\n/Filter /FlateDecode\n/Length 5\n>>\nstream\r\n")
-        w.out.write(byteArrayOf(120, 1, 3, 0, 0)) // rows this never has to read
+        w.out.write(byteArrayOf(120, 1, 3, 0, 0))
         w.put("\r\nendstream\nendobj\n")
         w.end(xref)
         fs.appendingSink(pdf).buffer().use { it.write(w.out.toByteArray()) }
@@ -279,8 +262,6 @@ class SharedXnotesPdfTest {
         val back = pdf.rw { ch -> readAll(XnotesPdf.embedded(FileRegion(ch, 0L, found.ownLength), found.own)!!) }
         assertArrayEquals(note, back)
     }
-
-    // --- a write that stopped part way ---
 
     private fun torn(pdf: Path): XnotesPdf.Inspection.Torn = pdf.rw { XnotesPdf.inspect(it) } as XnotesPdf.Inspection.Torn
 
@@ -295,7 +276,6 @@ class SharedXnotesPdfTest {
         val tail = appendTail(whole, note("never finished", 9000))!!
         val full = whole.readBytes()
 
-        // In its first line, in its head, in the note, in the closing bytes, and one byte short of done.
         for (cut in listOf(export + 5, export + 20, tail.zipStart + 4000, tail.zipStart + tail.zipLength + 30, tail.end - 1)) {
             val pdf = temp(full.copyOfRange(0, cut.toInt()))
 
@@ -304,7 +284,6 @@ class SharedXnotesPdfTest {
             assertFalse(found.own.stale)
             assertArrayEquals(older, noteUnder(pdf, found))
 
-            // Cut back to what is whole, it is ours again and takes the next save.
             pdf.rw { it.truncate(found.ownLength) }
             assertFalse(ours(pdf)!!.stale)
             assertNotNull(appendTail(pdf, note("saved after all")))
@@ -333,7 +312,6 @@ class SharedXnotesPdfTest {
 
         pdf.rw { XnotesPdf.openTail(it, tail) }
 
-        // A crash here must not leave a file that reads as whole around a half-spliced note.
         val found = torn(pdf)
         assertEquals(tail.start, found.ownLength)
         assertArrayEquals(older, noteUnder(pdf, found))
@@ -351,7 +329,6 @@ class SharedXnotesPdfTest {
         val tail = appendTail(pdf, note("saved", 3000))!!
         val next = temp(note("too short a source", 2000))
 
-        // A source that runs dry part way, as a failing read would.
         val threw = pdf.rw { ch ->
             openRead(next).use { zip ->
                 runCatching { XnotesPdf.rewriteTail(ch, tail, FileRegion(zip, 0L, 2500L)) }.isFailure

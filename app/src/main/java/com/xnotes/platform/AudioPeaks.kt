@@ -12,23 +12,15 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.sqrt
 
-/**
- * Reads an attached file's waveform with the system decoder. Each of [AudioData.PEAK_BINS] slices
- * decodes a short window from its start rather than the whole slice, so an hour-long file reads in
- * seconds; the loudest sample there stands for the slice.
- */
 object AudioPeaks {
 
     private const val WINDOW_US = 400_000L
     private const val DEQUEUE_US = 5_000L
 
-    /** Empty polls after a window's last input before it is given up on. */
     private const val MAX_WAITS = 40
 
-    /** One background thread for every read, so a batch of attachments never competes with drawing. */
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "audio-peaks").apply { priority = Thread.MIN_PRIORITY } }
 
-    /** Read [file]'s waveform on the worker and hand it to [done] there; null when it cannot be decoded. */
     fun readLater(file: File, durationMs: Int, done: (ByteArray?) -> Unit) {
         worker.execute { done(runCatching { read(file, durationMs) }.getOrNull()) }
     }

@@ -41,7 +41,6 @@ class SettingsBackupTest {
         assertEquals(9, next.toolbarColorCount)
         assertFalse(next.prefs.fingerDraws)
         assertEquals(Rgba(1, 2, 3, 255), next.prefs.pageColor)
-        // This device's own folder, recents, cache size and code theme stay.
         assertEquals("content://tree/mine", next.browseRoot)
         assertEquals(1, next.recentDocs.size)
         assertEquals(512, next.prefs.cacheMemoryMb)

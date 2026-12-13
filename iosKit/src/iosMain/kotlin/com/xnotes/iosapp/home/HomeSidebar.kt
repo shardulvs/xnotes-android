@@ -29,7 +29,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okio.Path
 
-/** A sidebar destination: what it shows and whether this iPad has it yet. */
 private class Destination(val key: String, val icon: ImageVector, val ready: Boolean, val badge: Int = 0, val chosen: Boolean = false, val go: () -> Unit = {})
 
 private fun destinations(state: HomeState, recoveries: Int, trash: Int): Pair<List<Destination>, List<Destination>> {
@@ -52,7 +51,6 @@ private fun destinations(state: HomeState, recoveries: Int, trash: Int): Pair<Li
 
 private fun Destination.press(state: HomeState) = if (ready) go() else state.say(text("coming_soon"))
 
-/** Android's floating sidebar: the app's name and a fold button, the places, the folder tree under Home, and the rest below a rule. */
 @Composable
 internal fun HomeSidebar(state: HomeState, recoveries: Int, modifier: Modifier = Modifier) {
     val p = LocalHome.current
@@ -92,7 +90,6 @@ internal fun HomeSidebar(state: HomeState, recoveries: Int, modifier: Modifier =
     }
 }
 
-/** The sidebar folded to its icons, with a menu button to open it again. */
 @Composable
 internal fun HomeRail(state: HomeState, recoveries: Int, modifier: Modifier = Modifier) {
     val (top, bottom) = destinations(state, recoveries, trashCount(state))
@@ -150,7 +147,6 @@ private fun RailPill(d: Destination, state: HomeState) {
     ) { Icon(d.icon, if (d.chosen) p.selectionForeground else p.text, HomeSize.navIcon + 4.dp) }
 }
 
-/** How many items wait in Trash, for the sidebar's count. */
 @Composable
 private fun trashCount(state: HomeState): Int = produceState(0, state.revision) {
     value = withContext(Dispatchers.Default) { runCatching { library.listTrash().size }.getOrDefault(0) }
@@ -160,7 +156,6 @@ private fun trashCount(state: HomeState): Int = produceState(0, state.revision) 
 private fun SidebarLabel(label: String) =
     Label(label, LocalHome.current.textDim, TextSize.label, Modifier.padding(start = Space.s20, top = Space.s16, bottom = Space.s6), FontWeight.Medium)
 
-/** A colour or a pinned folder in the sidebar. */
 @Composable
 private fun PlaceRow(name: String, chosen: Boolean, lead: @Composable () -> Unit, onClick: () -> Unit) {
     val p = LocalHome.current
@@ -174,7 +169,6 @@ private fun PlaceRow(name: String, chosen: Boolean, lead: @Composable () -> Unit
     }
 }
 
-/** The folders inside [dir], each opening its own folders under it when expanded. */
 @Composable
 private fun FolderTree(state: HomeState, dir: Path, depth: Int) {
     val folders by produceState(emptyList<com.xnotes.storage.ios.IosDocumentEntry>(), dir, state.revision) {

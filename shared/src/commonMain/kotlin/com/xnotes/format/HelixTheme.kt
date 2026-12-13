@@ -3,19 +3,8 @@ package com.xnotes.format
 import com.xnotes.core.model.Rgba
 import com.xnotes.core.text.HighlightTheme
 
-/**
- * Reads a Helix editor theme (the TOML files every popular scheme ships: Tokyo
- * Night, GitHub, Gruvbox, ...) into a [HighlightTheme]. Helix speaks tree-sitter
- * capture names, so its scope keys map almost one-to-one onto ours; the code
- * block background comes from `ui.background`. The reader is a hand-rolled TOML
- * subset (quoted/bare keys, string values, inline tables, a `[palette]` section
- * of named colours) and is forgiving: unknown keys, named ANSI colours and
- * modifiers are skipped. Themes using `inherits` may resolve too few colours;
- * [parse] then fails so the user can import the self-contained base theme.
- */
 object HelixTheme {
 
-    /** Our theme slots and the Helix scopes that feed them, in priority order. */
     private val SLOTS: Map<String, List<String>> = mapOf(
         "keyword" to listOf("keyword"),
         "function" to listOf("function"),
@@ -35,10 +24,8 @@ object HelixTheme {
         "diff.delta" to listOf("diff.delta"),
     )
 
-    /** How many slots must resolve before the file counts as a usable theme. */
     private const val MIN_SLOTS = 4
 
-    /** Parse [text]; null when it isn't a usable Helix theme. */
     fun parse(text: String): HighlightTheme? {
         val palette = HashMap<String, String>()
         val fg = HashMap<String, String>()
@@ -83,7 +70,6 @@ object HelixTheme {
         return HighlightTheme(colors, background = lookup(bg, "ui.background"))
     }
 
-    /** Cut a trailing comment, respecting '#' inside quoted strings (hex colours). */
     private fun stripComment(line: String): String {
         var inString = false
         for (i in line.indices) {
@@ -95,7 +81,6 @@ object HelixTheme {
         return line
     }
 
-    /** The first [ch] outside quotes, or null. */
     private fun indexOfTopLevel(line: String, ch: Char): Int? {
         var inString = false
         for (i in line.indices) {
@@ -112,7 +97,6 @@ object HelixTheme {
         return if (v.length >= 2 && v.startsWith("\"") && v.endsWith("\"")) v.substring(1, v.length - 1) else null
     }
 
-    /** `key = "value"` inside an inline table `{ ... }`. */
     private fun tableEntry(table: String, key: String): String? =
         Regex("""(^|[{,\s])$key\s*=\s*"([^"]*)"""").find(table)?.groupValues?.get(2)
 

@@ -26,10 +26,6 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/**
- * iPadOS direct storage contract (docs/movinkpad/process/ipados-direct-storage-2026-11-27.md): the lean save protocol the
- * iPad uses for notes in its own Documents folder. Runs on the JVM and on the iOS simulator.
- */
 class LiteStoreTest {
 
     private val fs = KFiles.system
@@ -167,7 +163,6 @@ class LiteStoreTest {
         val path = place("note-ink-text-pages.xnote")
         val s = opened(path)
         addInk(s)
-        // Replaced from the Files app (or another window) while open.
         val foreign = interopFixture("note-layers.xnote")
         fs.write(path) { write(foreign) }
         val conflict = assertIs<LiteSave.Conflict>(s.save())
@@ -202,7 +197,7 @@ class LiteStoreTest {
         val count = s.note!!.pages[0].items.size
         addInk(s)
         s.writeRecovery()
-        s.abandonForTest() // the app is killed in the background
+        s.abandonForTest()
 
         val restored = assertIs<LiteOpen.Opened>(store.restore(store.pendingRecoveries().single())).session
         assertEquals(path, restored.path)

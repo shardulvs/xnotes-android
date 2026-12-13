@@ -9,7 +9,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Guards the paginated (horizontal page-flip) layout, clamping and navigation. */
 class PaginatedLayoutTest {
 
     private fun state(pages: Int, mode: ViewingMode = ViewingMode.SINGLE): CanvasState =
@@ -21,7 +20,6 @@ class PaginatedLayoutTest {
             relayout()
         }
 
-    /** A portrait page and then a shorter landscape one, like a PDF of mixed page sizes. */
     private fun mixedState(): CanvasState {
         val doc = Document.blankPixels(width = 800.0, height = 1100.0).apply { pages.add(Page(1100.0, 600.0)) }
         return CanvasState(doc, FakeSurfaceFactory(), Palette.DEFAULT).apply {
@@ -43,7 +41,6 @@ class PaginatedLayoutTest {
 
     @Test fun doubleSpreadsFlipAsOneUnit() {
         val st = state(4, ViewingMode.DOUBLE)
-        // Within a spread and between spreads alike, pages sit one page-gap apart.
         assertEquals(st.pageRects[0].right + st.pageGap, st.pageRects[1].left, 1e-9)
         assertEquals(st.pageRects[1].right + st.pageGap, st.pageRects[2].left, 1e-9)
     }
@@ -143,7 +140,7 @@ class PaginatedLayoutTest {
     @Test fun freeModeStopsEitherEdgeAtTheMiddleOfTheClearArea() {
         val st = state(3)
         st.freeMovement = true
-        st.insetTop = 120.0 // a floating toolbar moves the middle below the screen's own centre
+        st.insetTop = 120.0
         st.zoom = 0.9 * st.clearH / st.contentH
         st.goToPage(1)
         val page = st.pageRects[1]
@@ -257,7 +254,6 @@ class PaginatedLayoutTest {
         val st = state(4)
         st.zoom = 2.0
         st.goToPage(1)
-        // Horizontal pan may change which part of the current page is visible.
         st.scrollX += 165.0
         st.clampScroll()
         val next = st.rowBounds(st.rowRanges()[2])
@@ -307,7 +303,7 @@ class PaginatedLayoutTest {
     @Test fun landingATurnMovesToTheNewRowAndDropsThePull() {
         val st = state(5)
         st.goToPage(2)
-        st.flipOffsetX = 380.0 // mid-slide toward the next row
+        st.flipOffsetX = 380.0
         st.landFlip(3)
         assertEquals(3, st.currentRow)
         assertEquals(0.0, st.flipOffsetX, 1e-9)
@@ -326,15 +322,13 @@ class PaginatedLayoutTest {
 
     @Test fun settledViewShowsOnlyTheCurrentRow() {
         val st = state(5)
-        // Zoom far out so every neighbour's rect would reach into the viewport.
         st.zoom = 0.15
         st.goToPage(2)
         assertEquals(2..2, st.drawablePageRange())
         assertEquals(2..2, st.visiblePageRange())
-        // A point inside a hidden neighbour's rect neither draws nor hit-tests.
         val neighbour = st.pageRects[3].center
         assertEquals(null, st.pageIndexAtContent(neighbour))
-        assertEquals(3, st.rowIndexOf(3)) // the rect itself is still laid out, just not shown
+        assertEquals(3, st.rowIndexOf(3))
     }
 
     @Test fun settledDoubleShowsTheWholeSpread() {
@@ -348,7 +342,6 @@ class PaginatedLayoutTest {
         val st = state(5)
         st.zoom = 0.5
         st.goToPage(2)
-        // The pull slides the current page against empty background; no neighbour joins.
         st.flipOffsetX = 60.0
         assertEquals(2..2, st.drawablePageRange())
         st.flipOffsetX = -60.0
@@ -359,7 +352,6 @@ class PaginatedLayoutTest {
         val st = state(5)
         st.zoom = 0.5
         st.goToPage(2)
-        // A flip retargets the window in one step; the new row is drawable immediately.
         st.goToPage(3)
         assertEquals(3..3, st.drawablePageRange())
         assertEquals(3, st.currentRow)
@@ -379,8 +371,6 @@ class PaginatedLayoutTest {
     }
 
     @Test fun twoPageNoteCentresEachRowAtFitHeight() {
-        // Exactly two pages fit-to-height: the whole strip is narrower than a wide viewport,
-        // but each row must still be centred, not the strip.
         val st = state(2).apply {
             viewportW = 1600
             viewportH = 1000
@@ -407,7 +397,7 @@ class PaginatedLayoutTest {
 
     @Test fun aShorterPageSitsCentredWhetherOrNotTheTallestFits() {
         val st = mixedState()
-        for (z in listOf(1.0, 1.5)) { // the portrait page fits at 100% but not at 150%
+        for (z in listOf(1.0, 1.5)) {
             st.zoom = z
             st.goToPage(1)
             val centre = st.contentToViewport(st.pageRects[1].center).y
@@ -422,7 +412,7 @@ class PaginatedLayoutTest {
             val st = mixedState()
             st.freeMovement = free
             st.goToPage(0)
-            st.scrollBy(0.0, 200.0) // a page that fits arrives centred, however the last one was moved
+            st.scrollBy(0.0, 200.0)
             st.flipOffsetX = 380.0
             val drawn = st.pageRects[1].centerY * st.zoom + st.origin().y + st.linkedNeighbourOffset(1).y
             assertEquals(st.clearCenter().y, drawn, 1e-6)

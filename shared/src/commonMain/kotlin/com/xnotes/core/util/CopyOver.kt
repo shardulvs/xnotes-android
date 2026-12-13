@@ -8,7 +8,6 @@ import okio.Sink
 import okio.Source
 import okio.use
 
-/** Open the source before asking for the destructive destination stream. */
 fun copyOver(temp: Path, bufferSize: Int, open: () -> Sink?): Boolean =
     copyOver(bufferSize, { KFiles.system.source(temp) }, open)
 

@@ -10,7 +10,6 @@ class TabStripTest {
 
     private fun strip(vararg ids: Long): TabStrip = ids.fold(TabStrip()) { s, id -> s.open(id) }
 
-    /** 1, 5 paired and shown with 5 focused, then 2, 3, 4 alone. */
     private fun paired(): TabStrip =
         TabStrip(order = listOf(1L, 5, 2, 3, 4), pairs = mapOf(1L to 5L), a = 1, b = 5, focusB = true)
 

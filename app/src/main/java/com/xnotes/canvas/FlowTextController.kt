@@ -28,28 +28,18 @@ import com.xnotes.core.text.TextFlow
 import com.xnotes.core.text.wordRangeAt
 import kotlin.math.abs
 
-/**
- * The inline-flow caret: session lifecycle (lift the flow for live drawing, show
- * the IME), tap-to-caret with empty-line fill below the text, drag selection,
- * double-tap word selection, checkbox toggling, typing bursts coalesced into one
- * undo step, and automatic page append when typing overflows the last page.
- * Owned by the Editor; the InteractionController routes TEXT-tool gestures here.
- */
 class FlowTextController(
     private val state: CanvasState,
     private val history: History,
     private val flow: () -> TextFlow,
     private val frame: () -> FlowFrame?,
     private val slotHeight: () -> Double,
-    /** A mutation landed; republish the layout ([live] = a caret session is open). */
     private val onChanged: (live: Boolean) -> Unit,
-    /** A coalesced burst (one undo step) was pushed: refresh chrome/autosave/stream. */
     private val onFlushed: () -> Unit,
     private val onSessionChanged: (Boolean) -> Unit,
     private val onViewChanged: () -> Unit,
     private val requestRender: () -> Unit,
 ) {
-    /** The note's own flow, laid across its pages. */
     private val pages = object : FlowSurface {
         override val flow: TextFlow get() = this@FlowTextController.flow()
         override val frame: FlowFrame? get() = this@FlowTextController.frame()
@@ -71,14 +61,11 @@ class FlowTextController(
         override fun fillHeight(): Double = slotHeight()
     }
 
-    /** What is being typed in: the note's pages, unless a text box has taken the session. */
     var surface: FlowSurface = pages
         private set
 
-    /** The text box being typed in, or null while the pages are. */
     val box: BoxSurface? get() = surface as? BoxSurface
 
-    /** Hand the caret to [to], or back to the pages with null. Any open session ends first. */
     fun retarget(to: FlowSurface?) {
         endSession()
         surface = to ?: pages
@@ -95,94 +82,61 @@ class FlowTextController(
             onCaretChanged()
         }
 
-    /** Fired whenever the caret/selection moves (the host's format bar keys on it). */
     var onCaretChanged: () -> Unit = {}
 
-    /** A Main-thread wake-up only. Hosts must defer capture until the input call has returned. */
     var onTransactionChanged: (() -> Unit)? = null
 
-    /** An applied typing burst or slash-prefix edit still waiting for its history boundary. */
     val hasPendingBurst: Boolean get() = burstPara != null || pendingPrefix != null
 
-    /** Style for the next typed run (set by the format bar on a collapsed caret). */
     var pendingStyle: CharStyle? = null
 
-    /**
-     * The style text typed at a position must take, when the host knows better
-     * than the flow does. A formula's closing edge is both beside the equation
-     * and at the end of its LaTeX, and only the host tracks which of the two the
-     * caret arrived at, so only the host can say whether typing there goes in.
-     */
     var styleAt: (FlowPos) -> CharStyle? = { null }
 
-    /** Whether typed markdown markers convert (the text tool's Markdown shortcuts toggle). */
     var markdownInput = true
 
-    /** Whether "/" opens the command menu (the text tool's Slash commands toggle). */
     var slashCommands = true
 
-    /** The colour typed ==text== highlights in: the one selected on the toolbar. */
     var highlight: () -> Rgba = { CharStyle.DEFAULT_HIGHLIGHT }
 
-    /** Slash commands only run in the note's own text: a box holds none of what most of them make. */
     private val slash: Boolean get() = slashCommands && box == null
 
-    /** Whether typed markdown may make [rule]'s block where the caret is. */
     private fun fits(rule: InputRules.Rule): Boolean = box == null || InputRules.fitsBox(rule)
 
-    /** Claims Enter while the emoji completion is open, so the host puts in its top emoji. */
     var onEmojiEnter: () -> Boolean = { false }
 
-    /** Claims Enter while the slash menu is open, so the host commits its top entry. */
     var onSlashEnter: () -> Boolean = { false }
 
-    /**
-     * An applied edit waiting to be folded into the next commit, so a two-part change
-     * is one undo step. The slash menu uses it: deleting the query and running the
-     * command it named are separate edits, but undoing them separately would leave
-     * the user looking at half a command.
-     */
     var pendingPrefix: Command? = null
         set(value) {
             field = value
             onTransactionChanged?.invoke()
         }
 
-    /** Installed by the input layer to mirror caret/selection moves to the IME. */
     var imeSync: () -> Unit = {}
 
-    /** Installed by the input layer: a committed edit landed (reconcile the IME mirror). */
     var onEdited: () -> Unit = {}
 
-    /** Installed by the input layer: a typed edit landed, which a key event may have made behind the mirror. */
     var onTyped: () -> Unit = {}
 
-    /** Installed by the input layer: re-show the soft keyboard (a caret tap wants it back). */
     var requestIme: () -> Unit = {}
 
-    /** Long-press armed a selection: a short haptic tick. */
     var onHaptic: () -> Unit = {}
 
-    /** A long-press gesture finished: open the editing context menu at this viewport point. */
     var onContextMenu: (Pt) -> Unit = {}
 
-    /** A long press held a table itself (fired while the finger is still down): open its menu. */
     var onTableHold: (com.xnotes.core.text.FlowTable) -> Unit = {}
 
     // a long press that held the table itself (a rule, padding, empty cell space): no text selection
     private var tableHold = false
 
-    /** While true (a table in structure-edit mode) presses skip the text: a tap calls [onGatedTap], a drag pans. */
     var gated: () -> Boolean = { false }
 
     var onGatedTap: () -> Unit = {}
 
     private var pressGated = false
 
-    /** Set when an edit landed differently from the plain-text replace the IME mirror assumed. */
     var mirrorStale = false
 
-    /** Metrics of the font [pendingStyle] resolves to, so the caret previews it before typing. */
     var caretMetricsFor: ((CharStyle) -> com.xnotes.core.pal.LineMetrics)? = null
 
     private val handler = Handler(Looper.getMainLooper())
@@ -210,8 +164,6 @@ class FlowTextController(
     private var draggingHandle: TextHandles.Handle? = null
     private var handleFixed: FlowPos? = null
     private var handleGrabOffset = Pt(0.0, 0.0)
-
-    // --- session ---
 
     fun startSession(range: FlowRange) {
         if (active) {
@@ -248,8 +200,6 @@ class FlowTextController(
         f.pagesWithLines().forEach { i -> pages.getOrNull(i)?.let(state::invalidatePage) }
     }
 
-    // --- gestures (routed by the InteractionController while the TEXT tool is armed) ---
-
     fun pressAt(content: Pt, viewport: Pt) {
         pressViewport = viewport
         pressContent = content
@@ -282,11 +232,6 @@ class FlowTextController(
         handler.postDelayed(longPressRun, LONG_PRESS_MS)
     }
 
-    /**
-     * Long press while still: arm selection on the word under the finger (the
-     * release opens the menu). A press on a table itself rather than its text
-     * selects nothing and opens the table's menu right away.
-     */
     private fun onLongPressFired() {
         val anchor = pressAnchor ?: return
         val held = surface.localAt(pressContent)?.let { (pi, local) ->
@@ -316,12 +261,6 @@ class FlowTextController(
         requestRender()
     }
 
-    /**
-     * Drag while pressed. A grabbed handle or an armed (long-pressed) drag extends
-     * the selection, autoscrolling near the viewport edges; a plain drag past the
-     * slop is a document pan: returns true so the interaction controller hands the
-     * rest of the gesture to its pan mode.
-     */
     fun dragTo(content: Pt, viewport: Pt): Boolean {
         if (pressGated) return viewport.distanceTo(pressViewport) > DRAG_SLOP
         if (tableHold) return false
@@ -342,7 +281,6 @@ class FlowTextController(
         return true
     }
 
-    /** Re-derive the moving selection end from the finger's viewport point. */
     private fun updateDragSelection(viewport: Pt) {
         if (draggingHandle != null) {
             // The teardrop hangs below its line: keep the grip offset from the grab, so
@@ -421,7 +359,6 @@ class FlowTextController(
         }
     }
 
-    /** Place the caret from a programmatic point (menu paste): tap semantics, no gestures. */
     fun tapAt(content: Pt) {
         val (pi, local) = surface.localAt(content) ?: return
         when (val hit = surface.frame?.hitTest(pi, local)) {
@@ -434,7 +371,6 @@ class FlowTextController(
         }
     }
 
-    /** A tap below the flow end: fill the gap with empty lines so the caret lands there. */
     private fun tapBeyondEnd(content: Pt) {
         val flow = surface.flow
         val slot = surface.fillHeight()
@@ -460,14 +396,12 @@ class FlowTextController(
         carryOnto(caret.para, carry)
     }
 
-    /** The look typing would take now: the armed pick, else the text at the caret, else the flow's last character. */
     private fun typingStyle(): CharStyle {
         val flow = surface.flow
         val s = (if (active) pendingStyle ?: FlowEditor(flow).charStyleAt(selection.end) else FlowEditor(flow).charStyleAt(flow.endPos()))
         return CharStyle(bold = s.bold, italic = s.italic, color = s.color, sizePt = s.sizePt, face = s.face)
     }
 
-    /** An empty prose line the caret lands on types in [style], so a new line keeps the colour and font in use. */
     private fun carryOnto(para: Int, style: CharStyle) {
         val p = surface.flow.paragraphs.getOrNull(para) ?: return
         if (p.length != 0 || p.codeLang != null || p.headingLevel > 0 || style == CharStyle.DEFAULT) return
@@ -497,13 +431,6 @@ class FlowTextController(
         requestRender()
     }
 
-    // --- edits ---
-
-    /**
-     * Replace [range] with [text] (the IME/typing path). Single-paragraph edits
-     * coalesce into the open burst; anything structural flushes first and lands
-     * as its own undo step. Returns the caret position after the edit.
-     */
     fun applyReplace(range: FlowRange, text: String, style: CharStyle? = null): FlowPos =
         try { applyReplaceContent(range, text, style) } finally { onTransactionChanged?.invoke() }
 
@@ -567,11 +494,6 @@ class FlowTextController(
         return caret
     }
 
-    /**
-     * Collapse a just-typed "//" to one literal slash. Flushing first makes it its
-     * own undo step, so one undo brings the second slash back, and the mirror is
-     * stale because the IME still believes it sent two.
-     */
     private fun dropSlash(para: Int, offset: Int): FlowPos {
         flushBurst()
         val caret = FlowPos(para, offset)
@@ -581,11 +503,6 @@ class FlowTextController(
         return caret
     }
 
-    /**
-     * Commit an input rule detected at [at]. The typed markers flush as their own
-     * undo step first, so one undo puts them back as plain text, and the mirror is
-     * marked stale because the model is about to diverge from what the IME sent.
-     */
     private fun applyRule(rule: InputRules.Rule, at: FlowPos): FlowPos {
         flushBurst()
         val result = InputRules.apply(surface.flow, at, rule, highlight())
@@ -595,10 +512,6 @@ class FlowTextController(
         return result.caret
     }
 
-    /**
-     * Replace [range] from OUTSIDE the IME mirror (menu paste, programmatic edits):
-     * always its own undo step through [commitEdit], so the mirror reconciles.
-     */
     fun replaceExternal(range: FlowRange, text: String, style: CharStyle? = null): FlowPos {
         flushBurst()
         val (cmd, caret) = FlowEditor(surface.flow).replaceRange(range.normalized(), text, style)
@@ -606,7 +519,6 @@ class FlowTextController(
         return caret
     }
 
-    /** Apply an already-built (and applied) command from the format bar / menus. */
     fun commitEdit(cmd: Command?, caretTo: FlowPos?) =
         try { commitEditContent(cmd, caretTo) } finally { onTransactionChanged?.invoke() }
 
@@ -631,10 +543,8 @@ class FlowTextController(
         requestRender()
     }
 
-    /** Push the open typing burst (plus any auto-added pages) as one undo step. */
     fun flushBurst() = try { flushPendingBurst() } finally { onTransactionChanged?.invoke() }
 
-    /** Explicit save/blur boundary: settle applied edits while preserving the live caret/session. */
     fun flushPendingEdits() {
         flushBurst()
         if (pendingPrefix != null) commitEdit(null, null)
@@ -662,7 +572,6 @@ class FlowTextController(
         onFlushed()
     }
 
-    /** Append pages, each the size the note gives an added page, until the published layout stops overflowing. */
     private fun autoAppendPages(): List<Command> {
         val need = frame()?.extraPagesNeeded ?: 0
         if (need <= 0) return emptyList()
@@ -676,8 +585,6 @@ class FlowTextController(
         onChanged(active)
         return out
     }
-
-    // --- geometry ---
 
     fun ensureCaretVisible() {
         if (!active) return
@@ -701,7 +608,6 @@ class FlowTextController(
         requestRender()
     }
 
-    /** The caret's on-screen rect (viewport px), for the IME's cursor anchor. */
     fun caretViewportRect(): Rect? {
         val f = surface.frame ?: return null
         val (pi, rect) = f.caretRect(selection.end) ?: return null
@@ -710,7 +616,6 @@ class FlowTextController(
         return Rect(tl.x, tl.y, cr.w * state.zoom, cr.h * state.zoom)
     }
 
-    /** Selection highlight + caret + drag handles, drawn in the interaction overlay (content space). */
     fun drawOverlay(r: com.xnotes.core.pal.Renderer) {
         if (!active) return
         val f = surface.frame ?: return
@@ -742,7 +647,6 @@ class FlowTextController(
         }
     }
 
-    /** Viewport point of the line middle at [pos]: the spot a handle drag really targets. */
     private fun caretAnchorViewport(pos: FlowPos): Pt? {
         val f = surface.frame ?: return null
         val (pi, cr) = f.caretRect(pos) ?: return null
@@ -750,7 +654,6 @@ class FlowTextController(
         return state.contentToViewport(Pt(at.left, at.top))
     }
 
-    /** Content-space centre of the teardrop handle for the caret at [pos]. */
     private fun handleCenter(pos: FlowPos, isStart: Boolean): Pt? {
         val f = surface.frame ?: return null
         val (pi, cr) = f.caretRect(pos) ?: return null
@@ -760,10 +663,8 @@ class FlowTextController(
         return handles.center(Pt(crC.left, crC.bottom), isStart)
     }
 
-    /** Whether a press at [viewport] lands on a handle of the open selection, which hang outside the text. */
     fun grabsHandle(viewport: Pt): Boolean = active && !selection.collapsed && grabHandle(viewport) != null
 
-    /** The handle a press at [viewport] grabs, preferring the nearer of the two. */
     private fun grabHandle(viewport: Pt): TextHandles.Handle? {
         val norm = selection.normalized()
         return handles.grab(viewport, handleCenter(norm.start, isStart = true), handleCenter(norm.end, isStart = false))
@@ -778,7 +679,6 @@ class FlowTextController(
         }
     }
 
-
     companion object {
         const val DRAG_SLOP = 14.0
         const val DOUBLE_TAP_MS = 350L
@@ -787,7 +687,6 @@ class FlowTextController(
         const val BURST_IDLE_MS = 2000L
         val LONG_PRESS_MS = android.view.ViewConfiguration.getLongPressTimeout().toLong()
 
-        /** A long press this close to a table rule holds the table, even over text. */
         const val TABLE_RULE_SLOP_DP = 6.0
     }
 }

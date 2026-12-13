@@ -28,10 +28,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 
-/**
- * Android's Trash: each item with where it was and when it went, how long it has left, Restore, and
- * Delete permanently under ⋮; Empty trash in the bar.
- */
 @Composable
 internal fun TrashPane(state: HomeState, wide: Boolean) {
     val p = LocalHome.current

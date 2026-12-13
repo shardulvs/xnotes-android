@@ -62,11 +62,6 @@ import java.time.ZoneId
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/**
- * Trash: what was deleted, where it came from, when, and how long it has left before it is permanently deleted. Items
- * go back to their folder on Restore; Empty trash and Delete permanently remove them. Deleted AI chats are listed
- * after the files, kept by the same retention setting, and go back to AI history on Restore.
- */
 @Composable
 internal fun TrashPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () -> Unit, onOpenPreferences: () -> Unit) {
     val palette = LocalPalette.current
@@ -262,11 +257,9 @@ internal fun TrashPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () -
     }
 }
 
-/** The stored default title is "新会话"; outside composition it is shown in the UI language too. */
 private fun com.xnotes.ai.AiChat.displayTitle(context: android.content.Context): String =
     if (title == com.xnotes.ai.AiChat().title) context.getString(R.string.ai_new_chat) else title
 
-/** A deleted AI chat, laid out like a file row: where it came from, when it was deleted, how long it has left. */
 @Composable
 private fun AiTrashRow(chat: com.xnotes.ai.AiChat, wide: Boolean, now: Long, clock24: Boolean, zone: ZoneId, days: Int, onRestore: () -> Unit, onDelete: () -> Unit) {
     val palette = LocalPalette.current

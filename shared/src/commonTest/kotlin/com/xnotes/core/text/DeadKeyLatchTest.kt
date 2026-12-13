@@ -12,8 +12,6 @@ class DeadKeyLatchTest {
     private val grave = '`'.code
     private val dead = Int.MIN_VALUE
 
-    // Stands in for KeyCharacterMap.getDeadChar, including its two platform rules:
-    // the same accent twice, and an accent then a space, give the plain accent.
     private val table = mapOf(
         acute to mapOf('e'.code to 'é'.code, 'a'.code to 'á'.code),
         grave to mapOf('e'.code to 'è'.code, 'a'.code to 'à'.code),
@@ -41,7 +39,6 @@ class DeadKeyLatchTest {
 
     @Test
     fun theFlaggedValueThatCrashedTheEditorIsNeverACodePoint() {
-        // 0x80000027, the ' of an international layout on a Samsung tablet.
         assertNull(latch().accept(dead or acute))
     }
 

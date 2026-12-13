@@ -58,7 +58,6 @@ import com.xnotes.ui.theme.toComposeColor
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/** A play triangle, or two pause bars while [playing], filled in [color]. */
 @Composable
 internal fun PlayGlyph(playing: Boolean, color: Color, size: Dp) {
     Canvas(Modifier.size(size)) {
@@ -79,10 +78,6 @@ internal fun PlayGlyph(playing: Boolean, color: Color, size: Dp) {
     }
 }
 
-/**
- * Beside Insert while a recording's player is open in this pane: where playback stands, and a tap
- * opens the player, which [onOpenChange] hears. Down a side rail the time stacks, minutes over seconds.
- */
 @Composable
 internal fun PlaybackChip(session: AudioPlayback.Session, onOpenChange: (Boolean) -> Unit = {}) {
     val palette = LocalPalette.current
@@ -125,11 +120,6 @@ internal fun PlaybackChip(session: AudioPlayback.Session, onOpenChange: (Boolean
     }
 }
 
-/**
- * Beside Insert while this pane records: a red chip with the recorded time and a beating dot,
- * calmer when paused. A tap opens Pause or Resume, Stop and place, and Discard. Down a side rail
- * the time stacks, as the player's does.
- */
 @Composable
 internal fun RecordingChip(session: AudioRecording.Session) {
     val palette = LocalPalette.current
@@ -215,16 +205,13 @@ internal fun RecordingChip(session: AudioRecording.Session) {
     }
 }
 
-/** Air along the bar, so a chip sits as far from its neighbours as two buttons sit apart. */
 private fun Modifier.chipAir(vertical: Boolean) = padding(
     horizontal = if (vertical) 0.dp else 4.dp,
     vertical = if (vertical) 4.dp else 0.dp,
 )
 
-/** The recording dot's red, the colour every recorder uses for it, whatever the theme. */
 private val REC_RED = Color(0xFFFF5449)
 
-/** The microphone's level just now, as a row of bars that runs while the menu is open; flat while paused. */
 @Composable
 private fun LevelMeter(session: AudioRecording.Session, on: Color, off: Color) {
     val history = remember { androidx.compose.runtime.mutableStateListOf<Float>().apply { repeat(12) { add(0f) } } }
@@ -250,7 +237,6 @@ private fun LevelMeter(session: AudioRecording.Session, on: Color, off: Color) {
     }
 }
 
-/** The player under the chip: the waveform to scrub, the time, play and the ten-second skips, speed, close. */
 @Composable
 private fun PlayerPanel(session: AudioPlayback.Session, onDismiss: () -> Unit) {
     val palette = LocalPalette.current
@@ -350,7 +336,6 @@ private fun SkipButton(icon: androidx.compose.ui.graphics.vector.ImageVector, la
     }
 }
 
-/** The waveform as a scrubber: played bars in the accent; a tap or a drag along it moves playback there. */
 @Composable
 private fun Scrubber(session: AudioPlayback.Session, played: Color, rest: Color, modifier: Modifier = Modifier) {
     val peaks = session.item.audio.peaks

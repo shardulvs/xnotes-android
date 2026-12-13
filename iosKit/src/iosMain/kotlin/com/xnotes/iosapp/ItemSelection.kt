@@ -32,7 +32,6 @@ internal class ItemSelection(private val editor: InkEditor, private val space: I
     private var destination by mutableStateOf<Pt?>(null)
     private var clipboard by editor.selectionClipboard::items
     val canPaste get() = clipboard.isNotEmpty() && destination?.let(space::pageAt)?.let(space::writable) == true
-    /** Where the floating bar points, in view points: the frame and its grip, or the paste spot; null while a drag is under way. */
     var anchor by mutableStateOf<Rect?>(null); private set
 
     fun place() {

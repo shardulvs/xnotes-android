@@ -20,24 +20,16 @@ import platform.Foundation.timeIntervalSince1970
 
 internal fun nowMillis(): Long = (NSDate().timeIntervalSince1970 * 1000).toLong()
 
-/** The top folder's colours, pins and Trash, kept on disk the way Android keeps them. */
 internal val library by lazy { Library(KFiles.system, IosStorageLocations.documents, store, ::nowMillis) }
 
-/** How long Trash keeps things before they go for good, Android's default. */
 internal const val TRASH_DAYS = 30
 
-/**
- * What the explorer does to files: each runs off the main thread, then the folders are read again and
- * Recent and the sidebar's pins follow what moved. Failures say so at the bottom of the screen.
- */
 internal class HomeActions(private val state: HomeState, private val scope: CoroutineScope) {
-    /** Notes pinned to the top of the top folder, and the names given to colours: both live in its sidecar. */
     var notePins by mutableStateOf(emptyList<Path>())
         private set
     var colorNames by mutableStateOf(emptyMap<Rgba, String>())
         private set
 
-    /** Reads pins and colour names again, which another device may have changed. */
     fun reload() {
         scope.launch {
             val (pins, names) = withContext(Dispatchers.Default) { runCatching { library.notePins() to library.colorNames() }.getOrDefault(emptyList<Path>() to emptyMap()) }
@@ -54,7 +46,6 @@ internal class HomeActions(private val state: HomeState, private val scope: Coro
         }
     }
 
-    /** Trash drops what has waited longer than Android's default. */
     fun purgeTrash() = io { library.purgeExpired(TRASH_DAYS) }
 
     private fun failed(results: List<LibraryResult>): Int = results.count { it !is LibraryResult.Success }
@@ -148,7 +139,6 @@ internal class HomeActions(private val state: HomeState, private val scope: Coro
         else -> "err_rename"
     })
 
-    /** Why some of a batch failed, when they all failed for one reason worth telling. */
     private fun batchError(results: List<LibraryResult>, fallback: String): String =
         if (results.any { (it as? LibraryResult.Failure)?.reason == LibraryFailure.PENDING_RECOVERY }) text("err_pending_recovery") else text(fallback)
 }

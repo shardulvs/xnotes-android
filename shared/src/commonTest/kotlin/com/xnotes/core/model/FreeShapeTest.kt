@@ -25,7 +25,6 @@ class FreeShapeTest {
         ink, 3.0,
     )
 
-    /** The shape's curve on the page, sampled. */
     private fun onPage(s: ShapeItem): List<Pt> {
         val c = s.paths().single().contours.single()
         val seg = c.segments.single() as VectorSeg.Cubic

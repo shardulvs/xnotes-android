@@ -5,7 +5,6 @@ import com.xnotes.core.testkit.assertFalse
 import com.xnotes.core.testkit.assertTrue
 import kotlin.test.Test
 
-/** The margin hierarchy (page -> document -> none) and its conversion to content pixels. */
 class PageMarginsTest {
 
     private fun doc(margins: PageMargins = PageMargins()): Document =
@@ -21,8 +20,8 @@ class PageMarginsTest {
         val d = doc()
         d.pages[0].margins = PageMargins(left = 0.25, top = 0.5, right = 0.1, bottom = 0.0)
         val i = d.pages[0].insets(d)
-        assertEquals(100.0, i.left, 1e-9) // 25% of 400 wide
-        assertEquals(400.0, i.top, 1e-9) // 50% of 800 tall
+        assertEquals(100.0, i.left, 1e-9)
+        assertEquals(400.0, i.top, 1e-9)
         assertEquals(40.0, i.right, 1e-9)
         assertEquals(0.0, i.bottom, 1e-9)
     }
@@ -31,8 +30,8 @@ class PageMarginsTest {
         val d = doc(PageMargins(left = 0.5, top = 0.5))
         d.pages[0].margins = PageMargins(left = 0.25)
         val i = d.pages[0].insets(d)
-        assertEquals(100.0, i.left, 1e-9) // the page's own
-        assertEquals(400.0, i.top, 1e-9) // inherited from the document
+        assertEquals(100.0, i.left, 1e-9)
+        assertEquals(400.0, i.top, 1e-9)
         assertEquals(0.0, i.right, 1e-9)
     }
 
@@ -46,7 +45,7 @@ class PageMarginsTest {
         val d = doc()
         d.pages[0].margins = PageMargins(left = 4.0, right = -1.0)
         val i = d.pages[0].insets(d)
-        assertEquals(400.0, i.left, 1e-9) // 100% of the width, no more
+        assertEquals(400.0, i.left, 1e-9)
         assertEquals(0.0, i.right, 1e-9)
     }
 
@@ -73,7 +72,6 @@ class PageMarginsTest {
         assertEquals(4, strips.size)
         val area = strips.sumOf { it.w * it.h }
         assertEquals(cover.w * cover.h - content.w * content.h, area, 1e-9)
-        // No strip overlaps the page itself.
         for (s in strips) {
             assertTrue(s.right <= content.left + 1e-9 || s.left >= content.right - 1e-9 ||
                 s.bottom <= content.top + 1e-9 || s.top >= content.bottom - 1e-9)
@@ -91,7 +89,6 @@ class PageMarginsTest {
         val r = com.xnotes.core.FakeRenderer()
         paintMarginPattern(r, PagePattern.GRID, Rgba(0, 0, 0, 255), 64.0, cover, content, cover)
         assertTrue(r.segments.isNotEmpty())
-        // Every segment lies wholly in a margin strip: never over the page it frames.
         for ((a, b) in r.segments) {
             val outside = a.x <= content.left && b.x <= content.left ||
                 a.x >= content.right && b.x >= content.right ||
@@ -106,7 +103,6 @@ class PageMarginsTest {
         val cover = com.xnotes.core.geometry.Rect(-128.0, 0.0, 528.0, 800.0)
         val r = com.xnotes.core.FakeRenderer()
         paintPagePattern(r, PagePattern.LINES, Rgba(0, 0, 0, 255), 64.0, cover, cover)
-        // Lines run the whole paper, and the first one is a full spacing below the top edge.
         assertTrue(r.segments.all { (a, b) -> a.x == cover.left && b.x == cover.right })
         assertEquals(64.0, r.segments.first().first.y, 1e-9)
     }

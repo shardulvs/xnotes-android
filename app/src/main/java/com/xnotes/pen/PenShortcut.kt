@@ -1,6 +1,5 @@
 package com.xnotes.pen
 
-/** Persistent input identity. Android's transient deviceId is deliberately not stored. */
 data class PenTrigger(
     val kind: Kind,
     val code: Int,
@@ -34,7 +33,6 @@ data class PenShortcut(
     }
 }
 
-/** Records one press including aliases reported by different Android event routes. */
 class PenRecording {
     enum class Failure { CANCELED, MULTIPLE_BUTTONS }
     private val pressed = linkedSetOf<PenTrigger>()
@@ -61,7 +59,6 @@ class PenRecording {
     fun cancel() { failure = Failure.CANCELED; pressed.clear(); seen.clear(); revision++ }
 }
 
-/** Maps recorded identities to transient bits for the existing pure tool state machine. */
 class PenShortcutState {
     private val held = linkedSetOf<PenTrigger>()
     fun keyOrButton(trigger: PenTrigger, down: Boolean) {
@@ -83,7 +80,6 @@ class PenShortcutState {
         shortcuts.mapIndexed { index, shortcut -> (1 shl index) to shortcut.binding }.toMap()
 }
 
-/** A workspace handoff preserves identity, press suppression and only still-effective HOLDs. */
 data class PenInputSnapshot(
     val held: Set<PenTrigger>,
     val activeHolds: List<PenTrigger>,

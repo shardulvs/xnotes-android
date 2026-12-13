@@ -5,11 +5,6 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-/**
- * Turns geometry in grid units into row spans of cells within [w] x [h]. Lines go in conservatively,
- * every cell a triangle so much as touches, so a hairline can never leave a gap for an area to leak
- * through. Fills go in by cell centre and parity, so an area is measured without bias either way.
- */
 internal class CellRaster(private val w: Int, private val h: Int) {
 
     fun interface Sink {
@@ -20,7 +15,6 @@ internal class CellRaster(private val w: Int, private val h: Int) {
     private var hi = 0.0
     private var xs = DoubleArray(16)
 
-    /** Every cell the triangle touches, row by row. */
     fun triangle(x0: Double, y0: Double, x1: Double, y1: Double, x2: Double, y2: Double, sink: Sink) {
         val top = min(y0, min(y1, y2))
         val bottom = max(y0, max(y1, y2))
@@ -43,7 +37,6 @@ internal class CellRaster(private val w: Int, private val h: Int) {
         }
     }
 
-    /** Widen [lo]..[hi] by the part of edge a-b within rows [ya, yb]. */
     private fun edge(ax: Double, ay: Double, bx: Double, by: Double, ya: Double, yb: Double) {
         val up = ay <= by
         val px = if (up) ax else bx
@@ -67,7 +60,6 @@ internal class CellRaster(private val w: Int, private val h: Int) {
         if (x > hi) hi = x
     }
 
-    /** Every cell whose centre lies inside [rings] by parity; each ring is x0, y0, x1, y1, ... in grid units. */
     fun rings(rings: List<DoubleArray>, sink: Sink) {
         var top = Double.POSITIVE_INFINITY
         var bottom = Double.NEGATIVE_INFINITY

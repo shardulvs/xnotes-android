@@ -9,10 +9,6 @@ import com.xnotes.core.pal.TextMeasurer
 import com.xnotes.map.MapLayout
 import com.xnotes.map.NodeMetrics
 
-/**
- * A canvas's map for drawing away from its editor (file tiles, page thumbnails, previews): the
- * same parts the editor's scene shows, painted by the CPU renderer with the document's items.
- */
 object MapPaint {
 
     private object PaintOnly : MapSceneSink {
@@ -21,7 +17,6 @@ object MapPaint {
         override fun remove(item: CanvasItem) {}
     }
 
-    /** The map's visible parts, each on the drawing layer the editor would put it on. */
     fun parts(doc: InfiniteDocument, measurer: TextMeasurer): List<MapPart> {
         val state = doc.map.state
         if (state.nodes.isEmpty()) return emptyList()
@@ -35,7 +30,6 @@ object MapPaint {
         return projection.items
     }
 
-    /** The document's items and its map, visible layers only, back to front. */
     fun ordered(doc: InfiniteDocument, measurer: TextMeasurer): List<CanvasItem> =
         doc.layers.ordered(doc.items.toList() + parts(doc, measurer))
 }

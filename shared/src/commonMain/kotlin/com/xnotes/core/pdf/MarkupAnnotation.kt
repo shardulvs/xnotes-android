@@ -5,27 +5,14 @@ import com.xnotes.core.geometry.Rect
 import com.xnotes.core.model.MarkupType
 import com.xnotes.core.model.TextMarkup
 
-/**
- * A text markup as the annotation an exported PDF carries (ISO 32000-1, 12.5.6.10): its quads and
- * box in the page's user space, and an appearance stream drawing it as [MarkupPainter] does on
- * screen. The stream is in user space too, so its /BBox is [rect] and its /Matrix the identity. A
- * highlight fills all its quads as one path, so where its lines overlap it darkens once, laid on
- * through the graphics state [GS] (Multiply at its intensity). A note draws nothing: viewers show
- * the annotation's /Contents their own way.
- */
 class MarkupAnnotation(
-    /** Eight numbers a quad: its line's start then end along the glyphs' tops, then along their feet. */
     val quadPoints: FloatArray,
-    /** The annotation's /Rect, which holds all it draws; left and top are the smaller x and y. */
     val rect: Rect,
-    /** The appearance stream's operators. */
     val content: String,
 ) {
     companion object {
-        /** The name a highlight's appearance gives its Multiply graphics state. */
         const val GS = "GS0"
 
-        /** [m] as an annotation; [toUser] takes a point of the page as displayed, in points, to user space. Null with no quads. */
         fun of(m: TextMarkup, toUser: (Double, Double) -> Pt): MarkupAnnotation? {
             if (m.quads.isEmpty()) return null
             val user = { p: Pt -> toUser(p.x, p.y) }

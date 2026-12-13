@@ -12,22 +12,8 @@ import android.media.ImageReader
 import android.os.Build
 import androidx.annotation.RequiresApi
 
-/**
- * Rasterizes into an offscreen GPU surface and hands the pixels back as a software bitmap, so a
- * heavy vector paint runs on the GPU instead of Skia's CPU backend. API 29 and up.
- *
- * The page cache is a software bitmap, so the result has to cross back over the bus. That readback
- * is the whole cost of this path, which is why [ImageDecoder] times it against the software raster
- * per document and only keeps it where it wins.
- *
- * One renderer and one reader are kept alive between calls, since building the EGL context and the
- * ImageReader dwarfs a single frame; they are rebuilt when the wanted size changes. Slice sizes are
- * grid-quantized, so a pan re-uses the same pair. Calls are serialized because HardwareRenderer
- * wants one owning thread and the callers are canvas cache threads.
- */
 object HardwareSvgRasterizer {
 
-    /** True when this device can rasterize offscreen on the GPU at all. */
     val supported: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
 
     private var reader: ImageReader? = null
@@ -37,11 +23,6 @@ object HardwareSvgRasterizer {
     private var sizeH = 0
     private var failures = 0
 
-    /**
-     * Draw [w]×[h] pixels through the GPU and return them as an ARGB_8888 bitmap, or null when the
-     * GPU path is unavailable or fails (the caller falls back to Skia's CPU raster). Repeated
-     * failures stop it being tried again, so a device that cannot do this pays for it twice.
-     */
     @Synchronized
     fun render(w: Int, h: Int, draw: (Canvas) -> Unit): Bitmap? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null

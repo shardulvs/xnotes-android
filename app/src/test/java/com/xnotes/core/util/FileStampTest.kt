@@ -6,7 +6,6 @@ import org.junit.Test
 
 class FileStampTest {
 
-    // 12:34:56.789, as an sdfat exFAT card reported it before the inode was reloaded.
     private val written = FileStamp(size = 48_213L, modified = 1_790_751_896_789L)
 
     @Test

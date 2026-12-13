@@ -15,8 +15,6 @@ fun Page.paperRect(doc: Document) = insets(doc).let {
     Rect(-it.left, -it.top, width + it.left + it.right, height + it.top + it.bottom)
 }
 
-/** Page decoration and flow layout shared by the iPad viewer and its vector PDF export. */
-/** [catalog] supplies templates a note names but has not embedded yet, as the new-note preview does. */
 class CgPageDrawing(private val doc: Document, private val catalog: TemplateCatalog? = null) : AutoCloseable {
     private val assets = lazy { (IosStorageLocations.cache / Uuids.random()).also { KFiles.system.createDirectory(it, mustCreate = true) } }
     private val layout = TemplateLayoutCache(TemplateEval(CgTemplateGlyphs))

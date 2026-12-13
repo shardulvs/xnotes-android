@@ -24,19 +24,8 @@ import java.io.RandomAccessFile
 import java.util.Collections
 import java.util.IdentityHashMap
 
-/**
- * The `.xnote` an xnotes PDF carries: the bundle [file], attached under [name], which is the PDF's
- * own name with the note's extension.
- *
- * It goes in as a standard file attachment, so a reader lists it and can save it out, and its bytes
- * lie in the PDF unfiltered, so xnotes reads the note straight from the file ([XnotesPdf]).
- */
 class PdfNote(val file: File, val name: String) {
 
-    /**
-     * Attach the note to [doc] and leave the marker open in its trailer. Once [doc] is saved, the
-     * file is finished by [seal].
-     */
     fun attachTo(doc: PDDocument) {
         val stream = FileStream(file)
         val spec = COSDictionary().apply {
@@ -70,11 +59,6 @@ class PdfNote(val file: File, val name: String) {
         )
     }
 
-    /**
-     * Finish [pdf], the file [attachTo]'s document was saved to: stamp its length into the marker,
-     * then read the note back the way opening it will. Throws when it does not come back whole,
-     * which is a file that must not replace the user's.
-     */
     fun seal(pdf: File) {
         RandomAccessFile(pdf, "rw").use { raf ->
             val ch = raf.channel
@@ -85,14 +69,12 @@ class PdfNote(val file: File, val name: String) {
         }
     }
 
-    /** The attachments [old] lists, with the note in place of any of its name, as one sorted leaf. */
     private fun leaf(old: COSDictionary?, spec: COSDictionary): COSDictionary {
         val key = COSString(name)
         val pairs = entries(old).filterNot { it.first.bytes.contentEquals(key.bytes) } + (key to spec)
         return leafOf(pairs)
     }
 
-    /** A stream whose bytes are [file]'s, read as the document is saved and never copied into PdfBox's scratch space. */
     private class FileStream(private val file: File) : COSStream() {
         init {
             setItem(COSName.TYPE, COSName.getPDFName("EmbeddedFile"))
@@ -108,14 +90,8 @@ class PdfNote(val file: File, val name: String) {
         private val EF = COSName.getPDFName("EF")
         private val UF = COSName.getPDFName("UF")
 
-        /** Whether an attachment named [name] is a note of ours. */
         fun isNote(name: String): Boolean = name.endsWith(DocumentKind.NOTE.suffix, ignoreCase = true)
 
-        /**
-         * Copy the note attached to [pdf] into [to]. This is for a PDF another app has written
-         * since xnotes did: its bytes lie wherever, and packed however, that app left them, so
-         * PdfBox reads them, a piece at a time. False when the PDF holds no note.
-         */
         fun extract(pdf: File, to: File, mem: MemoryUsageSetting = MemoryUsageSetting.setupMainMemoryOnly()): Boolean =
             PDDocument.load(pdf, mem).use { doc ->
                 val names = doc.documentCatalog.cosObject.getDictionaryObject(COSName.NAMES) as? COSDictionary
@@ -127,11 +103,6 @@ class PdfNote(val file: File, val name: String) {
                 true
             }
 
-        /**
-         * Save [pdf] into [to] without our note and marker: a plain PDF, its pages as they are.
-         * A PDF only becomes a note's `source.pdf`, or is kept as another app left it, through
-         * here, or the old note would ride along inside it and mark it as changed ever after.
-         */
         fun strip(pdf: File, to: File, mem: MemoryUsageSetting = MemoryUsageSetting.setupMainMemoryOnly()) {
             PDDocument.load(pdf, mem).use { doc ->
                 if (doc.isEncrypted) doc.isAllSecurityToBeRemoved = true
@@ -152,7 +123,6 @@ class PdfNote(val file: File, val name: String) {
             }
         }
 
-        /** Every attachment the name tree under [root] lists, by name. */
         private fun entries(root: COSDictionary?): List<Pair<COSString, COSBase>> {
             val out = ArrayList<Pair<COSString, COSBase>>()
             if (root != null) collect(root, out, Collections.newSetFromMap(IdentityHashMap()))
@@ -172,7 +142,6 @@ class PdfNote(val file: File, val name: String) {
             }
         }
 
-        /** [pairs] as one leaf of a name tree, which is ordered by its keys' bytes. */
         private fun leafOf(pairs: List<Pair<COSString, COSBase>>): COSDictionary {
             val array = COSArray()
             for ((k, v) in pairs.sortedWith { a, b -> compare(a.first.bytes, b.first.bytes) }) {
@@ -190,7 +159,6 @@ class PdfNote(val file: File, val name: String) {
             return a.size - b.size
         }
 
-        /** What a cross-reference stream's own dictionary leaves in the trailer PdfBox read from it. */
         private val STREAM_KEYS = listOf("Type", "W", "Index", "Filter", "DecodeParms", "Length")
 
         private const val MAX_NODES = 4096

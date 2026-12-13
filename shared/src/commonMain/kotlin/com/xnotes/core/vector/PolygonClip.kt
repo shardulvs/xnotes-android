@@ -2,18 +2,8 @@ package com.xnotes.core.vector
 
 import com.xnotes.core.geometry.Pt
 
-/**
- * Clips geometry to a convex polygon, which is what a rectangular `clip-path` becomes once the
- * item it belongs to has been placed and possibly turned.
- *
- * A rectangle is the clip worth getting exactly right: it is what an exporter writes to hold its
- * artboard, and it is convex, so Sutherland-Hodgman handles it in a few lines and with no polygon
- * boolean library behind it. A genuinely arbitrary clip path is not built here at all; the reader
- * names it and leaves the content unclipped, since hiding it would lose far more.
- */
 internal object PolygonClip {
 
-    /** [ring] clipped to the convex polygon [clip], both as closed rings. */
     fun polygon(ring: List<Pt>, clip: List<Pt>): List<Pt> {
         if (ring.size < 3 || clip.size < 3) return emptyList()
         var current: List<Pt> = ring
@@ -35,7 +25,6 @@ internal object PolygonClip {
         return current
     }
 
-    /** [line] cut into the runs of it that lie inside the convex polygon [clip]. */
     fun polyline(line: List<Pt>, closed: Boolean, clip: List<Pt>): List<List<Pt>> {
         if (line.size < 2 || clip.size < 3) return emptyList()
         val path = if (closed) line + line.first() else line
@@ -66,7 +55,6 @@ internal object PolygonClip {
         return runs
     }
 
-    /** The part of the segment inside the clip, as a parameter range, or null when it misses. */
     private fun segment(p0: Pt, p1: Pt, clip: List<Pt>): Pair<Double, Double>? {
         var enter = 0.0
         var leave = 1.0
@@ -87,7 +75,6 @@ internal object PolygonClip {
         return if (enter > leave) null else enter to leave
     }
 
-    /** Which side of the directed edge a→b the point sits on; non-negative is inside. */
     private fun side(a: Pt, b: Pt, p: Pt): Double =
         (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)
 
@@ -99,7 +86,6 @@ internal object PolygonClip {
 
     private fun lerp(a: Pt, b: Pt, t: Double) = Pt(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
 
-    /** [corners] wound so that [side] reads non-negative for the inside. */
     fun wound(corners: List<Pt>): List<Pt> =
         if (Triangulator.signedArea(corners) >= 0.0) corners else corners.asReversed().toList()
 }

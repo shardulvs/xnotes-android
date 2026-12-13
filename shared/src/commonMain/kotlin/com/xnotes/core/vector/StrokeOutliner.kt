@@ -5,16 +5,6 @@ import com.xnotes.core.infinite.MeshBuilder
 import kotlin.math.abs
 import kotlin.math.hypot
 
-/**
- * Turns a stroked polyline into the triangles that fill its outline, with the caps and joins SVG
- * asks for.
- *
- * Ink can get away with a disc at every vertex, because a pen nib is round. A vector stroke cannot:
- * a mitred corner on a diagram's box is a sharp point, and drawing it round is visibly wrong at the
- * zoom this canvas reaches. So each segment contributes a quad and each interior vertex contributes
- * whatever its join needs, a mitre being the intersection of the two outer edges, cut back to a
- * bevel once it grows past the file's own miter limit.
- */
 internal object StrokeOutliner {
 
     fun outline(
@@ -59,10 +49,6 @@ internal object StrokeOutliner {
         }
     }
 
-    /**
-     * Split [points] into the runs a dash pattern actually paints. The pattern cycles, on runs at
-     * even positions, so an SVG's arbitrary-length dasharray works rather than only an on/off pair.
-     */
     fun dash(points: List<Pt>, closed: Boolean, pattern: DoubleArray, offset: Double): List<List<Pt>> {
         val period = pattern.sum()
         if (points.size < 2 || pattern.isEmpty() || period <= 1e-9) return listOf(points)
@@ -189,11 +175,6 @@ internal object StrokeOutliner {
         }
     }
 
-    /**
-     * One segment's ribbon, from ([ax], [ay]) to ([bx], [by]) offset both ways by the normal
-     * ([nx], [ny]). Each vertex carries its own displacement from the spine, which is what lets the
-     * shader keep a hair-thin line visible instead of letting it shimmer.
-     */
     private fun segmentQuad(
         mb: MeshBuilder,
         ax: Double,
@@ -220,6 +201,5 @@ internal object StrokeOutliner {
 
     private fun same(a: Pt, b: Pt) = abs(a.x - b.x) < 1e-9 && abs(a.y - b.y) < 1e-9
 
-    /** A dash pattern short against a long path can produce a great many runs; this bounds it. */
     private const val MAX_DASH_RUNS = 20000
 }

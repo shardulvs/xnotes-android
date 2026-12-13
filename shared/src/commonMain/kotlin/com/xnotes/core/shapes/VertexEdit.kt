@@ -4,21 +4,12 @@ import com.xnotes.core.geometry.Pt
 import com.xnotes.core.vector.VectorContour
 import com.xnotes.core.vector.VectorSeg
 
-/** A vertex (or, for an edge edit, a segment) of a free outline: which contour, and which one in it. */
 data class PathSpot(val contour: Int, val index: Int)
 
-/** A dot the editor draws over a shape: where it is on the page, and what it grabs. */
 class EditDot(val at: Pt, val spot: PathSpot)
 
-/**
- * Point edits on a free outline: move a vertex, split an edge, delete a vertex. Contours are
- * worked in canonical form, where a closed contour ends with an explicit segment back to its start,
- * so vertex i always owns segment i (from vertex i to the next one) and a closed contour has as
- * many segments as vertices.
- */
 object VertexEdit {
 
-    /** [c] with a closed contour's implicit straight closing edge made an explicit segment. */
     fun canonical(c: VectorContour): VectorContour {
         if (!c.closed) return c
         val last = c.segments.lastOrNull()?.end ?: return c
@@ -26,7 +17,6 @@ object VertexEdit {
         return VectorContour(c.start, c.segments + VectorSeg.Line(c.start), true)
     }
 
-    /** The vertices of a canonical contour; a closed one's return to its start is not counted twice. */
     fun vertices(c: VectorContour): List<Pt> {
         val out = ArrayList<Pt>(c.segments.size + 1)
         out.add(c.start)
@@ -35,7 +25,6 @@ object VertexEdit {
         return out
     }
 
-    /** The point halfway along segment [i] of a canonical contour. */
     fun midpoint(c: VectorContour, i: Int): Pt {
         val from = if (i == 0) c.start else c.segments[i - 1].end
         return when (val s = c.segments[i]) {
@@ -44,10 +33,6 @@ object VertexEdit {
         }
     }
 
-    /**
-     * Move vertex [spot] to [to]. A cubic's handle attached to that vertex rides along, so the curve
-     * keeps the direction it leaves the vertex in.
-     */
     fun moveVertex(contours: List<VectorContour>, spot: PathSpot, to: Pt): List<VectorContour> =
         contours.mapIndexed { ci, raw ->
             if (ci != spot.contour) return@mapIndexed raw
@@ -65,7 +50,6 @@ object VertexEdit {
             VectorContour(start, segs, c.closed)
         }
 
-    /** Split segment [spot] at its middle (de Casteljau for a cubic); the new vertex's spot comes back too. */
     fun split(contours: List<VectorContour>, spot: PathSpot): Pair<List<VectorContour>, PathSpot> {
         val out = contours.mapIndexed { ci, raw ->
             if (ci != spot.contour) return@mapIndexed raw
@@ -95,11 +79,6 @@ object VertexEdit {
         return out to PathSpot(spot.contour, spot.index + 1)
     }
 
-    /**
-     * Delete vertex [spot]; null when that would leave a closed contour under three vertices or an
-     * open one under two. The neighbours join with a line when both sides were straight, else
-     * with one cubic that keeps the outer handles.
-     */
     fun delete(contours: List<VectorContour>, spot: PathSpot): List<VectorContour>? {
         val raw = contours.getOrNull(spot.contour) ?: return null
         val c = canonical(raw)

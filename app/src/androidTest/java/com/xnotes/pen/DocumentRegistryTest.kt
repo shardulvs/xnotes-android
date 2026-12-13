@@ -13,7 +13,6 @@ class DocumentRegistryTest {
     @Test fun platformSchemaUpgradeKeepsLocationsAndPersistsMonotonicPageContracts() = database {db,root->
         val id=UUID.randomUUID().toString();val uri="content://example/document/page-ref"
         db.register(id,"xnote","original",uri)
-        // Remove the tables introduced after v1; keep the actual historical native/resource rows.
         db.writableDatabase.execSQL("DROP TABLE location_alias_expectations")
         db.writableDatabase.execSQL("DROP TABLE original_pdf_pages")
         db.writableDatabase.execSQL("DROP TABLE original_pdf_documents")
@@ -205,7 +204,6 @@ class DocumentRegistryTest {
             }
             val identity = storage.ensure(uri.toString(), "relink.xnote", "xnote")
             val id = identity.pdfResource!!
-            // As if another install migrated the shared file: this install has no private original.
             assertTrue(File(resources.directory, "$id.pdf").delete())
             val migrated = file.readBytes()
             assertTrue(runCatching { storage.ensure(uri.toString(), "relink.xnote", "xnote") }.isFailure)

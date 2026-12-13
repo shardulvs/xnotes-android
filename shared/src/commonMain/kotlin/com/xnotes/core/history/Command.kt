@@ -22,42 +22,19 @@ import com.xnotes.core.model.TapePattern
 import com.xnotes.core.model.TextItem
 import com.xnotes.core.model.TextMarkup
 
-/**
- * A reversible edit (spec 07). A command is pushed onto the history **after**
- * the edit it represents has already been applied, so `redo()` only ever
- * re-applies something previously undone. Guards keep redo/undo idempotent.
- */
 interface Command {
     fun redo()
     fun undo()
 
-    /**
-     * The items this command's undo/redo can change, each paired with the page it sits on, so the
-     * view repairs just those regions instead of re-rasterizing every cached page. The caller reads
-     * the items' bounds on **both** sides of the swap, so a moved or resized item reports where it
-     * was as well as where it lands; a command only has to name the items it will disturb.
-     *
-     * Null means "can't say" and the caller repaints everything, which is what a command whose edit
-     * isn't item-shaped (a page insert, a text-flow reflow) must return. [locate] finds the page an
-     * item currently sits on, for commands that hold items but not pages.
-     */
     fun touched(locate: (CanvasItem) -> Page?): List<Pair<Page, CanvasItem>>? = null
 
-    /**
-     * The markups this command's undo/redo puts on or takes off, each with its page, so the view
-     * repaints the page backgrounds just where they lie. Markups are immutable, so a restyle names
-     * the old and the new one.
-     */
     fun touchedMarkups(): List<Pair<Page, TextMarkup>> = emptyList()
 
-    /** The items this edit put in as new: a finished stroke, a drawn shape, a paste. A recording gives them their moment. */
     fun added(): List<CanvasItem> = emptyList()
 
-    /** The pages whose size, margins or turn this command changes, which the view lays out and repaints afresh. */
     fun reshaped(): List<Page> = emptyList()
 }
 
-/** Append an item to a page (finishing a stroke, pasting/inserting, new text). */
 class AddItem(private val page: Page, private val item: CanvasItem) : Command {
     override fun redo() {
         if (!page.items.containsRef(item)) page.items.add(item)
@@ -72,7 +49,6 @@ class AddItem(private val page: Page, private val item: CanvasItem) : Command {
     override fun added() = listOf(item)
 }
 
-/** Put an item in at z position [at] on a page: a dropped colour's fill, under the lines it fills. */
 class InsertItem(private val page: Page, private val item: CanvasItem, private val at: Int) : Command {
     override fun redo() {
         if (!page.items.containsRef(item)) page.items.add(at.coerceIn(0, page.items.size), item)
@@ -87,7 +63,6 @@ class InsertItem(private val page: Page, private val item: CanvasItem, private v
     override fun added() = listOf(item)
 }
 
-/** Append several items to a page as one edit (paste / duplicate). */
 class AddItems(private val page: Page, private val items: List<CanvasItem>) : Command {
     override fun redo() {
         for (item in items) if (!page.items.containsRef(item)) page.items.add(item)
@@ -102,7 +77,6 @@ class AddItems(private val page: Page, private val items: List<CanvasItem>) : Co
     override fun added() = items
 }
 
-/** Remove a set of (page, item) pairs (object erase, or delete selection). */
 class EraseItems(private val removals: List<Pair<Page, CanvasItem>>) : Command {
     override fun redo() {
         for ((page, item) in removals) page.items.removeRef(item)
@@ -115,11 +89,6 @@ class EraseItems(private val removals: List<Pair<Page, CanvasItem>>) : Command {
     override fun touched(locate: (CanvasItem) -> Page?) = removals
 }
 
-/**
- * Replace a page's whole item list via before/after snapshots. Used by the area eraser, which
- * splits strokes into fragments in place: the snapshots capture the net result of a drag (robust
- * to a fragment being re-split later in the same gesture) and restore exact z-order on undo/redo.
- */
 class ReplacePageItems(
     private val page: Page,
     private val before: List<CanvasItem>,
@@ -128,7 +97,6 @@ class ReplacePageItems(
     override fun redo() = page.items.replaceWith(after)
     override fun undo() = page.items.replaceWith(before)
 
-    /** Only the fragments the split added or removed moved; the untouched majority of the page didn't. */
     override fun touched(locate: (CanvasItem) -> Page?): List<Pair<Page, CanvasItem>> {
         val out = ArrayList<Pair<Page, CanvasItem>>()
         val kept = identitySetOf(after)
@@ -139,7 +107,6 @@ class ReplacePageItems(
     }
 }
 
-/** Translate a selection by a fixed delta. */
 class MoveItems(
     private val items: List<CanvasItem>,
     private val dx: Double,
@@ -156,11 +123,6 @@ class MoveItems(
     override fun touched(locate: (CanvasItem) -> Page?) = pagedItems(items, locate)
 }
 
-/**
- * Hand items over to another page (a selection dragged across a page boundary). Each item leaves
- * its old page's list, shifts by the delta between the two page spaces, and lands on top of the
- * new page. Paired with the [MoveItems] of the same drag in one composite step.
- */
 class TransferItems(private val transfers: List<Transfer>) : Command {
     class Transfer(
         val from: Page,
@@ -191,12 +153,10 @@ class TransferItems(private val transfers: List<Transfer>) : Command {
         }
     }
 
-    /** Both pages: the item has to be rubbed out of the one it left and painted onto the one it joins. */
     override fun touched(locate: (CanvasItem) -> Page?) =
         transfers.flatMap { listOf(it.from to it.item, it.to to it.item) }
 }
 
-/** Resize an item by swapping its opaque geometry handle. */
 class ResizeItem(
     private val item: Resizable,
     private val oldGeom: GeoHandle,
@@ -209,11 +169,6 @@ class ResizeItem(
         (item as? CanvasItem)?.let { pagedItems(listOf(it), locate) }
 }
 
-/**
- * Scale or rotate a selection: each item swaps between its before/after geometry snapshots. Used by
- * the unified resize/rotate handles, which can change a shape's kind (a rotated box shape becomes a
- * polygon), so a plain geometry handle isn't enough — full snapshots restore the exact prior state.
- */
 class TransformItems(
     private val items: List<CanvasItem>,
     private val before: List<GeometrySnapshot>,
@@ -225,7 +180,6 @@ class TransformItems(
     override fun touched(locate: (CanvasItem) -> Page?) = pagedItems(items, locate)
 }
 
-/** An edit of the text in a box: [edit] on its flow, after which the box sets its text again. */
 class BoxEdit(val item: TextItem, private val edit: Command) : Command {
     override fun redo() {
         edit.redo()
@@ -240,14 +194,12 @@ class BoxEdit(val item: TextItem, private val edit: Command) : Command {
     override fun touched(locate: (CanvasItem) -> Page?) = pagedItems(listOf(item), locate)
 }
 
-/** A text box's base style: what its text takes where a run says nothing of its own. A null [color] follows the theme. */
 data class BoxBase(val color: Rgba?, val sizePt: Double, val face: com.xnotes.core.pal.FontFace) {
     companion object {
         fun of(t: TextItem) = BoxBase(t.color, t.pointSize, t.face)
     }
 }
 
-/** Change a text box's base style. Wrap it in a [BoxEdit], which sets the text again. */
 class RebaseBox(private val item: TextItem, private val old: BoxBase, private val new: BoxBase) : Command {
     private fun put(b: BoxBase) {
         item.flow.defaultColor = b.color
@@ -259,7 +211,6 @@ class RebaseBox(private val item: TextItem, private val old: BoxBase, private va
     override fun undo() = put(old)
 }
 
-/** Change a text box's own frame: its fill, border and corners. */
 class RestyleBox(private val item: TextItem, private val old: BoxStyle, private val new: BoxStyle) : Command {
     override fun redo() {
         item.box = new
@@ -272,7 +223,6 @@ class RestyleBox(private val item: TextItem, private val old: BoxStyle, private 
     override fun touched(locate: (CanvasItem) -> Page?) = pagedItems(listOf(item), locate)
 }
 
-/** Type, retype, restyle or clear a label: labels are immutable, so the two sides are kept whole. */
 class EditLabel(
     private val item: Labelled,
     private val oldLabel: ShapeLabel?,
@@ -289,10 +239,6 @@ class EditLabel(
     override fun touched(locate: (CanvasItem) -> Page?) = pagedItems(listOf(item), locate)
 }
 
-/**
- * Restyle drawn items (ink colour and stroke width) in place. Each item keeps its own before/after
- * pair, so undoing a mixed selection puts every item back to the style it actually had.
- */
 class RestyleItems(private val entries: List<Entry>) : Command {
     class Entry(val item: CanvasItem, val before: DrawStyle, val after: DrawStyle)
 
@@ -307,7 +253,6 @@ class RestyleItems(private val entries: List<Entry>) : Command {
     override fun touched(locate: (CanvasItem) -> Page?) = pagedItems(entries.map { it.item }, locate)
 }
 
-/** Print a new pattern on tape: one step for the whole selection. */
 class RepatternTape(private val entries: List<Entry>) : Command {
     class Entry(val tape: TapeItem, val before: TapePattern, val after: TapePattern)
 
@@ -322,13 +267,11 @@ class RepatternTape(private val entries: List<Entry>) : Command {
     override fun touched(locate: (CanvasItem) -> Page?) = pagedItems(entries.map { it.tape }, locate)
 
     companion object {
-        /** The entries that print [pattern] on [tapes], those already printed with it left out. */
         fun of(tapes: List<TapeItem>, pattern: TapePattern): List<Entry> =
             tapes.filter { it.pattern != pattern }.map { Entry(it, it.pattern, pattern) }
     }
 }
 
-/** Recolour shapes' fills, each keeping its own opacity: one step for the whole selection. */
 class RefillShapes(private val entries: List<Entry>) : Command {
     class Entry(val shape: ShapeItem, val before: Rgba?, val after: Rgba?)
 
@@ -343,7 +286,6 @@ class RefillShapes(private val entries: List<Entry>) : Command {
     override fun touched(locate: (CanvasItem) -> Page?) = pagedItems(entries.map { it.shape }, locate)
 
     companion object {
-        /** The entries that recolour [shapes]' fills in [color] (null: each in its outline's, which a dropped colour has none of), unchanged ones left out. */
         fun of(shapes: List<ShapeItem>, color: Rgba?): List<Entry> = shapes.mapNotNull { s ->
             val f = s.fillRgba ?: return@mapNotNull null
             if (color == null && s.isFill) return@mapNotNull null
@@ -353,10 +295,6 @@ class RefillShapes(private val entries: List<Entry>) : Command {
     }
 }
 
-/**
- * Pin items in place, or release them. One command for the whole selection, so a lock and its undo
- * are a single step however much was held.
- */
 class LockItems(private val items: List<CanvasItem>, private val locked: Boolean) : Command {
     override fun redo() {
         for (item in items) item.locked = locked
@@ -369,7 +307,6 @@ class LockItems(private val items: List<CanvasItem>, private val locked: Boolean
     override fun touched(locate: (CanvasItem) -> Page?) = pagedItems(items, locate)
 }
 
-/** Replace a page's item list (bring-to-front), via full before/after snapshots. */
 class ReorderItems(
     private val page: Page,
     private val oldOrder: List<CanvasItem>,
@@ -378,7 +315,6 @@ class ReorderItems(
     override fun redo() = page.items.replaceWith(newOrder)
     override fun undo() = page.items.replaceWith(oldOrder)
 
-    /** Nothing moved, so only where the items that changed depth overlap can look different. */
     override fun touched(locate: (CanvasItem) -> Page?): List<Pair<Page, CanvasItem>> {
         val out = ArrayList<Pair<Page, CanvasItem>>()
         for (i in 0 until maxOf(oldOrder.size, newOrder.size)) {
@@ -392,7 +328,6 @@ class ReorderItems(
     }
 }
 
-/** Insert a page at an index; bookmarks stay on their pages. */
 class AddPage(
     private val document: Document,
     private val page: Page,
@@ -409,7 +344,6 @@ class AddPage(
     }
 }
 
-/** Several commands applied as one undoable unit: redo in order, undo in reverse. */
 class CompositeCommand(private val commands: List<Command>) : Command {
     override fun redo() {
         for (c in commands) c.redo()
@@ -419,7 +353,6 @@ class CompositeCommand(private val commands: List<Command>) : Command {
         for (c in commands.asReversed()) c.undo()
     }
 
-    /** One vague step makes the whole composite vague: the caller has to repaint everything. */
     override fun touched(locate: (CanvasItem) -> Page?): List<Pair<Page, CanvasItem>>? {
         val out = ArrayList<Pair<Page, CanvasItem>>()
         for (c in commands) out.addAll(c.touched(locate) ?: return null)
@@ -433,7 +366,6 @@ class CompositeCommand(private val commands: List<Command>) : Command {
     override fun reshaped(): List<Page> = commands.flatMap { it.reshaped() }
 }
 
-/** Items put in group [group] together, or taken out of their groups with null. Nothing changes how they look. */
 class Regroup(private val items: List<CanvasItem>, private val group: Int?) : Command {
     private val before = items.map { it.group }
 
@@ -448,10 +380,6 @@ class Regroup(private val items: List<CanvasItem>, private val group: Int?) : Co
     override fun touched(locate: (CanvasItem) -> Page?): List<Pair<Page, CanvasItem>> = emptyList()
 }
 
-/**
- * A picture swapped for another of itself, as a crop does: its file and its box, before and after.
- * A crop writes just what showed, so the part it showed of the old file is all of the new one.
- */
 class ReplaceImage(
     private val item: ImageItem,
     private val before: Pair<ImageData, Rect>,
@@ -474,7 +402,6 @@ class ReplaceImage(
     override fun touched(locate: (CanvasItem) -> Page?) = pagedItems(listOf(item), locate)
 }
 
-/** Pages turned or resized: each one's [PageShape] before and after. The view repaints them whole. */
 class ReshapePages(
     private val pages: List<Page>,
     private val before: List<PageShape>,
@@ -488,7 +415,6 @@ class ReshapePages(
     override fun reshaped(): List<Page> = pages
 }
 
-/** Delete a page and its bookmarks (reversible by re-inserting both at the original index). */
 class DeletePage(
     private val document: Document,
     private val page: Page,
@@ -505,7 +431,6 @@ class DeletePage(
     }
 }
 
-/** Put the pages in a new order: [before] and [after] hold the same pages. Bookmarks go with their pages. */
 class MovePages(
     private val document: Document,
     private val before: List<Page>,
@@ -531,7 +456,6 @@ class MovePages(
     }
 
     companion object {
-        /** [pages] with [moving] taken out, kept in their order, and put back together before the page at [gap], an index into [pages]. */
         fun <T> order(pages: List<T>, moving: Collection<T>, gap: Int): List<T> {
             val carried = HashSet(moving)
             val stay = pages.filter { it !in carried }
@@ -541,22 +465,12 @@ class MovePages(
     }
 }
 
-// --- touched-region helpers ---
-
-/**
- * Pair each item with the page it currently sits on. An item on no page (never happens for a live
- * command, but a stale reference would) has no cache to repair, so it drops out rather than forcing
- * the whole command to give up.
- */
 private fun pagedItems(
     items: List<CanvasItem>,
     locate: (CanvasItem) -> Page?,
 ): List<Pair<Page, CanvasItem>> = items.mapNotNull { item -> locate(item)?.let { it to item } }
 
-/** Items never override equals, so a plain hash set already compares by reference. */
 private fun identitySetOf(items: List<CanvasItem>): Set<CanvasItem> = HashSet(items)
-
-// --- identity-based list helpers (items/pages compare by reference) ---
 
 private fun <T> List<T>.containsRef(target: T): Boolean = any { it === target }
 

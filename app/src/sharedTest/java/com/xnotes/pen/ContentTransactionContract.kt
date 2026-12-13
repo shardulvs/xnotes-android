@@ -26,7 +26,6 @@ import com.xnotes.ui.theme.Palette
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Stable capture waits for uncommitted content, not an open caret or view navigation. */
 abstract class ContentTransactionContract {
     protected abstract fun runOnMain(block: () -> Unit)
     private var time = 1L

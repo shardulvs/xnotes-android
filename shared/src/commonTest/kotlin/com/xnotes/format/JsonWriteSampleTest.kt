@@ -5,17 +5,10 @@ import com.xnotes.core.testkit.assertEquals
 import kotlin.test.Test
 import kotlin.random.Random
 
-/**
- * [JsonWrite.samplePoint] is a fixed-point fast path for the numbers that make up almost all of a
- * dense manifest. Its whole licence to exist is that it prints exactly what the general path
- * prints, so a re-saved note stays byte-stable: these compare the two over the ranges real ink
- * covers, plus the magnitudes where the fast path must hand back to Double.toString.
- */
 class JsonWriteSampleTest {
 
     private fun round(v: Double, scale: Double) = (v * scale).roundToLong() / scale
 
-    /** What the writer emitted before [JsonWrite.samplePoint] existed. */
     private fun reference(x: Double, y: Double, p: Double, t: Double?, width: Double? = null): String {
         val w = StringBuilder()
         val j = JsonWrite(w)
@@ -62,7 +55,6 @@ class JsonWriteSampleTest {
                 r.nextInt(0, 600000).toDouble(),
             )
         }
-        // A fractional time is not something the fixed-point form can print; it must fall back.
         same(1.0, 2.0, 0.5, 12.75)
         same(1.0, 2.0, 0.5, 1.0e8)
     }
@@ -78,7 +70,6 @@ class JsonWriteSampleTest {
         }
         assertEquals("[[1,2,0.5,12,0.457]]", fast(1.0, 2.0, 0.5, 12.0, 0.4567))
         assertEquals(reference(1.0, 2.0, 0.5, 12.75, 0.4567), fast(1.0, 2.0, 0.5, 12.75, 0.4567))
-        // A width only has a slot after a time, so without one it is left out rather than misplaced.
         assertEquals("[[1,2,0.5]]", fast(1.0, 2.0, 0.5, null, 0.4567))
     }
 
@@ -109,7 +100,6 @@ class JsonWriteSampleTest {
         assertEquals("[[1,2,0.5],[3,4,0.25]]", w.toString())
     }
 
-    /** A named array of samples: the shape both codecs actually write. */
     @Test fun itNestsUnderANameLikeTheCodecsUseIt() {
         val w = StringBuilder()
         val j = JsonWrite(w)

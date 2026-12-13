@@ -28,28 +28,14 @@ import com.xnotes.core.pdf.PageFrame
 import java.util.Collections
 import java.util.IdentityHashMap
 
-/**
- * A source PDF page with room inserted into it, as it goes into an export. Its own content is
- * drawn once into a form, and the form is placed once for each tile the room cuts the page into,
- * clipped to the tile and moved where the room put it, so the page looks in a viewer exactly as
- * it does in the app. The page's annotations go with their tile: an annotation the room cuts
- * across is a link split in two, a form field kept whole with the upper band so it can still be
- * filled, or anything else drawn into the page where it is, cut like everything round it.
- *
- * Text drawn into several tiles reads there once for each, which is what copying from such a page
- * in a viewer shows.
- */
 internal object PdfBands {
 
-    /** What a band moves a point of [page]'s source by, in its user space. */
     private class Mover(val page: Page, val frame: PageFrame) {
-        /** A user point on the page as it was, where the page with its room shows it. */
         fun point(p: Pt): Pt {
             val d = page.displayPoint(frame.fromUser(p))
             return frame.toUser(d.x, d.y)
         }
 
-        /** The user-space shift of the tile holding source px rect [r]'s top-left corner. */
         fun shiftOf(r: Rect): Pt {
             val pieces = page.displayRects(r)
             val first = pieces.firstOrNull() ?: return Pt.ZERO
@@ -59,10 +45,6 @@ internal object PdfBands {
         }
     }
 
-    /**
-     * Rewrite [pd], the export's copy of a source page, to show through [page]'s room. [frame] puts
-     * the page as displayed on [pd]; call before the page's boxes grow.
-     */
     fun band(doc: PDDocument, pd: PDPage, page: Page, frame: PageFrame) {
         val mover = Mover(page, frame)
         val kept = ArrayList<PDAnnotation>()
@@ -120,11 +102,6 @@ internal object PdfBands {
         pd.annotations = kept
     }
 
-    /**
-     * Move every destination in [doc] that opens on a page with room to where that room put it:
-     * the bookmarks', the links' and the named ones'. [pages] are those pages, by their page
-     * dictionary, with where their content was drawn.
-     */
     fun moveDestinations(doc: PDDocument, pages: Map<COSDictionary, Pair<Page, PageFrame>>) {
         if (pages.isEmpty()) return
         val movers = IdentityHashMap<COSDictionary, Mover>()
@@ -165,7 +142,6 @@ internal object PdfBands {
         }
     }
 
-    /** An explicit destination array's coordinates moved through [m]; unset ones stay unset. */
     private fun moveArray(arr: COSArray, m: Mover) {
         val type = (arr.getObject(1) as? COSName)?.name ?: return
         val box = m.frame.toUser(Rect(0.0, 0.0, m.page.sourceWidth, m.page.sourceHeight))
@@ -196,7 +172,6 @@ internal object PdfBands {
         }
     }
 
-    /** A named destination as the array it names, or [dest] as it is. */
     private fun named(doc: PDDocument, dest: COSBase?): COSBase? {
         val d = resolve(dest)
         val name = when (d) {
@@ -214,7 +189,6 @@ internal object PdfBands {
 
     private fun resolve(b: COSBase?): COSBase? = if (b is COSObject) b.getObject() else b
 
-    /** The page's resources as the form's own: the same entries, but a list of forms it can add to without touching any other page's. */
     private fun ownResources(src: PDResources?): PDResources {
         val dict = src?.cosObject?.let { COSDictionary(it) } ?: COSDictionary()
         val xo = dict.getDictionaryObject(COSName.XOBJECT) as? COSDictionary
@@ -222,14 +196,12 @@ internal object PdfBands {
         return PDResources(dict)
     }
 
-    /** [rect], user space on [frame]'s page, as px of the page as it was before any room. */
     private fun sourceRect(frame: PageFrame, rect: PDRectangle): Rect {
         val a = frame.fromUser(Pt(rect.lowerLeftX.toDouble(), rect.lowerLeftY.toDouble()))
         val b = frame.fromUser(Pt(rect.upperRightX.toDouble(), rect.upperRightY.toDouble()))
         return Rect.fromPoints(a, b)
     }
 
-    /** A link [a] cut down to the piece of it at [user]: a copy that goes where it went, and no longer claims the lines of text it covered. */
     private fun splitLink(a: PDAnnotation, user: Rect): PDAnnotation {
         val dict = COSDictionary(a.cosObject)
         dict.removeItem(COSName.getPDFName("QuadPoints"))
@@ -238,7 +210,6 @@ internal object PdfBands {
         return out
     }
 
-    /** Move an annotation by [d] in user space: its box and the points it is drawn along. */
     private fun shift(dict: COSDictionary, d: Pt) {
         if (d.x == 0.0 && d.y == 0.0) return
         fun pairs(arr: COSArray?) {
@@ -255,10 +226,6 @@ internal object PdfBands {
         }
     }
 
-    /**
-     * The matrix that sets an appearance with [bbox] and its own [matrix] onto [rect], as a viewer
-     * places it: the box, turned by the matrix, fitted to the rect.
-     */
     private fun placement(bbox: PDRectangle?, matrix: Matrix?, rect: PDRectangle?): DoubleArray? {
         bbox ?: return null
         rect ?: return null

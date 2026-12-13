@@ -13,28 +13,26 @@ class RulerTest {
     private fun ruler(angle: Double = 0.0) = Ruler().apply {
         center = Pt(100.0, 100.0)
         angleRad = angle
-        thicknessPx = 20.0   // ±10 across
+        thicknessPx = 20.0
         visible = true
     }
 
     @Test fun signedAcrossAndAlong() {
         val r = ruler()
-        // Horizontal: normal is (0,1), direction (1,0).
-        assertEquals(8.0, r.signedAcross(Pt(140.0, 108.0)), 1e-9)   // 8 below the centre line
+        assertEquals(8.0, r.signedAcross(Pt(140.0, 108.0)), 1e-9)
         assertEquals(-5.0, r.signedAcross(Pt(140.0, 95.0)), 1e-9)
-        assertEquals(40.0, r.along(Pt(140.0, 108.0)), 1e-9)         // 40 along from centre
+        assertEquals(40.0, r.along(Pt(140.0, 108.0)), 1e-9)
     }
 
     @Test fun bodyContainsIgnoresLength() {
         val r = ruler()
-        assertTrue(r.bodyContains(Pt(100.0, 100.0)))      // centre
-        assertTrue(r.bodyContains(Pt(99999.0, 109.0)))    // far along but within thickness -> still on body
-        assertFalse(r.bodyContains(Pt(100.0, 115.0)))     // beyond thickness
+        assertTrue(r.bodyContains(Pt(100.0, 100.0)))
+        assertTrue(r.bodyContains(Pt(99999.0, 109.0)))
+        assertFalse(r.bodyContains(Pt(100.0, 115.0)))
     }
 
     @Test fun projectToEdgeKeepsAlongClampsAcross() {
         val r = ruler()
-        // Top edge is across = +10 (y = 110); project keeps x, sets y to 110.
         val top = r.projectToEdge(Pt(140.0, 130.0), topSide = true)
         assertEquals(140.0, top.x, 1e-9)
         assertEquals(110.0, top.y, 1e-9)
@@ -44,11 +42,10 @@ class RulerTest {
     }
 
     @Test fun projectToEdgeRotated90() {
-        // direction (0,1), normal (-1,0): the +normal edge is at x = 90.
         val r = ruler(PI / 2)
         val top = r.projectToEdge(Pt(40.0, 160.0), topSide = true)
         assertEquals(90.0, top.x, 1e-9)
-        assertEquals(160.0, top.y, 1e-9)   // along (y) preserved
+        assertEquals(160.0, top.y, 1e-9)
     }
 
     @Test fun bodyQuadSpan() {
@@ -60,13 +57,13 @@ class RulerTest {
     }
 
     @Test fun handles() {
-        val r = ruler() // centre (100,100), horizontal, thickness 20 -> handleRadius 4
+        val r = ruler()
         val hs = r.handleCenters(50.0)
-        assertEquals(Pt(150.0, 100.0), hs[0]) // +direction
-        assertEquals(Pt(50.0, 100.0), hs[1])  // −direction
+        assertEquals(Pt(150.0, 100.0), hs[0])
+        assertEquals(Pt(50.0, 100.0), hs[1])
         assertEquals(0, r.hitHandle(Pt(150.0, 100.0), 50.0, r.handleRadiusPx()))
         assertEquals(1, r.hitHandle(Pt(50.0, 100.0), 50.0, r.handleRadiusPx()))
-        assertNull(r.hitHandle(Pt(100.0, 100.0), 50.0, r.handleRadiusPx())) // centre misses both
+        assertNull(r.hitHandle(Pt(100.0, 100.0), 50.0, r.handleRadiusPx()))
     }
 
     @Test fun hitButton() {
@@ -90,19 +87,17 @@ class RulerTest {
     @Test fun snapToAxesLeavesFarAnglesAlone() {
         val off = Math.toRadians(10.0)
         assertEquals(off, Ruler.snapToAxes(off), 1e-9)
-        assertEquals(PI / 4, Ruler.snapToAxes(PI / 4), 1e-9)          // 45 never snaps
+        assertEquals(PI / 4, Ruler.snapToAxes(PI / 4), 1e-9)
         assertEquals(PI / 2 + off, Ruler.snapToAxes(PI / 2 + off), 1e-9)
     }
 
     @Test fun snapToAxesHandlesUnwoundAngles() {
-        // Multi-turn angles from the two-finger rotate accumulate past 2*PI.
         val snap = Math.toRadians(Ruler.AXIS_SNAP_DEG)
         assertEquals(5 * PI / 2, Ruler.snapToAxes(5 * PI / 2 + snap * 0.5), 1e-9)
         assertEquals(-3 * PI, Ruler.snapToAxes(-3 * PI - snap * 0.5), 1e-9)
     }
 
     @Test fun pxToCm() {
-        // 150 px at 150 dpi = 1 inch = 2.54 cm.
         assertEquals(2.54, RulerMath.contentPxToCm(150.0, 150), 1e-9)
     }
 
@@ -111,7 +106,6 @@ class RulerTest {
         assertEquals(1.27, RulerMath.viewportLenToCm(150.0, 2.0, 150), 1e-9)
     }
 
-    /** Turns [snap] from [fromDeg] to [toDeg] in 1 degree steps, [msPerDeg] apart; the last shown angle in degrees. */
     private fun turn(snap: AxisSnap, fromDeg: Int, toDeg: Int, msPerDeg: Long, startMs: Long = 0L): Double {
         var shown = 0.0
         var t = startMs
@@ -136,7 +130,6 @@ class RulerTest {
     fun aQuickTurnLandsOnTheAxisAndHoldsThere() {
         val snap = AxisSnap().apply { begin() }
         assertEquals(90.0, turn(snap, 60, 88, msPerDeg = 8), 1e-9)
-        // Then easing off inside the band keeps it on the axis.
         assertEquals(90.0, turn(snap, 88, 87, msPerDeg = 300, startMs = 1000), 1e-9)
     }
 

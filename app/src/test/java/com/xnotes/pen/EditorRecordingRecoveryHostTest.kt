@@ -30,7 +30,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** These use real saved bundle bytes and actual Editor adoption, not freshly invented owner proof. */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest=Config.NONE,sdk=[35])
 class EditorRecordingRecoveryHostTest {

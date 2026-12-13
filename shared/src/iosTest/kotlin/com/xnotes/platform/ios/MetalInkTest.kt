@@ -7,11 +7,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/**
- * iOS Metal ink renderer contract: the Metal pipeline draws
- * core/infinite meshes. Rendered off screen so it runs on the simulator; the on-screen layer, wet ink and
- * latency are verified on the iPad.
- */
 class MetalInkTest {
 
     private fun quad(l: Double, t: Double, r: Double, b: Double) = MeshData(
@@ -28,7 +23,6 @@ class MetalInkTest {
     @Test
     fun meshesLandWhereTheViewportPutsThem() {
         val ink = assertNotNull(MetalInk.createOrNull())
-        // Content 0..200 × 0..100 shown in a 100 × 50 target: scale 0.5, no offset.
         val px = ink.renderOffscreen(
             width = 100, height = 50, background = Rgba(255, 255, 255),
             viewport = MetalViewport(originX = 0.0, originY = 0.0, scale = 0.5),

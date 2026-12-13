@@ -1,10 +1,5 @@
 package com.xnotes.ai
 
-/**
- * User-visible AI backend messages. [zh] is the canonical Simplified Chinese text and the JVM default;
- * the app installs an Android resource lookup at startup (see ui/AiMessageResources.kt).
- * Model-facing prompts, tool text and persisted state keys are intentionally not here.
- */
 enum class AiMsg(val zh: String) {
     CONFIG_MAX_TOKENS_INVALID("最大输出长度须在 %1\$d–%2\$d 之间"),
     CONFIG_INSTRUCTIONS_TOO_LONG("自定义提示词不能超过 %1\$d 个字符"),

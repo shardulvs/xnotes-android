@@ -10,12 +10,10 @@ import com.xnotes.core.tools.ToolDefaults
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 
-/** Every node measures [w] × [h] unless its title is in [byTitle]. */
 class FixedMeasure(private val w: Double = 100.0, private val h: Double = 40.0, private val byTitle: Map<String, Size> = emptyMap()) : NodeMeasure {
     override fun size(node: MapNode, isRoot: Boolean): Size = byTitle[node.title] ?: Size(w, h)
 }
 
-/** Titles measure 10 per character (capped at maxWidth) by 24, and record every call. */
 class FakeTitles : TitleMeasure {
     val calls = ArrayList<Triple<String, Double, Double>>()
     override fun measure(text: String, textSize: Double, bold: Boolean, maxWidth: Double): Size {
@@ -24,7 +22,6 @@ class FakeTitles : TitleMeasure {
     }
 }
 
-/** Builds a [MapState] by hand for layout and hit tests. */
 class StateBuilder {
     private val nodes = LinkedHashMap<NodeId, MapNode>()
     private val roots = ArrayList<NodeId>()
@@ -96,7 +93,6 @@ fun assertValid(state: MapState) {
 fun pen(vararg pts: Pair<Double, Double>): Stroke =
     Stroke(Tool.PEN, ToolDefaults.configFor(Tool.PEN), pts.mapIndexed { i, (x, y) -> Sample(x, y, 0.5 + i * 0.01, i * 8.0) })
 
-/** An editor over an empty canvas with deterministic ids "n1", "n2", ... */
 class EditorFixture(titles: TitleMeasure = FakeTitles()) {
     private var next = 0
     val model = MapModel()
@@ -122,7 +118,6 @@ class EditorFixture(titles: TitleMeasure = FakeTitles()) {
 
     fun undoCount(): Int {
         var n = 0
-        // count by undoing then redoing everything
         while (history.canUndo) { history.undo(); n++ }
         repeat(n) { history.redo() }
         return n

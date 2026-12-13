@@ -4,12 +4,6 @@ import com.xnotes.core.geometry.Rect
 import com.xnotes.core.model.Rgba
 import com.xnotes.core.vector.VectorContour
 
-/**
- * A parsed `.xtemplate`: a page ruling described against the page's size rather than drawn for one
- * (see the xtemplate repo's SPEC.md, whose section numbers the comments here cite). Immutable and
- * page-independent; [TemplateEval] lays it out for a given page. Expressions are parsed once, at
- * load, so evaluating a page never touches text.
- */
 class Template(
     val name: String,
     val id: String?,
@@ -20,18 +14,14 @@ class Template(
     val tags: List<String>,
     val params: List<TemplateParam>,
     val root: TNode.Group,
-    /** Where hosts offer it (SPEC §1 `kind`); never changes how it draws. */
     val kind: TemplateKind = TemplateKind.PAGE,
 ) {
-    /** The parameter the host's spacing control drives (SPEC §4 `role`), if any. */
     val spacingParam: TemplateParam? = params.firstOrNull { it.role == TemplateParam.ROLE_SPACING }
 
     fun param(name: String): TemplateParam? = params.firstOrNull { it.name == name }
 
-    /** Whether anything draws in the host's `accent` colour, so a host shows that control. */
     val usesAccent: Boolean by lazy { uses(root) }
 
-    /** Whether anything draws in the host's `ink`, every stroke's default, so a host shows the pattern colour. */
     val usesInk: Boolean by lazy { inks(root, TColor.Ink, null) }
 
     private fun uses(n: TNode): Boolean =
@@ -58,12 +48,10 @@ class Template(
     }
 }
 
-/** SPEC §1 `kind`: paper for every page, or a notebook's cover. An unknown value reads as [PAGE]. */
 enum class TemplateKind { PAGE, COVER }
 
 enum class ParamType { LENGTH, NUMBER, INTEGER, COLOR }
 
-/** One user-adjustable value (SPEC §4). Lengths are millimetres. */
 class TemplateParam(
     val name: String,
     val type: ParamType,
@@ -75,7 +63,6 @@ class TemplateParam(
     val label: String?,
     val role: String?,
 ) {
-    /** [v] clamped into range, and rounded for an integer parameter. */
     fun clamp(v: Double): Double {
         var x = v
         if (min != null && x < min) x = min
@@ -88,7 +75,6 @@ class TemplateParam(
     }
 }
 
-/** A colour as written in a template, resolved per page against the host's colours (SPEC §6). */
 sealed class TColor {
     data object Ink : TColor()
     data object Accent : TColor()
@@ -101,7 +87,6 @@ enum class TAlign { START, MIDDLE, END }
 enum class TBaseline { ALPHABETIC, MIDDLE, TOP }
 enum class TFont { SANS, SERIF, MONO }
 
-/** Style as written on one node; a null field inherits (SPEC §6). An empty [dash] means none. */
 class TStyle(
     val stroke: TColor? = null,
     val strokeWidth: Expr? = null,
@@ -129,13 +114,11 @@ enum class RepeatAxis { X, Y, XY, NONE }
 enum class EllipseKind { CIRCLE, ELLIPSE, DOT }
 enum class Fit { REPEAT, SPACE, ROUND, CENTER }
 
-/** One piece of a text string: literal characters, or an interpolated `{expr}` (SPEC §5.3). */
 sealed class TextPart {
     class Literal(val text: String) : TextPart()
     class Value(val expr: Expr, val pad: Int?) : TextPart()
 }
 
-/** The node tree (SPEC §5). Absent properties already hold their defaults. */
 sealed class TNode(val style: TStyle) {
 
     class Group(
@@ -144,7 +127,6 @@ sealed class TNode(val style: TStyle) {
         val y: Expr,
         val w: Expr,
         val h: Expr,
-        /** Top, right, bottom, left, already expanded from the CSS shorthand; null when absent. */
         val inset: List<Expr>?,
         val clip: Boolean,
         val children: List<TNode>,
@@ -161,7 +143,6 @@ sealed class TNode(val style: TStyle) {
         val fitY: Fit,
         val stagger: Expr?,
         val extend: Boolean,
-        /** An alias for `i` (the only index of a one-axis repeat), and for `j`. */
         val indexX: String?,
         val indexY: String?,
         val children: List<TNode>,
@@ -173,10 +154,8 @@ sealed class TNode(val style: TStyle) {
 
     class Rectangle(style: TStyle, val x: Expr, val y: Expr, val w: Expr, val h: Expr, val rx: Expr) : TNode(style)
 
-    /** `circle` and `dot` use [rx] as their radius and ignore [ry]; a dot is filled, with no outline. */
     class Ellipse(style: TStyle, val kind: EllipseKind, val cx: Expr, val cy: Expr, val rx: Expr, val ry: Expr) : TNode(style)
 
-    /** `polyline` / `polygon`: [points] alternates x and y. */
     class Poly(style: TStyle, val points: List<Expr>, val closed: Boolean) : TNode(style)
 
     class Path(
@@ -190,10 +169,8 @@ sealed class TNode(val style: TStyle) {
         val stretch: Boolean,
     ) : TNode(style)
 
-    /** [texts] has one entry for a plain string, several for an array picked by [select]. */
     class Text(style: TStyle, val texts: List<List<TextPart>>, val x: Expr, val y: Expr, val select: Expr) : TNode(style)
 
-    /** A picture from the package (SPEC §5.3); [posX] and [posY] are 0, 0.5 or 1 across and down. */
     class Image(
         style: TStyle,
         val src: String,
@@ -209,7 +186,6 @@ sealed class TNode(val style: TStyle) {
 
 enum class ImageFit { CONTAIN, COVER, STRETCH }
 
-/** Parameter values a host passes in; unset names take the template's defaults. Lengths in mm. */
 class TemplateValues(
     val numbers: Map<String, Double> = emptyMap(),
     val colors: Map<String, Rgba> = emptyMap(),
@@ -219,11 +195,9 @@ class TemplateValues(
     }
 }
 
-/** What a page gives a template: its size and paper in mm, colours and parameter values. */
 class TemplatePage(
     val width: Double,
     val height: Double,
-    /** The paper in page mm: the page itself, or more when the host adds margins (SPEC §8). */
     val paper: Rect = Rect(0.0, 0.0, width, height),
     val ink: Rgba,
     val accent: Rgba,

@@ -4,36 +4,12 @@ import com.xnotes.kio.PositionedFile
 import okio.Buffer
 import okio.IOException
 
-/**
- * The bytes that make a PDF an xnotes PDF: one any reader opens, carrying the whole `.xnote` as a
- * file attachment so the note reopens editable.
- *
- * An export writes the pages and the note in one revision, and its trailer names the attachment's
- * stream and the file's exact length under `/XNotes`. That length is the proof nothing else has
- * written the file since: an append or a rewrite by another app changes it or drops the key.
- *
- * A save between exports appends a **tail**, a PDF incremental update that replaces the stream
- * under the same object number with a newer note. The pages are then stale until the next export.
- * The note is the last large thing in a tail, so later saves splice it in place through [ZipTail]
- * over a [FileRegion] and rewrite only the few hundred bytes after it.
- *
- * A PDF becomes ours only through an export, and an export always ends in a cross-reference
- * table. A tail follows nothing but a file that is ours, so it is a table too: readers do not all
- * follow a chain that mixes tables and cross-reference streams.
- *
- * **A write that stops part way must never leave a file that reads as whole.** A tail is only
- * ever written past the end of what was whole before it, and its closing bytes go last, so until
- * they land the file has no readable end. [inspect] then finds where the unfinished tail began
- * and answers [Inspection.Torn]: the note underneath is intact, and the next save cuts the rest.
- */
 object XnotesPdf {
 
     const val VERSION = 1
 
-    /** The trailer key the marker sits under. */
     const val KEY = "XNotes"
 
-    /** How many digits the marker's length is written in, so stamping it never moves a byte. */
     const val LENGTH_DIGITS = 13
 
     private const val TAIL_HEAD = "\n%xnotes-tail\n"
@@ -47,45 +23,33 @@ object XnotesPdf {
     private const val MAX_TORN_TRIES = 16
     private const val MAX_TABLE_OFFSET = 9_999_999_999L
 
-    /** What a PDF's cross-reference chain says about it. */
     sealed class Inspection {
-        /** Nothing of ours marks it: a plain PDF, or one another app has rewritten whole. */
         object Plain : Inspection()
 
-        /** Its end does not read as a PDF's, and nothing of ours is found under it. Not a file to write into. */
         object Unreadable : Inspection()
 
-        /** Ours and untouched. [stale] when it ends in a tail, so its pages are behind its note. */
         class Ours internal constructor(val stale: Boolean, internal val end: Section) : Inspection() {
-            /** Where the tail it ends in starts, or null when it ends in an export. */
             val tailStart: Long? get() = end.mark?.tail
         }
 
-        /** Ours for its first [ownLength] bytes, [own], with another app's bytes appended after. */
         class Appended internal constructor(val ownLength: Long, val own: Ours) : Inspection()
 
-        /** Ours for its first [ownLength] bytes, [own], then a tail of ours that was never finished. */
         class Torn internal constructor(val ownLength: Long, val own: Ours) : Inspection()
     }
 
-    /** A tail this session wrote, as it needs to be known to be rewritten. */
     class Tail internal constructor(
-        /** Where the tail begins, which is where the file ended before it. */
         val start: Long,
         val zipStart: Long,
         val zipLength: Long,
-        /** The file's length with the tail closed. */
         val end: Long,
         internal val objAt: Long,
         internal val frame: Frame,
     ) {
-        /** The note inside [ch], the file this tail is the end of. */
         fun window(ch: PositionedFile): FileRegion = FileRegion(ch, zipStart, zipLength)
     }
 
     internal enum class Kind { TABLE, STREAM }
 
-    /** One cross-reference section: where it is, and what its trailer dictionary holds. */
     internal class Section(
         val kind: Kind,
         val at: Long,
@@ -98,10 +62,8 @@ object XnotesPdf {
         val mark: Mark?,
     )
 
-    /** The `/XNotes` entry of a trailer. */
     internal class Mark(val version: Int, val obj: Int, val length: Long, val lengthAt: Long, val tail: Long?)
 
-    /** What a tail's closing bytes are built from, fixed for a session. */
     internal class Frame(
         val obj: Int,
         val lengthObj: Int,
@@ -113,9 +75,6 @@ object XnotesPdf {
 
     private class Malformed : Exception()
 
-    // --- reading ---
-
-    /** What [ch] is. */
     fun inspect(ch: PositionedFile): Inspection = try {
         inspect(ch, nested = false)
     } catch (_: Malformed) {
@@ -151,11 +110,6 @@ object XnotesPdf {
         return Inspection.Plain
     }
 
-    /**
-     * What lies under an end that does not read: the latest place a tail of ours begins with a
-     * whole file of ours before it. The search runs back through the file, which only a file
-     * without a readable end pays for.
-     */
     private fun torn(ch: PositionedFile): Inspection {
         val head = TAIL_HEAD.encodeToByteArray()
         var before = ch.size()
@@ -168,7 +122,6 @@ object XnotesPdf {
         return Inspection.Unreadable
     }
 
-    /** Where [word] last starts in [ch] so that it ends before [before], or null. */
     private fun lastIndexBefore(ch: PositionedFile, word: ByteArray, before: Long): Long? {
         var end = before
         while (end >= word.size) {
@@ -190,7 +143,6 @@ object XnotesPdf {
         return null
     }
 
-    /** Whether the bytes of [ch] from [at] on are the start of a tail, or as much of that start as there is. */
     private fun tailBegins(ch: PositionedFile, at: Long): Boolean {
         val head = TAIL_HEAD.encodeToByteArray()
         val there = read(ch, at, minOf(ch.size() - at, head.size.toLong()).toInt())
@@ -203,7 +155,6 @@ object XnotesPdf {
         return at >= 0L && at + head.size <= ch.size() && read(ch, at, head.size).contentEquals(head)
     }
 
-    /** The note inside [ch], which [ours] describes, or null when its stream cannot be read as it lies. */
     fun embedded(ch: PositionedFile, ours: Inspection.Ours): FileRegion? = try {
         val section = ours.end
         val at = offsetOf(ch, section, section.mark!!.obj) ?: throw Malformed()
@@ -223,24 +174,12 @@ object XnotesPdf {
         null
     }
 
-    // --- writing ---
-
-    /**
-     * Write [ch]'s length into the marker an export left open. False, having written nothing, when
-     * the file does not end in one.
-     */
     fun stamp(ch: PositionedFile): Boolean {
         val mark = lastSection(ch)?.mark ?: return false
         write(ch, mark.lengthAt, digits(ch.size()))
         return true
     }
 
-    /**
-     * Append a tail holding the note [zip] to [ch], which has to be ours as it stands.
-     *
-     * Null, having written nothing, when it is not, or when the tail would reach past the offsets
-     * a cross-reference table holds.
-     */
     fun appendTail(ch: PositionedFile, zip: PositionedFile): Tail? {
         val last = lastSection(ch) ?: return null
         val mark = last.mark ?: return null
@@ -250,35 +189,22 @@ object XnotesPdf {
         return writeTail(ch, ch.size(), frame, zip)
     }
 
-    /**
-     * Replace [tail], the tail this session wrote and nothing has written past, with one holding
-     * [zip]. The old tail is cut off first, which leaves the file whole as it was before the tail.
-     */
     fun rewriteTail(ch: PositionedFile, tail: Tail, zip: PositionedFile): Tail? {
         ch.truncate(tail.start)
         return writeTail(ch, tail.start, tail.frame, zip)
     }
 
-    /**
-     * Open [tail] for its note to be spliced in place: its closing bytes are cut off, so the file
-     * has no readable end until [closeTail] writes them again, and returns the note.
-     */
     fun openTail(ch: PositionedFile, tail: Tail): FileRegion {
         ch.truncate(tail.zipStart + tail.zipLength)
         return tail.window(ch)
     }
 
-    /** The last bytes of [ch], which with its length tell one save of a PDF from another. */
     fun ending(ch: PositionedFile): ByteArray {
         val size = ch.size()
         val span = minOf(size, END_SCAN.toLong()).toInt()
         return read(ch, size - span, span)
     }
 
-    /**
-     * Close [tail] again after its note was spliced through [openTail] and now is [zipLength]
-     * bytes: everything after the note is written anew and the file ends there.
-     */
     fun closeTail(ch: PositionedFile, tail: Tail, zipLength: Long): Tail? {
         val f = tail.frame
         val zipEnd = tail.zipStart + zipLength
@@ -318,7 +244,6 @@ object XnotesPdf {
         return closeTail(ch, Tail(at, zipStart, zipLength, -1L, objAt, f), zipLength)
     }
 
-    /** The trailer entries a tail carries on, and its marker; returns where the marker's length digits start. */
     private fun Buffer.putTrailer(f: Frame, tailAt: Long): Int {
         put("/Root ")
         write(f.root)
@@ -337,9 +262,6 @@ object XnotesPdf {
     private fun digits(n: Long): ByteArray =
         n.toString().padStart(LENGTH_DIGITS, '0').encodeToByteArray()
 
-    // --- cross-reference sections ---
-
-    /** The section the file's last `startxref` points at. */
     private fun lastSection(ch: PositionedFile): Section? {
         val size = ch.size()
         val span = minOf(size, END_SCAN.toLong()).toInt()
@@ -353,7 +275,6 @@ object XnotesPdf {
         return sectionAt(ch, xref)
     }
 
-    /** The section at [xref], or null when there is none this can read there. */
     private fun sectionAt(ch: PositionedFile, xref: Long): Section? {
         if (xref <= 0L || xref >= ch.size()) return null
         return try {
@@ -365,7 +286,6 @@ object XnotesPdf {
         }
     }
 
-    /** The table section at [at], read [from] just past its `xref`: the subsections are stepped over to its trailer. */
     private fun tableAt(ch: PositionedFile, at: Long, from: Long): Section {
         var pos = from
         repeat(MAX_TABLE_STEPS) {
@@ -425,7 +345,6 @@ object XnotesPdf {
         )
     }
 
-    /** Where [section] says object [num] starts, or null when it does not list it. Only a table is looked into, which ours are. */
     private fun offsetOf(ch: PositionedFile, section: Section, num: Int): Long? =
         if (section.kind == Kind.TABLE) offsetInTable(ch, section.at, num) else null
 
@@ -450,11 +369,8 @@ object XnotesPdf {
         return null
     }
 
-    // --- objects ---
-
     private data class DictAt(val dict: Pdf.Dict, val base: Long, val lexer: Lexer)
 
-    /** The dictionary at [at], after an object header when [header]; read in a chunk that grows until it holds it. */
     private fun dictAt(ch: PositionedFile, at: Long, header: Boolean = false, num: Int = -1): DictAt {
         var span = CHUNK
         while (true) {
@@ -476,13 +392,11 @@ object XnotesPdf {
         }
     }
 
-    /** The stream dictionary of object [num] at [at], with the lexer left just past it. */
     private fun objectAt(ch: PositionedFile, at: Long, num: Int): Pair<Pdf.Dict, Lexer> {
         val (dict, _, lexer) = dictAt(ch, at, header = true, num = num)
         return dict to lexer
     }
 
-    /** The whole number that object [num] at [at] is. */
     private fun numberAt(ch: PositionedFile, at: Long, num: Int): Long {
         val lexer = Lexer(read(ch, at, minOf(ch.size() - at, 64L).toInt()), 0)
         if (lexer.whole() != num.toLong()) throw Malformed()
@@ -490,8 +404,6 @@ object XnotesPdf {
         if (lexer.word() != "obj") throw Malformed()
         return lexer.whole()
     }
-
-    // --- bytes ---
 
     private fun read(ch: PositionedFile, at: Long, len: Int): ByteArray = ch.bytesAt(at, len) ?: throw Malformed()
 
@@ -508,8 +420,6 @@ object XnotesPdf {
         return null
     }
 
-    // --- PDF syntax, as much of it as a trailer uses ---
-
     private sealed class Pdf(val start: Int, val end: Int) {
         class Num(start: Int, end: Int, val value: Long) : Pdf(start, end)
         class Real(start: Int, end: Int) : Pdf(start, end)
@@ -523,7 +433,6 @@ object XnotesPdf {
 
     private class Lexer(val b: ByteArray, var p: Int) {
 
-        /** Set when reading stopped at the end of the bytes, not at a mistake in them. */
         var starved = false
 
         private fun fail(): Nothing = throw Malformed()
@@ -554,7 +463,6 @@ object XnotesPdf {
             }
         }
 
-        /** The run of regular characters ahead, without moving past it. */
         fun peekWord(): String {
             var q = p
             while (q < b.size && !isSpace(at(q)) && !isDelimiter(at(q))) q++
@@ -570,7 +478,6 @@ object XnotesPdf {
             return w
         }
 
-        /** A whole number. */
         fun whole(): Long {
             skipSpace()
             val w = peekWord()
@@ -581,7 +488,6 @@ object XnotesPdf {
             return n
         }
 
-        /** Past the end of line the lexer stands before; returns the new position. */
         fun afterEol(): Int {
             while (at(p) == 32) p++
             when (at(p)) {
@@ -741,7 +647,6 @@ object XnotesPdf {
             }
         }
 
-        /** A number, or the reference it begins when a generation and an `R` follow it. */
         private fun number(start: Int): Pdf {
             val w = peekWord()
             if (p + w.length >= b.size) starve()

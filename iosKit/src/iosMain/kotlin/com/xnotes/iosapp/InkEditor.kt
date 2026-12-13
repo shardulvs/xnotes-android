@@ -34,7 +34,6 @@ internal class InkEditor(
     var finger by mutableStateOf(NSUserDefaults.standardUserDefaults.boolForKey("fingerDrawing")); private set
     var warning by mutableStateOf<String?>(null); private set
     var canLeaveProtected by mutableStateOf(false); private set
-    /** A write is running off the main thread; editing carries on and the next save waits for it. */
     var saving by mutableStateOf(false); private set
     private var pendingBack = false
     private var pendingBackground = false

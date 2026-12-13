@@ -4,18 +4,6 @@ import java.io.File
 import java.io.FileInputStream
 import java.util.zip.CRC32
 
-/**
- * Remembered CRC32s of the files that go into a bundle as STORED entries: images and the embedded
- * source PDF.
- *
- * A STORED entry has to carry its size and checksum in the header that precedes it, so the writer
- * used to read every asset twice per save, once to checksum and once to copy. On a note built from
- * a 500-page PDF that is the whole PDF read twice for a save that changed one stroke. A file that
- * has not changed cannot have a new checksum, so the second read is pure waste.
- *
- * Keyed on path, length and last-modified together, so a file replaced in place is still noticed.
- * Bounded, because a session can touch a lot of images and this must never become a leak.
- */
 internal object AssetCrc {
 
     private const val MAX_ENTRIES = 64

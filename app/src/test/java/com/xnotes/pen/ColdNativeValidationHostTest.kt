@@ -16,7 +16,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** In-memory restoration requests must obey the same contract as persisted descriptions. */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest=Config.NONE,sdk=[35])
 class ColdNativeValidationHostTest {
@@ -35,7 +34,7 @@ class ColdNativeValidationHostTest {
 
     private fun rejected(value:LastPresentation.Native) {
         try {LastPresentationCodec.encode(value);fail("The persisted contract must reject this request")}
-        catch(expected:IllegalArgumentException) { /* expected */ }
+        catch(expected:IllegalArgumentException) { }
     }
 
     @Test fun retiringARequestAfterVerificationCannotAdoptItsPrivateModel()=runParkingScenario {f->

@@ -4,28 +4,17 @@ import com.xnotes.core.model.CanvasItem
 import com.xnotes.core.model.SyncMark
 import com.xnotes.core.pal.Renderer
 
-/**
- * What playback fades: the items of recording [rid] added after the playhead, [playheadMs] into it.
- * They draw faint until the audio reaches them, so the page shows what has been said so far.
- */
 class InkFade(val rid: Int, val playheadMs: Int) {
 
     fun fades(item: CanvasItem): Boolean = fadesSync(item.sync)
 
-    /** Also accepts a mark captured for a renderer that must not read the mutable model. */
     fun fadesSync(mark: SyncMark?): Boolean {
         return mark != null && mark.rid == rid && mark.ms > playheadMs
     }
 
     companion object {
-        /** How strongly faded ink still shows. */
         const val ALPHA = 0.25
 
-        /**
-         * Paint [items] in order through [paint], skipping any [include] leaves out. Each run of
-         * faded ones goes inside one translucent layer, so where they cross each other they do not
-         * darken, exactly as one stroke never darkens where it crosses itself.
-         */
         inline fun paint(
             items: List<CanvasItem>,
             r: Renderer,

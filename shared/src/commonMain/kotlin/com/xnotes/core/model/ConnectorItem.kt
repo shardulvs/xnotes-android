@@ -20,21 +20,15 @@ import com.xnotes.core.vector.VectorSeg
 import kotlin.math.ceil
 import kotlin.math.max
 
-/** How a connector runs between its two ends. */
 enum class Routing(val id: String) {
-    /** A straight line, bending only at the waypoints put on it. */
     STRAIGHT("straight"),
 
-    /** Square corners, every segment along a page axis. */
     ELBOW("elbow"),
 
-    /** An elbow with its corners rounded off. */
     ROUNDED("rounded"),
 
-    /** A smooth curve that an elbow route guides. */
     CURVED("curved");
 
-    /** True for the routings that run along the page axes, which the router plans. */
     val orthogonal: Boolean get() = this != STRAIGHT
 
     companion object {
@@ -42,19 +36,12 @@ enum class Routing(val id: String) {
     }
 }
 
-/**
- * One end of a connector: where it sits, and the item and connection point it is glued to, if any.
- * The place is kept while glued too, so the connector draws without asking its target and goes loose
- * right where it was when the target goes. Immutable.
- */
 class ConnectorEnd(val at: Pt, val target: CanvasItem? = null, val point: Int = -1) {
 
     val glued: Boolean get() = target != null
 
-    /** This end moved to [p], still glued to whatever it was. */
     fun at(p: Pt) = ConnectorEnd(p, target, point)
 
-    /** This end let go, where it is. */
     fun loose() = ConnectorEnd(at)
 
     override fun equals(other: Any?): Boolean =
@@ -63,13 +50,6 @@ class ConnectorEnd(val at: Pt, val target: CanvasItem? = null, val point: Int = 
     override fun hashCode(): Int = at.hashCode()
 }
 
-/**
- * A line that joins two items, or two places, and stays joined: each end is glued to a connection
- * point on a shape, a text box, an image or another connector, or left loose where it was put. A
- * straight connector runs through its [waypoints]; the others follow an [Elbow] of square corners,
- * drawn square, rounded or as a curve. It is styled, painted, hit and erased like an open shape, heads
- * included, and its typed label sits on the line, which breaks to make room for it.
- */
 class ConnectorItem(
     var routing: Routing,
     var start: ConnectorEnd,
@@ -85,7 +65,6 @@ class ConnectorItem(
     var neonStrength: Double = 0.6,
 ) : CanvasItem, Labelled {
 
-
     override val kind = KIND
     override val resizable = true
     override var layerId: String? = null
@@ -93,23 +72,17 @@ class ConnectorItem(
     override var group: Int? = null
     override var sync: SyncMark? = null
 
-    /** A straight connector's bends between its ends, in order; the other routings ignore them. */
     var waypoints: List<Pt> = emptyList()
 
-    /** An orthogonal connector's route; a straight one ignores it. */
     var elbow: Elbow = Elbow.PLAIN
 
-    /** The typed label, upright on the line; null for none. */
     override var label: ShapeLabel? = null
 
-    /** True while the label is being typed: the editor shows it, so the connector draws without. Never saved. */
     @Volatile
     override var labelHidden = false
 
-    /** Where along the line the label sits, as a share of its length from the start. */
     var labelAt: Double = 0.5
 
-    /** The points the line runs through: its two ends and every bend between, repeats dropped. */
     fun route(): List<Pt> {
         val out = if (routing.orthogonal) {
             Elbow.corners(elbow.points(start.at, end.at)).toMutableList()
@@ -122,7 +95,6 @@ class ConnectorItem(
         return out
     }
 
-    /** The line itself, before heads trim it or the label breaks it. */
     fun body(): VectorContour {
         val pts = route()
         return when (routing) {
@@ -132,18 +104,14 @@ class ConnectorItem(
         }
     }
 
-    /** How far the line runs straight out of a box before it may turn: room for a head and then some. */
     val clearance: Double get() = Head.length(strokeWidth) + strokeWidth * 2.0
 
-    /** The pen the line draws with, before a head's role adjusts it. */
     internal fun pen() =
         Pen(color = strokeRgba, width = strokeWidth, cosmetic = false, dashed = dashed, dashOn = dashLength, dashGap = dashGap)
 
-    /** The line and its heads, whole. */
     private fun drawn(): List<ShapePath> =
         Head.attach(listOf(ShapePath(listOf(body()), PathRole.STROKE_ONLY)), headStart, headEnd, strokeWidth)
 
-    /** What the note, the canvas and the PDF draw: the line with its heads, broken where the label sits. */
     fun paths(): List<ShapePath> {
         val drawn = drawn()
         val gap = labelGap() ?: return drawn
@@ -157,7 +125,6 @@ class ConnectorItem(
         paintLabel(r)
     }
 
-    /** Everything but the label, glowing when neon. */
     fun paintBody(r: Renderer) {
         val paths = paths()
         if (neon) return Outline.paintNeon(r, paths, null, pen(), neonStrength, paintBounds())
@@ -165,7 +132,6 @@ class ConnectorItem(
         ShapePainter.stroke(r, paths, pen())
     }
 
-    /** The label, upright where it sits on the line, as text a PDF reader can select. */
     fun paintLabel(r: Renderer) {
         if (labelHidden) return
         val l = label ?: return
@@ -175,14 +141,8 @@ class ConnectorItem(
         if (r.writesText) r.endMark()
     }
 
-    /**
-     * Where the label's lines set: upright, centred on the line [labelAt] of the way along, as wide as
-     * its longest line (between [ShapeLabel.MIN_WIDTH_LINES] and [MAX_WIDTH_LINES] lines' height, past
-     * which it wraps) and as tall as it wraps. Null without a label.
-     */
     override fun labelRect(): Rect? = label?.takeIf { it.text.isNotEmpty() }?.let(::frameOf)
 
-    /** [labelRect] even while the label is empty: where the editor types it. */
     override fun labelFrame(): Rect? = label?.let(::frameOf)
 
     override val takesLabel: Boolean get() = true
@@ -208,20 +168,16 @@ class ConnectorItem(
         return Rect(c.x - w / 2.0, c.y - h / 2.0, w, h)
     }
 
-    /** The gap the line leaves around the label, also while it is typed; null without one. */
     private fun labelGap(): Rect? {
         val l = label ?: return null
         val r = (if (labelHidden) labelFrame() else labelRect()) ?: return null
         return r.outset(l.lineHeight * GAP_LINES)
     }
 
-    /** What a note keeps of the label when the area eraser cuts the connector: a text box where the words were. */
     fun labelAsTextBox(): TextItem? = labelRect()?.let { r -> label?.asTextBox(r) { it } }
 
-    /** What a canvas keeps of it: the letters as drawn text where they were. */
     fun labelAsGlyphs(): ShapeItem? = labelRect()?.let { r -> label?.asGlyphs(r, { it }, 0.0) }
 
-    /** True when page point [p] lands on the label's lines. */
     override fun labelContains(p: Pt): Boolean = labelRect()?.contains(p) == true
 
     override fun bounds(): Rect {
@@ -242,7 +198,6 @@ class ConnectorItem(
 
     override fun contains(p: Pt): Boolean = touches(p, ShapeItem.HIT_TOLERANCE)
 
-    /** True when page point [p] lands on the line within [tolerance] (or half its width, if wider), a head, or the label. */
     fun touches(p: Pt, tolerance: Double): Boolean =
         Outline.hits(paths(), p, max(strokeWidth / 2.0, tolerance), filled = false) || labelContains(p)
 
@@ -254,10 +209,6 @@ class ConnectorItem(
         return Outline.hits(paths(), c, radius + strokeWidth / 2.0, filled = false)
     }
 
-    /**
-     * AREA-erase, as for a shape: null when untouched, else the line's runs left outside the circle as
-     * pen strokes in its colour and width. A cut connector stops being one; its glue goes with it.
-     */
     fun erasedBy(cx: Double, cy: Double, radius: Double): List<CanvasItem>? {
         val c = Pt(cx, cy)
         if (bounds().distanceTo(c) > radius) return null
@@ -265,11 +216,6 @@ class ConnectorItem(
         return if (hit) ink else null
     }
 
-    /**
-     * Where another connector may glue to this one: the middle of each stretch of line and each bend
-     * between, offering the ways out to either side of a stretch and away from both sides of a bend.
-     * A rounded corner offers its arc's middle instead of its bend.
-     */
     fun connectionPoints(): List<ConnectionPoint> {
         val b = body()
         val out = ArrayList<ConnectionPoint>(2 * b.segments.size)
@@ -291,9 +237,6 @@ class ConnectorItem(
         return out
     }
 
-    // --- editing ---
-
-    /** The handle on each middle segment of a square route, by segment from the first middle one; none for a straight connector. */
     fun segmentHandles(): List<Pt> {
         if (!routing.orthogonal) return emptyList()
         val pts = elbow.points(start.at, end.at)
@@ -305,12 +248,10 @@ class ConnectorItem(
         }
     }
 
-    /** Slide middle segment [segment] (1 to the coordinate count) across to where [to] is. */
     fun slideSegment(segment: Int, to: Pt) {
         elbow = elbow.withCoord(segment, elbow.axisOf(segment).across(to))
     }
 
-    /** The middle of each stretch of a straight connector, where a drag adds a waypoint; none for a square route. */
     fun midpointDots(): List<Pt> {
         if (routing.orthogonal) return emptyList()
         val pts = listOf(start.at) + waypoints + end.at
@@ -321,7 +262,6 @@ class ConnectorItem(
         }
     }
 
-    /** Add a waypoint at [to], [index]th among them. */
     fun insertWaypoint(index: Int, to: Pt) {
         waypoints = waypoints.toMutableList().also { it.add(index.coerceIn(0, it.size), to) }
     }
@@ -334,7 +274,6 @@ class ConnectorItem(
         if (index in waypoints.indices) waypoints = waypoints.toMutableList().also { it.removeAt(index) }
     }
 
-    /** Let go of both ends where they are. */
     fun letGo() {
         start = start.loose()
         end = end.loose()
@@ -351,11 +290,6 @@ class ConnectorItem(
         labelAt = snap.labelAt
     }
 
-    /**
-     * Bake a transform in: the ends and a straight connector's waypoints map exactly, and an orthogonal
-     * route stays square to the page ([Elbow.transformed]). Glue is kept; whoever moves the connector
-     * puts glued ends back on targets that stayed. The line keeps its width and the label its size.
-     */
     override fun applyTransform(t: Affine) {
         elbow = elbow.transformed(t, start.at, end.at)
         waypoints = waypoints.map(t::apply)
@@ -366,22 +300,17 @@ class ConnectorItem(
     companion object {
         const val KIND = "connector"
 
-        /** A rounded corner's radius: so many line widths, never under the minimum. */
         private const val CORNER_PER_WIDTH = 4.0
         private const val MIN_CORNER = 10.0
 
-        /** The widest a label sets before it wraps, in lines of its own height. */
         const val MAX_WIDTH_LINES = 16.0
 
-        /** Room past the label's longest line, so rounding never wraps it, in content px. */
         private const val LABEL_SLACK = 2.0
 
-        /** The gap the line leaves around its label, in lines of the label's height. */
         private const val GAP_LINES = 0.2
 
         private const val BOUNDS_FLATTEN = 0.05
 
-        /** Two stretches meeting closer than this to straight (as a cosine) make no bend. */
         private const val COS_STRAIGHT = 0.9998
 
         private fun midOf(from: Pt, seg: VectorSeg): Pair<Pt, Pt> = when (seg) {
@@ -392,13 +321,11 @@ class ConnectorItem(
             }
         }
 
-        /** The way [seg] is heading where it ends. */
         private fun exitOf(from: Pt, seg: VectorSeg): Pt = when (seg) {
             is VectorSeg.Line -> (seg.end - from).normalized()
             is VectorSeg.Cubic -> (seg.end - (listOf(seg.c2, seg.c1).firstOrNull { it.distanceTo(seg.end) > 1e-9 } ?: from)).normalized()
         }
 
-        /** The way [seg], starting at [at], sets off. */
         private fun entryOf(at: Pt, seg: VectorSeg): Pt = when (seg) {
             is VectorSeg.Line -> (seg.end - at).normalized()
             is VectorSeg.Cubic -> ((listOf(seg.c1, seg.c2).firstOrNull { it.distanceTo(at) > 1e-9 } ?: seg.end) - at).normalized()
@@ -406,7 +333,6 @@ class ConnectorItem(
     }
 }
 
-/** Snapshot of a connector's geometry: its ends with their glue, its route and where its label sits. */
 private class ConnectorSnapshot(
     val start: ConnectorEnd,
     val end: ConnectorEnd,

@@ -27,7 +27,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** Cold relaunch of clean workspace-backed notes/canvases reopens from disk without close prompts. */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35])
 class CleanColdReopenHostTest {
@@ -179,7 +178,6 @@ class CleanColdReopenHostTest {
             assertFalse((dirtyCheckpoint.value.slots.single() as ColdNativeSlot.Note).reopenFromFile)
             val dirtyVersion = f.editor.presentationVersion
 
-            // Simulate Activity.onPause(): flush autosave, await write, then checkpoint presentation.
             f.editor.flushAutosaveAll()
             f.editor.awaitAutosaveWrites()
             assertFalse("Flushed workspace note should now be clean", f.editor.state.document.dirty)
@@ -266,7 +264,6 @@ class CleanColdReopenHostTest {
             f.editor.openAsync(f.sourceUri, f.sourceDisplayName)
             checkpointAndClose(f.editor)
         }
-        // External update to the same document (same documentId, one new stroke) while app is closed.
         withContext(Dispatchers.IO) {
             val onDisk = f.source.inputStream().use { f.codec.read(it) }
             onDisk.pages.first().items += Stroke(
@@ -300,7 +297,6 @@ class CleanColdReopenHostTest {
         assertEquals(0, f.writes.get())
     }
 
-    /** Pause-only recovery: a saved note keeps no working copy, so a replaced or missing file means Home. */
     @Test fun cleanReopenRejectsReplacedDocumentIdAndMissingDiskFileAndKeepsNoStaleBackup() = runWorkspaceScenario { f, _ ->
         withContext(Dispatchers.IO) { f.seed() }
         withContext(Dispatchers.Main) {
@@ -310,7 +306,6 @@ class CleanColdReopenHostTest {
         val backupBody = File(slotDir(f.editor), "document.xnote")
         assertFalse("A saved note's file is its only copy", backupBody.exists())
 
-        // Subcase 1: File at the path was replaced by a different document (different UUID).
         withContext(Dispatchers.IO) { f.seed(f.source) }
         restartEditor(f)
         withContext(Dispatchers.Main) {
@@ -327,7 +322,6 @@ class CleanColdReopenHostTest {
         }
         assertFalse(backupBody.exists())
 
-        // Subcase 2: File on disk was deleted.
         assertTrue(f.source.delete())
         restartEditor(f)
         withContext(Dispatchers.Main) {

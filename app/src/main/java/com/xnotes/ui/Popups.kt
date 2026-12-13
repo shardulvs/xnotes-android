@@ -94,12 +94,6 @@ import kotlin.math.roundToInt
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/**
- * A stroke tool's menu (spec 10 §3), in three cards. The stroke: a preview, its colour and WIDTH.
- * How it answers the hand: PRESSURE / SENSITIVITY, the tool's signature control (MULTIPLIER for
- * calligraphy, THINNING / SMOOTHING / TOP SPEED for the speed pen, TIP WIDTH PERCENTAGE for the
- * taper pen) and STABILIZATION. How it sits on the page: OPACITY (hidden under neon), NEON, SCALE.
- */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ToolConfigPopup(editor: ToolPopupHost, tool: Tool, onDismiss: () -> Unit) {
@@ -245,7 +239,6 @@ fun ToolConfigPopup(editor: ToolPopupHost, tool: Tool, onDismiss: () -> Unit) {
     }
 }
 
-/** One side of a custom page in millimetres; only a value inside the settable range reaches [onChange]. */
 @Composable
 internal fun SideField(label: String, mm: Double, modifier: Modifier, onChange: (Double) -> Unit) {
     Column(modifier) {
@@ -264,11 +257,6 @@ internal fun SideField(label: String, mm: Double, modifier: Modifier, onChange: 
     }
 }
 
-/**
- * The cards that set [t] on a page-style level: its colours (the paper when [withPaper], the
- * template's ink and accent when [withInk], then its colour parameters), then its lengths and
- * numbers. Each falls back to [lower] (the level below, when its values apply) and then the template.
- */
 @Composable
 internal fun TemplateCards(
     t: com.xnotes.core.template.Template?,
@@ -314,7 +302,6 @@ internal fun TemplateCards(
     if (t != null) MenuCard(templateValueGroups(t, style, lower, dpi, apply))
 }
 
-/** [t]'s lengths and numbers as sliders, the spacing one first and in mm like every other length. */
 private fun templateValueGroups(
     t: com.xnotes.core.template.Template,
     style: PageStyle,
@@ -366,7 +353,6 @@ internal fun StyleCaption(text: String) {
     )
 }
 
-/** Eraser configuration popup: a STROKE/AREA mode picker and a SIZE slider (the eraser radius). */
 @Composable
 fun EraserConfigPopup(editor: ToolPopupHost, onDismiss: () -> Unit) {
     val base = remember { editor.toolConfig(Tool.ERASER) }
@@ -410,7 +396,6 @@ fun EraserConfigPopup(editor: ToolPopupHost, onDismiss: () -> Unit) {
     }
 }
 
-/** Select-tool configuration popup: just a SWITCH BACK toggle, mirroring the eraser's. */
 @Composable
 fun SelectConfigPopup(editor: ToolPopupHost, onDismiss: () -> Unit) {
     val base = remember { editor.toolConfig(Tool.SELECT) }
@@ -427,11 +412,6 @@ fun SelectConfigPopup(editor: ToolPopupHost, onDismiss: () -> Unit) {
     }
 }
 
-/**
- * Tape popup: what a drag lays (a straight strip, a rectangle or a freehand band), its colour and
- * pattern, the width of a strip or band, and Reveal all / Cover all for every tape in the note or
- * canvas. Like the pens, tape follows the toolbar's ink colour unless a colour is picked here.
- */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TapeConfigPopup(editor: ToolPopupHost, onDismiss: () -> Unit) {
@@ -493,7 +473,6 @@ fun TapeConfigPopup(editor: ToolPopupHost, onDismiss: () -> Unit) {
     }
 }
 
-/** Insert space popup: the colour new room takes. Default leaves it the page's own colour. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun InsertSpaceConfigPopup(editor: Editor, onDismiss: () -> Unit) {
@@ -520,10 +499,6 @@ fun InsertSpaceConfigPopup(editor: Editor, onDismiss: () -> Unit) {
     }
 }
 
-/**
- * Text markup tool popup: what a drag over PDF text does (select it, or one of the four marks) and,
- * in Highlight mode, how deep it goes. A mark takes the toolbar's active ink colour.
- */
 @Composable
 fun MarkupToolPopup(editor: ToolPopupHost, onDismiss: () -> Unit) {
     val base = remember { editor.toolConfig(Tool.MARKUP) }
@@ -560,9 +535,6 @@ private fun markupIcon(mode: MarkupMode): ImageVector = when (mode) {
     MarkupMode.SQUIGGLY -> XnotesIcons.squiggly
 }
 
-/** Colour switcher (spec 10 §4): the toolbar swatch picker — opens the shared [ColorPickerPopup]
- *  and writes the chosen colour back to swatch [index]. Picks apply live; the final colour is
- *  remembered into recents when the popup closes. */
 @Composable
 fun ColorSwitcherPopup(host: ToolPopupHost, index: Int, onDismiss: () -> Unit) {
     ColorPickerPopup(
@@ -638,12 +610,10 @@ internal val NoTicks
         disabledInactiveTickColor = Color.Transparent,
     )
 
-/** [value] moved to the nearest [step] from the start of [range], held at its ends. */
 internal fun snapTo(value: Float, range: ClosedFloatingPointRange<Float>, step: Float): Float {
     return (range.start + ((value - range.start) / step).roundToInt() * step)
         .coerceIn(range.start, range.endInclusive)
 }
-
 
 @Composable
 internal fun KindChip(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
@@ -667,12 +637,6 @@ internal fun KindChip(icon: ImageVector, label: String, selected: Boolean, onCli
     }
 }
 
-/**
- * The app's dropdown menu: material's, pinned to the palette menu surface and given a
- * hairline border so it reads against same-tone surfaces (the backstage, OLED black)
- * where a shadow alone vanishes. Shadows material3's composable for every same-package
- * caller that doesn't import material's directly.
- */
 @Composable
 internal fun DropdownMenu(
     expanded: Boolean,
@@ -705,10 +669,8 @@ internal fun DropdownMenu(
     }
 }
 
-/** A bar's icons sit this far in from its rounded ends. */
 internal val BAR_END = 4.dp
 
-/** The frame of a bar or card floating by what it acts on: the menus' surface and corners with a hairline edge. */
 @Composable
 internal fun Modifier.floatingBar(shape: Shape = MaterialTheme.shapes.large): Modifier {
     val palette = LocalPalette.current
@@ -717,14 +679,8 @@ internal fun Modifier.floatingBar(shape: Shape = MaterialTheme.shapes.large): Mo
         .clip(shape)
 }
 
-/** A menu's rows sit this far in from its edges, so a press or the current choice is a pill. */
 private val MENU_ROW_INSET = 8.dp
 
-/**
- * The app's menu row: rounded and inset from the menu's edges, its icons dim beside its label.
- * [selected] fills it with the selection container and [danger] colours a destructive action.
- * Shadows material3's composable like [DropdownMenu] does.
- */
 @Composable
 internal fun DropdownMenuItem(
     text: @Composable () -> Unit,
@@ -773,7 +729,6 @@ internal fun DropdownMenuItem(
     }
 }
 
-/** A menu action: its [icon] and [label]; [more] marks one that opens further rows. */
 @Composable
 internal fun MenuItem(
     label: String,
@@ -793,7 +748,6 @@ internal fun MenuItem(
     )
 }
 
-/** The first row of a menu's sub-page: its [label], and the way back to the rows it came from. */
 @Composable
 internal fun MenuBack(label: String, onBack: () -> Unit) {
     DropdownMenuItem(
@@ -803,13 +757,11 @@ internal fun MenuBack(label: String, onBack: () -> Unit) {
     )
 }
 
-/** The hairline between a menu's groups. */
 @Composable
 internal fun MenuDivider() {
     Box(Modifier.fillMaxWidth().padding(horizontal = Space.s12, vertical = Space.s6).height(1.dp).background(LocalPalette.current.border.toComposeColor()))
 }
 
-/** A small heading over a group of a menu's rows. */
 @Composable
 internal fun MenuCaption(text: String) {
     Text(
@@ -822,7 +774,6 @@ internal fun MenuCaption(text: String) {
     )
 }
 
-/** A menu row for one of several choices; the current one wears the selection container. */
 @Composable
 internal fun ChoiceMenuItem(
     selected: Boolean,
@@ -860,12 +811,6 @@ internal fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/**
- * The items of a font dropdown, shared by the flow format bar, the text tool
- * config popup and the text box style bar. Each entry previews in its own
- * family; [monoOnly] restricts the list to monospace families. A null pick
- * (offered when [withDefault]) means "inherit the document default".
- */
 @Composable
 fun FontMenuItems(
     current: FontFace?,

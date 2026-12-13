@@ -10,7 +10,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Real guard model proofs, including callbacks from dialogs that have already retired. */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest=Config.NONE,sdk=[35])
 class NativeGuardHandoffHostTest {
@@ -35,7 +34,6 @@ class NativeGuardHandoffHostTest {
             slot.current=old;assertTrue(slot.consume(old));old.stop(NativeActionStop.CANCELLED)
             val next=GuardRequest(second,{secondActions++},{},stops::add,Any(),{true})
             slot.current=next
-            // Dismiss, Save, Discard and Cancel all use the same actual slot consumption.
             repeat(4) {assertFalse(slot.consume(old));assertSame(next,slot.current);assertTrue(next.current())}
             assertEquals(listOf(NativeActionStop.CANCELLED),stops);assertEquals(0,firstActions)
             assertTrue(slot.consume(next));assertTrue(next.discard.applies());next.proceed()

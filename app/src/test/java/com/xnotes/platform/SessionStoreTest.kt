@@ -49,12 +49,11 @@ class SessionStoreTest {
     @Test fun viewStateRefreshKeepsExistingDocument() {
         val dir = tempDir()
         SessionStore(dir, codec(), pdfDir(), imageDir()).save(Document.blank(3), zoom = 1.0, scrollX = 0.0, scrollY = 0.0, zoomLocked = false, viewOverrides = ViewOverrides(), writeDocument = true)
-        // A metadata-only update (writeDocument = false) must not lose the document.
         SessionStore(dir, codec(), pdfDir(), imageDir()).save(Document.blank(9), zoom = 1.5, scrollX = 10.0, scrollY = 20.0, zoomLocked = false, viewOverrides = ViewOverrides(), writeDocument = false)
 
         val snap = SessionStore(dir, codec(), pdfDir(), imageDir()).load()!!
-        assertEquals(3, snap.document.pages.size) // the original document, not the 9-page one
-        assertEquals(1.5, snap.zoom, 1e-9) // but the refreshed view state
+        assertEquals(3, snap.document.pages.size)
+        assertEquals(1.5, snap.zoom, 1e-9)
     }
 
     @Test fun roundTripsViewOverrides() {

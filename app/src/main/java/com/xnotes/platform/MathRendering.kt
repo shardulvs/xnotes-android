@@ -37,24 +37,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
-/**
- * Typesets and draws the flow's LaTeX, through a renderer that can only be built
- * inside a composition. One per process like [com.xnotes.settings.LiveSettings],
- * because a [AndroidRenderer] is made fresh around each canvas and there is
- * nowhere else for the formula cache to live.
- *
- * Setting a formula takes the library milliseconds, so the main thread never does it: [size]
- * answers pending and queues the formula for a worker, and a canvas draws a stand-in until it
- * lands, when [Listener]s hear of it. Only callers off the main thread ([Blocking], [Pace.WAIT])
- * set formulas where they stand.
- *
- * A formula is laid out once, and that one layout gives both its box and its rasters. Rasters are
- * alpha masks the text colour tints when drawn, so a new colour or theme costs nothing, except for
- * the few formulas that paint in colours of their own.
- */
 object MathRendering : MathTypesetter {
 
-    /** The renderer's pieces, all built against one density. */
     private class Engine(
         val spPx: Float,
         val density: Density,
@@ -67,33 +51,21 @@ object MathRendering : MathTypesetter {
 
     private val installed = CountDownLatch(1)
 
-    /** A formula as the caches know it. */
     private data class Formula(val latex: String, val sizePt: Double, val display: Boolean)
 
-    /**
-     * What setting a formula found: the box it fills, null for LaTeX that will not set, and whether
-     * it paints in colours of its own, which a tinted mask cannot carry.
-     */
     private class Setting(val box: MathBox?, val colored: Boolean)
 
-    /** A raster of [formula] at [bucket]; [argb] is the colour it was painted in, or 0 for a mask. */
     private data class RasterKey(val formula: Formula, val bucket: Int, val argb: Int)
 
-    /** How a canvas draws a formula that is not ready to draw. */
     enum class Pace {
-        /** Set it there and then: thumbnails and exports, off the main thread. */
         WAIT,
 
-        /** Queue it and shimmer in its place: the live canvas. */
         LIVE,
 
-        /** Queue it and hold a flat tint in its place: a still of a page. */
         STILL,
     }
 
-    /** Told on the main thread as queued formulas land. */
     fun interface Listener {
-        /** [sized] when a box landed, which moves the layout; [idle] once nothing more is queued. */
         fun landed(sized: Boolean, idle: Boolean)
     }
 
@@ -137,25 +109,18 @@ object MathRendering : MathTypesetter {
     private const val SHEEN_MS = 1300L
     private const val CORNER = 0.18f
 
-    /** What a mask is painted in: its alpha is all a mask keeps. */
     private val MASK_INK = Rgba(0, 0, 0, 255)
 
-    /** Stands in the cache for a raster that could not be made, so it is not asked for again. */
     private val NONE: Bitmap by lazy { Bitmap.createBitmap(1, 1, Bitmap.Config.ALPHA_8) }
 
     private val settings = LruCache<Formula, Setting>(SETTINGS)
 
-    /** Touched only holding the lock, like everything else that reaches the library. */
     private val layouts = LruCache<Formula, Any>(LAYOUTS)
 
     private val rasters = object : LruCache<RasterKey, Bitmap>(RASTER_BYTES) {
         override fun sizeOf(key: RasterKey, value: Bitmap): Int = value.allocationByteCount
     }
 
-    /**
-     * What a drawing thread paints formulas with. Each renderer keeps its own, so the colour a mask
-     * is tinted with is never set by two threads at once.
-     */
     class Ink {
         internal val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         internal val standIn = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -164,7 +129,6 @@ object MathRendering : MathTypesetter {
         private var sheen: LinearGradient? = null
         private var sheenOf = 0
 
-        /** A band from [base] to [light] and back, one unit wide, for the stand-in's sweep. */
         internal fun sheen(base: Int, light: Int): LinearGradient {
             sheen?.let { if (sheenOf == base) return it }
             return LinearGradient(0f, 0f, 1f, 0f, intArrayOf(base, light, base), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
@@ -175,10 +139,6 @@ object MathRendering : MathTypesetter {
         }
     }
 
-    /**
-     * Adopt the renderer built in the composition. Called again whenever the
-     * density or the fonts change, which invalidates every formula set so far.
-     */
     fun install(density: Density, text: TextMeasurer, fonts: LatexFontFamilies) {
         val spPx = with(density) { 1.sp.toPx() }
         synchronized(this) {
@@ -191,14 +151,12 @@ object MathRendering : MathTypesetter {
         queueLock.withLock { work.signal() }
     }
 
-    /** The engine, waited for a while by a caller off the main thread that would rather not go without. */
     private fun awaitEngine(): Engine? {
         engine?.let { return it }
         if (Looper.myLooper() != Looper.getMainLooper()) installed.await(ENGINE_WAIT_MS, TimeUnit.MILLISECONDS)
         return engine
     }
 
-    /** Formulas queue before the renderer exists, and set once it does. */
     override fun ready(): Boolean = true
 
     override fun measure(latex: String, sizePt: Double, display: Boolean): MathBox? {
@@ -232,7 +190,6 @@ object MathRendering : MathTypesetter {
         }
     }
 
-    /** The same typesetter for a caller off the main thread that would rather wait than guess. */
     object Blocking : MathTypesetter {
         override fun measure(latex: String, sizePt: Double, display: Boolean): MathBox? =
             MathRendering.measure(latex, sizePt, display)
@@ -240,7 +197,6 @@ object MathRendering : MathTypesetter {
         override fun ready(): Boolean = awaitEngine() != null
     }
 
-    /** Set [f] afresh, remembering the setting and the layout it came from. Call holding the lock. */
     private fun layOut(e: Engine, f: Formula): Pair<Setting, Any?> {
         val nodes = runCatching { LatexInternals.parse(source(f.latex, f.display)) }.getOrDefault(emptyList())
         val layout = runCatching {
@@ -261,11 +217,6 @@ object MathRendering : MathTypesetter {
         )
     }
 
-    /**
-     * Draw [latex] with its left edge at [x], sitting on [baseline], in [color], on a canvas that
-     * shows one page px as [scale] of its own. True when it is drawn, or never will be because it
-     * does not set; false when it is still being set at the [pace] given, and the caller stands in.
-     */
     fun draw(
         canvas: Canvas,
         ink: Ink,
@@ -305,7 +256,6 @@ object MathRendering : MathTypesetter {
         return true
     }
 
-    /** Queue [latex] for a page the canvas will likely show next, after the formulas it shows now. */
     fun prefetch(latex: String, sizePt: Double, display: Boolean, color: Rgba, scale: Float) {
         if (latex.isBlank()) return
         val f = Formula(latex, sizePt, display)
@@ -316,7 +266,6 @@ object MathRendering : MathTypesetter {
         ask(f, bucket, color, argb, nearby = true)
     }
 
-    /** Queue [latex] for a canvas that is showing a stand-in for it now. */
     fun want(latex: String, sizePt: Double, display: Boolean, color: Rgba, scale: Float) {
         if (latex.isBlank()) return
         val f = Formula(latex, sizePt, display)
@@ -324,7 +273,6 @@ object MathRendering : MathTypesetter {
         ask(f, bucketFor(scale), color, argb)
     }
 
-    /** A stand-in at [left]..[bottom] for a formula not drawn yet, in a tint of [color]; it sweeps unless [still]. */
     fun drawStandIn(canvas: Canvas, ink: Ink, left: Double, top: Double, right: Double, bottom: Double, color: Rgba, still: Boolean) {
         val w = (right - left).toFloat()
         val h = (bottom - top).toFloat()
@@ -354,14 +302,12 @@ object MathRendering : MathTypesetter {
 
     private fun argbFor(setting: Setting, color: Rgba): Int = if (setting.colored) color.toArgb() else 0
 
-    /** [f]'s raster nearest [bucket], larger ones first since shrinking stays sharp. */
     private fun nearest(f: Formula, bucket: Int, argb: Int): Bitmap? {
         for (b in bucket + 1..MAX_BUCKET) rasters.get(RasterKey(f, b, argb))?.let { return it }
         for (b in bucket - 1 downTo MIN_BUCKET) rasters.get(RasterKey(f, b, argb))?.let { return it }
         return null
     }
 
-    /** [f]'s raster at [bucket] for [color], painted now unless it is cached. Call holding the lock. */
     private fun rasterLocked(e: Engine, f: Formula, bucket: Int, color: Rgba): Bitmap {
         var setting = settings.get(f)
         var layout = layouts.get(f)
@@ -385,7 +331,6 @@ object MathRendering : MathTypesetter {
         LatexInternals.layout(LatexInternals.parse(source(f.latex, f.display)), config(e, f.sizePt, color), e.fonts, e.metrics, e.text, e.density)
     }.getOrNull()
 
-    /** [layout] painted to fill [box] at [scale], as a mask unless it is [colored]. */
     private fun paint(e: Engine, layout: Any, box: MathBox, scale: Float, colored: Boolean): Bitmap? {
         val longest = max(box.width, box.height)
         if (longest <= 0.0) return null
@@ -417,31 +362,23 @@ object MathRendering : MathTypesetter {
         canvas.drawBitmap(bmp, null, ink.rect, ink.paint)
     }
 
-    // --- the queue ---
-
-    /** A raster a canvas is standing in for now, or will soon, and when it last asked. */
     private class Shown(val formula: Formula, val bucket: Int, val color: Rgba, var asked: Long, val nearby: Boolean)
 
     private val queueLock = ReentrantLock()
     private val work = queueLock.newCondition()
 
-    /** Rasters canvases are standing in for, first come first set. */
     private val shown = LinkedHashMap<RasterKey, Shown>()
 
-    /** Rasters for pages beside the ones in view, set once those in view are done. */
     private val nearby = LinkedHashMap<RasterKey, Shown>()
 
-    /** Formulas the latest layout pass asked after, in its order, which is the note's. */
     private var laid = LinkedHashSet<Formula>()
 
-    /** Formulas asked after before that and not since, set once the rest are done. */
     private val earlier = LinkedHashSet<Formula>()
 
     private var idle = true
     private var sizedSince = false
     private var deliverAt = 0L
 
-    /** Held weakly, since this outlives any editor that listens; each editor holds its own. */
     private val listeners = CopyOnWriteArrayList<WeakReference<Listener>>()
 
     private val main by lazy { Handler(Looper.getMainLooper()) }
@@ -476,7 +413,6 @@ object MathRendering : MathTypesetter {
         }
     }
 
-    /** Call holding [queueLock]. */
     private fun wake() {
         idle = false
         worker
@@ -498,7 +434,6 @@ object MathRendering : MathTypesetter {
         }
     }
 
-    /** The next formula to set, waiting while there is none or no engine to set it with. */
     private fun next(): Any {
         queueLock.lock()
         try {
@@ -542,7 +477,6 @@ object MathRendering : MathTypesetter {
         deliver(if (onScreen) ON_SCREEN_MS else OFF_SCREEN_MS)
     }
 
-    /** Hand what has landed to the main thread within [delayMs], unless it is going sooner. Call holding [queueLock]. */
     private fun deliver(delayMs: Long) {
         val at = SystemClock.uptimeMillis() + delayMs
         if (deliverAt != 0L && deliverAt <= at) return
@@ -563,12 +497,6 @@ object MathRendering : MathTypesetter {
         for (ref in listeners) ref.get()?.landed(sized, wasIdle) ?: listeners.remove(ref)
     }
 
-    /**
-     * Draw [latex] with the renderer's own drawing calls into [canvas], its box's top-left at the
-     * canvas origin and in content px: the same box [measure] reports, so a backend recording the
-     * calls gets the formula as outlines where the bitmap would have gone. False when there is no
-     * engine yet or the LaTeX does not set.
-     */
     fun drawVector(canvas: Canvas, latex: String, sizePt: Double, color: Rgba, display: Boolean): Boolean {
         if (latex.isBlank()) return false
         val e = awaitEngine() ?: return false
@@ -585,10 +513,6 @@ object MathRendering : MathTypesetter {
         }
     }
 
-    /**
-     * [latex] painted in [color] and the box it fills, for a backend that places the image itself.
-     * The bitmap is a fresh one the caller owns.
-     */
     fun formulaBitmap(latex: String, sizePt: Double, color: Rgba, display: Boolean): Pair<Bitmap, MathBox>? {
         if (latex.isBlank()) return null
         val e = awaitEngine() ?: return null
@@ -601,25 +525,14 @@ object MathRendering : MathTypesetter {
         }
     }
 
-    /** The power of two at least [scale], so a pinch rasters a formula again only at doublings. */
     private fun bucketFor(scale: Float): Int =
         ceil(log2(scale.coerceAtLeast(1e-3f).toDouble())).toInt().coerceIn(MIN_BUCKET, MAX_BUCKET)
 
     private fun scaleOf(bucket: Int): Float = 2f.pow(bucket)
 
-    /**
-     * What actually goes to the renderer. Display form is asked for in LaTeX's own
-     * terms rather than a render flag, so it is the same string the user would
-     * have written by hand and the measurement and the raster cannot disagree.
-     */
     private fun source(latex: String, display: Boolean): String =
         if (display) "\\displaystyle $latex" else latex
 
-    /**
-     * Ask for the formula in page pixels rather than screen ones: dividing the
-     * size back out of the measurer's own density is what keeps an equation the
-     * same size on the page whatever the display or the reader's font scale.
-     */
     private fun config(e: Engine, sizePt: Double, color: Rgba): LatexConfig {
         val px = sizePt * AndroidText.POINTS_TO_PX
         return LatexConfig(

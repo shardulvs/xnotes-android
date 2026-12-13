@@ -21,50 +21,31 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
- * What a tape draws, worked out once in pure geometry so the note's painter and the canvas's mesher
- * draw exactly the same thing: its body as convex pieces, the pattern printed on it cut to those
- * pieces, and the outline a peeled tape shows.
- *
- * A straight strip is a capsule round its axis; a rectangle is its axis with square ends and the
- * width across it, its corners rounded a little; a freehand band is a capsule per segment of the
- * hand's path, so its joins and ends come out round. Everything is in content px.
- */
 object TapeGeometry {
 
-    /** The most a rectangle's corners are rounded by. */
     const val CORNER = 4.0
 
-    /** Diagonal stripes: one every [STRIPE_PITCH] across, each [STRIPE_BAND] wide. */
     const val STRIPE_PITCH = 14.0
     const val STRIPE_BAND = 6.0
 
-    /** Dots on a staggered grid. */
     const val DOT_PITCH = 12.0
     const val DOT_RADIUS = 2.2
 
-    /** Grid lines both ways. */
     const val GRID_PITCH = 12.0
     const val GRID_LINE = 1.4
 
-    /** The dashed outline a peeled tape shows. */
     const val OUTLINE_WIDTH = 1.6
     const val DASH_ON = 7.0
     const val DASH_GAP = 5.0
 
-    /** A straight strip within this many degrees of level or upright snaps to it. */
     const val SNAP_DEGREES = 5.0
 
-    /** How far a round end may stray from a true circle. */
     private const val ARC_TOLERANCE = 0.05
 
-    /** The longest step between samples of a freehand band's edge, when finding its outline. */
     private const val EDGE_STEP = 2.0
 
-    /** One run of the peeled outline, joined back to its start when [closed]. */
     class Line(val pts: List<Pt>, val closed: Boolean)
 
-    /** [b] snapped level or upright with [a] when the strip from [a] runs within [SNAP_DEGREES] of either. */
     fun snap(a: Pt, b: Pt): Pt {
         val dx = b.x - a.x
         val dy = b.y - a.y
@@ -77,11 +58,6 @@ object TapeGeometry {
         }
     }
 
-    /**
-     * What a drag from [start] to [at] lays in [mode], [width] across: a strip snapped level or
-     * upright when nearly so; a rectangle corner to corner, never thinner either way than the
-     * narrowest tape; or a band along [path], the hand's way so far.
-     */
     fun laid(mode: TapeMode, start: Pt, at: Pt, path: List<Pt>, width: Double): TapeShape = when (mode) {
         TapeMode.STRAIGHT -> TapeShape(mode, listOf(start, snap(start, at)), width)
         TapeMode.RECTANGLE -> {
@@ -93,7 +69,6 @@ object TapeGeometry {
         TapeMode.FREEHAND -> TapeShape(mode, path, width)
     }
 
-    /** The body as convex pieces, back to front; the union is the tape. */
     fun body(s: TapeShape): List<List<Pt>> = when (s.mode) {
         TapeMode.STRAIGHT -> listOf(capsule(s.points[0], s.points[1], s.half))
         TapeMode.RECTANGLE -> listOf(roundedBox(s.points[0], s.points[1], s.half))
@@ -104,14 +79,12 @@ object TapeGeometry {
         }
     }
 
-    /** The outline a peeled tape shows: the edge of its body, without the seams between pieces. */
     fun outline(s: TapeShape): List<Line> {
         val pieces = s.body
         if (pieces.size == 1) return listOf(Line(pieces[0], true))
         return unionEdge(s.points, s.half, pieces)
     }
 
-    /** The pattern printed on the body as convex polygons, each inside one body piece. */
     fun pattern(s: TapeShape, pattern: TapePattern): List<List<Pt>> {
         if (pattern == TapePattern.SOLID) return emptyList()
         val frame = frameOf(s)
@@ -127,7 +100,6 @@ object TapeGeometry {
         return out
     }
 
-    /** Distance from [p] to the body: zero on or inside it. */
     fun distance(s: TapeShape, p: Pt): Double = when (s.mode) {
         TapeMode.RECTANGLE -> {
             val f = frameOf(s)
@@ -140,7 +112,6 @@ object TapeGeometry {
         else -> max(centrelineDistance(s.points, p) - s.half, 0.0)
     }
 
-    /** Distance from [p] to the edge a peeled tape shows. */
     fun edgeDistance(s: TapeShape, p: Pt): Double {
         var best = Double.POSITIVE_INFINITY
         for (line in s.outline) {
@@ -151,13 +122,11 @@ object TapeGeometry {
         return best
     }
 
-    /** The body's upright bounds. */
     fun bounds(s: TapeShape): Rect = when (s.mode) {
         TapeMode.RECTANGLE -> Rect.bounding(corners(s))
         else -> Rect.bounding(s.points).outset(s.half)
     }
 
-    /** A rectangle's four corners (a strip's box without its round ends), going round from beside its first point. */
     fun corners(s: TapeShape): List<Pt> {
         val a = s.points[0]
         val b = s.points[s.points.size - 1]
@@ -166,7 +135,6 @@ object TapeGeometry {
         return listOf(a - v * h, b - v * h, b + v * h, a + v * h)
     }
 
-    /** Unit vectors along and across the axis from [a] to [b]; level when the two meet. */
     fun axes(a: Pt, b: Pt): Pair<Pt, Pt> {
         val d = b - a
         val len = d.length()
@@ -174,11 +142,6 @@ object TapeGeometry {
         return u to u.perp()
     }
 
-    /**
-     * [points] with every point closer than [tolerance] to the line through its neighbours dropped
-     * (Ramer-Douglas-Peucker), keeping both ends. A freehand band needs far fewer points than the
-     * hand gave it to look the same at its width.
-     */
     fun simplify(points: List<Pt>, tolerance: Double): List<Pt> {
         if (points.size <= 2) return points
         val keep = BooleanArray(points.size)
@@ -206,10 +169,6 @@ object TapeGeometry {
         return points.filterIndexed { k, _ -> keep[k] }
     }
 
-    /**
-     * Sutherland-Hodgman: the part of convex polygon [subject] inside convex polygon [clip], or an
-     * empty list when they miss. Both may wind either way.
-     */
     fun clipConvex(subject: List<Pt>, clip: List<Pt>): List<Pt> {
         if (subject.size < 3 || clip.size < 3) return emptyList()
         val sign = if (signedArea(clip) >= 0.0) 1.0 else -1.0
@@ -238,9 +197,6 @@ object TapeGeometry {
         return out
     }
 
-    // --- pieces ---
-
-    /** A capsule round the segment [a]-[b] with radius [r]: a disc when the two meet. Convex. */
     fun capsule(a: Pt, b: Pt, r: Double): List<Pt> {
         val n = arcSegments(r, PI)
         val d = b - a
@@ -257,7 +213,6 @@ object TapeGeometry {
         return out
     }
 
-    /** The box along [a]-[b] reaching [h] either side, its corners rounded by up to [CORNER]. Convex. */
     private fun roundedBox(a: Pt, b: Pt, h: Double): List<Pt> {
         val (u, v) = axes(a, b)
         val len = a.distanceTo(b)
@@ -281,20 +236,12 @@ object TapeGeometry {
         return out
     }
 
-    /** Segments for an arc of [sweep] radians on radius [r] that keeps within [ARC_TOLERANCE]. */
     private fun arcSegments(r: Double, sweep: Double): Int {
         if (r <= ARC_TOLERANCE) return 2
         val step = 2.0 * acos(1.0 - ARC_TOLERANCE / r)
         return ceil(sweep / step).toInt().coerceIn(2, 48)
     }
 
-    // --- union edge of a freehand band ---
-
-    /**
-     * The edge of the union of [pieces] (the capsules along [points] with radius [h]): each piece's
-     * boundary, sampled finely, keeping the parts no other capsule covers. Runs of kept samples
-     * become the outline's lines; seams inside the band and the overlaps where it crosses itself go.
-     */
     private fun unionEdge(points: List<Pt>, h: Double, pieces: List<List<Pt>>): List<Line> {
         val segs = pieces.size
         val boxes = Array(segs) { Rect.bounding(pieces[it]) }
@@ -328,7 +275,6 @@ object TapeGeometry {
         return out
     }
 
-    /** [ring] with every edge longer than [EDGE_STEP] split into equal steps. */
     private fun densify(ring: List<Pt>): List<Pt> {
         val out = ArrayList<Pt>(ring.size * 2)
         for (k in ring.indices) {
@@ -340,9 +286,6 @@ object TapeGeometry {
         return out
     }
 
-    // --- pattern ---
-
-    /** Where a pattern is printed from: along a strip or rectangle's axis, upright on a freehand band. */
     private class Frame(val origin: Pt, val u: Pt, val v: Pt) {
         fun toLocal(p: Pt): Pt {
             val dx = p.x - origin.x
@@ -361,7 +304,6 @@ object TapeGeometry {
         }
     }
 
-    /** The pattern's convex marks in the frame's coordinates, those that may reach into [box]. */
     private fun primitives(pattern: TapePattern, box: Rect): List<List<Pt>> = when (pattern) {
         TapePattern.SOLID -> emptyList()
         TapePattern.STRIPES -> stripes(box)
@@ -369,7 +311,6 @@ object TapeGeometry {
         TapePattern.GRID -> grid(box)
     }
 
-    /** Bands at 45 degrees to the axis: where (x - y) / sqrt 2 runs from k * pitch to k * pitch + band. */
     private fun stripes(box: Rect): List<List<Pt>> {
         val r2 = sqrt(2.0)
         val lo = (box.left - box.bottom) / r2
@@ -391,7 +332,6 @@ object TapeGeometry {
         return out
     }
 
-    /** Dots on rows [DOT_PITCH] apart, every other row shifted half a pitch. */
     private fun dots(box: Rect): List<List<Pt>> {
         val out = ArrayList<List<Pt>>()
         val n = arcSegments(DOT_RADIUS, 2 * PI)
@@ -410,7 +350,6 @@ object TapeGeometry {
         return out
     }
 
-    /** Thin lines [GRID_PITCH] apart, along and across. */
     private fun grid(box: Rect): List<List<Pt>> {
         val out = ArrayList<List<Pt>>()
         val half = GRID_LINE / 2
@@ -429,8 +368,6 @@ object TapeGeometry {
         return out
     }
 
-    // --- helpers ---
-
     private fun centrelineDistance(points: List<Pt>, p: Pt): Double {
         if (points.size == 1) return p.distanceTo(points[0])
         var best = Double.POSITIVE_INFINITY
@@ -448,7 +385,6 @@ object TapeGeometry {
         return s / 2.0
     }
 
-    /** Where segment [p]-[q] crosses the line through [a] and [b], or null when it runs parallel. */
     private fun crossing(p: Pt, q: Pt, a: Pt, b: Pt): Pt? {
         val ex = b.x - a.x
         val ey = b.y - a.y

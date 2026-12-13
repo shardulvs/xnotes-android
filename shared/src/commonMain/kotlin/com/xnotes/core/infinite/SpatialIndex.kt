@@ -6,29 +6,14 @@ import com.xnotes.core.model.CanvasItem
 import kotlin.math.ceil
 import kotlin.math.floor
 
-/**
- * A uniform hash grid over item paint bounds, so a frame submits only the geometry the viewport
- * can see. The canvas is unbounded, so only occupied cells exist: they are keyed by packed cell
- * coordinates in a hash map rather than laid out in an array. Items compare by identity, matching
- * the model, and each one remembers the cell span it was filed under so removal is O(span).
- *
- * An item wider than [MAX_SPAN_CELLS] cells on either axis is not binned at all. Filing a canvas
- * spanning image into thousands of cells costs more than testing it on every query, so those go in
- * an [oversized] list that every query scans. Real documents hold very few of them.
- *
- * Bounds are taken from [CanvasItem.paintBounds], not [CanvasItem.bounds], so a neon glow's
- * overflow is culled with the item that casts it rather than clipped at the viewport edge.
- */
 class SpatialIndex(val cellSize: Double = DEFAULT_CELL_SIZE) {
 
     private val cells = HashMap<Long, MutableList<CanvasItem>>()
 
-    /** Per-item cell span as `[x0, y0, x1, y1]` inclusive; absent for oversized and unfiled items. */
     private val spans = identityMap<CanvasItem, IntArray>()
 
     private val oversized = ArrayList<CanvasItem>()
 
-    /** Number of indexed items, binned and oversized together. */
     val size: Int get() = spans.size + oversized.size
 
     fun isEmpty(): Boolean = size == 0
@@ -39,7 +24,6 @@ class SpatialIndex(val cellSize: Double = DEFAULT_CELL_SIZE) {
         oversized.clear()
     }
 
-    /** File [item] under its current paint bounds. Re-filing an already-indexed item is a no-op. */
     fun insert(item: CanvasItem) {
         if (spans.containsKey(item) || containsOversized(item)) return
         val span = spanOf(item.paintBounds())
@@ -64,7 +48,6 @@ class SpatialIndex(val cellSize: Double = DEFAULT_CELL_SIZE) {
         }
     }
 
-    /** Re-file [item] after its geometry moved. Cheap when the span is unchanged. */
     fun update(item: CanvasItem) {
         val old = spans[item]
         val new = spanOf(item.paintBounds())
@@ -73,11 +56,6 @@ class SpatialIndex(val cellSize: Double = DEFAULT_CELL_SIZE) {
         insert(item)
     }
 
-    /**
-     * Append every item whose paint bounds intersect [rect] to [out]. An item spanning several
-     * cells is appended once per hit cell, so the caller must de-duplicate. [InfiniteDocument]
-     * does that while sorting into z-order, which it has to walk anyway.
-     */
     fun queryRaw(rect: Rect, out: MutableList<CanvasItem>) {
         for (item in oversized) if (item.paintBounds().intersects(rect)) out.add(item)
         val span = cellRange(rect)
@@ -89,7 +67,6 @@ class SpatialIndex(val cellSize: Double = DEFAULT_CELL_SIZE) {
         }
     }
 
-    /** Distinct items whose paint bounds intersect [rect], in no particular order. */
     fun query(rect: Rect): List<CanvasItem> {
         val raw = ArrayList<CanvasItem>()
         queryRaw(rect, raw)
@@ -100,9 +77,6 @@ class SpatialIndex(val cellSize: Double = DEFAULT_CELL_SIZE) {
         return out
     }
 
-    // --- cell math ---
-
-    /** Inclusive cell span of [r], or null when it covers more than [MAX_SPAN_CELLS] on an axis. */
     private fun spanOf(r: Rect): IntArray? {
         if (!r.isFinite()) return null
         val s = cellRange(r)
@@ -112,7 +86,6 @@ class SpatialIndex(val cellSize: Double = DEFAULT_CELL_SIZE) {
         return s
     }
 
-    /** Inclusive cell span of [r], clamped to the representable cell range. */
     private fun cellRange(r: Rect): IntArray = intArrayOf(
         cellIndex(r.left, floorMode = true),
         cellIndex(r.top, floorMode = true),
@@ -120,10 +93,6 @@ class SpatialIndex(val cellSize: Double = DEFAULT_CELL_SIZE) {
         cellIndex(r.bottom, floorMode = false),
     )
 
-    /**
-     * Cell index of a content coordinate. The right/bottom edges use `ceil - 1` so a rect that
-     * ends exactly on a cell boundary does not claim the next cell along.
-     */
     private fun cellIndex(v: Double, floorMode: Boolean): Int {
         if (v.isNaN()) return 0
         val q = v / cellSize
@@ -144,14 +113,8 @@ class SpatialIndex(val cellSize: Double = DEFAULT_CELL_SIZE) {
     }
 
     companion object {
-        /**
-         * Cell edge in content pixels. Roughly a line of handwriting at the document dpi: small
-         * enough that a screenful of a dense canvas touches tens of cells, large enough that a
-         * single stroke rarely files into more than a handful.
-         */
         const val DEFAULT_CELL_SIZE = 512.0
 
-        /** Widest cell span an item may be binned across before it moves to the oversized list. */
         const val MAX_SPAN_CELLS = 64
 
         private const val MIN_CELL = Int.MIN_VALUE / 2
@@ -159,7 +122,6 @@ class SpatialIndex(val cellSize: Double = DEFAULT_CELL_SIZE) {
     }
 }
 
-/** True when every edge is finite, so the rect can be turned into a cell span. */
 fun Rect.isFinite(): Boolean =
     x.isFinite() && y.isFinite() && w.isFinite() && h.isFinite()
 

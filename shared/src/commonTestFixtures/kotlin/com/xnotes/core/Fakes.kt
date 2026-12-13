@@ -22,30 +22,22 @@ import com.xnotes.core.pal.TextMeasurer
 import com.xnotes.core.vector.VectorContour
 import com.xnotes.core.vector.VectorSeg
 
-/** A Renderer that records the primitive calls it receives (for assertions). */
 class FakeRenderer : Renderer {
     val ops = mutableListOf<String>()
 
-    /** Ribbon runs as `from to count`, so a test can see which points a pass actually painted. */
     val ribbonRuns = mutableListOf<Pair<Int, Int>>()
 
-    /** Where each [drawImage] landed, and each [clipRect], in call order. */
     val images = mutableListOf<Rect>()
     val clips = mutableListOf<Rect>()
 
-    /** Dashed runs as `from to count` paired with the phase they started at. */
     val dashRuns = mutableListOf<Triple<Int, Int, Double>>()
 
-    /** Page-space rects a raster was blitted into. */
     val rasterDests = mutableListOf<Rect>()
 
-    /** Stroked polyline segments, as start/end pairs (the page ruling draws through these). */
     val segments = mutableListOf<Pair<Pt, Pt>>()
 
-    /** Centres of filled circles (the dotted ruling). */
     val circles = mutableListOf<Pt>()
 
-    /** Colours [fillPath] filled with and pens [strokePath] stroked with, in call order. */
     val pathFills = mutableListOf<Rgba>()
     val pathPens = mutableListOf<Pen>()
 
@@ -95,10 +87,8 @@ class FakeRenderer : Renderer {
     }
     override fun drawImage(image: ImageData, dest: Rect, orientation: Int, angle: Double, flip: Flip, part: Rect?) { ops += "drawImage"; images += dest; parts += part }
 
-    /** The part each [drawImage] showed, in call order. */
     val parts = mutableListOf<Rect?>()
 
-    /** Each [clipPolygon], in call order. */
     val polygonClips = mutableListOf<List<Pt>>()
     override fun clipPolygon(points: List<Pt>) { ops += "clipPolygon"; polygonClips += points }
     override fun drawText(text: String, rect: Rect, font: FontSpec, color: Rgba, flags: TextFlags) { ops += "drawText" }
@@ -107,7 +97,6 @@ class FakeRenderer : Renderer {
         textRects += rect
     }
 
-    /** Where every turned text was set, centred on the point its angle turns it about. */
     val textRects = mutableListOf<Rect>()
     override fun drawTextRun(text: String, x: Double, baseline: Double, font: FontSpec, color: Rgba) {
         ops += "drawTextRun:$text@$x,$baseline"
@@ -124,7 +113,6 @@ class FakeRenderer : Renderer {
         return mathReady
     }
 
-    /** What [drawMath] answers: false plays a backend still setting the formula. */
     var mathReady = true
 
     override fun drawMathPending(latex: String, sizePt: Double, display: Boolean, box: Rect, color: Rgba) {
@@ -132,13 +120,11 @@ class FakeRenderer : Renderer {
     }
 }
 
-/** A bitmap-less raster surface for tests. */
 class FakeRasterSurface(
     override val width: Int,
     override val height: Int,
     override val devicePixelRatio: Double = 1.0,
 ) : RasterSurface {
-    /** One painter for the surface's life, so a test can read everything ever drawn into it. */
     val painter = FakeRenderer()
     var fills = 0
     var recycled = false
@@ -155,12 +141,6 @@ class FakeSurfaceFactory : SurfaceFactory {
         FakeRasterSurface(widthPx, heightPx, devicePixelRatio).also { created += it }
 }
 
-/**
- * A measurer where each newline-separated line is one [lineHeight] tall and every
- * character advances a fixed 0.6pt, so layout tests are exact: ascent (1.0pt) +
- * descent (0.3pt) always equals [lineHeight] (1.3pt), matching the Android impl's
- * invariant.
- */
 class FakeTextMeasurer(private val perPointLineHeight: Double = 1.3) : TextMeasurer {
     override fun measure(text: String, font: FontSpec, wrapWidth: Double, flags: TextFlags): Rect {
         val lines = maxOf(1, text.split('\n').size)
@@ -175,7 +155,6 @@ class FakeTextMeasurer(private val perPointLineHeight: Double = 1.3) : TextMeasu
     override fun advances(text: String, font: FontSpec): DoubleArray =
         DoubleArray(text.length) { font.pointSize * ADVANCE_PER_POINT }
 
-    /** Each visible character a square one advance wide, in rows of [lineHeight], from the block's corner. */
     override fun outline(text: String, font: FontSpec, wrapWidth: Double, flags: TextFlags): List<VectorContour> {
         val adv = font.pointSize * ADVANCE_PER_POINT
         val out = ArrayList<VectorContour>()
@@ -199,12 +178,6 @@ class FakeTextMeasurer(private val perPointLineHeight: Double = 1.3) : TextMeasu
     }
 }
 
-/**
- * A typesetter whose formulas set [scale] times as wide as the same characters
- * would as text and [tall] times as high, so a test can tell a drawn box from
- * the source behind it. [rejects] refuses those strings, the way a real one
- * refuses LaTeX it cannot parse.
- */
 class FakeMathTypesetter(
     private val scale: Double = 2.0,
     private val tall: Double = 3.0,
@@ -215,7 +188,6 @@ class FakeMathTypesetter(
 
     override fun measure(latex: String, sizePt: Double, display: Boolean): MathBox? {
         if (latex.isEmpty() || latex in rejects) return null
-        // Display form sets half again as large, so a test can see which it got.
         val grow = if (display) 1.5 else 1.0
         return MathBox(
             width = latex.length * sizePt * FakeTextMeasurer.ADVANCE_PER_POINT * scale * grow,
@@ -225,10 +197,6 @@ class FakeMathTypesetter(
     }
 }
 
-/**
- * A typesetter that sets off the caller's thread: every formula is pending until [land] hands
- * its box in, null for one it refuses. It counts the layout passes and what each one asked.
- */
 class FakeAsyncTypesetter : MathTypesetter {
     private val landed = HashMap<String, MathBox?>()
     val asked = ArrayList<String>()
@@ -251,7 +219,6 @@ class FakeAsyncTypesetter : MathTypesetter {
     }
 }
 
-/** A codec that reports a fixed probe size. */
 class FakeImageCodec : ImageCodec {
     var probeWidth = 64
     var probeHeight = 48

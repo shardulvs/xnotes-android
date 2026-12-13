@@ -46,7 +46,7 @@ class AndroidSourceCatalogsTest {
             doc.addPage(200.0, 200.0)
             doc.enableReferenceAnchors()
             doc.pages.sortByDescending { it.referenceIdentity.id }
-            val anchored = File(root, "Renamed.xcanvas") // The manifest determines its kind.
+            val anchored = File(root, "Renamed.xcanvas")
             anchored.outputStream().use { notes.write(doc.snapshot(), it) }
             verify(anchored, SourceCatalog(doc.identity.documentId, SourceCatalog.Kind.NOTE, anchored.name,
                 doc.pages.map { requireNotNull(it.referenceIdentity.id) }))

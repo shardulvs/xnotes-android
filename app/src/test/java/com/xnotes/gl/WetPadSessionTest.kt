@@ -5,13 +5,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The pad's view, across the gap between one stroke and the next.
- *
- * A stroke that starts while the last one is still being handed over lays itself over the ink
- * already on the pad instead of wiping it, which is only sound when it is painted through exactly
- * the view that ink was drawn through.
- */
 class WetPadSessionTest {
 
     private fun ink() = GlWetPadInk().apply {
@@ -65,8 +58,6 @@ class WetPadSessionTest {
         ink.end()
         assertTrue(ink.begin(10.0, 20.0, 2.0, 800, 600, CLIP))
         ink.end()
-        // The second begin wiped the pad, so only the view it installed may be picked up, and it
-        // is the one just frozen.
         assertTrue(ink.extend(10.0, 20.0, 2.0, 800, 600, CLIP))
     }
 
@@ -91,7 +82,6 @@ class WetPadSessionTest {
         val ink = GlWetPadInk()
         assertTrue(ink.begin(0.0, 0.0, 1.0, 800, 600, PixelRect(-50, -50, 900, 700)))
         ink.end()
-        // Both clips clamp to the whole surface, so the second stroke is on the same view.
         assertTrue(ink.extend(0.0, 0.0, 1.0, 800, 600, PixelRect(0, 0, 800, 600)))
     }
 

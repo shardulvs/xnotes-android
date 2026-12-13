@@ -11,11 +11,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * iOS CoreGraphics renderer contract: the CoreGraphics
- * implementation of core/pal draws what the Android renderer draws. Pixel checks sample the middle of shapes
- * and well outside them, never anti-aliased edges.
- */
 class CgRendererTest {
 
     private val black = Rgba(0, 0, 0)
@@ -61,7 +56,7 @@ class CgRendererTest {
         r.save()
         r.translate(50.0, 50.0)
         r.scale(2.0, 2.0)
-        r.fillRect(Rect(0.0, 0.0, 10.0, 10.0), black) // device 50..70
+        r.fillRect(Rect(0.0, 0.0, 10.0, 10.0), black)
         r.restore()
         r.fillRect(Rect(0.0, 0.0, 5.0, 5.0), Rgba(255, 0, 0))
         assertPixel(black, s, 60, 60)
@@ -83,7 +78,6 @@ class CgRendererTest {
 
     @Test
     fun polygonFillRulesDiffer() {
-        // Two nested squares wound the same way: non-zero fills the hole, even-odd leaves it.
         val outer = listOf(Pt(10.0, 10.0), Pt(90.0, 10.0), Pt(90.0, 90.0), Pt(10.0, 90.0))
         val inner = listOf(Pt(30.0, 30.0), Pt(70.0, 30.0), Pt(70.0, 70.0), Pt(30.0, 70.0))
         val path = outer + outer.first() + inner + inner.first()
@@ -106,7 +100,7 @@ class CgRendererTest {
         val radii = floatArrayOf(6f, 6f)
         s.renderer().fillDiskRibbon(centers, radii, black)
         assertPixel(black, s, 50, 50)
-        assertPixel(black, s, 15, 50) // round cap reaches past the first centre
+        assertPixel(black, s, 15, 50)
         assertPixel(white, s, 50, 60)
         assertPixel(white, s, 5, 50)
     }
@@ -118,7 +112,7 @@ class CgRendererTest {
         r.scale(10.0, 10.0)
         r.strokePolyline(listOf(Pt(1.0, 5.0), Pt(9.0, 5.0)), Pen(black, width = 2.0, cosmetic = true))
         assertPixel(black, s, 50, 50)
-        assertPixel(white, s, 50, 56) // a content-width pen of 2 would be 20 px tall
+        assertPixel(white, s, 50, 56)
     }
 
     @Test
@@ -129,8 +123,8 @@ class CgRendererTest {
         r.saveLayerBlended(Rect(0.0, 0.0, 100.0, 100.0), 1.0, BlendMode.MULTIPLY)
         r.fillRect(Rect(0.0, 40.0, 100.0, 20.0), Rgba(255, 255, 0))
         r.restore()
-        assertPixel(Rgba(128, 128, 0), s, 25, 50, 4) // grey × yellow
-        assertPixel(Rgba(255, 255, 0), s, 75, 50, 4) // white × yellow
+        assertPixel(Rgba(128, 128, 0), s, 25, 50, 4)
+        assertPixel(Rgba(255, 255, 0), s, 75, 50, 4)
         assertPixel(Rgba(128, 128, 128), s, 25, 10, 4)
     }
 
@@ -140,7 +134,7 @@ class CgRendererTest {
         val r = s.renderer()
         r.saveLayerAlpha(Rect(0.0, 0.0, 100.0, 100.0), 0.5)
         r.fillRect(Rect(0.0, 0.0, 60.0, 100.0), black)
-        r.fillRect(Rect(40.0, 0.0, 60.0, 100.0), black) // overlap must not get darker
+        r.fillRect(Rect(40.0, 0.0, 60.0, 100.0), black)
         r.restore()
         assertPixel(Rgba(128, 128, 128), s, 20, 50, 4)
         assertPixel(Rgba(128, 128, 128), s, 50, 50, 4)

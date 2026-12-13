@@ -18,7 +18,6 @@ class BundleAnchorsTest : BundleTestFiles() {
         val manifest=if(canvas) """{"format":"xcanvas","version":1,"items":[]}""" else """{"format":"xnote","version":1,"pages":[{"items":[{"kind":"stroke","samples":[[-0,1.2000,0.3333333333333333333,1e+02]]}]}]}"""
         return temporaryAsset("source-",".zip",dir).also { file -> bundleWriter(file.fileSink(), comment = "future archive metadata".takeIf { comment }).use { z ->
             fun entry(name:String,bytes:ByteArray) {z.putDeflated(name,bytes)}
-            // Deliberately non-tail manifest with unknown and identity entries after it.
             entry("manifest.json",manifest.encodeToByteArray());entry("assets/source.pdf",ByteArray(65537) {it.toByte()})
             entry("future/payload.bin",byteArrayOf(0,-1,2,3))
             if(identityBytes==null) z.addIdentity(identity) else entry(BundleIdentity.ENTRY,identityBytes)
@@ -100,7 +99,6 @@ class BundleAnchorsTest : BundleTestFiles() {
         val before=source.fileBytes()
         try {BundleAnchors.prepare(source,dir);fail("declared limit")} catch(e:IllegalArgumentException) {assertFalse(e.message.isNullOrBlank())}
         assertArrayEquals(before,source.fileBytes())
-        // A lying central-directory size must not bypass the actual decompressed-byte budget.
         val raw=lieAboutSize(source,BundleAnchors.ENTRY)
         try {BundleAnchors.prepare(source,dir);fail("actual limit")} catch(e:IllegalArgumentException) {assertFalse(e.message.isNullOrBlank())}
         assertArrayEquals(raw,source.fileBytes());assertEquals(1,dir.fileNames().size)

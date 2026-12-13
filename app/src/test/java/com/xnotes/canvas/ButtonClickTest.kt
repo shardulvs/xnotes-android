@@ -5,7 +5,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** A click of a side button that can also be held, told from a hold (OnePlus Pad Go 2 Stylo). */
 class ButtonClickTest {
 
     private val click = ButtonClick { 400L }
@@ -66,7 +65,6 @@ class ButtonClickTest {
 
     @Test
     fun anUntrackedOrCancelledPressNeverClicks() {
-        // With the tap action at None the editor never reports the press.
         assertFalse(click.onRelease(1_100))
         click.onPress(1_000)
         click.cancel()

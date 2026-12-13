@@ -2,30 +2,16 @@ package com.xnotes.core.text
 
 import com.xnotes.core.model.Rgba
 
-/** One capture over a code block's text, char offsets, capture name from the .scm query. */
 class HighlightSpan(val start: Int, val end: Int, val capture: String)
 
-/** A resolved colour span the layout paints code segments with (derived, never persisted). */
 class CodeSpan(val start: Int, val end: Int, val color: Rgba)
 
-/**
- * The platform seam for syntax highlighting: the core asks for capture spans and
- * stays JVM-pure; the Android layer answers via the vendored tree-sitter.
- */
 interface CodeHighlighter {
     fun supports(language: String): Boolean
 
-    /** Capture spans over [text] for [language], or null when it can't highlight. */
     fun highlight(text: String, language: String): List<HighlightSpan>?
 }
 
-/**
- * Maps .scm capture names to colours by longest dotted prefix ("keyword.return"
- * falls back to "keyword"), and Neovim-style roots ("conditional", "boolean") to
- * the slot they belong to. Two presets keyed to the app's dark/light paper
- * (github-dark and github-light); the dark preset and user-imported themes also
- * carry a code-block [background].
- */
 class HighlightTheme(private val colors: Map<String, Rgba>, val background: Rgba? = null) {
 
     fun colorFor(capture: String): Rgba? {
@@ -39,7 +25,6 @@ class HighlightTheme(private val colors: Map<String, Rgba>, val background: Rgba
     }
 
     companion object {
-        /** Roots that Neovim-style queries use instead of ours, onto the slot they belong to. */
         private val NEOVIM_ROOTS = mapOf(
             "conditional" to "keyword",
             "repeat" to "keyword",

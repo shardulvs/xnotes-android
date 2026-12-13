@@ -1,13 +1,7 @@
 package com.xnotes.core.text
 
-/** Typed text from one note put after another's, as merging notes does. */
 object FlowMerge {
 
-    /**
-     * Put [src]'s paragraphs after [dst]'s, the first starting on page [page] of the merged note,
-     * or later when the text before it runs long. Where [src]'s base text differs from [dst]'s,
-     * its own base is written onto its runs so it keeps its look. An empty [src] adds nothing.
-     */
     fun append(dst: TextFlow, src: TextFlow, page: Int) {
         if (src.isEmpty) return
         if (dst.isEmpty) dst.paragraphs.clear()

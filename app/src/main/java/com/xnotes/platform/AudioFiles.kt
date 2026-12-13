@@ -9,13 +9,8 @@ import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileOutputStream
 
-/**
- * Attaching an audio file: it is copied to disk as it is, byte for byte, never into the heap, and
- * kept only if Android can play it. Off the main thread throughout.
- */
 object AudioFiles {
 
-    /** Larger attachments are refused. */
     const val MAX_BYTES = 1L shl 30
 
     sealed class Result {
@@ -25,7 +20,6 @@ object AudioFiles {
         object Unreadable : Result()
     }
 
-    /** Copy the audio at [uri] into [dir] and check it plays. */
     fun attach(context: Context, uri: Uri, dir: File): Result {
         val resolver = context.contentResolver
         val display = runCatching {
@@ -66,7 +60,6 @@ object AudioFiles {
         return Result.Ok(file, extOf(name, resolver.getType(uri)), duration, stem)
     }
 
-    /** How long [file] plays, in ms, or null when it holds no audio Android can read. */
     fun durationOf(file: File): Int? {
         val retriever = MediaMetadataRetriever()
         val fromMeta = try {
@@ -93,7 +86,6 @@ object AudioFiles {
         }
     }
 
-    /** The extension a file keeps in the bundle: its name's, else one its type implies. */
     private fun extOf(name: String, mime: String?): String {
         val fromName = name.substringAfterLast('.', "").lowercase()
         if (Regex("[a-z0-9]{1,5}").matches(fromName)) return fromName

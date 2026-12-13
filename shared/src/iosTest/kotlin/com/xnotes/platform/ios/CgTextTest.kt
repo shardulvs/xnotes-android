@@ -7,13 +7,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * iOS CoreText contract: CoreText measuring and
- * drawing behind core/pal, so flow text, labels and Chinese notes show on the iPad.
- */
 class CgTextTest {
 
-    /** 12 pt, which Android sets at 12 × 150 / 72 = 25 px (AndroidText.POINTS_TO_PX); the iPad must match. */
     private val font = FontSpec(pointSize = 12.0)
 
     private fun darkPixels(s: CgSurface, area: Rect): Int {

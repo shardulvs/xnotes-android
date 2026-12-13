@@ -11,7 +11,6 @@ import org.junit.Test
 internal fun coldMarkerSample(path:String?=null)=LastPresentation.Native(listOf(ColdNativeSlot.Note(Pane.PRIMARY,
     NativeRestoreHint(UUID.randomUUID().toString(),path,DocumentKind.NOTE))),ColdNativeLayout(Pane.PRIMARY))
 
-/** Independent wire fixture; storage tests can seed bytes even before the encoder exists. */
 internal fun coldMarkerJson(state:String="mixed"):JSONObject {
     val root=JSONObject().put("format","xnotes-last-presentation").put("version",1).put("state",state)
     if(state=="home") return root

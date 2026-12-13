@@ -6,24 +6,8 @@ import com.xnotes.core.model.Rgba
 import com.xnotes.core.pal.Mark
 import com.xnotes.core.pal.Renderer
 
-/**
- * Paints one page of a [FlowFrame] in page-local content space (origin at the
- * page's top-left), modeled on `paintPagePattern`: pure, region-aware, safe to
- * call from any thread against the immutable frame. Draw order per line: code
- * chip, highlight/inline-code backgrounds, list marker, text runs, then
- * underline/strike so decorations sit over their glyphs. Translucent fills use
- * plain colour alpha, which the PDF backend carries as real transparency, so no
- * layer tricks are needed.
- */
 object FlowPainter {
 
-    /**
-     * [breaks] holds, per paragraph, offsets where a backend writing text needs a run to end and
-     * the next begin, so each piece can be tagged on its own (a link inside a word, for one).
-     * Without [math] the formulas are left out, for a caller that draws them with [paintMath].
-     * [chrome] adds what only the screen shows, such as where page breaks sit. Without [marks]
-     * nothing is announced to a backend recording structure, for a caller that marks the lot as one.
-     */
     fun paintPage(
         r: Renderer,
         frame: FlowFrame,
@@ -58,7 +42,6 @@ object FlowPainter {
         }
     }
 
-    /** Only one page's formulas, for the screen, which paints them over the page every frame. */
     fun paintMath(r: Renderer, frame: FlowFrame, pageIndex: Int, region: Rect) {
         val page = frame.pages.getOrNull(pageIndex) ?: return
         for (line in page.lines) {
@@ -69,7 +52,6 @@ object FlowPainter {
         }
     }
 
-    /** One bar down each run of lines a quote or callout holds on this page, its title row included. */
     private fun paintQuoteBars(r: Renderer, frame: FlowFrame, page: PageFlow) {
         val lines = page.lines
         var i = 0
@@ -90,7 +72,6 @@ object FlowPainter {
         }
     }
 
-    /** A callout's icon and title, in its colour. */
     private fun paintCalloutTitle(r: Renderer, frame: FlowFrame, t: CalloutTitle) {
         val color = calloutColor(t.kind, frame)
         if (r.writesText) r.beginMark(Mark.Decoration)
@@ -104,10 +85,6 @@ object FlowPainter {
         if (r.writesText) r.endMark()
     }
 
-    /**
-     * GitHub's alert colours, the darker set on light paper and the lighter on dark, told
-     * apart by the text colour the frame resolved: light text means dark paper.
-     */
     fun calloutColor(kind: CalloutKind, frame: FlowFrame): Rgba {
         val c = frame.defaultColor
         val darkPaper = 0.299 * c.r + 0.587 * c.g + 0.114 * c.b > 128
@@ -120,7 +97,6 @@ object FlowPainter {
         }
     }
 
-    /** A page break's dashed line, broken around its label. */
     private fun paintBreak(r: Renderer, frame: FlowFrame, b: BreakMark) {
         val color = frame.defaultColor.withAlpha(BREAK_ALPHA)
         fun dashes(from: Double, to: Double) {
@@ -135,7 +111,6 @@ object FlowPainter {
         r.drawTextRun(b.label, b.labelX, b.baseline, b.font, color)
     }
 
-    /** [seg]'s formula, or a stand-in while it is pending or the backend is still setting it. */
     private fun drawFormula(r: Renderer, line: PlacedLine, seg: Seg, color: Rgba) {
         val size = seg.font.pointSize
         val display = seg.style.mathDisplay
@@ -144,11 +119,6 @@ object FlowPainter {
         r.drawMathPending(seg.text, size, display, Rect(seg.x, line.baseline - box.ascent, box.width, box.height), color)
     }
 
-    /**
-     * One background rect per contiguous code block, not per line: abutting
-     * per-line rects leave antialiased seam hairlines at their shared fractional
-     * edges (two half-covered translucent fills never sum back to a solid one).
-     */
     private fun paintCodeChips(r: Renderer, frame: FlowFrame, lines: List<PlacedLine>, region: Rect) {
         var i = 0
         while (i < lines.size) {
@@ -175,7 +145,6 @@ object FlowPainter {
         }
     }
 
-    /** Header row and banded rows (bands count from the first body row). */
     private fun paintTableFills(r: Renderer, t: TableFrag) {
         val header = t.headerFill != null
         for (row in t.rows) {
@@ -189,11 +158,6 @@ object FlowPainter {
         }
     }
 
-    /**
-     * Rules as filled rects centred on the grid edges. Horizontals run the full
-     * width; verticals stop short of them, so a translucent rule never doubles up
-     * at a crossing.
-     */
     private fun paintTableRules(r: Renderer, t: TableFrag) {
         if (t.borders == TableBorders.NONE) return
         val w = t.lineWidth
@@ -329,7 +293,6 @@ object FlowPainter {
         if (tag) r.endMark()
     }
 
-    /** [seg] cut at [breaks], each piece marked on its own and set where the line places it. */
     private fun paintPieces(r: Renderer, line: PlacedLine, seg: Seg, color: Rgba, breaks: IntArray) {
         var a = seg.start
         for (b in breaks.sorted() + seg.end) {
@@ -367,46 +330,33 @@ object FlowPainter {
         if (r.writesText) r.drawTextRun(" ", m.rect.right - FlowLayout.MARKER_GAP, line.baseline, m.font, color)
     }
 
-    /** What [style]'s text draws in: its own colour, else a link's, else the flow's; faded on a ticked to-do. */
     private fun inkOf(style: CharStyle, frame: FlowFrame, done: Boolean = false): Rgba {
         val ink = style.color ?: if (style.link != null) LINK_COLOR else frame.defaultColor
         return if (done) ink.withAlpha(ink.a * DONE_ALPHA / 255) else ink
     }
 
-    /** A link's look unless its text picks a colour: this blue, underlined. */
     val LINK_COLOR = Rgba(100, 160, 255, 255)
 
-    /** Code line/chip backgrounds: neutral translucent grey, legible on light and dark paper. */
     val CODE_BG = Rgba(128, 128, 128, 42)
     val CHIP_BG = Rgba(128, 128, 128, 56)
 
-    /**
-     * Chips behind a formula showing its source. Both are translucent tints so
-     * they sit on light and dark paper alike, and the cool one is deliberately
-     * not the code grey: opening an equation is a different thing from a code
-     * span, and the warm one says the LaTeX is broken rather than merely open.
-     */
     val MATH_BG = Rgba(88, 140, 216, 44)
     val MATH_ERROR_BG = Rgba(214, 74, 68, 52)
     val MATH_ERROR_RULE = Rgba(214, 74, 68, 190)
 
-    /** A quote's bar: this wide, and for a plain quote the text colour toned down this far. */
     private const val QUOTE_BAR = 4.0
     private const val QUOTE_ALPHA = 90
 
-    /** How much of a callout icon stands above its title's baseline. */
     private const val ICON_RISE = 0.9
 
     private const val BREAK_ALPHA = 110
 
-    /** How much of its colour a ticked to-do's text keeps. */
     private const val DONE_ALPHA = 120
     private const val BREAK_LINE = 1.5
     private const val BREAK_DASH = 8.0
     private const val BREAK_GAP = 6.0
     private const val BREAK_LABEL_PAD = 10.0
 
-    /** A horizontal rule: a fraction of a line thick, in the text colour toned down. */
     private const val RULE_THICKNESS_PER_LINE = 10.0
     private const val RULE_ALPHA = 90
 

@@ -35,7 +35,7 @@ class HistoryTest {
         assertTrue(page.items.isEmpty())
         cmd.redo()
         assertEquals(1, page.items.size)
-        cmd.redo() // idempotent
+        cmd.redo()
         assertEquals(1, page.items.size)
     }
 
@@ -54,7 +54,6 @@ class HistoryTest {
     @Test fun moveItemsRoundTrip() {
         val img = ImageItem(ImageData(java.io.File("test-image"),10, 10), Rect(0.0, 0.0, 10.0, 10.0))
         val cmd = MoveItems(listOf(img), 5.0, 7.0)
-        // simulate: the gesture already moved the item, then we push the command
         img.translate(5.0, 7.0)
         cmd.undo()
         assertEquals(Rect(0.0, 0.0, 10.0, 10.0), img.rect)
@@ -73,7 +72,7 @@ class HistoryTest {
         assertTrue(from.items.isEmpty())
         assertSame(img, to.items.single())
         assertEquals(Rect(0.0, -30.0, 10.0, 10.0), img.rect)
-        cmd.redo() // idempotent
+        cmd.redo()
         assertEquals(1, to.items.size)
         assertEquals(Rect(0.0, -30.0, 10.0, 10.0), img.rect)
 
@@ -81,7 +80,7 @@ class HistoryTest {
         assertTrue(to.items.isEmpty())
         assertSame(img, from.items.single())
         assertEquals(Rect(0.0, 90.0, 10.0, 10.0), img.rect)
-        cmd.undo() // idempotent
+        cmd.undo()
         assertEquals(1, from.items.size)
         assertEquals(Rect(0.0, 90.0, 10.0, 10.0), img.rect)
     }
@@ -102,7 +101,7 @@ class HistoryTest {
         val c = strokeAt(3.0)
         page.items.addAll(listOf(a, b, c))
         val old = page.items.toList()
-        val new = listOf(b, c, a) // 'a' brought to front
+        val new = listOf(b, c, a)
         val cmd = ReorderItems(page, old, new)
         cmd.redo()
         assertSame(a, page.items.last())
@@ -162,7 +161,6 @@ class HistoryTest {
         doc.bookmarks.add(Bookmark(1, "one"))
         doc.bookmarks.add(Bookmark(2, "two"))
         doc.bookmarks.add(Bookmark(4, "four"))
-        // Highest index first, as the side panel deletes.
         val cmd = CompositeCommand(listOf(3, 1).map { DeletePage(doc, pages[it], it).also { c -> c.redo() } })
         assertEquals(listOf("two" to 1, "four" to 2), doc.bookmarks.map { it.label to it.page })
         cmd.undo()
@@ -203,7 +201,6 @@ class HistoryTest {
         add.undo()
         assertEquals(2, para.breakToPage)
         val del = DeletePage(doc, pages[2], 2).also { it.redo() }
-        // The page that takes the deleted one's place takes its break too, until undo.
         assertEquals(2, para.breakToPage)
         del.undo()
         assertEquals(2, para.breakToPage)
@@ -222,7 +219,7 @@ class HistoryTest {
         assertEquals(listOf("a", "c", "e", "b", "d"), MovePages.order(pages, setOf("b", "d"), 5))
         assertEquals(listOf("b", "d", "a", "c", "e"), MovePages.order(pages, setOf("d", "b"), 0))
         assertEquals(listOf("a", "b", "d", "c", "e"), MovePages.order(pages, setOf("b", "d"), 2))
-        assertEquals(pages, MovePages.order(pages, setOf("c"), 3)) // dropped right after itself
+        assertEquals(pages, MovePages.order(pages, setOf("c"), 3))
         assertEquals(listOf("c", "a", "b", "d", "e"), MovePages.order(pages, setOf("c"), -4))
     }
 
@@ -236,7 +233,7 @@ class HistoryTest {
         cmd.redo()
         assertEquals(listOf(p0, p2, p3, p1), doc.pages)
         assertEquals(listOf(3, 2), doc.bookmarks.map { it.page })
-        cmd.redo() // idempotent
+        cmd.redo()
         assertEquals(listOf(p0, p2, p3, p1), doc.pages)
         cmd.undo()
         assertEquals(before, doc.pages)
@@ -272,7 +269,6 @@ class HistoryTest {
         h.redo()
         assertEquals(1, page.items.size)
 
-        // a new edit clears the redo branch
         h.undo()
         assertTrue(h.canRedo)
         val s2 = strokeAt(2.0)
@@ -285,9 +281,6 @@ class HistoryTest {
         assertFalse(h.canRedo)
     }
 
-    // --- touched(): the regions an undo has to repaint (see CanvasState.repairInkRegions) ---
-
-    /** A locator for commands that hold items but not pages; [HistoryTest] only ever has one page. */
     private fun onPage(page: Page): (CanvasItem) -> Page? = { page }
 
     @Test fun addItemTouchesItsOwnPage() {
@@ -297,7 +290,7 @@ class HistoryTest {
         val cmd = AddItem(page, s)
 
         assertEquals(listOf(page to s), cmd.touched(onPage(page)))
-        cmd.undo() // still nameable once the item is off the page: that is where it has to be rubbed out
+        cmd.undo()
         assertEquals(listOf(page to s), cmd.touched(onPage(page)))
     }
 
@@ -309,7 +302,7 @@ class HistoryTest {
         val cmd = ReplacePageItems(page, listOf(kept, gone), listOf(kept, added))
 
         val touched = cmd.touched(onPage(page))!!.map { it.second }
-        assertEquals(listOf(gone, added), touched) // the untouched majority of the page is not repainted
+        assertEquals(listOf(gone, added), touched)
     }
 
     @Test fun moveItemsTouchesThePageItSitsOn() {
@@ -328,7 +321,6 @@ class HistoryTest {
     }
 
     @Test fun pageCommandsCannotSay() {
-        // A page insert reflows the text flow across pages, so there is no small region to repair.
         val doc = Document.blank(count = 2)
         assertNull(AddPage(doc, Page(100.0, 100.0), 1).touched { null })
         assertNull(DeletePage(doc, doc.pages[0], 0).touched { null })
@@ -354,7 +346,6 @@ class HistoryTest {
             h.push(AddItem(page, s))
         }
 
-        // Only the last three are reachable; undoing them all leaves the first two in place.
         repeat(3) { h.undo() }
         assertFalse(h.canUndo)
         assertEquals(listOf(added[0], added[1]), page.items)
@@ -369,7 +360,7 @@ class HistoryTest {
         h.push(cmd)
 
         assertSame(cmd, h.nextUndo)
-        assertEquals(1, page.items.size) // peeking must not apply anything
+        assertEquals(1, page.items.size)
         assertNull(h.nextRedo)
 
         h.undo()
@@ -387,7 +378,6 @@ class HistoryTest {
         h.push(a)
         h.push(b)
         val mine = setOf<Command>(a, b)
-        // Oldest first, and nothing is undone by it.
         assertEquals(listOf<Command>(a, b), h.takeLastWhile { it in mine })
         assertTrue(h.nextUndo === old)
         assertFalse(h.canRedo)

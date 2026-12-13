@@ -4,7 +4,6 @@ import android.app.UiModeManager
 import android.content.Context
 import android.os.Build
 
-/** Tells Android 12 and later the app's own light or dark choice, so the next launch screen opens in it. */
 object AppNightMode {
     private var told: String? = null
 

@@ -35,11 +35,6 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
-/**
- * Per-open-sidebar cache by layer id; only visible rows render, and stale generations cannot publish.
- * Each image remembers the [LayerPreview] it was drawn from: a layer change that leaves contents alone
- * keeps the preview and so the image, and a content change shows the old image until the new one lands.
- */
 internal class LayerThumbnailCache {
     val images = android.util.LruCache<String, Pair<LayerPreview, ImageBitmap>>(32)
     val workers = Semaphore(2)

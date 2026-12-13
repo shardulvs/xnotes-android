@@ -35,39 +35,16 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.ReentrantLock
 
-/**
- * The exports that bring an xnotes PDF's pages up to its note, for the whole process.
- *
- * A save only appends the newer note to the PDF ([XnotesPdf]); its pages are drawn again here, once
- * the note is closed or the app is left with it open. One export runs at a time, off the main
- * thread, and a foreground service keeps the process alive for it ([PdfExportService]), which
- * Android only lets start while the app is on screen or just leaving it.
- *
- * The file is the only thing an export reads: the note is taken out of it under the file's lock,
- * exported to private storage, and copied back under that lock, unless the file was saved again
- * meanwhile or its note came back on screen. Only that last copy cannot be stopped, and the
- * finished PDF is kept until the copy is seen whole, so a copy cut short is finished at the next
- * launch ([StagedCopy]).
- */
 object PdfExports {
 
-    /** What draws a note's pages: the editor's export, which knows the theme, the fonts and the templates. */
     fun interface Exporter {
-        /**
-         * Write the bundle [note] as the xnotes PDF named [pdfName] into [to], unpacking what it
-         * needs into [temp]. [onProgress] takes how far along it is, from 0 to 1. False when
-         * [isCancelled] stopped it.
-         */
         fun export(note: File, pdfName: String, to: File, temp: File, onProgress: (Float) -> Unit, isCancelled: () -> Boolean): Boolean
     }
 
-    /** Told when a commit has put a whole new file in place, so what was known of the old one is let go. */
     fun interface Listener {
-        /** The file at [uri], last modified at [before], was replaced and is now modified at [after]. The file's lock is held. */
         fun onReplaced(uri: String, name: String, before: Long, after: Long)
     }
 
-    /** How long an export holds off after the app is left with a note open, in case it is only a picker in front. */
     const val LEAVE_HOLD_MS = 5_000L
 
     private const val CHANNEL = "pdf_export"
@@ -84,10 +61,8 @@ object PdfExports {
     private val listeners = CopyOnWriteArraySet<Listener>()
     private val locks = ConcurrentHashMap<String, ReentrantLock>()
 
-    /** The documents open on screen, by key: none of these is exported. */
     private val held: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-    /** When each document's export may start at the earliest, by key, on the elapsed-time clock. */
     private val notBefore = ConcurrentHashMap<String, Long>()
 
     private val worker = Executors.newSingleThreadExecutor { r ->
@@ -95,7 +70,6 @@ object PdfExports {
     }
     private val tasks = AtomicInteger(0)
 
-    /** Held for the length of one export: the worker's, or one asked for here and now. */
     private val oneAtATime = ReentrantLock()
 
     private class Job(val key: String, val name: String) {
@@ -109,7 +83,6 @@ object PdfExports {
 
     private val running = MutableStateFlow<Map<String, Float>>(emptyMap())
 
-    /** How far along each running export is, from 0 to 1, by document key: what a tile's ring shows. */
     val progress: StateFlow<Map<String, Float>> = running
 
     fun init(context: Context) {
@@ -126,13 +99,11 @@ object PdfExports {
 
     fun forget(listener: Listener) { listeners.remove(listener) }
 
-    /** A document's identity: its provider and document id, so one file reached by two uris is one document. */
     fun keyOf(uri: String): String = runCatching {
         val u = Uri.parse(uri)
         "${u.authority}|${DocumentsContract.getDocumentId(u)}"
     }.getOrDefault(uri)
 
-    /** Run [block] holding the lock of the file at [uri]. Everything that writes a PDF, or reads one whole, does. */
     fun <T> locked(uri: String, block: () -> T): T {
         val lock = locks.getOrPut(keyOf(uri)) { ReentrantLock() }
         lock.lock()
@@ -143,21 +114,16 @@ object PdfExports {
         }
     }
 
-    // --- what waits ---
-
-    /** The pages of the PDF at [uri] are behind its note from here on. */
     fun stale(uri: String, name: String) {
         if (ready) store.wait(keyOf(uri), uri, name)
     }
 
-    /** The PDF at [uri] is whole again, or is not one to export. */
     fun fresh(uri: String) {
         if (ready) store.done(keyOf(uri))
     }
 
     fun isWaiting(uri: String): Boolean = ready && store.get(keyOf(uri))?.waits == true
 
-    /** The file at [uri] is gone. */
     fun gone(uri: String) {
         if (!ready) return
         val key = keyOf(uri)
@@ -167,7 +133,6 @@ object PdfExports {
         store.remove(key)
     }
 
-    /** The file at [oldUri] is at [newUri] now, named [newName]. */
     fun moved(oldUri: String, newUri: String, newName: String) {
         if (!ready) return
         val old = keyOf(oldUri)
@@ -178,9 +143,6 @@ object PdfExports {
         store.move(old, new, newUri, newName)
     }
 
-    // --- open notes ---
-
-    /** The note at [uri] is on screen: its export is put off, and one that is running is dropped. */
     fun hold(uri: String) {
         val key = keyOf(uri)
         held.add(key)
@@ -188,14 +150,12 @@ object PdfExports {
         current?.takeIf { it.key == key }?.cancel?.set(true)
     }
 
-    /** The note at [uri] is off the screen. Its export may start, once [afterMs] have passed. */
     fun release(uri: String, afterMs: Long = 0L) {
         val key = keyOf(uri)
         held.remove(key)
         if (afterMs > 0L) notBefore[key] = SystemClock.elapsedRealtime() + afterMs else notBefore.remove(key)
     }
 
-    /** The note at [uri], let go with a delay, is to be held again unless that delay has run out. True when it is held. */
     fun holdAgain(uri: String): Boolean {
         val at = notBefore[keyOf(uri)] ?: return false
         if (at <= SystemClock.elapsedRealtime()) return false
@@ -203,13 +163,6 @@ object PdfExports {
         return true
     }
 
-    // --- running ---
-
-    /**
-     * Start on whatever waits. To be called while a foreground service may still be started: with
-     * the app on screen, or as it leaves. [expecting] starts the service even with nothing waiting
-     * yet, for a save still going out that is about to leave pages behind.
-     */
     fun kick(expecting: Boolean = false) {
         if (!ready) return
         if (!expecting && store.all().none { it.waits && it.key !in held }) return
@@ -220,7 +173,6 @@ object PdfExports {
         }
     }
 
-    /** At launch: finish the copies the last run left unfinished, then start on what waits. */
     fun resume() {
         if (!ready) return
         submit { recover() }
@@ -260,14 +212,8 @@ object PdfExports {
         }
     }
 
-    /** What the file was when its note was taken out for an export. */
     private class Taken(val size: Long, val end: String)
 
-    /**
-     * Export the PDF at [uri], named [name], here and now on the caller's thread, for something
-     * that needs its pages level with its note before going on: sharing it. An export of it that
-     * is already running is waited for. True when the pages are level afterwards.
-     */
     fun exportNow(uri: String, name: String, onProgress: (Float) -> Unit = {}, isCancelled: () -> Boolean = { false }): Boolean {
         if (!ready) return false
         val key = keyOf(uri)
@@ -291,7 +237,6 @@ object PdfExports {
         }
     }
 
-    /** One export, start to finish; [oneAtATime] is held. */
     private fun export(entry: PdfExportStore.Entry, onProgress: (Float) -> Unit, isCancelled: () -> Boolean) {
         val exporter = exporter ?: return
         val job = Job(entry.key, entry.name)
@@ -331,10 +276,6 @@ object PdfExports {
         }
     }
 
-    /**
-     * Copy the note inside [entry]'s file to [to]. Null when there is none to export, and when that
-     * is because the file is not ours, or its pages are not behind, it stops waiting.
-     */
     private fun takeNote(entry: PdfExportStore.Entry, to: File): Taken? {
         val result = runCatching {
             app.contentResolver.openFileDescriptor(Uri.parse(entry.uri), "r")?.use { pfd ->
@@ -372,16 +313,8 @@ object PdfExports {
         }
     }.getOrNull() == true
 
-    // --- putting a finished PDF in place ---
-
     private fun commitDir(): File = File(app.filesDir, "pdfcommit").apply { mkdirs() }
 
-    /**
-     * Put [finished], a whole xnotes PDF, in place of the file at [uri], named [name]. The caller
-     * holds the file's lock. [finished] is moved into app storage first and kept there until the
-     * copy is seen whole, so one cut short is finished at the next launch. False when the copy did
-     * not land.
-     */
     fun replace(uri: String, name: String, finished: File): Boolean {
         val key = keyOf(uri)
         val before = stampOf(uri)
@@ -412,7 +345,6 @@ object PdfExports {
         for (l in listeners) runCatching { l.onReplaced(uri, name, before, after) }
     }
 
-    /** The size and modified time the provider reports for [uri], -1 for either it will not say. */
     private fun stampOf(uri: String): Pair<Long, Long> = runCatching {
         app.contentResolver.query(
             Uri.parse(uri),
@@ -423,7 +355,6 @@ object PdfExports {
         }
     }.getOrNull() ?: (-1L to -1L)
 
-    /** Finish, or let go of, the copies that were under way when the app last stopped. */
     private fun recover() {
         val dir = commitDir()
         for (entry in store.all()) {
@@ -454,8 +385,6 @@ object PdfExports {
         val kept = store.all().mapNotNull { it.staged?.file }.toSet()
         dir.listFiles()?.forEach { if (it.name !in kept) it.delete() }
     }
-
-    // --- progress and the service ---
 
     private fun show(key: String, fraction: Float) {
         val f = fraction.coerceIn(0f, 1f)

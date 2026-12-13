@@ -8,16 +8,10 @@ import com.xnotes.core.pal.Renderer
 import com.xnotes.core.pdf.NoteIcon
 import com.xnotes.core.model.displayRects
 
-/**
- * The icons over text markups that have a note: chrome drawn over the pages in view, one size on
- * screen at any zoom, each just above where its markup starts, in colours taken from the markup.
- */
 class NoteIcons(private val state: CanvasState) {
 
-    /** A markup's icon: the markup on note page [page], with the icon's tail tip at [tip] in viewport px. */
     class Icon(val page: Int, val markup: TextMarkup, val tip: Pt)
 
-    /** Draws the icons, in viewport px. */
     fun draw(r: Renderer) {
         val dp = state.devicePxPerDp
         for (icon in shown()) {
@@ -30,13 +24,10 @@ class NoteIcons(private val state: CanvasState) {
         }
     }
 
-    /** The topmost icon a tap at viewport [p] lands on, or null. */
     fun at(p: Pt): Icon? = shown().lastOrNull { NoteIcon.target(it.tip, state.devicePxPerDp).contains(p) }
 
-    /** What [icon] covers, in viewport px. */
     fun bounds(icon: Icon): Rect = NoteIcon.bounds(icon.tip, state.devicePxPerDp)
 
-    /** [m]'s icon on note page [page], noted or not; null when it has no quads or the page is not laid out. */
     fun iconOf(page: Int, m: TextMarkup): Icon? {
         val q = m.quads.firstOrNull() ?: return null
         if (page !in state.pageRects.indices) return null
@@ -46,7 +37,6 @@ class NoteIcons(private val state: CanvasState) {
         return Icon(page, m, NoteIcon.tipFor(state.contentToViewport(Pt(c.left, c.top)), state.devicePxPerDp))
     }
 
-    /** The icons of the noted markups on the pages in view, bottom first. */
     private fun shown(): List<Icon> {
         val view = state.visibleContentRect()
         // An icon stands above its markup, so a page starting just below the view can show one.

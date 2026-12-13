@@ -19,22 +19,17 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.sin
 
-/** Which resize handle is being dragged (spec 06 §8). T/B are the top/bottom side mid-handles. */
 enum class HandleId { TL, TR, BL, BR, L, R, T, B, START, END }
 
 data class ResizeHandle(val id: HandleId, val content: Pt)
 
-/** Pure resize-handle geometry and per-type resize updates (spec 06 §8). */
 object ResizeMath {
     const val SHAPE_AXIS_SNAP_DEG = 4.0
     const val SHAPE_PERFECT_STEP_DEG = 15.0
     const val MIN_SIZE = 24.0
 
-    /** Lowest scale a generic box-handle drag yields, so a selection can't collapse to zero or
-     *  flip. A ratio floor (vs the absolute [MIN_SIZE]) keeps thin selections from exploding. */
     const val MIN_SCALE = 0.05
 
-    /** Handle positions in content space for [item] on a page at [pageTopLeft]. */
     fun handles(item: CanvasItem, pageTopLeft: Pt): List<ResizeHandle> = when (item) {
         is ImageItem -> rectCorners(item.rect, pageTopLeft)
         is TextItem -> {
@@ -76,8 +71,6 @@ object ResizeMath {
     fun hitHandle(handles: List<ResizeHandle>, content: Pt, tolerance: Double): HandleId? =
         handles.firstOrNull { it.content.distanceTo(content) <= tolerance }?.id
 
-    /** The eight generic box handles (four corners + four edge midpoints) for [box], in box's
-     *  own coordinate space. Used by the unified resize handles for any multi/mixed selection. */
     fun boxHandles(box: Rect): List<ResizeHandle> = listOf(
         ResizeHandle(HandleId.TL, box.topLeft),
         ResizeHandle(HandleId.T, Pt(box.centerX, box.top)),
@@ -89,10 +82,8 @@ object ResizeMath {
         ResizeHandle(HandleId.L, Pt(box.left, box.centerY)),
     )
 
-    /** A scale about [anchor] by ([sx], [sy]) — the transform a box-handle drag maps to. */
     data class ScaleSpec(val anchor: Pt, val sx: Double, val sy: Double)
 
-    /** The eight handles of an oriented box, in world space. */
     fun obbHandles(obb: Obb): List<ResizeHandle> = listOf(
         ResizeHandle(HandleId.TL, obb.localToWorld(Pt(-obb.halfW, -obb.halfH))),
         ResizeHandle(HandleId.T, obb.localToWorld(Pt(0.0, -obb.halfH))),
@@ -104,21 +95,12 @@ object ResizeMath {
         ResizeHandle(HandleId.L, obb.localToWorld(Pt(-obb.halfW, 0.0))),
     )
 
-    /** Top-edge midpoint of an oriented box in world space (the rotate stem's base). */
     fun obbTopMid(obb: Obb): Pt = obb.localToWorld(Pt(0.0, -obb.halfH))
 
-    /** The rotate-grip centre, [arm] (content px) out past the box's top edge along its local up. */
     fun obbRotateGrip(obb: Obb, arm: Double): Pt = obb.localToWorld(Pt(0.0, -obb.halfH - arm))
 
-    /** The affine to bake into the items, plus the resulting oriented box. */
     data class ObbResize(val transform: Affine, val obb: Obb)
 
-    /**
-     * Drag a box handle of an oriented box [obb] to world [pointer]: scale in the box's own frame
-     * (corner uniform, edge single-axis) about the opposite handle, returning the world-space affine
-     * to bake into the items and the new oriented box. The two stay consistent — applying the affine
-     * to [obb]'s corners reproduces the returned box's corners.
-     */
     fun obbResize(obb: Obb, handle: HandleId, pointer: Pt): ObbResize {
         val local = obb.worldToLocal(pointer)
         val localBox = Rect(-obb.halfW, -obb.halfH, obb.halfW * 2.0, obb.halfH * 2.0)
@@ -130,10 +112,6 @@ object ResizeMath {
         return ObbResize(transform, newObb)
     }
 
-    /**
-     * As [obbResize] for a corner, but free: each axis scales on its own about the opposite corner,
-     * so a corner sets width and height apart. A rectangle of tape resizes this way.
-     */
     fun obbResizeFree(obb: Obb, handle: HandleId, pointer: Pt): ObbResize {
         val local = obb.worldToLocal(pointer)
         val box = Rect(-obb.halfW, -obb.halfH, obb.halfW * 2.0, obb.halfH * 2.0)
@@ -146,11 +124,6 @@ object ResizeMath {
         return ObbResize(transform, Obb(obb.localToWorld(newCenterLocal), obb.halfW * sx, obb.halfH * sy, obb.angle))
     }
 
-    /**
-     * As [obbResize], for handles drawn [margin] outside the box that scales: a lone shape's frame,
-     * whose chrome sits past its outline. The pointer is read as if pulled back by the margin, so
-     * the box edge stays exactly the margin behind the finger rather than scaling the gap.
-     */
     fun obbResize(obb: Obb, handle: HandleId, pointer: Pt, margin: Double): ObbResize {
         if (margin <= 0.0) return obbResize(obb, handle, pointer)
         val local = obb.worldToLocal(pointer)
@@ -158,7 +131,6 @@ object ResizeMath {
         return obbResize(obb, handle, obb.localToWorld(Pt(local.x - dir.x * margin, local.y - dir.y * margin)))
     }
 
-    /** Which way a handle sits from the box centre, one unit per axis it moves along. */
     fun handleDirection(handle: HandleId): Pt = when (handle) {
         HandleId.TL -> Pt(-1.0, -1.0)
         HandleId.TR -> Pt(1.0, -1.0)
@@ -171,11 +143,6 @@ object ResizeMath {
         else -> Pt.ZERO
     }
 
-    /**
-     * The scale a box-handle drag produces: a corner scales both axes by one factor (aspect-locked,
-     * anchored at the opposite corner); an edge scales a single axis (anchored at the opposite
-     * edge). Each axis is floored positive so the box can't shrink past [MIN_SIZE] or flip.
-     */
     fun scaleForHandle(box: Rect, handle: HandleId, pointer: Pt): ScaleSpec = when (handle) {
         HandleId.L, HandleId.R -> {
             val anchorX = if (handle == HandleId.L) box.right else box.left
@@ -203,16 +170,12 @@ object ResizeMath {
         else -> Pt(box.right, box.bottom) // BR
     }
 
-    /** Single-axis scale from [anchor] toward [grab], floored at [MIN_SCALE] so the box can't
-     *  collapse or flip. A ratio floor (not an absolute one) keeps thin selections from exploding. */
     private fun axisScale(pointer: Double, anchor: Double, grab: Double): Double {
         val denom = grab - anchor
         if (abs(denom) < 1e-9) return 1.0
         return max((pointer - anchor) / denom, MIN_SCALE)
     }
 
-    /** Uniform scale from projecting [pointer] onto the [anchor]->[grab] diagonal, floored at
-     *  [MIN_SCALE]. */
     private fun diagonalScale(anchor: Pt, grab: Pt, pointer: Pt): Double {
         val dx = grab.x - anchor.x
         val dy = grab.y - anchor.y
@@ -228,7 +191,6 @@ object ResizeMath {
         else -> Pt(box.left, box.top) // BR
     }
 
-    /** Aspect-locked image resize (page-local pointer). */
     fun resizeImage(old: Rect, handle: HandleId, pointer: Pt): Rect {
         val anchor = cornerAnchor(old, handle)
         val rawW = abs(pointer.x - anchor.x)
@@ -242,7 +204,6 @@ object ResizeMath {
         return Rect(left, top, newW, newH)
     }
 
-    /** Free (per-axis) closed-shape resize; returns new (start, end). */
     fun resizeClosedShape(start: Pt, end: Pt, handle: HandleId, pointer: Pt): Pair<Pt, Pt> {
         val anchor = cornerAnchor(Rect.fromPoints(start, end), handle)
         var px = pointer.x
@@ -252,12 +213,9 @@ object ResizeMath {
         return anchor to Pt(px, py)
     }
 
-    /** Open-shape resize: drag the grabbed endpoint; the other stays fixed. */
     fun resizeOpenShape(start: Pt, end: Pt, handle: HandleId, pointer: Pt): Pair<Pt, Pt> =
         if (handle == HandleId.START) pointer to end else start to pointer
 
-    /** Square-locked closed-shape resize (the perfect circle): the box stays square, sized by the
-     *  larger pointer delta from the anchored corner. Returns new (start, end). */
     fun resizeSquareShape(start: Pt, end: Pt, handle: HandleId, pointer: Pt): Pair<Pt, Pt> {
         val anchor = cornerAnchor(Rect.fromPoints(start, end), handle)
         val side = max(max(abs(pointer.x - anchor.x), abs(pointer.y - anchor.y)), MIN_SIZE)
@@ -266,8 +224,6 @@ object ResizeMath {
         return anchor to Pt(anchor.x + sx * side, anchor.y + sy * side)
     }
 
-    /** A shape being drawn out puts its far end here for [pen]; [perfect] (the shape tool's Perfect
-     *  switch) steps a line or arrow's angle and gives anything else its kind's perfect proportions. */
     fun drawnEnd(shape: ShapeItem, pen: Pt, perfect: Boolean): Pt {
         val kind = shape.shape
         return when {
@@ -279,10 +235,6 @@ object ResizeMath {
         }
     }
 
-    /**
-     * Both corners of a shape pressed at [anchor] and drawn out to [pen]. [fromCentre] grows a closed
-     * shape about the press point: a perfect ellipse puts the pen on its edge, anything else on a corner.
-     */
     fun drawnFrame(shape: ShapeItem, anchor: Pt, pen: Pt, perfect: Boolean, fromCentre: Boolean): Pair<Pt, Pt> {
         val kind = shape.shape
         if (!fromCentre || kind.isEndpointShape) return anchor to drawnEnd(shape, pen, perfect)
@@ -304,8 +256,6 @@ object ResizeMath {
         return Pt(2 * anchor.x - corner.x, 2 * anchor.y - corner.y) to corner
     }
 
-    /** [p] pinned to an exact horizontal or vertical run from [anchor] when it lands within
-     *  [SHAPE_AXIS_SNAP_DEG] of one (mirrors the recognizer's axis snap). */
     fun snapAxis(anchor: Pt, p: Pt): Pt {
         val dx = p.x - anchor.x
         val dy = p.y - anchor.y
@@ -319,7 +269,6 @@ object ResizeMath {
         }
     }
 
-    /** [p] turned about [anchor] onto the nearest whole step of [stepDeg], as far along it as [p] reaches. */
     fun stepAngle(anchor: Pt, p: Pt, stepDeg: Double): Pt {
         val dx = p.x - anchor.x
         val dy = p.y - anchor.y
@@ -332,7 +281,6 @@ object ResizeMath {
         return Pt(anchor.x + ux * along, anchor.y + uy * along)
     }
 
-    /** The far corner from [anchor] toward [p] of the smallest box [aspect] times as wide as tall that reaches [p]. */
     fun aspectCorner(anchor: Pt, p: Pt, aspect: Double): Pt {
         val h = max(abs(p.x - anchor.x) / aspect, abs(p.y - anchor.y))
         val sx = if (p.x >= anchor.x) 1.0 else -1.0

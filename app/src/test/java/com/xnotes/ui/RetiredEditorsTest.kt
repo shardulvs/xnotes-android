@@ -12,13 +12,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * What a rebuilt activity relies on before it builds its editor: the one it replaces has finished
- * every write it had going out, and can start no other.
- */
 class RetiredEditorsTest {
 
-    /** An editor's background scope, as [Editor] builds it, off the main thread for the JVM. */
     private class Old {
         val job = SupervisorJob()
         val scope = CoroutineScope(job + Dispatchers.Default)
@@ -45,7 +40,6 @@ class RetiredEditorsTest {
         val old = Old()
         val saving = CompletableDeferred<Unit>()
         var written = false
-        // The pause's flush: it waits its turn, then launches the write as a sibling and returns.
         old.scope.launch {
             saving.await()
             old.scope.launch { delay(50); written = true }
@@ -62,7 +56,7 @@ class RetiredEditorsTest {
         val old = Old()
         val retired = RetiredEditors().apply { add(old.job) }
         var saved = false
-        old.scope.launch { delay(50); saved = true } // the UI coming down commits something
+        old.scope.launch { delay(50); saved = true }
 
         retired.await()
 

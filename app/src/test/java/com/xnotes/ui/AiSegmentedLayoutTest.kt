@@ -29,22 +29,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/**
- * Verifies that [AiSegmented] measures cleanly inside intrinsic-width containers (such as Material 3
- * [DropdownMenu], which crashes on SubcomposeLayout/BoxWithConstraints) and handles equal-width,
- * proportional-fill, and horizontal-scroll overflow cases without clipping labels.
- */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class AiSegmentedLayoutTest {
     @Test fun computeSegmentedWidthsSplitsEquallyWhenAllFitProportionallyWhenTightAndScrollsOnOverflow() {
-        // 1. All 3 segments fit equally.
         assertArrayEquals(intArrayOf(99, 99, 98), computeSegmentedWidths(intArrayOf(48, 48, 48), viewportWidth = 300, gapPx = 2))
-        // 2. <=5 segments with one long custom label: does not clip to equal width; fills viewport proportionally.
         assertArrayEquals(intArrayOf(58, 58, 180), computeSegmentedWidths(intArrayOf(48, 48, 170), viewportWidth = 300, gapPx = 2))
-        // 3. <=5 segments whose combined natural widths overflow narrow viewport: keeps full natural widths for horizontal scroll.
         assertArrayEquals(intArrayOf(140, 160, 140), computeSegmentedWidths(intArrayOf(140, 160, 140), viewportWidth = 300, gapPx = 2))
-        // 4. 7 graded levels on a tablet bar fit equally.
         assertArrayEquals(intArrayOf(78, 78, 78, 78, 78, 78, 78), computeSegmentedWidths(IntArray(7) { 52 }, viewportWidth = 558, gapPx = 2))
     }
 

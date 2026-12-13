@@ -204,7 +204,6 @@ class PreparedNativeSplitOpenHostTest {
                 val revision=retained.bodyRevision;val retiredRevision=retired.bodyRevision
                 val undo=f.editor.history.nextUndo
                 val file=File(f.context.cacheDir,"fake-in-progress.aac").apply {writeBytes(byteArrayOf(1,2,3,4))}
-                // Use the real RecordOwner/Session and Stop path without asking for a microphone.
                 val recording=AudioRecording.Session(peer,peer.freshRecordingId(),"Old peer recording",file).apply {
                     paused=true;accumulated=1500L
                 }
@@ -215,7 +214,6 @@ class PreparedNativeSplitOpenHostTest {
                 val cap=f.editor.prepareNativePairOpen(NativeSplitSource(f.sourceUri),NativeSplitSource(f.sourceUri),
                     guardOwners={owners,current->assertEquals(listOf(peer),owners);assertTrue(current());setOf(peer.discardForOpen())})
                 if(cap==null) {
-                    // Refusing an active recording is also safe, provided nothing was retired.
                     assertSame(retained,f.editor.state.document);assertSame(retired,peer.state.document)
                     assertEquals(retiredRevision,retired.bodyRevision);assertSame(recording,AudioRecording.session)
                 } else try {
@@ -229,7 +227,6 @@ class PreparedNativeSplitOpenHostTest {
             }
         } finally {
             withContext(NonCancellable+Dispatchers.Main) {AudioRecording.abandon()}
-            // Drain the fake ADTS remux before the fixture removes its files.
             withContext(NonCancellable+Dispatchers.IO) {
                 val worker=AudioRecording::class.java.getDeclaredField("worker").apply {isAccessible=true}
                     .get(AudioRecording) as ExecutorService

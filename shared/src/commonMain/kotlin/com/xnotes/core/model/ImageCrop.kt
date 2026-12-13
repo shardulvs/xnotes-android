@@ -9,14 +9,8 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/**
- * Cutting a picture down to part of what it shows. The part is [Rect] fractions (left, top,
- * right, bottom, from 0 to 1) of the picture's box as drawn before its free turn, so a turned or
- * mirrored picture is cropped in its own frame.
- */
 object ImageCrop {
 
-    /** The pixels of [item]'s picture, [w] by [h], that show in the part [f] of its box. */
     fun sourceRect(item: ImageItem, w: Int, h: Int, f: Rect): Rect {
         val p = partOf(item, f)
         val l = (p.left * w).roundToInt().coerceIn(0, w)
@@ -26,7 +20,6 @@ object ImageCrop {
         return Rect.ltrb(l.toDouble(), t.toDouble(), r.toDouble(), btm.toDouble())
     }
 
-    /** The share of [item]'s image, as fractions of all of it, that shows in the part [f] of its box: what [ImageItem.part] becomes when cut to [f]. */
     fun partOf(item: ImageItem, f: Rect): Rect {
         val a = toPicture(item, f.left - 0.5, f.top - 0.5)
         val b = toPicture(item, f.right - 0.5, f.bottom - 0.5)
@@ -36,15 +29,8 @@ object ImageCrop {
         return Rect.ltrb(x(minOf(a.x, b.x)), y(minOf(a.y, b.y)), x(maxOf(a.x, b.x)), y(maxOf(a.y, b.y)))
     }
 
-    /** All of a picture, as a part. */
     val WHOLE = Rect(0.0, 0.0, 1.0, 1.0)
 
-    /**
-     * Where the line through [at] across the direction [n] (a unit vector) cuts [item]'s box: the
-     * part of the box on the side [n] points away from, then the part on the side it points to, as
-     * fractions of the box. Null when the line misses the box, or the picture stands at a free angle
-     * a straight cut cannot follow.
-     */
     fun split(item: ImageItem, at: Pt, n: Pt): Pair<Rect, Rect>? {
         val q = nearestLong(item.angle / (PI / 2.0))
         if (abs(item.angle - q * PI / 2.0) > ANGLE_EPS) return null
@@ -73,13 +59,10 @@ object ImageCrop {
         }
     }
 
-    /** A turn this close to a quarter is one, as far as a straight cut is concerned. */
     private const val ANGLE_EPS = 1e-6
 
-    /** A cut this close to a box's edge, as a fraction of it, leaves nothing to show on one side. */
     private const val EDGE_EPS = 1e-6
 
-    /** A point of the box, as fractions from its centre, as fractions of the picture from its centre. */
     private fun toPicture(item: ImageItem, dx: Double, dy: Double): Pt {
         val x = if (item.flip.x) -dx else dx
         val y = if (item.flip.y) -dy else dy
@@ -91,7 +74,6 @@ object ImageCrop {
         }
     }
 
-    /** [item]'s box cut down to the part [f], keeping its free turn about where it stood. */
     fun croppedRect(item: ImageItem, f: Rect): Rect {
         val r = item.rect
         val ox = ((f.left + f.right) / 2.0 - 0.5) * r.w
@@ -102,6 +84,5 @@ object ImageCrop {
         return Rect(c.x - w / 2.0, c.y - h / 2.0, w, h)
     }
 
-    /** True when [f] leaves the whole picture showing, which makes a crop nothing to do. */
     fun isWhole(f: Rect): Boolean = f.left <= 1e-4 && f.top <= 1e-4 && f.right >= 1 - 1e-4 && f.bottom >= 1 - 1e-4
 }

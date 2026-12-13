@@ -37,14 +37,12 @@ import com.xnotes.platform.AppIcon
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
 
-/** How long a press rests, without moving, before the icon picker opens. */
 private const val PICKER_HOLD_MS = 3000L
 
 private val GAP = Space.s8
 private val CELL_PAD = Space.s8
 private val FRAME_PAD = Space.s16
 
-/** Opens the icon picker once a press has rested here for [PICKER_HOLD_MS]; nothing shows before that. */
 internal fun Modifier.holdForIconPicker(onOpen: () -> Unit): Modifier = pointerInput(onOpen) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
@@ -58,7 +56,6 @@ internal fun Modifier.holdForIconPicker(onOpen: () -> Unit): Modifier = pointerI
     }
 }
 
-/** [icon] the way a launcher shows it: its adaptive layers cut to the device's icon shape. */
 @Composable
 internal fun AppIconImage(icon: AppIcon, size: Dp, contentDescription: String?, modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -69,7 +66,6 @@ internal fun AppIconImage(icon: AppIcon, size: Dp, contentDescription: String?, 
     if (bitmap != null) Image(bitmap, contentDescription, modifier.size(size)) else Box(modifier.size(size))
 }
 
-/** Every launcher icon, in rows of four, the one in use wearing the selection; a tap switches to one at once. */
 @Composable
 internal fun IconPicker(current: AppIcon, onPick: (AppIcon) -> Unit, onDismiss: () -> Unit) {
     val palette = LocalPalette.current

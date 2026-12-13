@@ -10,19 +10,8 @@ import org.junit.Test
 import kotlin.math.cos
 import kotlin.math.sin
 
-/**
- * [WetRibbon] is only worth having if it draws what the batch engine draws. Every test here grows a
- * ribbon a sample at a time and, at each length, holds the whole thing against
- * [StrokeEngine.build] over the same prefix — centres, half-widths and both rails.
- *
- * The settled mark gets the same treatment from the other side: a point it calls final must still
- * hold the value it was given once the stroke is far longer. That is the promise the raster and
- * mesh caches are built on, so it is checked against the engine rather than against the ribbon's
- * own bookkeeping.
- */
 class WetRibbonTest {
 
-    /** A hand-sized curve at about the spacing a stylus reports, with pressure and timing on it. */
     private fun path(count: Int, wobble: Double = 1.0): List<Sample> {
         val out = ArrayList<Sample>(count)
         for (i in 0 until count) {
@@ -76,7 +65,6 @@ class WetRibbonTest {
         speedSmoothing = config.speedSmoothing,
     )
 
-    /** Grow a ribbon over [samples], checking it against the batch build at every single length. */
     private fun assertMatchesAtEveryLength(
         tool: Tool,
         samples: List<Sample>,
@@ -105,8 +93,6 @@ class WetRibbonTest {
         }
     }
 
-    // --- the ribbon reproduces the engine, sample for sample ---
-
     @Test fun penMatchesTheBatchEngine() {
         assertMatchesAtEveryLength(Tool.PEN, path(140))
     }
@@ -124,16 +110,11 @@ class WetRibbonTest {
     }
 
     @Test fun matchesWhenDrawnZoomedIn() {
-        // Writing small at high zoom scales every arc constant the engine measures the hand
-        // against, the nib's head window included, so the head freezes at a different sample.
         assertMatchesAtEveryLength(Tool.CALLIGRAPHY, path(140), smoothScale = 0.25)
         assertMatchesAtEveryLength(Tool.SPEED, path(140), smoothScale = 0.25, speedScale = 4.0)
     }
 
     @Test fun matchesAcrossACoincidentSampleRun() {
-        // The pen reporting without moving: no arc for the low-pass to integrate over, and no
-        // tangent to read, so both fall back on carried state. That carry is the part an
-        // incremental filter can get wrong.
         val out = ArrayList<Sample>()
         out.addAll(path(20))
         val stuck = out.last()
@@ -144,7 +125,6 @@ class WetRibbonTest {
         assertMatchesAtEveryLength(Tool.SPEED, out)
     }
 
-    /** A stroke whose speed swings hard, with gaps where a gate would have dropped samples while the pen stood still. */
     private fun jerkyTimedPath(count: Int): List<Sample> {
         val out = ArrayList<Sample>(count)
         var t = 0.0
@@ -156,7 +136,6 @@ class WetRibbonTest {
         return out
     }
 
-    /** Cursive strokes reversing sharply between hairline and downstroke, each followed by a short wobble. */
     private fun cuspyPath(): List<Sample> {
         val out = arrayListOf(Sample(30.0, 80.0, 0.6, 0.0))
         var x = 30.0
@@ -207,13 +186,6 @@ class WetRibbonTest {
         }
     }
 
-    // --- the settled mark tells the truth ---
-
-    /**
-     * Every point the ribbon called settled at some length still carries that value at every later
-     * length. Checked against the engine, so a ribbon that both drew and judged a point wrongly
-     * cannot agree with itself into a pass.
-     */
     private fun assertSettledPointsNeverMove(tool: Tool, samples: List<Sample>, config: ToolConfig = configFor(tool)) {
         val ribbon = ribbonFor(config, tool, 1.0, 1.0)
         val settledCx = HashMap<Int, Double>()
@@ -251,8 +223,6 @@ class WetRibbonTest {
     }
 
     @Test fun settledPointsNeverMoveOnAJitteryStroke() {
-        // A stroke that keeps changing its mind: sharp reversals and pressure spikes are what
-        // would expose a lookahead rule that is one sample short.
         val out = ArrayList<Sample>()
         for (i in 0 until 200) {
             val u = i * 0.3
@@ -284,8 +254,6 @@ class WetRibbonTest {
     }
 
     @Test fun theTailStaysShortHoweverLongTheStrokeGets() {
-        // The whole point: what a frame costs must stop growing. The unsettled tail is what a
-        // frame redraws, so it is the thing that has to stay bounded.
         for (tool in listOf(Tool.PEN, Tool.CALLIGRAPHY, Tool.SPEED, Tool.DASHED)) {
             val config = configFor(tool)
             val ribbon = ribbonFor(config, tool, 1.0, 1.0)
@@ -299,9 +267,6 @@ class WetRibbonTest {
         }
     }
 
-    // --- the tip ---
-
-    /** A nib out ahead of sample [n], where a steadied stroke's trail leaves it. */
     private fun tipAfter(samples: List<Sample>, n: Int): Sample {
         val s = samples[n - 1]
         val next = samples.getOrNull(n) ?: Sample(s.x + 1.5, s.y - 0.5, s.pressure, s.t + 7.0)
@@ -340,10 +305,6 @@ class WetRibbonTest {
         assertEquals("$label box height", maxY - minY, box.h, 1e-9)
     }
 
-    /**
-     * Grow two ribbons over [samples], one with a tip after every sample. With the tip on it draws
-     * the samples plus the tip and settles no more than the other; once the tip is off, the other.
-     */
     private fun assertTipLeavesNoTrace(tool: Tool, samples: List<Sample>, config: ToolConfig = configFor(tool)) {
         val ribbon = ribbonFor(config, tool, 1.0, 1.0)
         val plain = ribbonFor(config, tool, 1.0, 1.0)
@@ -394,8 +355,6 @@ class WetRibbonTest {
         ribbon.setTip(4.0, 5.0, 0.5, 0.0)
         assertEquals(0, ribbon.pointCount)
     }
-
-    // --- what the ribbon will not take on ---
 
     @Test fun theTaperPenIsTurnedDown() {
         assertFalse(WetRibbon.supports(taperEnabled = true, straight = false))

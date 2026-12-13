@@ -4,17 +4,10 @@ import android.content.Context
 import org.json.JSONObject
 import java.io.File
 
-/**
- * The PDFs with work left to do on them, by document key, kept across launches: those whose pages
- * are behind their note and wait for an export, and those a finished file was being copied over
- * when the app last stopped.
- */
 class PdfExportStore(private val store: JsonStore) {
 
-    /** A finished PDF waiting in app storage to replace the file, and what that file was before: its length and end hash. */
     class Staged(val file: String, val oldSize: Long, val oldEnd: String)
 
-    /** One PDF: where it is, what it is called, whether its pages [wait] for an export, and a copy [staged] for it. */
     class Entry(val key: String, val uri: String, val name: String, val waits: Boolean, val staged: Staged?)
 
     private val entries: LinkedHashMap<String, Entry> = load()
@@ -45,7 +38,6 @@ class PdfExportStore(private val store: JsonStore) {
 
     @Synchronized fun get(key: String): Entry? = entries[key]
 
-    /** [key]'s pages are behind its note. */
     @Synchronized fun wait(key: String, uri: String, name: String) {
         val old = entries[key]
         if (old != null && old.waits && old.uri == uri && old.name == name) return
@@ -53,7 +45,6 @@ class PdfExportStore(private val store: JsonStore) {
         save()
     }
 
-    /** [key]'s pages are up to date, or it is not a file to export. A copy staged for it stays. */
     @Synchronized fun done(key: String) {
         val old = entries[key] ?: return
         if (!old.waits) return
@@ -61,13 +52,11 @@ class PdfExportStore(private val store: JsonStore) {
         save()
     }
 
-    /** [staged] is about to be copied over [key]'s file. */
     @Synchronized fun stage(key: String, uri: String, name: String, staged: Staged) {
         entries[key] = Entry(key, uri, name, entries[key]?.waits ?: false, staged)
         save()
     }
 
-    /** The copy staged for [key] has landed, or is not to be made. */
     @Synchronized fun unstage(key: String) {
         val old = entries[key] ?: return
         if (old.staged == null) return
@@ -75,12 +64,10 @@ class PdfExportStore(private val store: JsonStore) {
         save()
     }
 
-    /** The file is gone. */
     @Synchronized fun remove(key: String) {
         if (entries.remove(key) != null) save()
     }
 
-    /** The file was renamed or moved. */
     @Synchronized fun move(oldKey: String, newKey: String, newUri: String, newName: String) {
         val old = entries.remove(oldKey) ?: return
         entries[newKey] = Entry(newKey, newUri, newName, old.waits, old.staged)

@@ -16,8 +16,6 @@ import org.robolectric.util.ReflectionHelpers
 @Config(manifest = Config.NONE, sdk = [35])
 class InfiniteSurfaceAttachTest : InfiniteSurfaceAttachContract() {
     @Before fun initializeNoEglHandles() {
-        // ShadowEGL14 omits native initialization of these zero-handle sentinels. This fixture
-        // supplies only "no EGL resource" values; it creates no context and simulates no pixels.
         if (EGL14.EGL_NO_DISPLAY == null) EGL14.EGL_NO_DISPLAY = noHandle(EGLDisplay::class.java)
         if (EGL14.EGL_NO_CONTEXT == null) EGL14.EGL_NO_CONTEXT = noHandle(EGLContext::class.java)
         if (EGL14.EGL_NO_SURFACE == null) EGL14.EGL_NO_SURFACE = noHandle(EGLSurface::class.java)

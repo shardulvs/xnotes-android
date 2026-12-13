@@ -9,13 +9,6 @@ import com.xnotes.core.testkit.assertSame
 import com.xnotes.core.testkit.assertTrue
 import kotlin.test.Test
 
-/**
- * The eraser over node ink (contract in [MapInkErase]).
- *
- * Geometry: root "root" at the origin measures its title 40 × 24 at (16, 10), so its ink area
- * starts at canvas (16, 42); a stroke written at canvas (x, y) is stored at (x − 16, y − 42).
- * [com.xnotes.core.model.Stroke.intersectsCircle] tests samples, so every hit below sits on one.
- */
 class MapInkEraseTest {
 
     private val f = EditorFixture()
@@ -25,7 +18,6 @@ class MapInkEraseTest {
 
     private fun inkOf(id: NodeId) = f.state.nodes.getValue(id).ink
 
-    /** A root with two strokes: a short one at canvas y = 60 and a long horizontal one at y = 100. */
     private fun twoStrokes(): NodeId {
         val r = f.root("root")
         e.addInk(r, pen(30.0 to 60.0, 50.0 to 60.0))
@@ -67,7 +59,7 @@ class MapInkEraseTest {
         val state = f.state
         val er = eraser()
         assertNull(er.erase(1000.0, 1000.0, 10.0, area = false))
-        assertNull(er.erase(40.0, 75.0, 2.0, area = true)) // inside the node, between the strokes
+        assertNull(er.erase(40.0, 75.0, 2.0, area = true))
         assertSame(state, f.state)
         assertNull(er.command())
         assertEquals(2, inkOf(r).strokes.size)

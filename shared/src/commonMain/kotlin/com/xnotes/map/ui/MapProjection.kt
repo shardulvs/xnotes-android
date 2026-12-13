@@ -40,12 +40,6 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
-/**
- * A part of a mind map as the canvas renderer sees it. These stand in for the map in the GL scene
- * and its z order only: they are never added to the [com.xnotes.core.infinite.InfiniteDocument], so
- * saving, the band, the lasso, the eraser and the clipboard never meet them. Their geometry is the
- * map's to decide, so every transform is refused.
- */
 sealed class MapPart : CanvasItem {
     override var layerId: String? = null
     override val resizable: Boolean get() = false
@@ -54,7 +48,6 @@ sealed class MapPart : CanvasItem {
         set(_) {}
     internal var box: Rect = Rect(0.0, 0.0, 0.0, 0.0)
 
-    /** What the part is drawn from, kept so the CPU renderer (thumbnails, previews) draws what the scene meshes. */
     internal var pieces: List<MapPiece> = emptyList()
 
     override fun paint(r: Renderer) { for (p in pieces) p.paint(r) }
@@ -72,21 +65,15 @@ class MapNodePart(val id: NodeId) : MapPart() { override val kind: String get() 
 class MapEdgePart(val child: NodeId) : MapPart() { override val kind: String get() = "map_edge" }
 class MapRelationPart(val id: RelationId) : MapPart() { override val kind: String get() = "map_relation" }
 
-/**
- * One drawable of a map part, which the GL scene meshes and the CPU renderer paints, so both
- * draw the same thing.
- */
 sealed interface MapPiece {
     fun mesh(): List<MeshPart>
     fun paint(r: Renderer)
 
-    /** A canvas item that already knows how to draw itself: a box, a line, a stroke. */
     class Item(val item: CanvasItem) : MapPiece {
         override fun mesh(): List<MeshPart> = ItemMesher.mesh(item)?.parts.orEmpty()
         override fun paint(r: Renderer) = item.paint(r)
     }
 
-    /** Glyph outlines in their own frame, placed at ([dx], [dy]). */
     class Glyphs(val contours: List<VectorContour>, val color: Rgba, val dx: Double, val dy: Double) : MapPiece {
         override fun mesh(): List<MeshPart> =
             listOfNotNull(ShapeTessellator.textPart(contours, color) { Pt(dx + it.x, dy + it.y) })
@@ -96,7 +83,6 @@ sealed interface MapPiece {
         }
     }
 
-    /** A plain filled rectangle. */
     class Fill(val rect: Rect, val color: Rgba) : MapPiece {
         override fun mesh(): List<MeshPart> {
             val b = com.xnotes.core.infinite.MeshBuilder(4, 6)
@@ -107,25 +93,14 @@ sealed interface MapPiece {
     }
 }
 
-/** Where the projection's meshes go: the GL scene, or a test's list. */
 interface MapSceneSink {
-    /** False for a caller that only paints the parts, so nodes are not meshed for nothing. */
     val wantsMeshes: Boolean get() = true
     fun upsert(item: CanvasItem, parts: List<MeshPart>, bounds: Rect)
     fun remove(item: CanvasItem)
 }
 
-/**
- * Turns the visible map into meshes, one record per node, tree edge and relation line, keyed by
- * id so a record survives every edit that keeps its id. Only what changed since the last
- * [update] is re-meshed: a node whose content, box and badge are as they were keeps its triangles.
- *
- * Drawing order, which [items] publishes: per layer, tree edges, then relation lines, then nodes,
- * so lines run under the boxes they join.
- */
 class MapProjection(private val titles: MapTitles, private val labels: TextMeasurer, private val metrics: NodeMetrics) {
 
-    /** Everything a node's look depends on: equal looks keep their mesh. */
     private data class NodeLook(
         val node: MapNode, val rect: Rect, val root: Boolean, val hidden: Int, val side: GrowSide,
         val titleShown: Boolean, val night: Boolean,
@@ -138,19 +113,13 @@ class MapProjection(private val titles: MapTitles, private val labels: TextMeasu
     private val edges = LinkedHashMap<NodeId, Pair<MapEdgePart, EdgeLook>>()
     private val relations = LinkedHashMap<RelationId, Pair<MapRelationPart, RelationLook>>()
 
-    /** Each shown node's source chips as drawn: the chip and its source id, null for the "+N" chip. */
     private val chips = HashMap<NodeId, List<Pair<Rect, String?>>>()
 
-    /** The parts in drawing order, grouped by nothing: the caller stacks them by [CanvasItem.layerId]. */
     var items: List<MapPart> = emptyList()
         private set
 
     fun node(id: NodeId): MapNodePart? = nodes[id]?.first
 
-    /**
-     * Bring the scene in line with [state] laid out as [layout]. [untitled] is the node whose title
-     * is being typed in a field over it, drawn without its words. Returns whether anything changed.
-     */
     fun update(
         state: MapState,
         layout: MapLayoutResult,
@@ -241,13 +210,11 @@ class MapProjection(private val titles: MapTitles, private val labels: TextMeasu
         return changed
     }
 
-    /** Forget every record without telling the scene, after the scene itself was reset. */
     fun forget() {
         nodes.clear(); edges.clear(); relations.clear(); chips.clear()
         items = emptyList()
     }
 
-    /** Drop every record, as when the canvas's document is replaced. */
     fun clear(sink: MapSceneSink) {
         for ((part, _) in nodes.values) sink.remove(part)
         for ((part, _) in edges.values) sink.remove(part)
@@ -256,16 +223,11 @@ class MapProjection(private val titles: MapTitles, private val labels: TextMeasu
         items = emptyList()
     }
 
-    /**
-     * The source chip under [p]: its node and source id, with a null id for the "+N" chip that
-     * stands for the sources that did not fit. Null when [p] is on no chip.
-     */
     fun chipAt(p: Pt): Pair<NodeId, String?>? {
         for ((id, row) in chips) for ((r, source) in row) if (r.contains(p)) return id to source
         return null
     }
 
-    /** The relation line whose stroke passes within [reach] of [p], topmost first. */
     fun relationAt(p: Pt, reach: Double): RelationId? {
         for ((id, entry) in relations.entries.reversed()) {
             val (a, b) = relationEnds(entry.second.from, entry.second.to) ?: continue
@@ -273,8 +235,6 @@ class MapProjection(private val titles: MapTitles, private val labels: TextMeasu
         }
         return null
     }
-
-    // ---- meshing ----
 
     private fun nodePieces(look: NodeLook): Pair<List<MapPiece>, Rect> {
         val node = look.node
@@ -323,7 +283,6 @@ class MapProjection(private val titles: MapTitles, private val labels: TextMeasu
     private fun titlePiece(node: MapNode, title: Rect, wrap: Double): MapPiece =
         MapPiece.Glyphs(titles.outline(node.title, node.style.textSize, node.style.bold, wrap), node.style.text, title.left, title.top)
 
-    /** Source chips across [row], as many as fit, then "+N" for the rest. */
     private fun chipParts(node: MapNode, row: Rect): List<MapPiece> {
         val out = ArrayList<MapPiece>()
         val placed = ArrayList<Pair<Rect, String?>>()
@@ -428,13 +387,8 @@ class MapProjection(private val titles: MapTitles, private val labels: TextMeasu
         val CHIP_BORDER = Rgba(170, 170, 170)
         val CHIP_INK = Rgba(60, 60, 60)
 
-        /** Night paper as content draws it: one step off exact black, which night ink would turn white. */
         val NIGHT_PAPER = Rgba(1, 1, 1)
 
-        /**
-         * Where a relation line meets its two boxes: on the line between their centres, cut at each
-         * box's edge. Null when the boxes overlap so much there is no line to draw between them.
-         */
         fun relationEnds(from: Rect, to: Rect): Pair<Pt, Pt>? {
             val a = from.center
             val b = to.center
@@ -444,7 +398,6 @@ class MapProjection(private val titles: MapTitles, private val labels: TextMeasu
             return pa to pb
         }
 
-        /** Where the ray from [inside] toward [toward] leaves [r]. */
         private fun exit(r: Rect, inside: Pt, toward: Pt): Pt {
             val dx = toward.x - inside.x
             val dy = toward.y - inside.y

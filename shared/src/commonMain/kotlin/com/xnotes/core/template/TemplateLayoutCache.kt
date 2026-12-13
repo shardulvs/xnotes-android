@@ -5,12 +5,6 @@ import com.xnotes.core.util.locked
 import com.xnotes.core.geometry.Rect
 import com.xnotes.core.model.Rgba
 
-/**
- * Recently laid-out templates, keyed by everything a layout depends on. A note's pages are mostly
- * the same size with the same style, so one layout serves all of them, and a deep-zoom repaint of
- * a page reuses its layout instead of walking the template again. Thread-safe; layouts run outside
- * the lock, so two threads may occasionally both compute the same one.
- */
 class TemplateLayoutCache(private val eval: TemplateEval, private val capacity: Int = 16) {
 
     private data class Key(

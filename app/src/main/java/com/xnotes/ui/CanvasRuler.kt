@@ -8,7 +8,6 @@ import com.xnotes.canvas.RulerButton
 import com.xnotes.core.geometry.Pt
 import kotlin.math.*
 
-/** Viewport ruler; its geometry and edge projection are shared with the paged editor. */
 internal class CanvasRuler {
     val ruler = Ruler()
     private var grab = 0

@@ -22,10 +22,6 @@ import org.robolectric.annotation.Implements
 import org.robolectric.annotation.Resetter
 import java.nio.ByteBuffer
 
-/**
- * Runs the real scene/target lifecycle with deterministic GLES names and successful shader status.
- * No EGL context or pixels are produced: these are cache/CPU-state regressions, not GPU validation.
- */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35], shadows = [CanvasHaloInvalidationTest.Gles::class])
 class CanvasHaloInvalidationTest {
@@ -42,7 +38,6 @@ class CanvasHaloInvalidationTest {
         assertEquals(0, target.texture(target.layerIndex))
         assertFalse(target.ready)
         assertCpuState(before, scene, store)
-        // The preserved records can actually take the normal draw path again.
         scene.drawContent(FRAME)
         assertCached(scene)
         assertCpuState(before, scene, store)
@@ -57,7 +52,6 @@ class CanvasHaloInvalidationTest {
         assertNull(field<Any?>(scene, "ink"))
         assertInvalidated(scene)
         assertCpuState(before, scene, store)
-        // Failure is injected at shader creation, before any draw can repair stale keys.
         assertTrue(Gles.failedShaderCreations > 0)
     }
 
@@ -94,8 +88,6 @@ class CanvasHaloInvalidationTest {
         val allocations = Gles.framebufferAllocations
         setField(scene, "ink", null)
 
-        // 191 and 192 viewport pixels both use a 96-pixel glow buffer. The deliberately absent
-        // ink program prevents the normal per-view halo rebuild from obscuring target ownership.
         scene.drawContent(FRAME)
 
         assertEquals(texture, target.texture(target.layerIndex))
@@ -208,7 +200,6 @@ class CanvasHaloInvalidationTest {
         } finally {
             field<GlowTarget>(scene, "glowTarget").release()
             scene.textures.release()
-            // These are actual mapped CPU mirrors even though GLES itself is shadowed.
             for (bufferStore in listOf(store, field<GeometryStore>(scene, "wetStore"), field<GeometryStore>(scene, "tailStore"))) {
                 bufferStore.release()
                 val mapped = field<MutableSet<ByteBuffer>>(bufferStore, "mapped")
@@ -235,7 +226,6 @@ class CanvasHaloInvalidationTest {
         owner.javaClass.getDeclaredField(name).apply { isAccessible = true }.set(owner, value)
     }
 
-    /** GLES30 inherits these static entry points from GLES20; no second GLES30 shadow is needed. */
     @Implements(GLES20::class)
     class Gles {
         companion object {

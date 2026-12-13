@@ -12,7 +12,6 @@ import com.xnotes.core.infinite.CanvasViewport
 import com.xnotes.core.infinite.InfiniteDocument
 import com.xnotes.ui.theme.ReferenceLocatorStyle
 
-/** View-only fixed-world navigation, owned by the retained overlay rather than a renderer callback. */
 internal class CanvasReferenceLocator(
     private val document:()->InfiniteDocument,
     private val surface:()->View,

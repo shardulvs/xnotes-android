@@ -5,15 +5,6 @@ import com.xnotes.core.geometry.Affine
 import com.xnotes.core.geometry.Pt
 import com.xnotes.core.geometry.Rect
 
-/**
- * Keeps connectors joined to what a gesture moves. Built as the gesture starts; every frame puts
- * each connector back where the gesture began and places it again. A connector whose glued ends are
- * all on what moves rides along whole, as if it were selected. Any other glued to what moves keeps
- * its route and only its moved ends go along, the route mended where an end now leaves the wrong way
- * ([com.xnotes.core.shapes.Elbow.fitStart]), with no thought for what it crosses. A moving connector
- * glued to something that stays keeps that end where it is and bends. Connectors glued to connectors
- * follow in turn, so T-junctions hold.
- */
 class GlueFollow private constructor(
     private val moving: Set<CanvasItem>,
     private val entries: List<Entry>,
@@ -22,33 +13,22 @@ class GlueFollow private constructor(
     private val rigid: Boolean,
 ) {
 
-    /** RIGID: a moving connector glued only to what moves, which the gesture itself carries. */
     private enum class Role { RIDES, FOLLOWS, BENDS, RIGID }
 
     private class Entry(val c: ConnectorItem, val start: GeometrySnapshot, val role: Role)
 
-    /** Every connector this gesture places, the moving ones that bend included, in the order it places them. */
     val items: List<CanvasItem> = entries.filter { it.role != Role.RIGID }.map { it.c }
 
-    /** Their geometry as the gesture found it, in [items] order. */
     val startSnapshots: List<GeometrySnapshot> get() = entries.filter { it.role != Role.RIGID }.map { it.start }
 
-    /** True when nothing is glued to what moves. */
     val isEmpty: Boolean get() = entries.isEmpty()
 
-    /** True when [item] is one of the connectors this places, which a renderer must then draw from the model. */
     fun places(item: CanvasItem): Boolean = item in placed
 
-    /** Put every connector back where the gesture began. */
     fun restore() {
         for (e in entries) if (e.role != Role.RIGID) e.c.restoreGeometry(e.start)
     }
 
-    /**
-     * At the end of a rigid gesture, glue each moved end to the point of its target that is where
-     * it now sits. A shape turned a quarter frames itself upright again, so the point that went
-     * there is no longer the one its number named.
-     */
     fun settle() {
         if (!rigid) return
         for (e in entries) {
@@ -67,11 +47,6 @@ class GlueFollow private constructor(
         return if (best.value.at.distanceTo(end.at) <= SAME_SPOT) ConnectorEnd(end.at, t, best.index) else end
     }
 
-    /**
-     * Place every connector for a frame in which what moves has been moved by [moved] since the
-     * gesture began. [shown] says how a moving item is drawn displaced past its model geometry, for
-     * a drag the renderer is offsetting; null means the model has it.
-     */
     fun follow(moved: Affine, shown: (CanvasItem) -> Affine? = { null }) {
         for (e in entries) {
             if (e.role == Role.RIGID) continue
@@ -82,7 +57,6 @@ class GlueFollow private constructor(
         }
     }
 
-    /** Put [c]'s ends back on their targets as they now are, and mend its route where an end moved. */
     private fun reattach(c: ConnectorItem, role: Role, moved: Affine, shown: (CanvasItem) -> Affine?) {
         val s = place(c.start, role, moved, shown)
         val e = place(c.end, role, moved, shown)
@@ -98,10 +72,6 @@ class GlueFollow private constructor(
 
     private class Placed(val end: ConnectorEnd, val ways: List<Pt>, val box: Rect?)
 
-    /**
-     * Where glued [end] goes this frame, or null when it stays as the route has it: a following
-     * connector moves the ends on what moved, a bending one puts back the ends on what stayed.
-     */
     private fun place(end: ConnectorEnd, role: Role, moved: Affine, shown: (CanvasItem) -> Affine?): Placed? {
         val t = end.target ?: return null
         if (!alive(t)) return null
@@ -136,16 +106,8 @@ class GlueFollow private constructor(
     companion object {
         val NONE = GlueFollow(emptySet(), emptyList(), emptySet(), { false }, rigid = false)
 
-        /** Two points closer than this, in content px, are one. */
         private const val SAME_SPOT = 1e-4
 
-        /**
-         * What the connectors among [candidates] (a page's items, or a canvas's) do while [moving]
-         * moves. [alive] says whether a target is still there; a gone one counts as no target at
-         * all. [rigid] says the gesture moves everything by one transform, so a connector glued
-         * only to what moves can ride along; a point edit is not rigid. Unless [pin], a moving
-         * connector lets go rather than bend (a lone connector dragged by its line).
-         */
         fun of(
             moving: Collection<CanvasItem>,
             candidates: List<CanvasItem>,

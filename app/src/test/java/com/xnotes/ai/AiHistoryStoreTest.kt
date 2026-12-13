@@ -23,7 +23,6 @@ class AiHistoryStoreTest {
         val dir = Files.createTempDirectory("ai-history").toFile()
         try {
             val id = java.util.UUID.randomUUID().toString()
-            // The pre-multi-screenshot shape: one optional "image" per turn and per draft.
             java.io.File(dir, "$id.json").writeText("""{"version":1,"id":"$id","title":"旧","updated":1,"turns":[{"user":"q","image":"YWJj","answer":"a","state":"已完成"},
                 {"user":"q2","image":null,"answer":"b","state":"已完成"}],"draft":{"text":"d","image":"AQ=="}}""")
             val legacy = AiHistoryStore(dir).readAll().first.single()

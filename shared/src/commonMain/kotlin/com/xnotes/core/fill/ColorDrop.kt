@@ -17,38 +17,24 @@ import com.xnotes.core.model.TextItem
 import com.xnotes.core.shapes.ShapeKind
 import com.xnotes.core.tools.Tool
 
-/** What a colour dropped at a point does, as [ColorDrop.decide] finds it. */
 sealed interface DropAction {
-    /** Recolour [item]: ink, a shape's outline, a connector, a text box's words, drawn text or a covered tape. */
     class Recolour(val item: CanvasItem) : DropAction
 
-    /** Give [shape] the colour as its own fill, keeping the opacity of any fill it has. */
     class FillShape(val shape: ShapeItem) : DropAction
 
-    /** Recolour the older fill [fill] in place, its area unchanged. */
     class Refill(val fill: ShapeItem) : DropAction
 
-    /** Add [fill] directly above [above], or atop the fills at the bottom when null, taking out the older fills in [replaced]. */
     class AddFill(val fill: ShapeItem, val above: CanvasItem?, val replaced: List<ShapeItem>) : DropAction
 
-    /** The point is on paper that no lines close off. */
     data object NotClosed : DropAction
 
-    /** Nothing the drop may change: lines all round the point. */
     data object None : DropAction
 }
 
-/**
- * Where a dropped colour goes. A drop on a line recolours it; inside a shape whose inside is exactly
- * the closed area, the shape takes the colour; anywhere else that lines close off gets a fill of its
- * own, under everything but a filled shape it lies in. Pure, so both canvases decide alike.
- */
 object ColorDrop {
 
-    /** Cells a curve may stray when a line or fill is cut into triangles or rings for the grid. */
     private const val TOLERANCE_CELLS = 0.25
 
-    /** True for what closes an area: ink, shape outlines and connectors. Never highlighters, fills, drawn text, pictures or text. */
     fun closes(item: CanvasItem): Boolean = when (item) {
         is Stroke -> item.tool != Tool.HIGHLIGHTER && !item.isEmpty
         is ShapeItem -> !item.isFill && item.shape != ShapeKind.GLYPHS && item.strokeWidth > 0.0
@@ -56,10 +42,6 @@ object ColorDrop {
         else -> false
     }
 
-    /**
-     * The sealed map of what closes areas in [grid]'s window, from [items] in z-order: their lines,
-     * and where older fills paint. Null when [cancelled] says to stop.
-     */
     fun map(items: List<CanvasItem>, grid: FillGrid, cancelled: () -> Boolean = { false }): FillMap? {
         val m = FillMap(grid)
         val tol = TOLERANCE_CELLS / grid.scale
@@ -87,11 +69,6 @@ object ColorDrop {
         return m
     }
 
-    /**
-     * What a drop of [color] at [at] does among [items] (z-order, the ones [map] was built from). A
-     * line within [reach] content px counts as hit; closed bits up to [smallHole] cells across fill
-     * along with the area around them.
-     */
     fun decide(items: List<CanvasItem>, map: FillMap, at: Pt, color: Rgba, reach: Double, smallHole: Int): DropAction {
         lineAt(items, at, reach)?.let { return DropAction.Recolour(it) }
         return when (val probe = map.probe(at)) {
@@ -101,13 +78,11 @@ object ColorDrop {
         }
     }
 
-    /** The edit that gives [shape] [color] as its fill, keeping the opacity of any fill it has. */
     fun refill(shape: ShapeItem, color: Rgba): RefillShapes.Entry {
         val before = shape.fillRgba
         return RefillShapes.Entry(shape, before, before?.let { color.copy(a = it.a) } ?: color.withAlpha(255))
     }
 
-    /** The line a drop at [at] lands on, the topmost within [reach]; null for none, a locked one, or one something covers there. */
     fun lineAt(items: List<CanvasItem>, at: Pt, reach: Double): CanvasItem? {
         // A highlighter takes the colour only where no ink shows, so a drop on highlighted words recolours the words.
         var marker: CanvasItem? = null
@@ -121,7 +96,6 @@ object ColorDrop {
         return marker?.takeUnless { it.locked }
     }
 
-    /** What a drop on a closed area does, once found. */
     private fun enclosed(items: List<CanvasItem>, map: FillMap, probe: Probe.Enclosed, at: Pt, color: Rgba, smallHole: Int): DropAction {
         var area = map.finish(probe, smallHole = smallHole)
         if (area.isEmpty) return DropAction.None
@@ -155,10 +129,8 @@ object ColorDrop {
         return DropAction.AddFill(ShapeItem.fill(area.rings, color.withAlpha(255)), above, replaced)
     }
 
-    /** A closed shape that can carry a fill of its own. */
     private fun fillable(s: ShapeItem) = s.shape.isClosed && !s.isFill && s.shape != ShapeKind.GLYPHS
 
-    /** The topmost fill at [at] that a drop may recolour. */
     private fun fillAt(items: List<CanvasItem>, at: Pt): ShapeItem? {
         for (i in items.indices.reversed()) {
             val f = items[i] as? ShapeItem ?: continue
@@ -186,7 +158,6 @@ object ColorDrop {
         else -> false
     }
 
-    /** True when [item] covers what lies under it at [at]: a picture or a fill. */
     private fun hides(item: CanvasItem, at: Pt) = when (item) {
         is ImageItem, is AudioItem -> item.contains(at)
         is ShapeItem -> item.fillRgba != null && item.encloses(at)

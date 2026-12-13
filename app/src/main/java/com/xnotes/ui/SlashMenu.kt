@@ -42,13 +42,6 @@ private val ROW_HEIGHT = 36.dp
 private val MENU_WIDTH = 252.dp
 private const val VISIBLE_ROWS = 6
 
-/**
- * The "/" command menu, hanging under the caret. Like [FlowEditMenu] it is a plain
- * offset box and not a popup, so it never takes focus and the keyboard stays up
- * while the query is typed. The query lives in the paragraph itself; this only
- * lists what it currently matches, read fresh each recomposition, so there is no
- * menu state to keep in step with the text. Enter commits the first ready row.
- */
 @Composable
 fun SlashMenu(editor: Editor) {
     editor.flowSelTick // recompose as the caret moves and the query grows
@@ -99,13 +92,6 @@ fun SlashMenu(editor: Editor) {
     }
 }
 
-/**
- * One menu row. The keyword leads, in monospace, so what the row says is what
- * typing it looks like: with six headings on screen at once, "Heading 2" does not
- * tell you that h2 is the one to finish. Any argument follows as a dim placeholder,
- * which reads as a blank to fill rather than a value to copy. The plain name comes
- * after that, and the marker the entry duplicates trails.
- */
 @Composable
 private fun SlashRow(
     entry: SlashCommands.Entry,
@@ -163,10 +149,6 @@ private fun SlashRow(
     }
 }
 
-/**
- * The emoji a `:shortcode` being typed could be, hanging under the caret like the
- * slash menu and read off the text the same way. Enter puts in the highlighted one.
- */
 @Composable
 fun EmojiMenu(editor: Editor) {
     editor.flowSelTick
@@ -222,7 +204,6 @@ fun EmojiMenu(editor: Editor) {
     }
 }
 
-/** The entry's visible name. Keywords are ASCII; these are the translatable part. */
 @Composable
 private fun slashLabel(entry: SlashCommands.Entry): String = when (entry.kind) {
     SlashCommands.Kind.HEADING -> stringResource(R.string.heading_n, entry.level)
@@ -242,7 +223,6 @@ private fun slashLabel(entry: SlashCommands.Entry): String = when (entry.kind) {
     SlashCommands.Kind.TIME -> stringResource(R.string.insert_time)
 }
 
-/** A callout's title, as its title row and the slash menu show it. */
 @Composable
 fun calloutLabel(kind: CalloutKind): String = stringResource(calloutLabelRes(kind))
 

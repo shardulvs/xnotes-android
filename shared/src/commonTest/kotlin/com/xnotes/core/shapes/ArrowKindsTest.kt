@@ -38,7 +38,6 @@ class ArrowKindsTest {
     }
 
     @Test fun aKnobDroppedWhereItIsChangesNothing() {
-        // Square, so no arrow is deeper than its knob can make it.
         val sq = Rect(10.0, 20.0, 100.0, 100.0)
         for (k in arrows) {
             val s = shape(k, sq)
@@ -53,7 +52,6 @@ class ArrowKindsTest {
         val s = shape(ArrowKinds.RIGHT)
         val knob = s.knobDots().single()
         assertEquals("halfway along the head's top edge", 0.0, knob.distanceTo(Pt(box.right - 20.0, box.top + 20.0)), 1e-9)
-        // The shaft is 40 thick and the knob level with its top edge: half that puts it 10 above the centre line.
         s.dragKnob(0, Pt(knob.x + 7.0, box.centerY - 10.0))
         assertEquals("the box keeps its length", box.w, s.box.w, 1e-9)
         assertEquals("and its centre line", box.centerY, s.box.centerY, 1e-9)
@@ -128,7 +126,6 @@ class ArrowKindsTest {
     @Test fun aCircularArrowsHeadFollowsItsRing() {
         val b = Rect(0.0, 0.0, 200.0, 200.0)
         fun headAcross(s: ShapeItem): Double {
-            // The straight runs after the outer arc: the head's outer corner, its tip, its inner corner.
             val lines = s.localGeometry().paths.single().contours.single().segments.filterIsInstance<com.xnotes.core.vector.VectorSeg.Line>()
             return lines[0].end.distanceTo(lines[2].end)
         }

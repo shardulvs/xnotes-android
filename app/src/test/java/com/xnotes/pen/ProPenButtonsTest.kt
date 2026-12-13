@@ -74,7 +74,6 @@ class ProPenButtonsTest {
         val p = ProPenButtons("pen") { 300L }
         assertTrue(press(p, b, 1000).commands.isEmpty())
         assertEquals(PenButtonResult("pen", listOf("redo")), press(p, b, 1200))
-        // The pair is spent: a third press starts a new wait, and runs undo once the window closes.
         assertTrue(press(p, b, 1400).commands.isEmpty())
         assertEquals(1700L, p.nextDeadline)
         assertTrue(p.expire(1700).commands.isEmpty())
@@ -86,7 +85,6 @@ class ProPenButtonsTest {
         val b = mapOf(0x20 to PenBinding("undo", PenBindingMode.SELECT, double = "redo"))
         val p = ProPenButtons("pen") { 300L }
         press(p, b, 1000)
-        // The next edge closes the old window before it starts its own.
         assertEquals(listOf("undo"), p.update(0x20, b, 1400).commands)
         p.update(0, b, 1450)
         assertEquals(listOf("redo"), press(p, b, 1600).commands)
@@ -98,7 +96,7 @@ class ProPenButtonsTest {
         assertEquals("eraser", p.update(0x20, b, 1000).tool)
         assertEquals("pen", p.update(0, b, 1100).tool)
         assertEquals(PenButtonResult("pen", listOf("toggle_previous")), p.update(0x20, b, 1200))
-        assertNull(p.nextDeadline) // nothing is held back for a hold
+        assertNull(p.nextDeadline)
         p.update(0, b, 1250)
         assertEquals("eraser", p.update(0x20, b, 2000).tool)
     }
@@ -133,7 +131,6 @@ class ProPenButtonsTest {
         val p = ProPenButtons("pen")
         val select = mapOf(0x20 to PenBinding("screenshot", PenBindingMode.SELECT))
         assertEquals("screenshot", p.update(0x20, select).tool)
-        // Releasing a borrowed screenshot tool would drop the capture and its menu, so a stored hold picks it.
         assertEquals("screenshot", p.update(0, select).tool)
         p.select("pen")
         val hold = mapOf(0x40 to PenBinding("screenshot", PenBindingMode.HOLD))

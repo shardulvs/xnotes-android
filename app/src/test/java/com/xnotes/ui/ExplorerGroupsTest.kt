@@ -12,7 +12,6 @@ class ExplorerGroupsTest {
 
     private val zone = ZoneOffset.UTC
 
-    // Friday 18 September 2026, noon.
     private val now = at(2026, 9, 18, 12, 0)
 
     private fun at(y: Int, m: Int, d: Int, h: Int = 12, min: Int = 0): Long =

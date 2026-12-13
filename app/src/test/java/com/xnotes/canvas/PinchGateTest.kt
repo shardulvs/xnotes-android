@@ -18,7 +18,6 @@ class PinchGateTest {
 
     @Test
     fun aSmallSpreadIsAPinch() {
-        // Each finger moves 8 px, under a single finger's slop, but the gap grows 16 px.
         assertTrue(gate().passes(Pt(92.0, 300.0), Pt(508.0, 300.0)))
     }
 

@@ -25,7 +25,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/** Uses real AndroidX contract parsing and registry request-code restoration, not typed callback dispatch. */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest=Config.NONE,sdk=[35])
 class NativeDestinationPickerTest {
@@ -115,7 +114,6 @@ class NativeDestinationPickerTest {
             val second=registry.launches.last();registry.result(second,bUri)
             assertEquals(listOf(bUri),b);assertTrue(picker.busy)
             assertEquals("c.xnote",registry.launches.last().name)
-            // A duplicate old raw result must not bind to C's newer callback.
             registry.dispatchResult(second.code,Activity.RESULT_OK,Intent().setData(dUri))
             assertEquals(listOf(bUri),b);assertTrue(c.isEmpty());assertTrue(picker.busy)
             registry.result(registry.launches.last(),null)

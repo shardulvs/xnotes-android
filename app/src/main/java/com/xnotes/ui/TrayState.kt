@@ -16,7 +16,6 @@ import com.xnotes.platform.JsonStore
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** The tray at the right of the top bar: what it holds and where its timers are, one set for the window. */
 @Stable
 class Tray internal constructor(private val store: JsonStore) {
 
@@ -32,17 +31,14 @@ class Tray internal constructor(private val store: JsonStore) {
     var stopwatch by mutableStateOf(Stopwatch())
         private set
 
-    /** The toolbar is put away; the bar keeps the way back. */
     var toolbarHidden by mutableStateOf(false)
         private set
 
     var showBattery by mutableStateOf(true)
         private set
 
-    /** The Preferences sheet is open over the note. */
     var preferencesOpen by mutableStateOf(false)
 
-    /** The wall clock as the tray last read it, so its cells move on as it does. */
     var now by mutableLongStateOf(System.currentTimeMillis())
         private set
 
@@ -52,7 +48,6 @@ class Tray internal constructor(private val store: JsonStore) {
 
     fun has(item: TrayItem): Boolean = item in items
 
-    /** Ticked or unticked in the + menu; an item taken away stops whatever it was doing. */
     fun toggle(item: TrayItem) {
         val leaving = item in items
         items = TrayItem.toggle(items, item)
@@ -67,14 +62,12 @@ class Tray internal constructor(private val store: JsonStore) {
         }
     }
 
-    /** Reads the clock, and lets a timer that has run out say so. */
     fun tick(at: Long = System.currentTimeMillis()) {
         now = at
         timer = timer.settle(at)
         pomodoro = pomodoro.settle(at)
     }
 
-    /** Something on show moves each second, rather than each minute. */
     val busy: Boolean
         get() = (has(TrayItem.TIMER) && (timer.run == Run.RUNNING || timer.span.blinking(now))) ||
             (has(TrayItem.POMODORO) && (pomodoro.run == Run.RUNNING || pomodoro.span.blinking(now))) ||
@@ -109,8 +102,6 @@ class Tray internal constructor(private val store: JsonStore) {
     fun toggleBattery() {
         showBattery = !showBattery
     }
-
-    // --- across a restart ---
 
     fun persist() {
         runCatching {

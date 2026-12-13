@@ -13,13 +13,6 @@ import com.xnotes.ui.theme.Palette
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/**
- * Guards the select-tool flicker fix: a selection edit must repair the page's ink cache
- * **in place** (the eraser's path) rather than dropping it for an async rebuild, and a
- * delete must never flush the (PDF/template) background cache. Both used to blank the whole
- * layer for a frame. We assert it at the cache-map level through [CanvasState.inkLayer]:
- * dropping a cache makes its page count fall to 0; an in-place repair leaves it standing.
- */
 class SelectionCacheRepairTest {
 
     private fun dot(x: Double, y: Double): Stroke =
@@ -27,13 +20,13 @@ class SelectionCacheRepairTest {
 
     private fun state(background: Boolean = false): CanvasState {
         val page = Page(200.0, 200.0, mutableListOf(dot(20.0, 20.0), dot(120.0, 120.0)))
-        if (background) page.pdfPage = 0 // a real PDF-backed page, so a background cache is built and kept
+        if (background) page.pdfPage = 0
         val doc = Document(mutableListOf(page))
         return CanvasState(doc, FakeSurfaceFactory(), Palette.DEFAULT).apply {
             viewportW = 800
             viewportH = 1000
             relayout()
-            if (background) paintPageBackground = { _, _, _, _ -> } // a non-null background painter (stands in for a PDF)
+            if (background) paintPageBackground = { _, _, _, _ -> }
         }
     }
 
@@ -43,16 +36,16 @@ class SelectionCacheRepairTest {
     @Test fun selectingThenDismissingKeepsInkCacheLive() {
         val st = state()
         val ctrl = controller(st)
-        st.cacheFor(st.document.pages[0]) // warm the ink cache, as a draw frame would
+        st.cacheFor(st.document.pages[0])
         assertEquals(1, st.inkLayer(st.document.pages[0])!!.built())
 
-        ctrl.selectAll() // lifts every item out of the cache
+        ctrl.selectAll()
         assertEquals(
             "selecting must repair in place, not drop the page's ink cache",
             1, st.inkLayer(st.document.pages[0])!!.built(),
         )
 
-        ctrl.escape() // dismiss the selection (clearSelection)
+        ctrl.escape()
         assertEquals(
             "dismissing must repair in place, not drop the page's ink cache",
             1, st.inkLayer(st.document.pages[0])!!.built(),
@@ -71,10 +64,7 @@ class SelectionCacheRepairTest {
         ctrl.selectAll()
         ctrl.deleteSelection()
 
-        // The expensive PDF/template background must survive a delete — it used to be flushed by
-        // invalidateAllCaches(), which is precisely what made the PDF layer flicker on delete/cut.
         assertEquals("delete must not flush the background/PDF cache", 1, st.backgroundLayer(st.document.pages[0])!!.built())
-        // The ink layer stays cached too (repaired in place), never dropped to bare paper.
         assertEquals(1, st.inkLayer(st.document.pages[0])!!.built())
     }
 }

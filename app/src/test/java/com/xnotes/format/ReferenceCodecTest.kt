@@ -99,7 +99,6 @@ class ReferenceCodecTest {
             val canvasBytes=ByteArrayOutputStream().also {canvas().write(board.snapshotForWrite(),it)}.toByteArray()
             val reopened=canvas().read(canvasBytes.inputStream(),imageDir=dir)
             assertEquals(board.identity,reopened.identity);assertEquals(6,reopened.items.size)
-            // Missing object assets no longer invalidate a page reference.
             assertEquals(5,note().read(bytes.inputStream()).pages.single().items.size)
             assertEquals(4,canvas().read(canvasBytes.inputStream()).items.size)
         } finally {dir.deleteRecursively()}
@@ -140,8 +139,6 @@ class ReferenceCodecTest {
             assertEquals(copy.identity,reopened.identity);assertEquals(copy.pages.first().referenceIdentity.id,reopened.pages.first().referenceIdentity.id)
             assertEquals(hash,BundleMigration.hash(file));assertEquals("%PDF-1.7 immutable",original.readText())
             val unknown=bundle("""{"format":"xnote","version":1,"has_pdf":true,"pages":[{"reference_id":"$page","items":[{"kind":"future","reference_id":"$item"}]}]}""")
-            // The ink-only copy is the rescue path: an unreadable object is left out and counted,
-            // never allowed to make the whole recovery fail. The copy's ids stay disjoint.
             val missingImage=bundle("""{"format":"xnote","version":1,"has_pdf":true,"pages":[{"reference_id":"$page","items":[{"kind":"image","asset":"assets/image-gone.png","reference_id":"$item"}]}]}""")
             for(partial in listOf(unknown,missingImage)) {
                 val salvaged=note().readInkCopy(partial.inputStream(),dir)

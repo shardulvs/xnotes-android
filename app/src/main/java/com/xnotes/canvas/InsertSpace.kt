@@ -17,24 +17,13 @@ import com.xnotes.core.room.RoomCut
 import java.util.Collections
 import java.util.IdentityHashMap
 
-/**
- * The Insert space tool's gesture. A pen held over a page shows the line it would cut along. A drag
- * down opens room there, everything past the cut following the pen, and a drag up from inside room
- * closes the strip the pen sweeps (or, on a page turned since, a drag back across a room standing
- * sideways). The page shows the room as the pen goes ([RoomView]) and the edit is made, as one undo
- * step, when it lifts. Room shows as a tinted band while the tool is armed, with a button at its
- * top right that closes all of it.
- */
 internal class InsertSpaceGesture(
     private val state: CanvasState,
     private val history: History,
     private val requestRender: () -> Unit,
-    /** The colour new room takes, or null for the page's own. */
     private val roomColor: () -> Rgba?,
-    /** Repaint [Page]'s cache over a rect: an item went in or out of [lifted]. */
     private val repair: (Page, Rect) -> Unit,
 ) {
-    /** What stays put across the cut, or is placed afresh while it moves: out of the page's cache, drawn live. */
     val lifted: MutableSet<CanvasItem> = Collections.newSetFromMap(IdentityHashMap())
 
     private enum class Kind { WAITING, OPEN, CLOSE, NOTHING }
@@ -52,7 +41,6 @@ internal class InsertSpaceGesture(
 
     val active: Boolean get() = kind != null
 
-    /** A hovering pen at [content], [viewport] on screen, or null when it left: shows where a press would cut, unless it is over a room's button. */
     fun hoverAt(content: Pt?, viewport: Pt? = null) {
         val was = hover
         val onButton = viewport != null && buttonAt(viewport) != null
@@ -60,13 +48,8 @@ internal class InsertSpaceGesture(
         if (was != hover) requestRender()
     }
 
-    /** The button that closes [room], on note page [page], centred at [center] in viewport px. */
     class RoomButton(val page: Int, val room: Room, val center: Pt)
 
-    /**
-     * Every room's button on the pages in view: at the top right of the part of its band the screen
-     * shows, so a band the view cuts still offers one. None while a drag is under way.
-     */
     fun buttons(): List<RoomButton> {
         if (kind != null) return emptyList()
         val d = state.devicePxPerDp
@@ -95,16 +78,11 @@ internal class InsertSpaceGesture(
         return out
     }
 
-    /** The button a press at viewport [p] lands on, or null. */
     fun buttonAt(p: Pt): RoomButton? {
         val reach = BUTTON_HIT_DP * state.devicePxPerDp
         return buttons().lastOrNull { it.center.distanceTo(p) <= reach }
     }
 
-    /**
-     * Close all of [b]'s room, as one done edit: what lay in it goes, ink and pictures across its
-     * edges are cut there, what cannot be cut stays, and the far band comes back. True when it closed.
-     */
     fun closeRoom(b: RoomButton): Boolean {
         val page = state.document.pages.getOrNull(b.page) ?: return false
         val room = page.rooms.firstOrNull { it == b.room } ?: return false
@@ -132,7 +110,6 @@ internal class InsertSpaceGesture(
         return true
     }
 
-    /** A press at [content]; false when it is on no page. */
     fun press(content: Pt): Boolean {
         val pi = state.pageIndexAtContent(content) ?: return false
         hover = null
@@ -143,7 +120,6 @@ internal class InsertSpaceGesture(
         return true
     }
 
-    /** The pen at [content], at [viewport] on screen. */
     fun drag(content: Pt, viewport: Pt) {
         val k = kind ?: return
         val page = state.document.pages.getOrNull(pageIndex) ?: return
@@ -160,7 +136,6 @@ internal class InsertSpaceGesture(
         }
     }
 
-    /** Lift the pen: make the edit the drag showed. True when room opened or closed. */
     fun release(): Boolean {
         val k = kind
         val page = state.document.pages.getOrNull(pageIndex)
@@ -191,7 +166,6 @@ internal class InsertSpaceGesture(
         return true
     }
 
-    /** Give up the drag: nothing changes. */
     fun abort() {
         if (kind == null) return
         autoscroll.stopAutoscroll()
@@ -200,7 +174,6 @@ internal class InsertSpaceGesture(
         drop(state.document.pages.getOrNull(pageIndex))
     }
 
-    /** The owner has changed models: drop old runtime state without restoring or editing either. */
     fun discardForDocumentChange() {
         autoscroll.stopAutoscroll()
         kind = null
@@ -226,7 +199,6 @@ internal class InsertSpaceGesture(
         requestRender()
     }
 
-    /** Which way the drag goes, once it has gone far enough to tell: down opens, back across room closes it. */
     private fun decide(page: Page) {
         val slop = InteractionController.TAP_SLOP / state.zoom
         val dx = pen.x - press.x
@@ -254,13 +226,11 @@ internal class InsertSpaceGesture(
         for (c in follow.items) if (lifted.add(c)) repair(page, c.paintBounds())
     }
 
-    /** The room the pen has opened so far, down the page. */
     private fun openSize(): Double {
         val page = state.document.pages.getOrNull(pageIndex) ?: return 0.0
         return (pen.y - press.y).coerceIn(0.0, RoomCut.maxOpen(page, state.document))
     }
 
-    /** The strip of [r] the pen has swept back over so far, from where to where along its axis. */
     private fun closeStrip(r: Room): Pair<Double, Double>? {
         val from = if (r.sideways) press.x else press.y
         val to = if (r.sideways) pen.x else pen.y
@@ -302,10 +272,6 @@ internal class InsertSpaceGesture(
 
     private fun minRoom(): Double = MIN_ROOM_MM * mm()
 
-    /**
-     * In content space: the room on the pages in view as tinted bands with dashed edges, the line a
-     * hovering pen would cut along, and the cut under the pen while it drags.
-     */
     fun drawOverlay(r: Renderer, visible: Rect) {
         val accent = state.palette.accent
         val tint = accent.withAlpha(BAND_ALPHA)
@@ -351,20 +317,17 @@ internal class InsertSpaceGesture(
         r.strokePolyline(listOf(line.topLeft, Pt(line.right, line.bottom)), solid)
     }
 
-    /** The rooms the page shows while the drag is live: what the edit will leave on it. */
     private fun liveRooms(page: Page): List<Room> = when (kind) {
         Kind.OPEN -> Rooms.opened(page.rooms, press.y, openSize())
         Kind.CLOSE -> room?.let { r -> closeStrip(r)?.let { (a, b) -> Rooms.closed(page.rooms, r, a, b) } } ?: page.rooms
         else -> page.rooms
     }
 
-    /** In viewport space: each room's close button, and the room's height beside the pen while it drags. */
     fun drawViewport(r: Renderer) {
         drawButtons(r)
         drawLabel(r)
     }
 
-    /** Each room's close button: an accent disc with a cross, ringed in paper so it reads over ink. */
     private fun drawButtons(r: Renderer) {
         val d = state.devicePxPerDp
         val pal = state.palette
@@ -380,7 +343,6 @@ internal class InsertSpaceGesture(
         }
     }
 
-    /** The room's height beside the pen while it drags. */
     private fun drawLabel(r: Renderer) {
         val k = kind
         if (k != Kind.OPEN && k != Kind.CLOSE) return
@@ -418,29 +380,22 @@ internal class InsertSpaceGesture(
     }
 
     companion object {
-        /** A press this close to a room's edge, in dp, counts as inside it. */
         const val ROOM_SLOP_DP = 6.0
 
-        /** A drag that opens less than this makes no room. */
         const val MIN_ROOM_MM = 1.0
 
-        /** Closing less than this closes nothing. */
         const val MIN_CLOSE_MM = 0.1
 
-        /** The tint room shows in while the tool is armed. */
         const val BAND_ALPHA = 36
 
-        /** How far from the pen its label sits, in dp. */
         const val LABEL_OFFSET_DP = 18.0
 
-        /** A room's close button: its disc, its distance in from the band's corner, its cross and the paper ring round it. */
         const val BUTTON_RADIUS_DP = 12.0
         const val BUTTON_INSET_DP = 6.0
         const val BUTTON_CROSS_DP = 4.0
         const val BUTTON_LINE_DP = 2.0
         const val BUTTON_RING_DP = 1.5
 
-        /** How far from a button's centre a press still takes it, in dp. */
         const val BUTTON_HIT_DP = 22.0
     }
 }

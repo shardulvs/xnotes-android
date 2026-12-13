@@ -5,10 +5,8 @@ import android.graphics.Bitmap
 import java.io.File
 import java.io.FileOutputStream
 
-/** Files for the share sheet, written alone into the cache directory the FileProvider exposes. */
 object ShareFiles {
 
-    /** [bmp] as `[stem].png`, or null when it could not be written. */
     fun png(context: Context, bmp: Bitmap, stem: String): File? = runCatching {
         val dir = File(context.cacheDir, "share").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }

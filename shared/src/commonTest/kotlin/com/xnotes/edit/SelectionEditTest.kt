@@ -14,11 +14,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/**
- * Shared selection edit contract: a live move / scale / rotate
- * of selected items. Previews never touch history; cancelling puts every item back exactly; a commit is one
- * undo step (AGENTS.md: 选择移动／缩放／旋转等未确认预览在取消…前恢复原几何…不产生内容历史).
- */
 class SelectionEditTest {
 
     private fun stroke(x: Double, y: Double) =

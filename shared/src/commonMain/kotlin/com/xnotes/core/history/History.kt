@@ -1,16 +1,5 @@
 package com.xnotes.core.history
 
-/**
- * A linear undo/redo stack (spec 07 §1). A new edit clears the redo branch.
- * Commands operate on the in-memory model by identity, so item/page references
- * must remain stable across an undo/redo cycle.
- *
- * Bounded at [limit] commands, oldest dropped first. A command holds the model it can put back:
- * [EraseItems] pins every erased stroke and [ReplacePageItems] pins a page's whole item list on
- * each area-eraser drag, so an unbounded stack retains a session's worth of deleted ink. That
- * competes for the heap with everything else and makes whatever allocates next the thing that
- * fails. The redo stack needs no cap of its own: it only ever holds what undo popped.
- */
 class History(private val limit: Int = DEFAULT_LIMIT) {
     private class Timeline(val limit: Int) {
         val undo = ArrayDeque<Command>()
@@ -20,24 +9,18 @@ class History(private val limit: Int = DEFAULT_LIMIT) {
     private val undoStack get() = timeline.undo
     private val redoStack get() = timeline.redo
 
-    /** Two views of one document keep a single timeline, but their edit callbacks stay local. */
     fun shareWith(other: History) { timeline = other.timeline }
 
-    /** Leaving a document must not clear the timeline still used by another view. */
     fun detach() { timeline = Timeline(limit) }
 
     val canUndo: Boolean get() = undoStack.isNotEmpty()
     val canRedo: Boolean get() = redoStack.isNotEmpty()
 
-    /** The command the next [undo]/[redo] would apply, so a caller can read what it is about to
-     *  disturb (see [Command.touched]) before and after the swap. */
     val nextUndo: Command? get() = undoStack.lastOrNull()
     val nextRedo: Command? get() = redoStack.lastOrNull()
 
-    /** Told of every new edit as it is recorded; never of an undo or a redo. */
     var onPush: ((Command) -> Unit)? = null
 
-    /** Record an already-applied edit and invalidate any redo branch. */
     fun push(command: Command) {
         onPush?.invoke(command)
         undoStack.addLast(command)
@@ -57,11 +40,6 @@ class History(private val limit: Int = DEFAULT_LIMIT) {
         undoStack.addLast(command)
     }
 
-    /**
-     * Take back off the top every newest edit [mine] claims, oldest first, without undoing any:
-     * for a caller folding its last few steps into one, or dropping steps whose subject is gone.
-     * Whatever could be redone goes too, since it was recorded against what these were.
-     */
     fun takeLastWhile(mine: (Command) -> Boolean): List<Command> {
         val out = ArrayDeque<Command>()
         while (undoStack.isNotEmpty() && mine(undoStack.last())) out.addFirst(undoStack.removeLast())
@@ -75,7 +53,6 @@ class History(private val limit: Int = DEFAULT_LIMIT) {
     }
 
     companion object {
-        /** Deep enough that no one undoes past it in practice, shallow enough to bound the heap. */
         const val DEFAULT_LIMIT = 200
     }
 }

@@ -9,7 +9,6 @@ import org.junit.Test
 
 class InputRulesTest {
 
-    /** Type [text] a character at a time, firing rules exactly as a caret session does. */
     private fun type(flow: TextFlow, text: String, from: FlowPos = FlowPos.START): FlowPos {
         var pos = from
         var pending: CharStyle? = null
@@ -43,8 +42,6 @@ class InputRulesTest {
     private fun para(text: String, style: CharStyle = CharStyle.DEFAULT) =
         Paragraph(if (text.isEmpty()) mutableListOf() else mutableListOf(Run(text, style)))
 
-    // --- block markers ---
-
     @Test
     fun hashAndSpaceMakesAHeadingAndTakesTheMarkerAway() {
         val p = typed("# Title")
@@ -60,7 +57,6 @@ class InputRulesTest {
         assertEquals(2, typed("## Sub").headingLevel)
         assertEquals(3, typed("### Sub").headingLevel)
         assertEquals(4, typed("#### Sub").headingLevel)
-        // Levels 5 and 6 scale to 1.0, so they would be invisible: left as literal text.
         assertEquals(0, typed("##### Sub").headingLevel)
         assertEquals("##### Sub", typed("##### Sub").plainText())
     }
@@ -137,8 +133,6 @@ class InputRulesTest {
         assertEquals(ListKind.NONE, flow.paragraphs[0].list)
     }
 
-    // --- inline emphasis ---
-
     @Test
     fun theEmphasisMarkersConvertTheirSpanAndVanish() {
         typed("**bold**").let {
@@ -169,7 +163,6 @@ class InputRulesTest {
 
     @Test
     fun aDoubleMarkerNeverFiresItalicOnItsWayThrough() {
-        // "**bold*" is a bold run in progress, not an italic one that just closed.
         val flow = TextFlow()
         type(flow, "**bold*")
         assertEquals("**bold*", flow.paragraphs[0].plainText())
@@ -212,8 +205,6 @@ class InputRulesTest {
         assertNull(p.runs.last().style.sizePt)
         assertTrue(p.runs.last().style.bold)
     }
-
-    // --- fences and Enter ---
 
     @Test
     fun aFenceAndEnterStartsACodeLineInItsLanguage() {
@@ -261,8 +252,6 @@ class InputRulesTest {
         assertEquals(ListKind.BULLET, flow.paragraphs[1].list)
     }
 
-    // --- backspace ---
-
     @Test
     fun backspaceAtTheStartStripsOneBlockPropertyAtATime() {
         val flow = TextFlow().apply {
@@ -307,8 +296,6 @@ class InputRulesTest {
         assertNull(flow.paragraphs[0].codeLang)
     }
 
-    // --- undo and parity ---
-
     @Test
     fun undoingAConversionLeavesTheMarkersAsTypedText() {
         val flow = TextFlow()
@@ -344,8 +331,6 @@ class InputRulesTest {
         }
     }
 
-    // --- heading continuation (the model side of leaving a heading) ---
-
     @Test
     fun enterAtTheEndOfAHeadingStartsABodyParagraph() {
         val flow = TextFlow()
@@ -364,8 +349,6 @@ class InputRulesTest {
         assertEquals(1, flow.paragraphs[1].headingLevel)
     }
 
-    // --- the Markdown shortcuts toggle ---
-
     @Test
     fun markdownOffLeavesAFenceAsPlainText() {
         val flow = TextFlow().apply { paragraphs.add(para("```kotlin")) }
@@ -374,8 +357,6 @@ class InputRulesTest {
 
     @Test
     fun markdownOffStillLetsEnterLeaveAList() {
-        // Leaving a list is list editing, not syntax: a list made from the format
-        // bar would be a trap without it.
         val flow = TextFlow().apply { paragraphs.add(para("").apply { list = ListKind.BULLET }) }
         val rule = InputRules.forEnter(flow, FlowPos(0, 0), markdown = false)
         assertNotNull(rule)
@@ -388,8 +369,6 @@ class InputRulesTest {
         val flow = TextFlow().apply { paragraphs.add(para("a").apply { list = ListKind.BULLET }) }
         assertNotNull(InputRules.forBackspace(flow, FlowPos(0, 0)))
     }
-
-    // --- inline math ---
 
     @Test
     fun dollarsSetTheirContentsAsAFormulaAndLeaveNoMarkers() {
@@ -408,7 +387,6 @@ class InputRulesTest {
 
     @Test
     fun moneyIsNotAFormula() {
-        // The closing marker would sit after a space, which is never a close.
         val p = typed("it cost \$5 and \$10")
         assertEquals("it cost \$5 and \$10", p.plainText())
         assertTrue(p.runs.none { it.style.math })
@@ -436,8 +414,6 @@ class InputRulesTest {
     fun typingBackAtAFormulasClosingEdgeLandsBesideIt() {
         val flow = TextFlow()
         val end = type(flow, "\$x^2\$")
-        // The closing edge is outside: it is where the caret is left every time a
-        // formula is typed, so text going in there is text meant to follow it.
         FlowEditor(flow).replaceRange(FlowRange.caret(end), "y")
         val p = flow.paragraphs[0]
         assertEquals("x^2", p.runs.first().text)
@@ -465,7 +441,6 @@ class InputRulesTest {
         assertFalse(p.runs.last().style.math)
     }
 
-
     @Test
     fun doubledDollarsSetADisplayEquationWithoutStampingAlignment() {
         val flow = TextFlow()
@@ -475,8 +450,6 @@ class InputRulesTest {
         assertEquals("\\sum_{i=1}^n i", run.text)
         assertTrue(run.style.math)
         assertTrue(run.style.mathDisplay)
-        // Drawn centred by the layout, without an alignment left on the
-        // paragraph for the user to turn off again.
         assertEquals(ParaAlign.LEFT, p.align)
     }
 
@@ -519,7 +492,6 @@ class InputRulesTest {
 
     @Test
     fun paddingHasToMatchOnBothSides() {
-        // Money pads only where it closes, which is the whole difference.
         assertEquals("it cost \$5 and \$10", typed("it cost \$5 and \$10").plainText())
         assertEquals("\$x^2 \$", typed("\$x^2 \$").plainText())
         assertEquals("\$ x^2\$", typed("\$ x^2\$").plainText())
@@ -532,14 +504,10 @@ class InputRulesTest {
 
     @Test
     fun aPaddedFormulaNeverStartsItsRunWithASpace() {
-        // The breaker reads a leading space as somewhere to wrap, and a formula
-        // carries its whole width on its first character.
         val run = typed("\$   x^2   \$").runs.single()
         assertEquals("x^2", run.text)
         assertFalse(run.text.first().isWhitespace())
     }
-
-    // --- rules ---
 
     @Test
     fun threeDashesAndEnterMakeARuleAndGoOnBelowIt() {
@@ -641,8 +609,6 @@ class InputRulesTest {
         assertTrue(typed("x == y ==").runs.all { it.style.highlight == null })
     }
 
-    // --- links ---
-
     @Test
     fun bracketsAndAnAddressMakeALink() {
         val p = typed("see [docs](https://x.org) now")
@@ -672,8 +638,6 @@ class InputRulesTest {
         assertEquals(listOf("y" to null, "azb" to "https://x.org", "c" to null), flow.paragraphs[0].runs.map { it.text to it.style.link })
     }
 
-    // --- quotes and callouts ---
-
     @Test
     fun enterCarriesTheQuoteOnAndAnEmptyLineStepsOut() {
         val flow = TextFlow()
@@ -681,7 +645,6 @@ class InputRulesTest {
         val q = flow.paragraphs[0].quote
         assertNotNull(q)
         assertTrue(flow.paragraphs[1].quote === q)
-        // Like leaving a list, the empty line itself steps out and takes what is typed next.
         assertEquals(3, flow.paragraphs.size)
         assertEquals("c", flow.paragraphs[2].plainText())
         assertEquals(null, flow.paragraphs[2].quote)
@@ -740,8 +703,6 @@ class InputRulesTest {
         assertEquals("10:30:00", typed("10:30:00").plainText())
         assertEquals(":nope:", typed(":nope:").plainText())
     }
-
-    // --- what a text box holds ---
 
     private fun ruleFor(text: String): InputRules.Rule? {
         val flow = TextFlow()

@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import com.xnotes.core.geometry.Rect
 import com.xnotes.core.model.CanvasItem
 
-/** Transparent, bounded-size layer contents only: no paper, PDF or other layers. */
 object LayerThumbnailRenderer {
     fun render(items: List<CanvasItem>, frame: Rect, side: Int = 128, active: () -> Boolean = { true }): Bitmap? {
         require(side in 1..256)

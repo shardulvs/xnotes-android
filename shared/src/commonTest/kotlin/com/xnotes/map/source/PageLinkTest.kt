@@ -87,7 +87,6 @@ class PageLinkTest {
         assertEquals("ab", parse("xnotes://link?v=1&kind=canvas&doc=$doc&label=%20a%07b%0A%20")!!.label)
         val long = "字".repeat(PageLink.MAX_LABEL + 50)
         assertEquals(PageLink.MAX_LABEL, parse(PageLink.encode(ref(label = long)))!!.label.length)
-        // An emoji is two chars but one code point and is never split.
         val emoji = "😀".repeat(PageLink.MAX_LABEL + 10)
         val cut = parse(PageLink.encode(ref(label = emoji)))!!.label
         assertEquals(PageLink.MAX_LABEL, cut.length - cut.zipWithNext().count { (first, second) -> first.isHighSurrogate() && second.isLowSurrogate() })

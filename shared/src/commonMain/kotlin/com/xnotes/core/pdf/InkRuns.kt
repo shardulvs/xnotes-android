@@ -2,17 +2,8 @@ package com.xnotes.core.pdf
 
 import kotlin.math.roundToLong
 
-/**
- * A stroke's ribbon as PDF strokes. On screen the ribbon is a brush disc swept down the centreline,
- * and a PDF stroke with round caps and joins is exactly that sweep at one width. So each segment is
- * stroked at the mean of its two discs, and neighbours whose widths print alike share one path.
- * Every sample is kept: this changes how the ink is written, never where it goes.
- *
- * Drawn the old way, a disc and a quad per sample, the same ink took about seven times the bytes.
- */
 object InkRuns {
 
-    /** Decimals of every number written: a ten-thousandth of a point. */
     const val DECIMALS = 4
 
     private const val UNIT = 10_000.0
@@ -20,11 +11,6 @@ object InkRuns {
     // Cubic Bezier quarter-circle handle length.
     private const val K = 0.5522847498307936
 
-    /**
-     * Append the operators that paint the [count] points from [from] of [centers] (interleaved x, y)
-     * at [radii]. A point lands at (ox + x·sx, oy + y·sy) and a width is scaled by [scale]; [rgb] is
-     * the colour, 0..1 a channel. Returns false, having written nothing, when no point has width.
-     */
     fun append(
         sb: StringBuilder,
         centers: FloatArray,
@@ -60,7 +46,6 @@ object InkRuns {
         return w.wrote
     }
 
-    /** Segment [i]'s width, the sum of its two radii, in ten-thousandths of a point as printed. */
     private fun width(radii: FloatArray, i: Int, scale: Double): Long =
         ((radii[i] + radii[i + 1]).toDouble() * scale * UNIT).roundToLong()
 
@@ -83,7 +68,6 @@ object InkRuns {
         fun x(i: Int) = ox + centers[2 * i] * sx
         fun y(i: Int) = oy + centers[2 * i + 1] * sy
 
-        /** Points [a]..[b] as one path [width] wide; a dot when they all print at one place. */
         fun run(a: Int, b: Int, width: Double) {
             val x0 = (x(a) * UNIT).roundToLong()
             val y0 = (y(a) * UNIT).roundToLong()
@@ -115,7 +99,6 @@ object InkRuns {
             sb.append("S\n")
         }
 
-        /** A filled disc of radius [r] (points) at point [i]. */
         fun dot(i: Int, r: Double) {
             if ((r * UNIT).roundToLong() == 0L) return
             if (!filling) {

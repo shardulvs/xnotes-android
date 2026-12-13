@@ -9,11 +9,6 @@ import com.xnotes.core.model.Rgba
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
-/**
- * Everything the GL thread needs for one frame, snapshotted on the main thread. The model and the
- * viewport belong to the main thread; copying the handful of numbers a frame reads is cheaper than
- * locking, and it guarantees a frame never sees half of a gesture's update.
- */
 data class FrameState(
     val zoom: Double,
     val scrollX: Double,
@@ -22,17 +17,13 @@ data class FrameState(
     val heightPx: Int,
     val background: CanvasBackground,
     val paper: Rgba,
-    /** Eraser cursor centre in device pixels, or null when the eraser is not down. */
     val cursorX: Double = 0.0,
     val cursorY: Double = 0.0,
     val cursorRadius: Double = 0.0,
     val cursorVisible: Boolean = false,
-    /** Whether to draw the minimap, and what it should map. */
     val minimapVisible: Boolean = false,
     val contentBounds: com.xnotes.core.geometry.Rect? = null,
-    /** Accent for the minimap's markers, from the app palette. */
     val accent: Rgba = Rgba(0, 230, 118, 255),
-    /** What a floating toolbar covers of the right and bottom edges, which the minimap keeps clear of. */
     val insetRight: Double = 0.0,
     val insetBottom: Double = 0.0,
     val lightBlackInk: Boolean = false,
@@ -42,33 +33,14 @@ data class FrameState(
     }
 }
 
-/**
- * Content drawn over the background. Implemented by the geometry store from stage 4 on; kept
- * separate so the renderer owns nothing but the context lifecycle and the background.
- */
 interface GlScene {
-    /**
-     * A fresh EGL context exists and every previous GL object is gone. Rebuild all GPU state from
-     * the model. Runs on the GL thread.
-     */
     fun onContextCreated(contextGen: Int)
 
-    /** Draw the scene for [frame]. Runs on the GL thread with the framebuffer already cleared. */
     fun drawContent(frame: FrameState)
 
-    /** Fill in what the scene just drew, for the debug HUD. Runs on the GL thread. */
     fun describe(into: GlStats): GlStats = into
 }
 
-/**
- * Owns the EGL context's lifetime and draws one frame: paper, ruling, then the scene.
- *
- * Backgrounding the app or destroying the surface kills every buffer, texture and program handle
- * at once, a failure class the paged canvas simply does not have. So nothing here is built lazily
- * and cached across a context: [onSurfaceCreated] bumps [contextGen], throws away every handle it
- * was holding, and rebuilds. Anything GPU-resident records the generation it was born under, and
- * a stale generation means rebuild rather than bind a dangling name.
- */
 class GlRenderer(
     initialContextGen: Int = 0,
     private val diagnostics: RenderDiagnostics? = null,
@@ -77,40 +49,26 @@ class GlRenderer(
     private var diagnosticContext: RenderDiagnostics.ContextToken? = null
     private var diagnosticTarget: RenderDiagnostics.TargetToken? = null
 
-    /** Snapshot the next frame will draw; replaced wholesale by the main thread. */
     @Volatile
     var frame: FrameState = FrameState.EMPTY
 
     @Volatile
     var scene: GlScene? = null
 
-    /**
-     * Run once at the end of the next frame, on the GL thread.
-     *
-     * This is how the front buffer hands a finished stroke back without a blink: the pad keeps its
-     * pixels until the canvas has drawn the committed item, and only then wipes them.
-     *
-     * A queue rather than a slot, because more than one thing can be waiting on the same frame and
-     * a slot silently drops all but the last: a stroke waiting to know it is on the glass and the
-     * pad waiting to come down are two of them, and losing either is the blink itself.
-     */
     private val afterFrame = java.util.concurrent.ConcurrentLinkedQueue<() -> Unit>()
 
     fun runAfterFrame(action: () -> Unit) {
         afterFrame.add(action)
     }
 
-    /** Bumped on every new EGL context; a replacement View seeds this from the retired renderer. */
     @Volatile
     var contextGen: Int = initialContextGen
         private set
 
-    /** Set when a shader would not build, so the host can show a message rather than a black view. */
     @Volatile
     var failure: String? = null
         private set
 
-    /** What the self check made of this context, for the debug readout. */
     @Volatile
     var selfCheck: String = ""
         private set
@@ -118,20 +76,15 @@ class GlRenderer(
     private var background: BackgroundShader? = null
     private var cursor: CursorShader? = null
 
-    /** What the last frame did, swapped wholesale so the main thread never sees it half written. */
     @Volatile
     var stats: GlStats = GlStats()
         private set
 
-    /** Reads the multisample count the config chooser obtained, which it only knows once a
-     *  surface exists, so it is asked for rather than handed over at construction. */
     var msaaSamples: () -> Int = { 0 }
 
-    /** Publish requests seen so far, written by the view and differenced per frame. */
     @Volatile
     var publishRequests: Int = 0
 
-    /** The panel's refresh rate, so the HUD can say whether a frame count is at the cap. */
     @Volatile
     var displayHz: Double = 60.0
 
@@ -140,7 +93,6 @@ class GlRenderer(
     // drawing at all, which says nothing about whether frames were dropped.
     private val frameStamps = LongArray(WINDOW_FRAMES)
 
-    /** Device pixels the content moved between each frame and the one before it. */
     private val frameSteps = DoubleArray(WINDOW_FRAMES)
     private var lastScrollX = 0.0
     private var lastScrollY = 0.0
@@ -153,7 +105,6 @@ class GlRenderer(
     private var rendererName = ""
     private var glVersionName = ""
 
-    /** Invoked on the GL thread right after a context is (re)built, for host-side bookkeeping. */
     var onContextReady: ((Int) -> Unit)? = null
 
     override fun onSurfaceCreated(unused: GL10?, config: EGLConfig?) {
@@ -235,15 +186,6 @@ class GlRenderer(
         for (action in after) action()
     }
 
-    /**
-     * Record one drawn frame and republish the stats.
-     *
-     * The rate is a count of frames over the last second, not a smoothed interval, because a
-     * smoothed interval is bounded by the display and so reads at the refresh rate the moment
-     * anything is drawing at all. What actually matters is whether frames were missed, so the
-     * longest gap and the count of late frames are reported alongside it, and the work inside the
-     * frame is timed separately from the wait for the display.
-     */
     private fun sampleFrame(startedNs: Long, f: FrameState) {
         val now = System.nanoTime()
         frameMs = (now - startedNs) / 1_000_000.0
@@ -319,7 +261,6 @@ class GlRenderer(
         stats = scene?.describe(base) ?: base
     }
 
-    /** A ring that reads against the paper it sits on, dark on light and light on dark. */
     private fun cursorColor(paper: Rgba): Rgba {
         val luminance = (paper.r * 0.299 + paper.g * 0.587 + paper.b * 0.114) / 255.0
         return if (luminance > 0.5) Rgba(0, 0, 0, 150) else Rgba(255, 255, 255, 170)
@@ -328,10 +269,8 @@ class GlRenderer(
     companion object {
         private const val TAG = "xnotes.gl"
 
-        /** The window the rate is counted over. */
         private const val WINDOW_NS = 1_000_000_000L
 
-        /** Frame timestamps kept, comfortably more than a second at any refresh rate. */
         private const val WINDOW_FRAMES = 256
     }
 }

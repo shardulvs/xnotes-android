@@ -22,15 +22,10 @@ import platform.PDFKit.PDFAnnotation
 import platform.PDFKit.PDFDocument
 import platform.PDFKit.kPDFDisplayBoxCropBox
 
-/** Exports a privately opened, stable session. The caller keeps it open until this call returns. */
 object PdfExport {
     private val white = Rgba(255, 255, 255)
     private val black = Rgba(0, 0, 0)
 
-    /**
-     * Reports completed pages for a note and completed items for a canvas, starting at zero.
-     * Returns false on cancellation. A rendering or file error propagates with the old destination intact.
-     */
     fun export(
         session: LiteSession,
         out: Path,
@@ -142,7 +137,6 @@ object PdfExport {
         if (item is Stroke) item.releaseGeometry()
     }
 
-    /** A PDF page uses points and a bottom-left origin. Present the renderer with document coordinates. */
     private inline fun OwnedContext.page(cover: Rect, scale: Double, paint: (Renderer) -> Unit) {
         require(cover.isFinite() && cover.w > 0 && cover.h > 0 && scale.isFinite() && scale > 0)
         val width = (cover.w * scale).coerceAtLeast(1.0)

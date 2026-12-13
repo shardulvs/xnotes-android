@@ -55,7 +55,6 @@ class MonochromePaletteTest {
             assertNotEquals(p.text, p.border)
             assertNotEquals(p.paper, p.bg)
             assertNotEquals(p.surface, p.surfaceHi)
-            // Secondary text stays readable; hairlines stay quieter than text yet visible.
             assertTrue(contrast(p.textDim, p.paper) >= 4.5)
             assertTrue(contrast(p.materialColors.outline, p.paper) >= 3.0)
             assertTrue(contrast(p.border, p.paper) < contrast(p.textDim, p.paper))

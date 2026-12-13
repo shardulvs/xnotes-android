@@ -77,7 +77,6 @@ val MarkupMode.labelRes: Int
         MarkupMode.SQUIGGLY -> R.string.markup_squiggly
     }
 
-
 @get:StringRes
 val ToolbarItem.labelRes: Int
     get() = when (this) {
@@ -169,7 +168,6 @@ val GroupBy.labelRes: Int
         GroupBy.COLOUR -> R.string.colour
     }
 
-/** The group-by chip's label: "Grouped by date", or "No grouping". */
 @get:StringRes
 val GroupBy.chipRes: Int
     get() = when (this) {
@@ -187,7 +185,6 @@ val FolderPlacement.labelRes: Int
         FolderPlacement.HIDDEN -> R.string.folders_hidden
     }
 
-/** [ExplorerWords] read from string resources. */
 internal class ResourceWords(private val res: Resources) : ExplorerWords {
     private val months = res.getStringArray(R.array.months)
     private val shortMonths = res.getStringArray(R.array.months_short)

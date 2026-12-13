@@ -8,7 +8,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-/** One UI host's finite publication and bootstrap work. The retained owner stores only routing facts. */
 @MainThread
 internal class ColdPresentationCoordinator(
     private val editor:Editor,
@@ -25,7 +24,6 @@ internal class ColdPresentationCoordinator(
     fun bindFrame(provider:()->Frame) {frameProvider=provider}
     private fun hostCurrent()=active && bootstrap.current(host)
 
-    /** Every accepted front-door intent retires a cold preparation before the new IO starts. */
     fun retireIntent() {
         if(!active) return
         bootstrap.retire();host=bootstrap.bind()

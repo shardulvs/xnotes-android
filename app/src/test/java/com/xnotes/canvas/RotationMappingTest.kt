@@ -9,7 +9,6 @@ import com.xnotes.ui.theme.Palette
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Guards the display<->page rotation mapping the whole rotated view is built on. */
 class RotationMappingTest {
 
     private fun state(rotation: Int, pages: Int = 3): CanvasState =
@@ -39,7 +38,6 @@ class RotationMappingTest {
         val page = st.document.pages[0]
         val w = page.width
         val h = page.height
-        // 90 cw: the page's top-left corner shows at the display's top-right.
         assertPt(Pt(0.0, 0.0), st.displayToPage(page, Pt(h, 0.0)))
         assertPt(Pt(w, 0.0), st.displayToPage(page, Pt(h, w)))
         assertPt(Pt(0.0, h), st.displayToPage(page, Pt(0.0, 0.0)))
@@ -48,7 +46,6 @@ class RotationMappingTest {
         assertPt(Pt(0.0, 0.0), st180.displayToPage(page, Pt(w, h)))
 
         val st270 = state(270)
-        // 270 cw: the page's top-left corner shows at the display's bottom-left.
         assertPt(Pt(0.0, 0.0), st270.displayToPage(page, Pt(0.0, w)))
         assertPt(Pt(w, 0.0), st270.displayToPage(page, Pt(0.0, 0.0)))
     }
@@ -100,11 +97,9 @@ class RotationMappingTest {
     @Test fun affineConjugationCommutesWithTheDisplayMap() {
         for (deg in listOf(0, 90, 180, 270)) {
             val st = state(deg)
-            // A content-space rotation about an arbitrary centre (the transform gesture bakes these).
             val world = Affine.rotateAbout(Pt(400.0, 900.0), 0.7).compose(Affine.scaleAbout(Pt(100.0, 100.0), 1.3, 1.3))
             val pageAffine = st.affineToPageSpace(1, world)
-            val p = Pt(120.0, 340.0) // page space
-            // Applying in page space then mapping out equals mapping out then applying in content space.
+            val p = Pt(120.0, 340.0)
             assertPt(world.apply(st.fromPageSpace(1, p)), st.fromPageSpace(1, pageAffine.apply(p)))
         }
     }

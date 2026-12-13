@@ -17,13 +17,6 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/**
- * Lays a [Template] out for one page: walks the node tree against the page's size and parameter
- * values and returns every shape it draws, clipped and grouped into colour layers, in page mm.
- * Pure arithmetic apart from the optional [outliner], which turns `text` into glyph outlines (text
- * is dropped without one), so it runs on the plain JVM and off the main thread. Stateless between
- * calls; safe to share across threads.
- */
 class TemplateEval(private val outliner: GlyphOutliner? = null) {
 
     fun evaluate(t: Template, page: TemplatePage, maxPrims: Int = MAX_PRIMS): TemplateOutput {
@@ -48,7 +41,6 @@ class TemplateEval(private val outliner: GlyphOutliner? = null) {
 
     private object Full : TemplateFailure(null)
 
-    /** Style with every inherited value resolved (SPEC §6); colours are before [opacity]. */
     private class Style(
         val stroke: Rgba?,
         val strokeWidth: Double,
@@ -76,7 +68,6 @@ class TemplateEval(private val outliner: GlyphOutliner? = null) {
     private inner class Run(val page: TemplatePage, val maxPrims: Int) : ExprEnv {
         val vars = HashMap<String, Double>()
         val colorParams = HashMap<String, Rgba>()
-        /** In compositing order: a colour's layer where its first shape is, an image's where it is. */
         val layers = ArrayList<TemplateLayer>()
         private val byColor = HashMap<Rgba, ArrayList<TPrim>>()
         private var count = 0
@@ -251,7 +242,6 @@ class TemplateEval(private val outliner: GlyphOutliner? = null) {
             }
         }
 
-        /** `axis: "none"`: the children [count] times in the unmoved box, only `i` changing. */
         private fun repeatInPlace(n: TNode.Repeat, box: Rect, clip: Rect, st: Style) {
             val count = floor(ev(n.countX ?: throw TemplateEvalException("repeat needs a count"), box, Axis.PLAIN))
             if (count < 1 || count > MAX_COUNT) return
@@ -279,7 +269,6 @@ class TemplateEval(private val outliner: GlyphOutliner? = null) {
             for ((k, v) in saved) if (v == null) vars.remove(k) else vars[k] = v
         }
 
-        /** The cells along one axis of box span [start, start + s) (SPEC §5.2). */
         private fun layout(
             start: Double,
             s: Double,
@@ -340,8 +329,6 @@ class TemplateEval(private val outliner: GlyphOutliner? = null) {
         }
 
         private fun Cells.withSize(size: Double) = Cells(index, pos, size)
-
-        // --- shapes ---
 
         private fun strokeOf(st: Style): Rgba? = if (st.strokeWidth > 0.0) st.stroke else null
 
@@ -565,7 +552,6 @@ class TemplateEval(private val outliner: GlyphOutliner? = null) {
             TFont.MONO -> "monospace"
         }
 
-        /** A text value as SPEC §5.3 prints it. */
         fun formatValue(v: Double, pad: Int?): String {
             val r = if (v < 0) -floor(-v + 0.5) else floor(v + 0.5)
             if (pad != null) {
@@ -577,11 +563,6 @@ class TemplateEval(private val outliner: GlyphOutliner? = null) {
             return decimalThousandths(v)
         }
 
-        /**
-         * Rings joined into one run for a single nonzero fill: each ring is followed by a step back
-         * to the first ring's start. The connecting steps are walked once each way, so they cancel
-         * in the winding count and every ring keeps its own sense, holes included.
-         */
         internal fun joinRings(rings: List<DoubleArray>): DoubleArray {
             val live = rings.filter { it.size >= 6 }
             if (live.isEmpty()) return DoubleArray(0)
@@ -597,7 +578,6 @@ class TemplateEval(private val outliner: GlyphOutliner? = null) {
             return out.toArray()
         }
 
-        /** A rounded rectangle's outline, corners flattened to within [FLATTEN_MM]. */
         private fun roundedRing(x: Double, y: Double, w: Double, h: Double, r: Double): DoubleArray {
             val steps = max(2, ceil(kotlin.math.PI / 2 / (2 * kotlin.math.acos((1 - FLATTEN_MM / r).coerceIn(-1.0, 1.0)))).toInt())
             val out = DoubleArrayBuilder()

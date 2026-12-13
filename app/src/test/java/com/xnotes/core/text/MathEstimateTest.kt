@@ -65,7 +65,6 @@ class MathEstimateTest {
         assertEquals(one.ascent * 10, ten.ascent, 1e-9)
     }
 
-    /** Boxes the renderer measured on a tablet, in ems; the guess has to stay near them. */
     @Test
     fun staysNearWhatTheRendererMeasures() {
         val measured = mapOf(

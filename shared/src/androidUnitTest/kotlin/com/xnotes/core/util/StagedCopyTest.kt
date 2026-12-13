@@ -37,13 +37,11 @@ class StagedCopyTest {
     }
 
     @Test fun aFileSomethingElseWroteIsLeft() {
-        // Another length, and the copy's length with other bytes at either end.
         assertEquals(StagedCopy.LEAVE, state(file(bytes(3, 200_000)), staged, old))
         val head = staged.readBytes().also { it[10] = (it[10] + 1).toByte() }
         assertEquals(StagedCopy.LEAVE, state(file(head), staged, old))
         val end = staged.readBytes().also { it[it.size - 10] = (it[it.size - 10] + 1).toByte() }
         assertEquals(StagedCopy.LEAVE, state(file(end), staged, old))
-        // The old length with other bytes is not the old file.
         assertEquals(StagedCopy.LEAVE, state(file(bytes(4, 150_000)), staged, old))
     }
 

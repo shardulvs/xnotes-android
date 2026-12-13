@@ -9,7 +9,6 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Usage under the composer and the truncation notice read what each API reports. */
 class AiUsageTest {
     private class Fake(val body: String) : HttpURLConnection(URL("https://example.com/v1/chat/completions")) {
         val sent = ByteArrayOutputStream()

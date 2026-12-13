@@ -169,7 +169,6 @@ class ShapeLabelTest {
         assertSame(ShapeKind.GLYPHS, drawn.shape)
         assertEquals(s.rotation, drawn.rotation, 1e-12)
         assertEquals(ink, drawn.fillRgba)
-        // Every corner of the drawn letters lies on the label's own letters, turned the same way.
         val frame = s.labelRect()!!
         val want = s.label!!.outline(frame.w).flatMap { c -> com.xnotes.core.shapes.FreePath.vertices(c) }
             .map { s.toPage(Pt(frame.left + it.x, frame.top + it.y)) }
@@ -200,8 +199,6 @@ class ShapeLabelTest {
         assertTrue(before.sameAs(before.withText("Hello")))
         assertFalse(before.sameAs(after))
     }
-
-    // --- labels on lines ---
 
     private fun labelledLine(text: String = "Hi") = ShapeItem(ShapeKind.LINE, Pt(0.0, 0.0), Pt(200.0, 0.0), ink, 2.0).apply {
         label = ShapeLabel(text, style, measurer)

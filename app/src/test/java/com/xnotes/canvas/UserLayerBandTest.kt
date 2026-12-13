@@ -127,7 +127,6 @@ class UserLayerBandTest {
     }
 
     @Test fun appendDuringAnEmptyBuildReplaysOnlyOntoTheRightLayer() {
-        // Both workers snapshot ink outside this band. Their results have no pixels until the append.
         stroke(top, 30.0, 1800.0)
         stroke(bottom, 80.0, 1800.0)
         val jobs = ArrayDeque<() -> Unit>()

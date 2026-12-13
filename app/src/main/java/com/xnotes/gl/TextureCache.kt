@@ -7,22 +7,8 @@ import com.xnotes.core.model.ImageData
 import com.xnotes.platform.ImageDecoder
 import java.util.IdentityHashMap
 
-/**
- * GL textures for placed images, decoded on demand at the size the current zoom needs.
- *
- * Images keep their encoded bytes on disk and are decoded only when drawn, which is what keeps a
- * canvas full of photographs off the heap. That property has to survive the move to GL, so nothing
- * here holds a full-resolution bitmap: a decode produces a texture at the size the screen can
- * actually show, the bitmap is recycled immediately, and the texture is re-made only when the zoom
- * has moved far enough that the one in hand is visibly coarse.
- *
- * Decoding runs off the render thread, because it reads a file and can take tens of milliseconds.
- * The upload has to happen with the context current, so a finished decode is queued and picked up
- * at the start of the next frame.
- */
 class TextureCache internal constructor(
     private val budgetBytes: Long = DEFAULT_BUDGET_BYTES,
-    /** Each success transfers a newly owned bitmap, never an ImageDecoder SVG cache entry. */
     private val decode: (ImageData, Int) -> Bitmap? = { image, edge ->
         if (ImageDecoder.isVector(image.file.path)) null
         else ImageDecoder.decodeSampledFile(image.file.path, edge, edge)
@@ -33,9 +19,7 @@ class TextureCache internal constructor(
         val texture: Int,
         val width: Int,
         val height: Int,
-        /** Longest edge, in pixels, this texture was decoded for. */
         val decodedFor: Int,
-        /** Adopted anew when the image leaves the scene and comes back in the same document. */
         var source: DecodeMailbox.Source<ImageData, Bitmap>,
         var lastUsedFrame: Long,
     ) {
@@ -49,16 +33,13 @@ class TextureCache internal constructor(
     private var sourceBinding: Any? = null
     private var frame = 0L
 
-    /** Bytes the live textures occupy, for the debug readout. */
     var residentBytes: Long = 0
         private set
 
-    /** Images whose decode has been asked for and not yet arrived. */
     val pendingCount: Int get() = requests.pendingCount
 
     val textureCount: Int get() = entries.size
 
-    /** A new context loses GPU names, but valid CPU decodes can still feed the new context. */
     fun onContextCreated(gen: Int) {
         val changed = contextGen != gen
         contextGen = gen
@@ -67,7 +48,6 @@ class TextureCache internal constructor(
         if (changed) requests.retryFailures()
     }
 
-    /** Consumer-only, after a complete scene update, with a current context for GPU eviction. */
     internal fun retainSources(binding: Any, images: Collection<ImageData>) {
         val sameDocument = binding === sourceBinding
         sourceBinding = binding
@@ -90,7 +70,6 @@ class TextureCache internal constructor(
         }
     }
 
-    /** Take in whatever finished decoding since the last frame. Call with the context current. */
     fun uploadPending() {
         while (true) {
             val next = requests.receive() ?: return
@@ -142,11 +121,6 @@ class TextureCache internal constructor(
         }
     }
 
-    /**
-     * The texture for [image] at a size that suits [wantedLongEdge] device pixels, or 0 when one is
-     * not ready yet. Asks for a decode when there is nothing, or when what is held is coarse enough
-     * that the difference would show.
-     */
     fun textureFor(image: ImageData, wantedLongEdge: Int, decodeOn: (Runnable) -> Unit): Int {
         if (requests.source(image) == null) return 0
         val target = targetSize(wantedLongEdge).coerceAtMost(maxEdge(image))
@@ -162,7 +136,6 @@ class TextureCache internal constructor(
         return 0
     }
 
-    /** Mark the start of a frame and evict whatever the budget no longer covers. */
     fun beginFrame() {
         frame++
         if (residentBytes <= budgetBytes) return
@@ -177,10 +150,8 @@ class TextureCache internal constructor(
         }
     }
 
-    /** Stop CPU delivery without issuing GL commands; ordinary host detachment is not closure. */
     fun close() = requests.close()
 
-    /** Final release: stop delivery and delete GPU names. Call only with their context current. */
     fun release() {
         close()
         for (entry in entries.values) GLES30.glDeleteTextures(1, intArrayOf(entry.texture), 0)
@@ -209,10 +180,6 @@ class TextureCache internal constructor(
         }
     }
 
-    /**
-     * The decode size for a wanted edge, rounded up to a power of two. Rounding is what stops a
-     * slow pinch from re-decoding on every frame: the target only changes at doublings.
-     */
     private fun targetSize(wantedLongEdge: Int): Int {
         var size = MIN_EDGE
         while (size < wantedLongEdge && size < MAX_EDGE) size *= 2
@@ -222,10 +189,8 @@ class TextureCache internal constructor(
     private fun maxEdge(image: ImageData): Int = maxOf(image.width, image.height).coerceAtLeast(1)
 
     companion object {
-        /** Texture memory the cache aims to stay under. */
         const val DEFAULT_BUDGET_BYTES = 96L * 1024 * 1024
 
-        /** Smallest and largest decode edge, in pixels. */
         const val MIN_EDGE = 128
         const val MAX_EDGE = 4096
     }

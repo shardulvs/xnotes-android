@@ -18,7 +18,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.nio.ByteBuffer
 
-/** Exercises the real scene producer and CPU consumer without creating a GL context or drawing. */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35])
 class CanvasSceneBatchTest {
@@ -47,7 +46,6 @@ class CanvasSceneBatchTest {
         assertEquals(1, f.scene.itemCount)
         assertEquals(before, geometry(f.store))
 
-        // The failed producer scope must also release its staging state for the next operation.
         f.scene.batch { f.scene.reset(); f.put(next); f.scene.setOrder(listOf(next)) }
         f.drain()
         assertNull(f.record(old))
@@ -217,7 +215,6 @@ class CanvasSceneBatchTest {
 
         private fun boundsAt(y: Double) = Rect(8.0, y - 4.0, 48.0, 8.0)
 
-        /** Exact loads use repeated real opaque quads, independent of stroke simplification. */
         private fun partsAt(y: Double, vertices: Int): List<MeshPart> {
             require(vertices > 0 && vertices % 4 == 0)
             val builder = MeshBuilder(vertices, vertices / 4 * 6)

@@ -3,20 +3,10 @@ package com.xnotes.ui
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
-/**
- * Orders one cold native presentation restore across its panes: validate the description, prepare every
- * private cache, verify them as a group, claim them all before the first adoption, then connect borrowed
- * views and finally the layout. Each pane still owns its model install, private cache and input checks;
- * this only sequences them through [Host] and never sees an Editor.
- */
 internal class NativeColdRestoreCoordinator(private val host:Host) {
-    /** The few pane operations one restore needs; every adapter binds its own pane. */
     interface Host {
-        /** Allocates the panes [slots] name; called only after the description passed the contract. */
         fun ensurePanes(slots:List<ColdNativeSlot>)
-        /** A proof that the panes are still idle and unchanged since this call, valid before any preparation. */
         fun captureInitialProof():()->Boolean
-        /** Preparing advances each slot's adoption request, so the adoption proof is captured only afterwards. */
         fun captureAdoptionProof():()->Boolean
         suspend fun prepareNote(slot:ColdNativeSlot.Note):Participant?
         suspend fun prepareCanvas(slot:ColdNativeSlot.Canvas):Participant?
@@ -24,12 +14,10 @@ internal class NativeColdRestoreCoordinator(private val host:Host) {
         fun applyLayout(layout:ColdNativeLayout)
     }
 
-    /** One pane's prepared private cache; its own verify and claim check the real owner, model, jobs and input. */
     interface Participant {
         suspend fun verify():Boolean
         fun claim():Boolean
         fun apply()
-        /** Releases temporary resources and keeps an unadopted cache for a later attempt. */
         suspend fun close()
     }
 
@@ -61,7 +49,6 @@ internal class NativeColdRestoreCoordinator(private val host:Host) {
     }
 }
 
-/** A prepared restore that adopts at most once; closing without adoption leaves every cache recoverable. */
 internal class PreparedColdNativePresentation internal constructor(
     private val participants:List<NativeColdRestoreCoordinator.Participant>,
     private val value:LastPresentation.Native,

@@ -10,13 +10,10 @@ import kotlin.math.acos
 import kotlin.math.min
 import kotlin.math.tan
 
-/** The line a connector draws along its route, the gap its label sits in, and places along it. */
 object ConnectorPaths {
 
-    /** Straight lines through [pts]. */
     fun straight(pts: List<Pt>): VectorContour = ShapePath.lines(pts, closed = false)
 
-    /** [pts] with each corner turned on an arc of up to [radius], taking at most half of either side. */
     fun rounded(pts: List<Pt>, radius: Double): VectorContour {
         if (pts.size < 3) return straight(pts)
         val segs = ArrayList<VectorSeg>(2 * pts.size)
@@ -44,10 +41,6 @@ object ConnectorPaths {
         return VectorContour(pts[0], segs, closed = false)
     }
 
-    /**
-     * A smooth curve guided by [pts]: it leaves along the first segment, passes through the middle
-     * of each inner one and arrives along the last, drawn toward every corner on the way.
-     */
     fun curved(pts: List<Pt>): VectorContour {
         if (pts.size < 3) return straight(pts)
         val segs = ArrayList<VectorSeg>(pts.size)
@@ -61,7 +54,6 @@ object ConnectorPaths {
         return VectorContour(pts[0], segs, closed = false)
     }
 
-    /** [c] with every part inside [r] cut away: the gap a label sits in, so the line never runs through it. */
     fun clipOut(c: VectorContour, r: Rect): List<VectorContour> {
         val out = ArrayList<VectorContour>()
         var start: Pt? = null
@@ -95,10 +87,6 @@ object ConnectorPaths {
         return out
     }
 
-    /**
-     * Where a handle for the segment [a]-[b] goes when [at], its usual place, sits under the label in
-     * [gap]: halfway along the longer stretch of the segment left showing, or [at] when none is.
-     */
     fun clearOf(a: Pt, b: Pt, at: Pt, gap: Rect): Pt {
         if (!gap.contains(at)) return at
         val (t0, t1) = lineInside(a, b, gap) ?: return at
@@ -108,7 +96,6 @@ object ConnectorPaths {
         return if (before >= after) lerp(a, b, t0 / 2.0) else lerp(a, b, (t1 + 1.0) / 2.0)
     }
 
-    /** The point [share] of the way along [c], by length. */
     fun pointAt(c: VectorContour, share: Double): Pt {
         val pts = PathFlattener.flatten(c, MEASURE_FLATTEN)
         if (pts.size < 2) return pts.firstOrNull() ?: c.start
@@ -121,7 +108,6 @@ object ConnectorPaths {
         return pts.last()
     }
 
-    /** How far along [c], as a share of its length, lies the point of it nearest [p]. */
     fun shareNear(c: VectorContour, p: Pt): Double {
         val pts = PathFlattener.flatten(c, MEASURE_FLATTEN)
         val total = length(pts)
@@ -144,7 +130,6 @@ object ConnectorPaths {
         return bestAt / total
     }
 
-    /** The parts of [seg] from [from] outside [r], as parameter spans in order. */
     private fun outside(from: Pt, seg: VectorSeg, r: Rect): List<Pair<Double, Double>> {
         val inside = when (seg) {
             is VectorSeg.Line -> listOfNotNull(lineInside(from, seg.end, r))
@@ -160,7 +145,6 @@ object ConnectorPaths {
         return out
     }
 
-    /** The span of the segment [a]-[b] inside [r], clipped Liang-Barsky style; null when it misses. */
     private fun lineInside(a: Pt, b: Pt, r: Rect): Pair<Double, Double>? {
         var t0 = 0.0
         var t1 = 1.0
@@ -187,7 +171,6 @@ object ConnectorPaths {
         return if (t1 - t0 > SPAN_EPS) t0 to t1 else null
     }
 
-    /** The spans of a cubic inside [r]: sampled, then each crossing found by halving. */
     private fun cubicInside(from: Pt, s: VectorSeg.Cubic, r: Rect): List<Pair<Double, Double>> {
         val inside = BooleanArray(CUBIC_SAMPLES + 1) { r.contains(cubicAt(from, s, it.toDouble() / CUBIC_SAMPLES)) }
         val out = ArrayList<Pair<Double, Double>>()
@@ -212,7 +195,6 @@ object ConnectorPaths {
         return out
     }
 
-    /** The piece of a cubic between parameters [ta] and [tb]: where it starts, and the segment. */
     private fun cubicPart(from: Pt, s: VectorSeg.Cubic, ta: Double, tb: Double): Pair<Pt, VectorSeg.Cubic> {
         val left = split(from, s.c1, s.c2, s.end, tb).first
         val local = if (tb > 0.0) ta / tb else 0.0
@@ -220,7 +202,6 @@ object ConnectorPaths {
         return right[0] to VectorSeg.Cubic(right[1], right[2], right[3])
     }
 
-    /** de Casteljau: the cubic's halves either side of [t]. */
     private fun split(p0: Pt, p1: Pt, p2: Pt, p3: Pt, t: Double): Pair<List<Pt>, List<Pt>> {
         val a = lerp(p0, p1, t)
         val b = lerp(p1, p2, t)
@@ -244,10 +225,8 @@ object ConnectorPaths {
         return len
     }
 
-    /** Spans shorter than this, as a share of their segment, are dropped rather than drawn. */
     private const val SPAN_EPS = 1e-6
     private const val CUBIC_SAMPLES = 48
 
-    /** How closely a route is followed when measuring along it, in content px. */
     private const val MEASURE_FLATTEN = 0.25
 }

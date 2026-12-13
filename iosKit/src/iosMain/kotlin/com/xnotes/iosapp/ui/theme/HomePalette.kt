@@ -2,7 +2,6 @@ package com.xnotes.iosapp.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-/** Android's monochrome home palette: a faintly grey backdrop under white (or black) sheets, hairlines and dim text as shares of the foreground. */
 internal class HomePalette private constructor(
     val backdrop: Color,
     val sheet: Color,

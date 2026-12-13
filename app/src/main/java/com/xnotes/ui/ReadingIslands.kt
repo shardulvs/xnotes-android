@@ -99,87 +99,62 @@ import com.xnotes.ui.theme.toComposeColor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
-/*
- * What a read-only note shows in place of its toolbar: islands on the floating bar's pill, over
- * the page. Home, the side panel and search, the title and the gear along the top; the page arrows, the
- * page number and a scrubber along the bottom. A tap on the page shows or hides all but the gear,
- * and moving the page hides them.
- */
-
-/** How far the islands sit in from the canvas edges. */
 internal val ISLAND_MARGIN = 12.dp
 
-/** The air inside an island's ends, and the gap between an island and the panel it opens. */
 private val ISLAND_PAD = 3.dp
 private val PANEL_GAP = 8.dp
 
-/** The widest the bottom island grows. */
 private val BOTTOM_MAX = 560.dp
 
-/** The title drops out once less than this is left between the top corners, and keeps this clear of them. */
 private val TITLE_MIN = 120.dp
 private val TITLE_GAP = 10.dp
 
-/** How far the top and the bottom islands drift toward their edge as they fade. */
 private val TOP_DRIFT = 6.dp
 private val BOTTOM_DRIFT = 8.dp
 
-/** Islands answer a tap at once, coming and going alike. */
 private const val SHOW_MS = 150
 private const val SHOW_DRIFT_MS = 200
 private const val HIDE_MS = 150
 
-/** The glide the islands settle into place with. */
 private val Settle: Easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 
-/** The page number's room, wide enough for "188 of 188". */
 private val NUMBER_W = 92.dp
 
-/** Chapter marks on the scrubber, up to this many; past it they would only speckle the line. */
 private const val MAX_CHAPTERS = 24
 
-/** The scrubber's touch reaches this far past each end of its line, and its line keeps this clear of its neighbours. */
 private val TRACK_INSET = 8.dp
 private val TRACK_GAP = 14.dp
 
-/** The card over the scrubber, and the most room its page takes either way. */
 private val CARD_W = 176.dp
 private val THUMB_W = 92.dp
 private val THUMB_H = 130.dp
 
-/** How long the finger rests on a page before its thumbnail is drawn, so a fast scrub draws none. */
 private const val THUMB_REST_MS = 90L
 
-/** The width side-panel thumbnails render at, so the card and the panel share one cache. */
 private const val THUMB_PX = 300
 
 private const val HOME = "home"
 private const val TITLE = "title"
 private const val GEAR = "gear"
 
-/** One pane's reading islands: up or faded, and what holds them up. */
 internal class ReadingChrome {
     var awake by mutableStateOf(true)
     var panelOpen by mutableStateOf(false)
     var playerOpen by mutableStateOf(false)
 
-    /** The page under the finger while it scrubs, or -1. */
     var scrubPage by mutableIntStateOf(-1)
 
-    /** True while the page number is a field. */
     var typing by mutableStateOf(false)
 
     val held: Boolean get() = panelOpen || playerOpen || scrubPage >= 0 || typing
 }
 
-/** How an island fades: gone at once once the note is written in again, quickly otherwise. */
 private fun fade(reading: Boolean, shown: Boolean, ms: Int, easing: Easing): AnimationSpec<Float> = when {
     !reading -> snap()
     shown -> tween(ms, easing = easing)
     else -> tween(HIDE_MS, easing = EaseIn)
 }
 
-/** The islands over a read-only note's pages; nothing while the note is written in. */
 @Composable
 internal fun BoxScope.ReadingIslands(
     editor: Editor,
@@ -255,16 +230,11 @@ internal fun BoxScope.ReadingIslands(
     }
 }
 
-/** An island as it fades: [alpha], and [drift] of the way to [toward] from its place. */
 private fun Modifier.drifting(alpha: State<Float>, drift: State<Float>, toward: Dp): Modifier = graphicsLayer {
     this.alpha = alpha.value
     translationY = toward.toPx() * drift.value
 }
 
-/**
- * The row along the top: the home island at the start, the gear at the end, and between them the
- * title, centred and given what room is left, or left out when that is too little.
- */
 @Composable
 private fun TopIslands(islands: @Composable () -> Unit) {
     Layout(
@@ -286,7 +256,6 @@ private fun TopIslands(islands: @Composable () -> Unit) {
     }
 }
 
-/** An island: a row of the toolbar's buttons on its floating pill. */
 @Composable
 private fun Island(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     Row(
@@ -296,7 +265,6 @@ private fun Island(modifier: Modifier = Modifier, content: @Composable RowScope.
     )
 }
 
-/** Holds a touch that lands on an island between its buttons, so the page under it stays put. */
 internal fun Modifier.keepsTouches(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope { while (true) awaitPointerEvent() }
 }
@@ -313,7 +281,6 @@ private fun HomeIsland(editor: Editor, chrome: ReadingChrome, onHome: () -> Unit
     }
 }
 
-/** The note's name beside an open book, which says the note is being read. */
 @Composable
 private fun TitleIsland(editor: Editor, modifier: Modifier) {
     val palette = LocalPalette.current
@@ -329,7 +296,6 @@ private fun TitleIsland(editor: Editor, modifier: Modifier) {
     }
 }
 
-/** The gear, which never fades, and beside it in a split the pane's close. */
 @Composable
 private fun GearIsland(
     editor: Editor,
@@ -355,10 +321,6 @@ private fun GearIsland(
     }
 }
 
-/**
- * The page arrows round the page number and the scrubber; [onTrack] hears where the scrubber lies,
- * and [refocus] gives the pane back the keyboard once the page field goes.
- */
 @Composable
 private fun BoxScope.BottomIsland(
     editor: Editor,
@@ -424,7 +386,6 @@ private fun BoxScope.BottomIsland(
     }
 }
 
-/** "88 of 186"; a tap turns it into a field to type a page into. */
 @Composable
 private fun PageNumber(label: String, total: String, onClick: () -> Unit) {
     val palette = LocalPalette.current
@@ -445,7 +406,6 @@ private fun PageNumber(label: String, total: String, onClick: () -> Unit) {
     }
 }
 
-/** The page number as a field, sized to the note's longest page number. */
 @Composable
 private fun PageField(text: String, onText: (String) -> Unit, total: String, allowRoman: Boolean, onGo: () -> Unit, onBlur: () -> Unit) {
     val palette = LocalPalette.current
@@ -483,7 +443,6 @@ private fun PageField(text: String, onText: (String) -> Unit, total: String, all
     }
 }
 
-/** Go, in the next arrow's place while a page is being typed. */
 @Composable
 private fun GoButton(onClick: () -> Unit) {
     val palette = LocalPalette.current
@@ -501,11 +460,6 @@ private fun GoButton(onClick: () -> Unit) {
     }
 }
 
-/**
- * Where the page sits in the note, as a line the finger drags along: read so far up to the thumb,
- * a nick where each chapter starts. A press puts the thumb under the finger; letting go turns to
- * that page.
- */
 @Composable
 private fun PageScrubber(
     index: Int,
@@ -582,14 +536,12 @@ private fun PageScrubber(
     }
 }
 
-/** The heading [page] falls under: the outline entry that starts last at or before it. */
 private fun sectionAt(marks: List<Pair<PdfOutlineEntry, Int>>, page: Int): String? {
     var best: Pair<PdfOutlineEntry, Int>? = null
     for (m in marks) if (m.second <= page && (best == null || m.second >= best.second)) best = m
     return best?.first?.title
 }
 
-/** The card over the scrubber while it is dragged: the page under the finger, its number and its heading. */
 @Composable
 private fun BoxScope.ScrubCard(editor: Editor, scrubPage: Int, marks: List<Pair<PdfOutlineEntry, Int>>, thumbX: (Int) -> Float) {
     val palette = LocalPalette.current
@@ -648,7 +600,6 @@ private fun BoxScope.ScrubCard(editor: Editor, scrubPage: Int, marks: List<Pair<
     }
 }
 
-/** Page [index] as the side panel draws it, held to the card's room; drawn once the finger rests on it. */
 @Composable
 private fun PageThumbnail(editor: Editor, index: Int) {
     val palette = LocalPalette.current

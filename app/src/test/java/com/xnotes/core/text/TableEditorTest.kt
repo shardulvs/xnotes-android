@@ -12,7 +12,6 @@ class TableEditorTest {
 
     private fun para(text: String) = Paragraph(if (text.isEmpty()) mutableListOf() else mutableListOf(Run(text)))
 
-    /** "before", a rows x cols table whose cells read "r,c", "after". */
     private fun flowWithTable(rows: Int = 2, cols: Int = 3): Pair<TextFlow, FlowTable> {
         val table = FlowTable(FlowTable.even(cols), List(rows) { 0.0 })
         val flow = TextFlow()
@@ -38,7 +37,6 @@ class TableEditorTest {
     @Test
     fun indexDerivesCellsFromTheFlatList() {
         val (flow, table) = flowWithTable()
-        // A second paragraph in cell (0,1).
         flow.paragraphs.add(3, para("more").apply { this.table = table })
         val idx = CellIndex(flow.paragraphs)
         val b = idx.tables.single()
@@ -121,7 +119,6 @@ class TableEditorTest {
     @Test
     fun aCellRectangleSelectionClearsOnlyItsCells() {
         val (flow, table) = flowWithTable(rows = 2, cols = 3)
-        // From cell (0,2) to cell (1,1): the rectangle is rows 0..1, cols 1..2.
         val range = FlowRange(FlowPos(3, 1), FlowPos(5, 2))
         val shape = CellIndex(flow.paragraphs).shapeOf(range)
         assertTrue(shape is SelShape.Cells)
@@ -135,7 +132,6 @@ class TableEditorTest {
     @Test
     fun aMixedSelectionTakesWholeRowsAndKeepsTheRest() {
         val (flow, table) = flowWithTable(rows = 3, cols = 2)
-        // From "be|fore" into cell (1,0): rows 0..1 go, row 2 stays.
         val (cmd, caret) = FlowEditor(flow).replaceRange(FlowRange(FlowPos(0, 2), FlowPos(3, 1)), "")
         assertEquals(listOf("be", "2,0", "2,1", "after"), flow.paragraphs.map { it.plainText() })
         assertEquals(FlowPos(0, 2), caret)
@@ -147,7 +143,6 @@ class TableEditorTest {
 
     @Test
     fun aMixedSelectionKeepsTheHeadingLevelOfTheTextItCuts() {
-        // A heading's level sizes its text, so dropping the level would shrink what is left.
         val (head, _) = flowWithTable(rows = 3, cols = 2)
         head.paragraphs.first().headingLevel = 1
         FlowEditor(head).replaceRange(FlowRange(FlowPos(0, 2), FlowPos(3, 1)), "")
@@ -196,7 +191,6 @@ class TableEditorTest {
         val (flow, _) = flowWithTable(rows = 2, cols = 3)
         FlowEditor(flow).setCharStyle(FlowRange(FlowPos(3, 0), FlowPos(5, 1))) { it.copy(bold = true) }
         val bold = flow.paragraphs.map { p -> p.runs.any { it.style.bold } }
-        // Cells (0,1),(0,2),(1,1),(1,2) are bold; (0,0),(1,0) are not.
         assertEquals(listOf(false, false, true, true, false, true, true, false), bold)
     }
 

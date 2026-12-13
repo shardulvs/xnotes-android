@@ -90,7 +90,6 @@ class HomeStateTest {
     }
 
     @Test fun androidPlaceholdersAreFilledInOrder() {
-        // Keys missing from the test bundle come back as themselves, so the key is the pattern.
         assertEquals("a-05", fmt("%1\$s-%2\$02d", "a", 5))
         assertEquals("3 of 7", fmt("%d of %d", 3, 7))
     }

@@ -23,7 +23,6 @@ data class AiPdf(
     val id: String = "", val pageCount: Int = pageImages.size,
 )
 
-/** Immutable private snapshots; no source URI or arbitrary path is exposed to the model. */
 object AiPdfReader {
     const val MAX_BYTES = 200 * 1024 * 1024
     private fun directory(context: Context) = File(context.noBackupFilesDir, "ai-pdfs").apply {

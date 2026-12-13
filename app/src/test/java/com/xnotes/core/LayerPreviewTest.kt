@@ -18,7 +18,7 @@ class LayerPreviewTest {
         assertTrue(preview.itemsFor("missing").isEmpty())
         assertEquals(Rect(0.0, 0.0, 100.0, 200.0), preview.frame)
         hidden.layerId = "moved"
-        assertEquals(listOf(hidden), preview.itemsFor("hidden")) // membership snapshot
+        assertEquals(listOf(hidden), preview.itemsFor("hidden"))
     }
 
     @Test fun canvasUsesOneSharedFrameIncludingNegativeAndHiddenContent() {

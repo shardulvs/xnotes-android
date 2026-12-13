@@ -32,7 +32,6 @@ class SvgReaderTest {
 
     @Test
     fun `a viewBox maps onto the document box`() {
-        // The viewBox is half the document size, so a unit square lands twice as big.
         val scene = read("""<rect x="0" y="0" width="10" height="10"/>""", "width=\"100\" height=\"100\" viewBox=\"0 0 50 50\"")
         val pts = points(scene)
         assertEquals(0.0, pts.minOf { it.x }, 1e-9)
@@ -73,8 +72,6 @@ class SvgReaderTest {
             Pt(r, r), Pt(60.0 - r, r), Pt(60.0 - r, 40.0 - r), Pt(r, 40.0 - r),
         )
         for (p in points(scene)) {
-            // Points on a corner arc sit r from that corner's centre; points on an edge do not
-            // belong to any corner, so only test the ones inside a corner's quadrant.
             val c = centres.firstOrNull {
                 (p.x < r || p.x > 60.0 - r) && (p.y < r || p.y > 40.0 - r) &&
                     (p.x < it.x) == (it.x < 30.0) && (p.y < it.y) == (it.y < 20.0)
@@ -125,7 +122,6 @@ class SvgReaderTest {
     @Test
     fun `a smooth curve reflects the previous control point`() {
         val curved = points(read("""<path d="M0 0 C 0 20 20 20 20 0 S 40 -20 40 0"/>"""))
-        // The reflection puts the second curve's first control point below the axis.
         assertTrue(curved.any { it.y < -1.0 })
     }
 

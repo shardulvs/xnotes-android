@@ -26,11 +26,6 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-/**
- * The in-place save: a bundle's manifest is replaced without the assets ahead of it being read or
- * written. These drive exactly the sequence the editor drives, against a real file on disk, because
- * the failure this code can produce is a note that no longer opens.
- */
 class ZipTailTest {
 
     private val codec = DocumentCodec(FakeImageCodec(), FakeTextMeasurer())
@@ -38,7 +33,6 @@ class ZipTailTest {
     private fun imageFile(bytes: ByteArray): File =
         File.createTempFile("img", null).apply { writeBytes(bytes); deleteOnExit() }
 
-    /** A note carrying one big image, so there is a real asset prefix to preserve. */
     private fun docWith(strokes: Int, image: File): Document {
         val doc = Document.blank(count = 1)
         doc.pages[0].items.add(ImageItem(ImageData(image, 8, 8), Rect(0.0, 0.0, 8.0, 8.0)))
@@ -58,7 +52,6 @@ class ZipTailTest {
         FileOutputStream(to).use { codec.write(doc, it) }
     }
 
-    /** The editor's in-place path, verbatim enough to be worth testing. */
     private fun splice(file: File, doc: Document): Long {
         val assets = codec.imageAssets(doc)
         val keepCount = assets.size + if (doc.pdfFile != null) 1 else 0
@@ -110,9 +103,9 @@ class ZipTailTest {
 
         val back = readBack(file)
         assertEquals(listOf("assets/image-000.png", BundleIdentity.ENTRY, "manifest.json"), entriesOf(file))
-        assertEquals(10, back.pages[0].items.size) // the image plus nine strokes
+        assertEquals(10, back.pages[0].items.size)
         assertArrayEquals(bytes, (back.pages[0].items[0] as ImageItem).image.file.readBytes())
-        assertEquals(11.5, (back.pages[0].items[9] as Stroke).samples[1].x, 1e-9) // stroke i=8
+        assertEquals(11.5, (back.pages[0].items[9] as Stroke).samples[1].x, 1e-9)
     }
 
     @Test fun aShorterManifestLeavesNoTrailingRubbish() {
@@ -124,7 +117,7 @@ class ZipTailTest {
         val length = splice(file, docWith(strokes = 1, image = image))
 
         assertTrue("the file should have shrunk", length < long)
-        assertEquals(length, file.length()) // truncated to exactly what was written
+        assertEquals(length, file.length())
         assertEquals(2, readBack(file).pages[0].items.size)
     }
 
@@ -171,7 +164,6 @@ class ZipTailTest {
 
     @Test fun readRefusesWhatItDidNotWrite() {
         val file = File.createTempFile("odd", ".zip").apply { deleteOnExit() }
-        // A zip carrying a comment: never something this wrote, so never something to patch blind.
         FileOutputStream(file).use { out ->
             ZipOutputStream(out).use { zos ->
                 zos.setComment("hello")
@@ -186,12 +178,9 @@ class ZipTailTest {
         assertNull(FileInputStream(empty).use { ZipTail.read(it.channel) })
     }
 
-    // --- telling one save from another, which is what decides whether autosave forks ---
-
     private fun directoryOf(file: File): ZipTail.Directory =
         FileInputStream(file).use { ZipTail.read(it.channel) }!!
 
-    /** A one-entry zip holding [text], its entry stamped as written at [time]. */
     private fun zipOf(text: String, time: Long): File {
         val file = File.createTempFile("save", ".zip").apply { deleteOnExit() }
         FileOutputStream(file).use { out ->
@@ -209,7 +198,6 @@ class ZipTailTest {
         write(docWith(strokes = 3, image = imageFile(ByteArray(4096) { 7 })), file)
         val known = directoryOf(file)
 
-        // Storage whose modified time settles late looks like this: the stamp moves, the bytes do not.
         assertTrue(file.setLastModified(file.lastModified() - 3_600_000L))
 
         assertTrue(known.sameAs(directoryOf(file)))
@@ -224,7 +212,7 @@ class ZipTailTest {
         splice(file, docWith(strokes = 9, image = image))
         val spliced = directoryOf(file)
         assertFalse(known.sameAs(spliced))
-        assertTrue(spliced.sameAs(directoryOf(file))) // reading it again is still that save
+        assertTrue(spliced.sameAs(directoryOf(file)))
 
         write(docWith(strokes = 4, image = image), file)
         assertFalse(spliced.sameAs(directoryOf(file)))
@@ -235,7 +223,7 @@ class ZipTailTest {
         val one = zipOf("ink a", at)
         val other = zipOf("ink b", at)
 
-        assertEquals(one.length(), other.length()) // nothing but the checksum tells them apart
+        assertEquals(one.length(), other.length())
         assertFalse(directoryOf(one).sameAs(directoryOf(other)))
     }
 

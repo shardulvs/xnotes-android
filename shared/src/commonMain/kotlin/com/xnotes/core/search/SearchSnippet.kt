@@ -1,11 +1,9 @@
 package com.xnotes.core.search
 
-/** A match in a line of its context for the results list: [text], with the match at [matchStart, matchEnd). */
 class SearchSnippet(val text: String, val matchStart: Int, val matchEnd: Int) {
     companion object {
         private const val ELLIPSIS = "…"
 
-        /** About [before] chars ahead of [hit] and [after] past it, cut at spaces where it can be. */
         fun of(hit: SearchHit, before: Int = 28, after: Int = 64): SearchSnippet {
             val t = hit.text.text
             var from = maxOf(0, hit.start - before)

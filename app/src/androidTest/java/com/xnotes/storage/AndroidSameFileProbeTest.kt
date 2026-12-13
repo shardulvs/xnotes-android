@@ -18,8 +18,6 @@ class AndroidSameFileProbeTest {
             val copy = source.copyTo(File(dir, "copy.xcanvas"))
             fun uri(file: File) = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file).toString()
             val probe = AndroidSameFileProbe(context.contentResolver)
-            // App processes may not create hard links on Android 15 (SELinux EACCES), so the
-            // second location is the same inode reached through a different URI scheme.
             val alias = Uri.fromFile(source).toString()
             assertNotEquals(uri(source), alias)
             assertEquals(true, probe.sameFile(uri(source), alias))

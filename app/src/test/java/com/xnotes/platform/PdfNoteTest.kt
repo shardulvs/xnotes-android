@@ -23,10 +23,6 @@ import java.io.IOException
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 
-/**
- * The note going into a PDF through PdfBox and coming back out through the byte layer, which is
- * the round trip every xnotes PDF has to survive to reopen.
- */
 class PdfNoteTest {
 
     private val latin = Charsets.ISO_8859_1
@@ -35,13 +31,11 @@ class PdfNoteTest {
     private fun temp(suffix: String, bytes: ByteArray = ByteArray(0)): File =
         File.createTempFile("xnotes", suffix).apply { writeBytes(bytes); deleteOnExit() }
 
-    /** Bytes that read like the inside of a PDF, as a stored `source.pdf` in the note does. */
     private fun bytes(tag: String, size: Int = 3000): ByteArray {
         val seed = "PK $tag 1 0 obj << /Length 9 >> stream\nendstream endobj xref trailer startxref 9 %%EOF\n".toByteArray(latin)
         return ByteArray(size) { seed[it % seed.size] }
     }
 
-    /** [doc] saved with [note] inside, as an export does it. */
     private fun saved(doc: PDDocument, note: PdfNote): File {
         val out = temp(".pdf")
         note.attachTo(doc)
@@ -56,7 +50,6 @@ class PdfNoteTest {
         return buf.array()
     }
 
-    /** The note as xnotes reads it: straight from the file's bytes. */
     private fun noteIn(pdf: File): ByteArray = RandomAccessFile(pdf, "r").use { raf ->
         val ours = XnotesPdf.inspect(raf.channel) as XnotesPdf.Inspection.Ours
         assertFalse(ours.stale)
@@ -68,13 +61,11 @@ class PdfNoteTest {
         return (names.getDictionaryObject(embeddedFiles) as COSDictionary).getDictionaryObject(COSName.NAMES) as COSArray
     }
 
-    /** The attachments a reader lists, in the order the file names them. */
     private fun attachments(pdf: File): List<String> = PDDocument.load(pdf).use { doc ->
         val leaf = leaf(doc)
         (0 until leaf.size() step 2).map { (leaf.getObject(it) as COSString).string }
     }
 
-    /** The bytes of the attachment [name], read the way any PDF reader gets at them. */
     private fun attachment(pdf: File, name: String): ByteArray = PDDocument.load(pdf).use { doc ->
         val leaf = leaf(doc)
         val at = (0 until leaf.size() step 2).first { (leaf.getObject(it) as COSString).string == name }
@@ -100,7 +91,6 @@ class PdfNoteTest {
     }
 
     @Test fun aSourceIndexedByAStreamIsSavedWithATable() {
-        // What an export's fast path does: load the PDF the note annotates, and save that document.
         val source = temp(".pdf", MiniPdf.endingInAStream(bytes("older")))
         val content = bytes("newer", 5000)
 
@@ -111,9 +101,7 @@ class PdfNoteTest {
 
         assertArrayEquals(content, noteIn(pdf))
         assertFalse(String(pdf.readBytes(), latin).contains("/XRef"))
-        // Nothing of the stream's own dictionary is left behind in the trailer.
         for (key in listOf("/W ", "/Index", "/Filter", "/DecodeParms", "/Length", "/Type")) assertFalse(key, trailerOf(pdf).contains(key))
-        // The source had an attachment of that name already; the note takes its place.
         assertEquals(listOf("note.xnote"), attachments(pdf))
         assertArrayEquals(content, attachment(pdf, "note.xnote"))
     }
@@ -121,7 +109,6 @@ class PdfNoteTest {
     @Test fun attachmentsTheSourceCameWithStay() {
         val pdf = PDDocument().use { doc ->
             doc.addPage(PDPage())
-            // A name tree in two leaves under a root, the shape a larger tree has.
             fun spec(text: String) = COSDictionary().apply {
                 setItem(COSName.TYPE, COSName.getPDFName("Filespec"))
                 val stream = doc.document.createCOSStream()
@@ -164,13 +151,9 @@ class PdfNoteTest {
             assertTrue(ours.stale)
             assertArrayEquals(newer, readAll(XnotesPdf.embedded(raf.channel, ours)!!))
         }
-        // And a reader following the file's own index gets the newer note too.
         assertArrayEquals(newer, attachment(pdf, "n.xnote"))
     }
 
-    // --- a PDF another app has written since ---
-
-    /** What another app's save leaves: every object written out again with a page of its own, our marker's length now wrong. */
     private fun rewrittenByAnotherApp(pdf: File): File {
         val out = temp(".pdf")
         PDDocument.load(pdf).use { doc ->

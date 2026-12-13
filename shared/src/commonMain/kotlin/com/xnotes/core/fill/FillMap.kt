@@ -7,25 +7,19 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-/** Where a point would drop its colour, as [FillMap.probe] finds it. */
 sealed interface Probe {
-    /** Paper that reaches the window's edge, or no paper at all: nothing closed to fill. */
     data object Open : Probe
 
-    /** Lines all round the point and no paper near it. */
     data object Blocked : Probe
 
-    /** A closed area, before it reaches under its lines; [FillMap.finish] shapes it. */
     class Enclosed internal constructor(
         val x0: Int,
         val y0: Int,
         val w: Int,
         val h: Int,
         val cells: ByteArray,
-        /** Cells of paper in the area. */
         val count: Int,
     ) : Probe {
-        /** True when grid cell ([gx], [gy]) is paper of this area. */
         fun holds(gx: Int, gy: Int): Boolean {
             val x = gx - x0
             val y = gy - y0
@@ -34,21 +28,12 @@ sealed interface Probe {
     }
 }
 
-/**
- * What closes areas in one window, cell by cell: the lines, the paper that can reach the window's
- * edge (open, whatever is drawn round it), and where older fills already paint. Built once for a
- * drag over a window, then asked about every point the pointer crosses; one thread owns it.
- *
- * Every cell the window's edge can reach is marked once, when the map is sealed, so a point on open
- * paper answers at once and only an enclosed area is ever flooded.
- */
 class FillMap(val grid: FillGrid) {
     val width = grid.width
     val height = grid.height
     internal val cells = ByteArray(width * height)
     private val raster = CellRaster(width, height)
 
-    /** How far an area may reach under its lines, in cells: past the widest one's half, with slack. */
     var reach = MIN_REACH
         private set
 
@@ -60,7 +45,6 @@ class FillMap(val grid: FillGrid) {
     private var maxY = 0
     private var count = 0
 
-    /** Add a line that closes areas: [mesh] in content space, [halfWidth] its widest half in content px. */
     fun addLine(mesh: MeshData, halfWidth: Double) {
         val p = mesh.positions
         val idx = mesh.indices
@@ -78,12 +62,10 @@ class FillMap(val grid: FillGrid) {
         reach = max(reach, ceil(halfWidth * grid.scale).toInt() + MIN_REACH)
     }
 
-    /** Add where an older fill paints: [rings] in content space, filled by parity. */
     fun addPaint(rings: List<List<Pt>>) {
         raster.rings(rings.map(::toGrid)) { row, from, to -> or(row, from, to, PAINT) }
     }
 
-    /** Finish building: whatever paper touches the window's edge is open. */
     fun seal() {
         for (x in 0 until width) {
             openFrom(x)
@@ -99,7 +81,6 @@ class FillMap(val grid: FillGrid) {
         if (cells[cell].toInt() and (LINE or OUTSIDE) == 0) flood(cell, LINE, OUTSIDE)
     }
 
-    /** The area content point [at] would fill: open paper, a closed area, or nothing but lines near it. */
     fun probe(at: Pt): Probe {
         val gx = grid.gx(at.x)
         val gy = grid.gy(at.y)
@@ -125,15 +106,9 @@ class FillMap(val grid: FillGrid) {
         return Probe.Enclosed(x0, y0, w, h, local, count)
     }
 
-    /** Grid cell of content point [at], for [Probe.Enclosed.holds]. */
     fun cellX(at: Pt): Int = floor(grid.gx(at.x)).toInt()
     fun cellY(at: Pt): Int = floor(grid.gy(at.y)).toInt()
 
-    /**
-     * Shape an enclosed area into the fill it makes. It reaches under its lines to their middles,
-     * except under [keepOut] (content-space meshes of lines the fill will sit above); closed bits
-     * inside it no more than [smallHole] cells across fill too, unless an older fill paints them.
-     */
     fun finish(area: Probe.Enclosed, keepOut: List<MeshData> = emptyList(), smallHole: Int = 0): FillArea {
         val w = area.w
         val h = area.h
@@ -171,7 +146,6 @@ class FillMap(val grid: FillGrid) {
         return FillArea(grid, area.x0, area.y0, w, h, inside, n, edge, rings)
     }
 
-    /** Mark the lines under [keepOut] as ones the area may not reach under. */
     private fun keep(own: ByteArray, area: Probe.Enclosed, keepOut: List<MeshData>) {
         val r = CellRaster(area.w, area.h)
         val sink = CellRaster.Sink { row, from, to ->
@@ -197,10 +171,6 @@ class FillMap(val grid: FillGrid) {
         }
     }
 
-    /**
-     * Split the lines between the area and the paper beyond them, a layer at a time from both
-     * sides, so each line cell goes to whichever side is nearer and the area stops at the middle.
-     */
     private fun grow(own: ByteArray, w: Int, h: Int) {
         var front = IntArray(256)
         var n = 0
@@ -253,7 +223,6 @@ class FillMap(val grid: FillGrid) {
     private var holePaper = 0
     private var holePainted = 0
 
-    /** Let small closed bits inside the area fill too, unless an older fill already paints them. */
     private fun fillHoles(own: ByteArray, src: ByteArray, w: Int, h: Int, small: Int) {
         val seen = ByteArray(w * h)
         // What the window's edge reaches is outside the area, never a hole in it.
@@ -273,7 +242,6 @@ class FillMap(val grid: FillGrid) {
         }
     }
 
-    /** Visit the run of cells outside the area joined to [start], noting its cells, extent and paper. */
     private fun spread(start: Int, own: ByteArray, src: ByteArray, seen: ByteArray, w: Int, h: Int) {
         var sp = 0
         var x0 = w
@@ -316,7 +284,6 @@ class FillMap(val grid: FillGrid) {
         holeH = y1 - y0 + 1
     }
 
-    /** The nearest cell to ([gx], [gy]) that is not a line, within [NEAR] cells; null when there is none. */
     private fun paperNear(gx: Double, gy: Double): Int? {
         val cx = floor(gx).toInt().coerceIn(0, width - 1)
         val cy = floor(gy).toInt().coerceIn(0, height - 1)
@@ -338,7 +305,6 @@ class FillMap(val grid: FillGrid) {
         return if (best >= 0 && bestD <= (NEAR + 0.5) * (NEAR + 0.5)) best else null
     }
 
-    /** Scanline flood from [seed] through cells with none of [stop], setting [set]; leaves the bounds and count. */
     private fun flood(seed: Int, stop: Int, set: Int) {
         val block = stop or set
         minX = width
@@ -368,7 +334,6 @@ class FillMap(val grid: FillGrid) {
         }
     }
 
-    /** Push one seed per run of open cells in row [y] between [l] and [r]. */
     private fun seedRow(y: Int, l: Int, r: Int, block: Int) {
         val row = y * width
         var x = l
@@ -416,13 +381,10 @@ class FillMap(val grid: FillGrid) {
 
         private fun isIn(o: Byte) = o == IN || o == GROWN
 
-        /** Cells an area reaches past any line's half width, for the rasterizer's own spread. */
         private const val MIN_REACH = 2
 
-        /** How far a point on a line looks for paper beside it, in cells. */
         private const val NEAR = 3
 
-        /** How far a traced edge may stray to lose its stair steps, in cells. */
         private const val SIMPLIFY_CELLS = 0.9
     }
 }

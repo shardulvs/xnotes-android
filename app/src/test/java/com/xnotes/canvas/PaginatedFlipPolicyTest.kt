@@ -41,7 +41,7 @@ class PaginatedFlipPolicyTest {
     }
 
     @Test fun fastOutwardFlickRequiresMeaningfulEdgeTravel() {
-        val normal = PaginatedFlipPolicy.threshold(1600, 2.0) // 150 px
+        val normal = PaginatedFlipPolicy.threshold(1600, 2.0)
         assertFalse(PaginatedFlipPolicy.shouldFlip(0.0, 1600, 2.0, -4000.0))
         assertFalse(PaginatedFlipPolicy.shouldFlip(normal * 0.5, 1600, 2.0, -4000.0))
         assertTrue(PaginatedFlipPolicy.shouldFlip(normal * 0.56, 1600, 2.0, -1800.0))
@@ -57,7 +57,6 @@ class PaginatedFlipPolicyTest {
     }
 
     @Test fun aHeldPullPastTheThresholdStillTurnsThePage() {
-        // A stopped finger reaches the policy with zero velocity, however long it was held.
         assertTrue(PaginatedFlipPolicy.shouldCommitOnRelease(850.0, 1600, 2.0, 0.0, 0.0))
         assertTrue(PaginatedFlipPolicy.shouldCommitOnRelease(-150.0, 1600, 2.0, 0.0, 0.0))
         assertFalse(PaginatedFlipPolicy.shouldCommitOnRelease(149.0, 1600, 2.0, 0.0, 0.0))
@@ -74,7 +73,7 @@ class PaginatedFlipPolicyTest {
     }
 
     @Test fun onlyAClearFlickBackCancelsAPull() {
-        assertTrue(PaginatedFlipPolicy.shouldCommitOnRelease(260.0, 1600, 2.0, 120.0, 0.0)) // a lift-off twitch
+        assertTrue(PaginatedFlipPolicy.shouldCommitOnRelease(260.0, 1600, 2.0, 120.0, 0.0))
         assertFalse(PaginatedFlipPolicy.shouldCommitOnRelease(260.0, 1600, 2.0, 650.0, 0.0))
         assertFalse(PaginatedFlipPolicy.shouldCommitOnRelease(35.0, 1600, 2.0, 0.0, 0.0))
     }
@@ -87,16 +86,16 @@ class PaginatedFlipPolicyTest {
 
     @Test fun retractingUndoesAStretchAtTheRateItWasBuilt() {
         val gain = 0.48
-        val pull = -200.0 * gain // dragged 200 px past the first page's empty side
+        val pull = -200.0 * gain
         val (back, rest) = PaginatedFlipPolicy.retract(pull, 200.0, gain)
         assertEquals(0.0, back, 1e-9)
-        assertEquals(0.0, rest, 1e-9) // nothing left to scroll the page or pull the next one in
+        assertEquals(0.0, rest, 1e-9)
         val (half, none) = PaginatedFlipPolicy.retract(pull, 100.0, gain)
         assertEquals(pull / 2, half, 1e-9)
         assertEquals(0.0, none, 1e-9)
         val (zero, beyond) = PaginatedFlipPolicy.retract(pull, 300.0, gain)
         assertEquals(0.0, zero, 1e-9)
-        assertEquals(100.0, beyond, 1e-9) // only travel past the start carries on
+        assertEquals(100.0, beyond, 1e-9)
     }
 
     @Test fun fullDistanceStillWorksWithoutFlick() {

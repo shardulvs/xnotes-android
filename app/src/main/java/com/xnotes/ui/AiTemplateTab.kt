@@ -75,7 +75,6 @@ import com.xnotes.ui.theme.MinTouchTarget
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/** The xtemplate repo's AI.md, bundled byte for byte: the brief, the spec and examples in one text. */
 private const val GUIDE = "templates/AI.md"
 
 private val PAGE_PROMPTS = listOf(R.string.ai_prompt_page_dots, R.string.ai_prompt_page_habits, R.string.ai_prompt_page_lab, R.string.ai_prompt_page_reading)
@@ -85,28 +84,11 @@ private val PAGE_GEN_PROMPTS = PAGE_PROMPTS
 private val COVER_GEN_PROMPTS = listOf(R.string.ai_prompt_cover_frame, R.string.ai_prompt_cover_stripes)
 private val PICTURE_GEN_PROMPTS = listOf(R.string.ai_prompt_cover_paint_pines, R.string.ai_prompt_cover_paint_leather, R.string.ai_prompt_cover_paint_circles)
 
-/**
- * New note's Generate using AI tab. First, generating here through the configured AI provider
- * ([AiTemplateGen]), with a picture painted by the image model for covers when one is set up; [onGenerated] gets the checked template to add to the library. Below,
- * for covers with pictures, the three steps for another AI assistant: copy the guide, ask it for a
- * template (with prompts to try), and import the `.xtemplate` file it made. [coversOnly] keeps to
- * covers, for the cover picker of an open note; [wide] sets the example prompts in two columns.
- */
-/**
- * What the Generate here form holds and the request it runs. Kept by the new-note screen rather than
- * the tab, so looking at the pages or covers while a template (and its picture) is made neither
- * stops it nor loses the request; only closing the screen does ([rememberTemplateGen]).
- */
 @Stable
 internal class TemplateGenState(val scope: CoroutineScope, coversOnly: Boolean) {
     var kind by mutableStateOf(if (coversOnly) TemplateKind.COVER else TemplateKind.PAGE)
     var request by mutableStateOf("")
-    /** Whether a cover gets a painted picture; null follows whether AI settings set up an image model. */
     var paint by mutableStateOf<Boolean?>(null)
-    /**
-     * The models picked on the form for this screen, apart from the defaults in AI settings: the text
-     * model as provider ID and model, the image model's provider and name. Null follows the default.
-     */
     var textModel by mutableStateOf<Pair<String, String>?>(null)
     var imageProvider by mutableStateOf<String?>(null)
     var imageModel by mutableStateOf<String?>(null)
@@ -118,7 +100,6 @@ internal class TemplateGenState(val scope: CoroutineScope, coversOnly: Boolean) 
     fun stop() { client?.cancel(); job?.cancel() }
 }
 
-/** The new-note screen's [TemplateGenState]; a request still running when the screen closes is stopped. */
 @Composable
 internal fun rememberTemplateGen(coversOnly: Boolean): TemplateGenState {
     val scope = rememberCoroutineScope()
@@ -162,7 +143,6 @@ internal fun AiTemplateTab(
     }
 }
 
-/** Generating through the configured provider: what to make, the request, and progress or the error. */
 @Composable
 private fun GenerateHere(config: AiConfig?, ready: Boolean, coversOnly: Boolean, wide: Boolean, onGenerated: (AiTemplateGen.Generated) -> Unit, gen: TemplateGenState) {
     val palette = LocalPalette.current
@@ -353,7 +333,6 @@ private fun GenerateHere(config: AiConfig?, ready: Boolean, coversOnly: Boolean,
     }
 }
 
-/** The three steps for another AI assistant: copy the guide, ask it (with prompts to try), import its file. */
 @Composable
 private fun ExternalSteps(coversOnly: Boolean, wide: Boolean, onImport: () -> Unit, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
@@ -469,7 +448,6 @@ private fun ExternalSteps(coversOnly: Boolean, wide: Boolean, onImport: () -> Un
     }
 }
 
-/** An example request: its text, and a copy mark that turns into a tick once it is on the clipboard. */
 @Composable
 private fun Prompt(@StringRes id: Int, copied: Boolean, modifier: Modifier, onCopy: (String) -> Unit) {
     val palette = LocalPalette.current
@@ -490,7 +468,6 @@ private fun Prompt(@StringRes id: Int, copied: Boolean, modifier: Modifier, onCo
     }
 }
 
-/** A step's action: its icon, what it does, and a line about it. */
 @Composable
 private fun Action(icon: ImageVector, title: String, about: String, onClick: () -> Unit) {
     val palette = LocalPalette.current
@@ -512,11 +489,9 @@ private fun Action(icon: ImageVector, title: String, about: String, onClick: () 
     }
 }
 
-/** A route's provider as people know it: its name, else its endpoint's host. */
 private fun routeLabel(route: AiConfig): String =
     route.providerOf(route.provider)?.label ?: runCatching { java.net.URI(route.url).host }.getOrNull().orEmpty()
 
-/** A labelled row showing the current [choice] that opens a menu of [items]; picking one calls the given close. */
 @Composable
 private fun ModelPicker(title: String, choice: String, enabled: Boolean, items: @Composable (close: () -> Unit) -> Unit) {
     val palette = LocalPalette.current

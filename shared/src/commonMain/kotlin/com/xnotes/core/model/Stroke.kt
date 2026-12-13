@@ -18,49 +18,20 @@ import com.xnotes.core.tools.ToolConfig
 import kotlin.math.hypot
 import kotlin.math.max
 
-/**
- * The unit of inking (spec 02 §5.1). Holds the raw samples plus a snapshot of
- * the tool style; the ribbon geometry is derived from the samples on demand and
- * cached until the samples change.
- *
- * Samples live in parallel primitive arrays, not a `List<Sample>`: a dense note holds millions of
- * them, and one boxed 4-double object per sample costs ~60 bytes against the 12 the numbers need.
- * Positions are **offsets from a per-stroke double origin** taken at pen-down, so a float never has
- * to carry a large absolute coordinate — the infinite canvas has no coordinate bound, and float32
- * spacing reaches a whole pixel around 1e7. An offset spans one stroke, a few hundred px at most,
- * where float resolves to ~1e-5 px. [samples] is a read-only view over the arrays for the cold call
- * sites; the hot loops read [xAt]/[yAt]/[pAt] and allocate nothing.
- *
- * The arrays and the count they belong to are held together in one immutable [Samples], swapped
- * whole on every edit, so a stroke can be read from another thread while the pen draws on it.
- */
 class Stroke(
     val tool: Tool,
-    /** Scaled in place when the stroke is resized (var so [applyTransform] can swap a width-scaled
-     *  copy); otherwise the immutable style snapshot captured at pen-down. */
     var config: ToolConfig,
     samples: List<Sample> = emptyList(),
     speedScale: Double = 1.0,
-    /** Straight-line mode: render as a raw segment (no position smoothing) so the line reaches
-     *  exactly from the first sample to the last — the EMA low-pass otherwise pulls a 2-point
-     *  stroke's far end to the midpoint, lagging it behind the stylus. */
     val straight: Boolean = false,
     smoothScale: Double = 1.0,
 ) : CanvasItem {
 
-    /** Content-px → dp scale captured at pen-down (zoom ÷ display density), so the speed
-     *  pen judges gesture speed in zoom- and device-independent units. 1.0 = unscaled. */
     var speedScale = speedScale
         private set
 
-    /** Scale on every arc-length constant the engine measures the hand against: the low-pass
-     *  lengths, the nib's head window and its widen/thin rates. Captured at pen-down
-     *  as 1 ÷ zoom and capped at 1, so they are lengths of *gesture* rather than of page, and
-     *  writing small at high zoom behaves as writing at 100% does. 1.0 = drawn at 100% zoom, and
-     *  the default for anything built without a pen. A resize scales it with the stroke. */
     var smoothScale = smoothScale
         private set
-
 
     override val kind = KIND
     override val resizable = false
@@ -69,28 +40,15 @@ class Stroke(
     override var group: Int? = null
     override var sync: SyncMark? = null
 
-    /**
-     * The samples, frozen (see [Samples]). Volatile, and every edit publishes a whole new tuple in
-     * one write, so a reader that takes it once holds a count and arrays that belong together.
-     * That is what lets the autosave writer serialize this stroke off the main thread while the
-     * pen keeps drawing on it, with nothing copied.
-     */
     @Volatile
     private var pts: Samples = Samples.EMPTY
 
-    /** The ribbon cache. Volatile because cache builds read it off the UI thread while
-     *  [releaseGeometry] may be nulling it on the UI thread; [StrokeGeometry] is immutable, so a
-     *  race costs at worst one redundant rebuild. */
     @Volatile
     private var cachedGeometry: StrokeGeometry? = null
     private var cachedRawBounds: Rect? = null
     private var cachedBounds: Rect? = null
     private var cachedClipped: Rect? = null
 
-    /**
-     * The edges room cut this stroke along. It keeps every sample, so the ribbon is built exactly as
-     * it was drawn, and paints, bounds and hits only what lies inside them. Replaced whole.
-     */
     @Volatile
     var cuts: List<CutEdge> = emptyList()
         set(value) {
@@ -98,22 +56,11 @@ class Stroke(
             cachedClipped = null
         }
 
-    /**
-     * The ribbon while the pen is still down, grown a sample at a time rather than rebuilt (see
-     * [WetRibbon]). Present only for a live stroke whose pen settles as it is drawn; the taper pen
-     * and the straight-line tools have none, and neither does a finished stroke, which goes back
-     * through [StrokeEngine.build] so the lift-time rules can fire.
-     */
     @Volatile
     private var wet: WetRibbon? = null
 
-    /** The live ribbon, for renderers that want to draw only the part of it still moving. */
     val wetRibbon: WetRibbon? get() = wet
 
-    /**
-     * The nib, while a steadied stroke's samples trail behind it: drawn as one more point, as if the
-     * pen lifted there, but never a sample. The next [addSample] takes it off.
-     */
     @Volatile
     var tip: Sample? = null
         private set
@@ -122,20 +69,14 @@ class Stroke(
         if (samples.isNotEmpty()) setSamples(samples)
     }
 
-    /** Copy constructor: duplicates the sample arrays without materializing a single [Sample]. */
     constructor(src: Stroke) : this(src.tool, src.config, emptyList(), src.speedScale, src.straight, src.smoothScale) {
         pts = src.pts.detached()
         cuts = src.cuts
     }
-    /** Pin the published prefix without allocating a second note's worth of sample arrays.
-     * Appending fills only beyond its count; every edit to the prefix publishes a new tuple. */
     fun copyForWrite():Stroke=Stroke(tool,config,emptyList(),speedScale,straight,smoothScale).also {
         it.pts=pts;it.cuts=cuts.toList()
     }
 
-    // --- sample access ---
-
-    /** Number of raw samples. */
     val sampleCount get() = pts.n
 
     fun xAt(i: Int): Double = pts.let { it.ox + it.xa[i] }
@@ -145,10 +86,6 @@ class Stroke(
 
     fun sampleAt(i: Int): Sample = pts.sample(i)
 
-    /** Read-only `List<Sample>` view for the call sites that still speak in [Sample]s. Each `get`
-     *  builds a short-lived value; the hot loops use the primitive accessors instead. The view
-     *  pins the [Samples] it was taken over, so iterating it off the main thread (the writer) sees
-     *  one consistent stroke however the pen edits this one meanwhile. */
     val samples: List<Sample> get() = SampleView(pts)
 
     private class SampleView(private val s: Samples) : AbstractList<Sample>() {
@@ -156,9 +93,6 @@ class Stroke(
         override fun get(index: Int): Sample = s.sample(index)
     }
 
-    /** Replace every sample (pen-up reduction, undo restore, legacy compaction). Allocates exactly
-     *  [list].size: a finished stroke never grows again, and rounding up to the growth step would
-     *  waste most of a byte budget where the median stroke is ~30 samples. */
     fun setSamples(list: List<Sample>) {
         val m = list.size
         if (m == 0) {
@@ -189,11 +123,6 @@ class Stroke(
         invalidate()
     }
 
-    /**
-     * Replace every sample from parallel raw arrays [count] long, which is how the codec hands them
-     * over: a dense note otherwise materializes one boxed [Sample] per point on the way in and then
-     * walks the whole list again to pack it. Same result as [setSamples], one copy earlier.
-     */
     fun setSamples(xs: DoubleArray, ys: DoubleArray, ps: DoubleArray, ts: DoubleArray?, count: Int, ws: DoubleArray? = null) {
         if (count == 0) {
             pts = Samples.EMPTY
@@ -219,21 +148,12 @@ class Stroke(
         invalidate()
     }
 
-    /**
-     * Hand back the slack [addSample]'s doubling left over. A live stroke grows by doubling, so at
-     * pen-up it holds up to twice the arrays it needs, and it never grows again. Called once the
-     * stroke is committed.
-     */
     fun trimToSize() {
         val s = pts
         if (s.xa.size == s.n) return
         pts = s.detached()
     }
 
-    /** False only while the pen is still down on this stroke: lift-time rules (the calligraphy
-     *  dot swell, a stroke that never fills [StrokeEngine.HEAD_LEN]) are held off so the live
-     *  preview can't open thick at every pen-down. Loaded, cloned and eraser-split strokes are
-     *  complete. */
     var finished = true
         set(value) {
             if (field == value) return
@@ -242,7 +162,6 @@ class Stroke(
             invalidate()
         }
 
-    /** Ink colour with its alpha applied: [ToolConfig.highlighterAlpha], or [ToolConfig.opacity] when enabled. */
     val renderColor get() = config.rgba.scaleAlpha(
         when {
             tool == Tool.HIGHLIGHTER -> config.highlighterAlpha
@@ -251,8 +170,6 @@ class Stroke(
         },
     )
 
-    /** How this stroke's translucent ink composites: the highlighter darkens with MULTIPLY, or
-     *  lightens with SCREEN when it is the inverse variant; every other ink blends normally. */
     val blendMode: BlendMode get() = when {
         tool != Tool.HIGHLIGHTER -> BlendMode.SRC_OVER
         config.highlighterInverse -> BlendMode.SCREEN
@@ -261,7 +178,6 @@ class Stroke(
 
     val isEmpty get() = pts.n == 0
 
-    /** Lazily-built ribbon geometry; rebuilt only when samples change. */
     fun geometry(): StrokeGeometry {
         wet?.let { return it.geometry() }
         cachedGeometry?.let { return it }
@@ -310,7 +226,6 @@ class Stroke(
         ).also { cachedGeometry = it }
     }
 
-    /** Speed pen: work the widths out from the timing once and keep them, so nothing done to the stroke later reshapes it. */
     fun freezeSpeedWidths() {
         val s = pts
         if (s.fa != null || s.ta == null || s.n == 0 || config.speedStrength <= 0.0) return
@@ -331,7 +246,6 @@ class Stroke(
         )
     }
 
-    /** Keep [widths], one per sample, as this stroke's speed-pen width factors. */
     fun keepSpeedWidths(widths: DoubleArray) {
         val s = pts
         if (widths.size != s.n) return
@@ -339,7 +253,6 @@ class Stroke(
         cachedGeometry = null
     }
 
-    /** Whether this stroke keeps its own speed-pen widths rather than reading them off its timing. */
     val keepsSpeedWidths: Boolean get() = pts.fa != null
 
     fun invalidate() {
@@ -350,12 +263,6 @@ class Stroke(
         cachedClipped = null
     }
 
-    /**
-     * Drop the ribbon but keep the bounds. Used by the canvas to reclaim geometry for pages that
-     * scrolled out of the cached band. The two [Rect]s stay because [bounds] is what selection
-     * reads, and rebuilding the whole ribbon to hand back a rectangle would cost more than the
-     * ribbon saved. Not [invalidate]: nothing about the samples changed.
-     */
     fun releaseGeometry() {
         // A live ribbon holds the bounds too, so bank them before letting it go.
         wet?.let {
@@ -365,8 +272,6 @@ class Stroke(
         cachedGeometry = null
     }
 
-    /** True once [geometry] has been built and not since released; lets the canvas skip pages
-     *  that never rendered instead of walking their items. */
     val hasGeometry get() = wet != null || cachedGeometry != null
 
     fun addSample(s: Sample) {
@@ -409,7 +314,6 @@ class Stroke(
         cachedBounds = null
     }
 
-    /** Draw [s] as the [tip], rounded as a stored sample would be, so committing it draws exactly what was shown. */
     fun setTip(s: Sample) {
         val cur = pts
         if (cur.n == 0 || finished) return
@@ -421,7 +325,6 @@ class Stroke(
         liveRibbon()?.setTip(at.x, at.y, at.pressure, at.t)
     }
 
-    /** Take the [tip] off, leaving the samples as they are. */
     fun clearTip() {
         if (tip == null) return
         tip = null
@@ -431,7 +334,6 @@ class Stroke(
         cachedClipped = null
     }
 
-    /** The live ribbon holding every sample so far, started if need be; null where the pen has none. */
     private fun liveRibbon(): WetRibbon? {
         wet?.let { return it }
         val w = wetOrStart() ?: return null
@@ -441,12 +343,6 @@ class Stroke(
         return w
     }
 
-    /**
-     * The live ribbon, started on the first sample of a stroke whose pen settles as it is drawn.
-     * Anything that edits the samples wholesale drops it; the next sample builds a fresh one over
-     * what is already there and carries on from the end, so a stroke never falls back to rebuilding
-     * per frame for good.
-     */
     private fun wetOrStart(): WetRibbon? {
         wet?.let { return it }
         if (finished || !WetRibbon.supports(config.taperEnabled, straight)) return null
@@ -469,11 +365,6 @@ class Stroke(
         return w.also { wet = it }
     }
 
-    /**
-     * Straight-line tools: collapse to a single segment from the pen-down sample to [end],
-     * replacing any prior moving endpoint. The first sample's origin stays fixed while the far
-     * end tracks the pointer, so the live preview and committed stroke are one straight ribbon.
-     */
     fun setStraightEnd(end: Sample) {
         val cur = pts
         // Dropping back to one sample means the next [addSample] rewrites index 1, which a reader
@@ -491,7 +382,6 @@ class Stroke(
         r.restore()
     }
 
-    /** What a cut stroke may paint into: its whole paint area cut down by its edges, or null when none of it shows. */
     private fun clipRegion(): List<Pt>? {
         val area = if (config.neon && tool != Tool.HIGHLIGHTER) ribbonBounds().outset(neonGlowRadius() * 2 + 4) else ribbonBounds()
         return CutEdges.clip(area.outset(2.0), cuts).takeIf { it.size >= 3 }
@@ -531,11 +421,6 @@ class Stroke(
         r.fillDiskRibbon(g.centerline, g.halfWidths, color)
     }
 
-    /**
-     * Paint just the opaque highlighter ribbon (full alpha, no blend) into [r]. The canvas
-     * pre-renders this once into a bitmap and composites it live at [renderColor]'s alpha with
-     * MULTIPLY, so a self-overlapping highlight isn't re-tessellated every frame.
-     */
     fun paintHighlighterRibbon(r: Renderer) {
         if (cuts.isEmpty()) return paintFills(r, geometry(), renderColor.withAlpha(255))
         val region = clipRegion() ?: return
@@ -545,16 +430,6 @@ class Stroke(
         r.restore()
     }
 
-    /**
-     * Paint [count] points of the live ribbon starting at [from]. The wet cache draws a stroke in
-     * two runs — the settled one baked into a raster once, the moving one over it every frame — and
-     * a growing ribbon's arrays are over-allocated, so neither run is describable by array length.
-     *
-     * Only for opaque, non-neon ink, which is the only kind the cache takes: overlapping runs of a
-     * solid colour union to the same colour, while a translucent one would darken where they meet
-     * and a bloom would compound. [dashPhase] is how far into the dash pattern this run starts, so
-     * the dashed pen's rhythm carries across the seam instead of restarting at it.
-     */
     fun paintRun(r: Renderer, ribbon: WetRibbon, from: Int, count: Int, dashPhase: Double) {
         if (count <= 0) return
         val color = r.inkColor(renderColor)
@@ -577,17 +452,9 @@ class Stroke(
         }
     }
 
-    /** Whether the wet cache may bake this stroke's settled ink into a raster. Neon stacks blurred
-     *  layers composited at an alpha, and translucent ink compounds where it overlaps itself, so
-     *  neither survives being painted in two runs; both keep the plain every-frame redraw. */
     val wetCacheable: Boolean
         get() = !config.neon && renderColor.a >= 255
 
-    /**
-     * The dashed pen: a constant-width, round-capped dashed line traced down the smoothed
-     * centreline (so its rounded dashes match the tool's icon). Dash/gap runs are in content
-     * px so they scale with zoom like the ink. A single tap (no line) is drawn as a dot.
-     */
     private fun paintDashed(r: Renderer, g: StrokeGeometry, color: Rgba) {
         if (g.pointCount >= 2) {
             r.strokePolyline(
@@ -606,19 +473,6 @@ class Stroke(
         }
     }
 
-    /**
-     * Neon as a laser trail. Four layers, back to front:
-     *   1. a wide, faint outer bloom (the blurred ribbon in the ink colour);
-     *   2. a tighter, brighter bloom that keeps the colour saturated at the line;
-     *   3. the tube body: the saturated colour, lifted slightly toward white so it
-     *      reads as lit;
-     *   4. the white-hot core: a thin *solid* white inner ribbon (no blur, so it
-     *      reaches full white even on a 1px line instead of smudging out).
-     * Each bloom composites once at a glow-intensity alpha so a self-overlapping
-     * scribble can't compound into a darker blob. [config.neonStrength] scales the
-     * bloom's size and brightness; it overrides the translucent path, so neon works
-     * on any stroke tool.
-     */
     internal fun neonGlowRadius(): Double {
         val s = config.neonStrength.coerceIn(0.0, 1.0)
         return (config.baseWidth * (NEON_BLOOM_WIDE_FACTOR_MIN + NEON_BLOOM_WIDE_FACTOR_SPAN * s))
@@ -650,7 +504,6 @@ class Stroke(
         r.fillDiskRibbon(g.centerline, core, Rgba(255, 255, 255, 255))
     }
 
-    /** One bloom pass: the blurred ribbon body plus its two rounded ends, composited once at [alpha]. */
     private fun paintBloom(r: Renderer, g: StrokeGeometry, color: Rgba, radius: Double, alpha: Double) {
         r.saveLayerAlpha(paintBounds(), alpha)
         if (g.outlineCount >= 3) r.fillPolygonGlow(g.outline, color, FillRule.NONZERO, radius)
@@ -662,9 +515,6 @@ class Stroke(
         r.restore()
     }
 
-    /** [c] lerped a fraction [t] toward white (alpha preserved). */
-
-
     override fun bounds(): Rect {
         val c = cuts
         if (c.isEmpty()) return ribbonBounds()
@@ -672,10 +522,6 @@ class Stroke(
         return clippedBounds(c).also { cachedClipped = it }
     }
 
-    /**
-     * The box of what shows once [c] cuts the ribbon: each stretch between two samples boxed with
-     * both their discs and cut down, so a stroke cut across its widest part is not boxed by it.
-     */
     private fun clippedBounds(c: List<CutEdge>): Rect {
         val g = geometry()
         val n = g.pointCount
@@ -692,7 +538,6 @@ class Stroke(
         return out ?: Rect(g.cx(0), g.cy(0), 0.0, 0.0)
     }
 
-    /** The ribbon's box as if no room had cut it. */
     private fun ribbonBounds(): Rect {
         // A live ribbon keeps a running box over its settled points, so a growing stroke's bounds
         // cost what its moving tail costs rather than a walk of every point it has laid down.
@@ -722,7 +567,6 @@ class Stroke(
         return Rect(minX, minY, maxX - minX, maxY - minY).also { cachedBounds = it }
     }
 
-    /** O(1): the samples are offsets, so moving the stroke only moves the origin they hang off. */
     override fun translate(dx: Double, dy: Double) {
         val s = pts
         pts = Samples(s.ox + dx, s.oy + dy, s.xa, s.ya, s.pa, s.ta, s.fa, s.n)
@@ -758,9 +602,6 @@ class Stroke(
         invalidate()
     }
 
-    /** Transform every sample and scale the width-bearing style fields (base width, taper, dash
-     *  runs) by the transform's linear factor, so a resized stroke looks zoomed; a pure rotation
-     *  (factor 1) leaves the width untouched. */
     override fun applyTransform(t: Affine) {
         val s = pts
         if (s.n > 0) {
@@ -794,8 +635,6 @@ class Stroke(
         invalidate()
     }
 
-    /** `p` within the swept disc: inside any sample's disc (catching the dot, ends and joins) or
-     *  inside the ribbon body. */
     override fun contains(p: Pt): Boolean {
         if (cuts.isNotEmpty() && !CutEdges.keeps(cuts, p.x, p.y)) return false
         val g = geometry()
@@ -809,7 +648,6 @@ class Stroke(
         return g.bodyContains(p)
     }
 
-    /** Mean of the sample positions. */
     override fun centroid(): Pt {
         val s = pts
         if (s.n == 0) return Pt.ZERO
@@ -822,11 +660,6 @@ class Stroke(
         return Pt(s.ox + sx / s.n, s.oy + sy / s.n)
     }
 
-    /**
-     * AABB of the *raw* input samples, cached and invalidated with the geometry.
-     * Built in one allocation-free pass (no `samples.map { it.pos }`), so an eraser
-     * sweep that bbox-rejects thousands of strokes per move stays cheap.
-     */
     private fun rawBounds(): Rect {
         cachedRawBounds?.let { return it }
         val s = pts
@@ -844,7 +677,6 @@ class Stroke(
             .also { cachedRawBounds = it }
     }
 
-    /** Cheap sample test after a bounding-box reject (spec 02 §5.1). */
     override fun intersectsCircle(cx: Double, cy: Double, radius: Double): Boolean {
         val s = pts
         if (s.n == 0) return false
@@ -876,7 +708,6 @@ class Stroke(
         return false
     }
 
-    /** True when some of the ink shows through [cuts]: a sample lies inside them, or near enough that its disc reaches in. */
     fun showsInk(): Boolean {
         val c = cuts
         val s = pts
@@ -886,24 +717,12 @@ class Stroke(
         return false
     }
 
-    /** The sample path cut into the runs that show through [cuts], for the rings that select by what an item draws. */
     fun visibleRuns(): List<List<Pt>> {
         val s = pts
         val line = List(s.n) { Pt(s.ox + s.xa[it], s.oy + s.ya[it]) }
         return CutEdges.clipLine(line, cuts)
     }
 
-    /**
-     * AREA-erase: the surviving fragments after an eraser circle (page-local [cx], [cy], [radius])
-     * passes over this stroke. A sample is erased when within [radius] of the centre — the same
-     * point test as [intersectsCircle], so a stroke this splits is exactly one [intersectsCircle]
-     * reports as hit. Surviving samples are partitioned into maximal contiguous runs; each run
-     * becomes a new stroke sharing this stroke's tool/config/speedScale.
-     *  - `null`      — no sample erased (keep the original untouched)
-     *  - empty list  — every sample erased (remove the whole stroke)
-     *  - one stroke  — an end was trimmed, or a hole left a single run
-     *  - two or more — a mid-stroke hole split it
-     */
     fun erasedBy(cx: Double, cy: Double, radius: Double): List<Stroke>? {
         val s = pts
         if (s.n == 0) return null
@@ -936,7 +755,6 @@ class Stroke(
         return if (cuts.isEmpty()) fragments else fragments.filter { it.showsInk() }
     }
 
-    /** [erasedBy] for a straight stroke: each segment loses the part inside the circle, cut exactly at its edge. */
     private fun straightErasedBy(s: Samples, cx: Double, cy: Double, radius: Double): List<Stroke>? {
         var a = s.sample(0)
         if (s.n == 1) return if (a.pos.distanceTo(Pt(cx, cy)) <= radius) emptyList() else null
@@ -972,7 +790,6 @@ class Stroke(
         return if (cuts.isEmpty()) pieces else pieces.filter { it.showsInk() }
     }
 
-    /** The part of the segment [a]..[b] inside the circle, as a range of its 0..1 parameter; null when it stays outside. */
     private fun circleSpan(a: Sample, b: Sample, cx: Double, cy: Double, radius: Double): Pair<Double, Double>? {
         val dx = b.x - a.x
         val dy = b.y - a.y
@@ -998,7 +815,6 @@ class Stroke(
         a.widthFactor + (b.widthFactor - a.widthFactor) * t,
     )
 
-    /** A new stroke from [src]'s samples `[from, to)`, copied so it shares no backing storage. */
     private fun fragment(src: Samples, from: Int, to: Int): Stroke {
         val m = to - from
         val s = Stroke(tool, config, emptyList(), speedScale, straight, smoothScale)
@@ -1022,10 +838,8 @@ class Stroke(
     companion object {
         const val KIND = "stroke"
 
-        /** First allocation for a live stroke; grows by doubling from here. */
         private const val INITIAL_CAPACITY = 32
 
-        /** Speed pen: one gesture cut at page edges, each later piece opening on a bridge to the last, widths worked out as one. */
         fun stitchSpeedWidths(pieces: List<Stroke>) {
             val first = pieces.firstOrNull() ?: return
             val cfg = first.config
@@ -1066,7 +880,6 @@ class Stroke(
             }
         }
 
-        /** [c] lerped a fraction [t] toward white (alpha preserved). */
         internal fun lighten(c: Rgba, t: Double): Rgba {
             val f = t.coerceIn(0.0, 1.0)
             return Rgba(
@@ -1077,9 +890,6 @@ class Stroke(
             )
         }
 
-        /** Neon bloom: two stacked NORMAL-blur passes, a wide faint halo under a
-         *  tighter brighter one. Radius = base_width * (MIN + SPAN * neonStrength),
-         *  floored in page px; alpha = MIN + SPAN * neonStrength. */
         internal const val NEON_BLOOM_WIDE_FACTOR_MIN = 1.8
         internal const val NEON_BLOOM_WIDE_FACTOR_SPAN = 5.0
         internal const val NEON_BLOOM_WIDE_MIN = 6.0
@@ -1092,35 +902,19 @@ class Stroke(
         internal const val NEON_BLOOM_TIGHT_ALPHA_MIN = 0.0
         internal const val NEON_BLOOM_TIGHT_ALPHA_SPAN = 0.85
 
-        /** Fraction of the tube width filled by the solid white-hot core. */
         internal const val NEON_CORE_FRAC = 0.3
 
-        /** Body colour lifted this fraction toward white so the tube reads as lit. */
         internal const val NEON_BODY_LIGHTEN = 0.10
     }
 }
 
-/**
- * One stroke's samples, frozen: [n] entries of the parallel arrays, positions as offsets from
- * [ox]/[oy]. A [Stroke] never edits a published tuple; it builds a new one and publishes it in a
- * single volatile write, which is what makes a stroke safe to read from another thread while the
- * pen is drawing on it. The autosave writer relies on that: it serializes the live items rather
- * than a deep copy of them, so saving a note no longer costs a second copy of it on the heap.
- *
- * The arrays may be longer than [n] (a live stroke grows by doubling) and are append-only past it:
- * [Stroke.addSample] fills the slack, which no reader looks at, while anything that rewrites an
- * entry that has been published allocates new arrays instead.
- */
 private class Samples(
     val ox: Double,
     val oy: Double,
     val xa: FloatArray,
     val ya: FloatArray,
     val pa: FloatArray,
-    /** Milliseconds since the first sample, allocated only once a sample carries a non-zero time
-     *  (only the speed pen records any), so ordinary ink pays nothing for the channel. */
     val ta: FloatArray?,
-    /** The speed pen's width factors, kept once the pen lifts; null while it draws and for every other pen. */
     val fa: FloatArray?,
     val n: Int,
 ) {
@@ -1128,7 +922,6 @@ private class Samples(
 
     fun sample(i: Int): Sample = Sample(ox + xa[i], oy + ya[i], pa[i].toDouble(), t(i), fa?.get(i)?.toDouble() ?: 0.0)
 
-    /** The same samples over arrays of exactly [n], shared with nothing. */
     fun detached(): Samples = Samples(ox, oy, xa.copyOf(n), ya.copyOf(n), pa.copyOf(n), ta?.copyOf(n), fa?.copyOf(n), n)
 
     companion object {
@@ -1136,9 +929,6 @@ private class Samples(
     }
 }
 
-/** Snapshot of a stroke's transformable geometry: the sample path and the width-bearing style.
- *  Holds the packed arrays rather than a list of [Sample]s, so a resize drag snapshotting a big
- *  selection every frame does not allocate one object per sample. */
 private class StrokeSnapshot(
     val ox: Double,
     val oy: Double,

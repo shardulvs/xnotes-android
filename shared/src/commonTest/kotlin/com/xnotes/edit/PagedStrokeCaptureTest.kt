@@ -12,14 +12,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
-/**
- * Shared paged stroke capture contract: the pen-to-stroke
- * capture that Android's InteractionController does today, lifted into shared code so the iPad and Android
- * build strokes the same way. Behaviour must match the Android code at commit 73f664f0 exactly.
- */
 class PagedStrokeCaptureTest {
 
-    /** Pages 100 × 100 stacked vertically from y = 0 with a 20 px gap: page n starts at y = 120 n. */
     private class Stack(override var zoom: Double = 1.0, val pages: Int = 3, val readOnly: Set<Int> = emptySet()) : PageSpace {
         override fun pageAt(content: Pt): Int? {
             if (content.x !in 0.0..100.0) return null
@@ -40,8 +34,8 @@ class PagedStrokeCaptureTest {
     @Test
     fun aPressOffThePaperOrOnALockedPageStartsNothing() {
         val c = capture(Stack(readOnly = setOf(1)))
-        assertFalse(c.begin(Pt(50.0, 110.0), 0.5, Tool.PEN, pen, timeMs = 0, speedScale = 1.0)) // in the gap
-        assertFalse(c.begin(Pt(50.0, 150.0), 0.5, Tool.PEN, pen, timeMs = 0, speedScale = 1.0)) // locked page 1
+        assertFalse(c.begin(Pt(50.0, 110.0), 0.5, Tool.PEN, pen, timeMs = 0, speedScale = 1.0))
+        assertFalse(c.begin(Pt(50.0, 150.0), 0.5, Tool.PEN, pen, timeMs = 0, speedScale = 1.0))
         assertFalse(c.active)
         assertNull(c.live)
     }
@@ -54,14 +48,13 @@ class PagedStrokeCaptureTest {
         val s = assertNotNull(c.live).samples.single()
         assertEquals(10.0, s.x)
         assertEquals(10.0, s.y)
-        assertEquals(0.4f.toDouble(), s.pressure) // samples store pressure as Float
+        assertEquals(0.4f.toDouble(), s.pressure)
         assertEquals(0.0, s.t)
         assertFalse(c.live!!.finished, "a live stroke is unfinished until pen-up")
     }
 
     @Test
     fun samplesAreDecimatedByOnScreenSpacing() {
-        // At zoom 1 the gate is 1 content px (Manhattan); at zoom 2 it is 0.5.
         val c1 = capture(Stack(zoom = 1.0))
         c1.begin(Pt(10.0, 10.0), 0.5, Tool.PEN, pen, 0, 1.0)
         c1.move(Pt(10.3, 10.3), 0.5, 10)
@@ -74,7 +67,6 @@ class PagedStrokeCaptureTest {
         c2.move(Pt(10.3, 10.3), 0.5, 10)
         assertEquals(2, c2.live!!.samples.size)
 
-        // Zoomed out the gate never coarsens past 1 content px.
         val c3 = capture(Stack(zoom = 0.25))
         c3.begin(Pt(10.0, 10.0), 0.5, Tool.PEN, pen, 0, 1.0)
         c3.move(Pt(11.0, 10.0), 0.5, 10)
@@ -135,12 +127,12 @@ class PagedStrokeCaptureTest {
         val s = c.live!!.samples
         assertEquals(2, s.size)
         assertEquals(80.0, s[1].x, 1e-9)
-        assertEquals(50.0, s[1].y, 1e-9) // snapped to the axis
+        assertEquals(50.0, s[1].y, 1e-9)
 
         val ruled = capture()
         ruled.begin(Pt(10.0, 50.0), 0.5, Tool.HIGHLIGHTER, hl, 0, 1.0)
         ruled.move(Pt(80.0, 51.0), 0.5, 10, rulerVisible = true)
-        assertEquals(51.0, ruled.live!!.samples[1].y, 1e-9) // the ruler steers instead
+        assertEquals(51.0, ruled.live!!.samples[1].y, 1e-9)
     }
 
     @Test
@@ -170,7 +162,7 @@ class PagedStrokeCaptureTest {
         assertNotEquals(first, next)
         val (bridge, landed) = next.samples
         assertEquals(50.0, bridge.x, 1e-9)
-        assertEquals(95.0 - 120.0, bridge.y, 1e-9) // the last point, in page 1's space
+        assertEquals(95.0 - 120.0, bridge.y, 1e-9)
         assertEquals(0.6f.toDouble(), bridge.pressure)
         assertEquals(10.0, bridge.t)
         assertEquals(5.0, landed.y, 1e-9)

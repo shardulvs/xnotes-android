@@ -5,7 +5,6 @@ import com.xnotes.format.JsonPull
 import com.xnotes.format.JsonWrite
 import kotlin.time.Instant
 
-/** The version-1 JSON documents written by Android's Editor. */
 internal object SidecarJson {
     private fun encode(fields: JsonWrite.() -> Unit) = buildString {
         JsonWrite(this).apply { beginObject().name("version").value(1); fields(); endObject() }
@@ -83,7 +82,6 @@ internal object SidecarJson {
         item.color?.let { name("colour").value(Rgba.toHex(it)) }
     }
 
-    /** As on Android, the actual payload supplies the name; the wrapper timestamp is the fallback. */
     fun trash(text: String, fallback: TrashItem): TrashItem {
         var item = fallback
         decode(text) { field ->

@@ -15,12 +15,6 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.xnotes.R
 
-/**
- * Keeps the microphone live while xnotes is off screen. Android silences any app that is not in
- * front unless a foreground service of type microphone runs, and that service must show itself:
- * the Recording notification, with Pause or Resume and Stop. The recording itself is
- * [com.xnotes.ui.AudioRecording]'s; this only holds the process in front and relays the buttons.
- */
 class RecordingService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -43,13 +37,11 @@ class RecordingService : Service() {
         return START_NOT_STICKY
     }
 
-    /** Swiped away from Recents: the recording is closed as it stands, and placed the next time its note opens. */
     override fun onTaskRemoved(rootIntent: Intent?) {
         com.xnotes.ui.AudioRecording.abandon()
         stopSelf()
     }
 
-    /** What the notification shows. [elapsedMs] is recorded time; [paused] freezes it. */
     class Notice(val title: String, val elapsedMs: Long, val paused: Boolean)
 
     companion object {
@@ -68,7 +60,6 @@ class RecordingService : Service() {
             context.stopService(Intent(context, RecordingService::class.java))
         }
 
-        /** Show [state] in the notification the service already put up. */
         fun update(context: Context, state: Notice) {
             runCatching { context.getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, build(context, state)) }
         }

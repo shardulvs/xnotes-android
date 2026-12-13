@@ -43,19 +43,16 @@ class ViewStateStoreTest {
 
     @Test fun legacyEntryWithoutOverridesInheritsEverything() {
         val json = store()
-        // An entry written before the View menu existed: zoom/scroll only.
         json.write(JSONObject().put("auth|old", JSONObject().put("zoom", 2.0).put("scrollX", 5.0).put("scrollY", 7.0)))
 
         val v = ViewStateStore(json).get("auth|old")!!
         assertEquals(2.0, v.zoom, 1e-9)
         assertEquals(ViewOverrides(), v.overrides)
-        assertNull(v.overrides.invert) // every field inherits the global defaults
+        assertNull(v.overrides.invert)
     }
 
     @Test fun perNoteEraEntryLoadsItsFieldsAsOverrides() {
         val json = store()
-        // An entry from when settings were per-note only: explicitly-written fields
-        // (non-defaults back then) must survive as overrides.
         json.write(
             JSONObject().put(
                 "auth|v1",
@@ -69,7 +66,6 @@ class ViewStateStoreTest {
         assertEquals(180, vo.rotation)
         assertNull(vo.contrast)
         assertNull(vo.mode)
-        // Resolved against defaults, the overrides shadow just those two fields.
         val resolved = vo.resolve(ViewSettings(contrast = 130))
         assertEquals(100, resolved.invert)
         assertEquals(180, resolved.rotation)
@@ -91,7 +87,6 @@ class ViewStateStoreTest {
         val reloaded = ViewStateStore(json)
         assertEquals(true, reloaded.get("auth|fit")!!.fitWidth)
         assertEquals(false, reloaded.get("auth|free")!!.fitWidth)
-        // Only the fitted entry carries the key, so files written before the flag stay byte-compatible.
         assertEquals(true, json.read().getJSONObject("auth|fit").getBoolean("fitWidth"))
         assertEquals(setOf("zoom", "scrollX", "scrollY"), json.read().getJSONObject("auth|free").keys().asSequence().toSet())
     }

@@ -4,7 +4,6 @@ import org.json.JSONArray
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Providers list chat and image models apart; the new-note form picks from them without touching the defaults. */
 class AiProviderModelsTest {
     private val openai = AiProvider("p1", "OpenAI", "https://api.openai.com/v1", "sk-open", listOf("astra", "gpt-4o"), imageModels = listOf("gpt-image-1", "dall-e-3"))
     private val deepseek = AiProvider("p2", "DeepSeek", "https://api.deepseek.com", "ds-key", listOf("deepseek-chat"))
@@ -36,7 +35,6 @@ class AiProviderModelsTest {
 
     @Test fun theDefaultImageModelMustBeOneTheProviderLists() {
         assertThrows(IllegalArgumentException::class.java) { AiConfigStore.validate(config.copy(imageModel = "gpt-image-9")) }
-        // Dropping the model from the provider drops the default with it, never to another provider.
         val edited = config.copy(providers = listOf(openai.copy(imageModels = listOf("dall-e-3")), deepseek)).withValidDefault()
         assertEquals("", edited.imageProvider); assertNull(edited.imageRoute())
     }
@@ -46,7 +44,6 @@ class AiProviderModelsTest {
         AiConfigStore.validateProvider(painter)
         assertThrows(IllegalArgumentException::class.java) { AiConfigStore.validateProvider(painter.copy(imageModels = emptyList())) }
         assertThrows(IllegalArgumentException::class.java) { AiConfigStore.validateProvider(painter.copy(imageModels = List(AiProtocol.MAX_MODELS + 1) { "m$it" })) }
-        // It never becomes the default chat provider by being first.
         val setup = AiConfig(providers = listOf(painter, deepseek)).withValidDefault()
         assertEquals("p2", setup.provider); assertEquals("deepseek-chat", setup.model)
         AiConfigStore.validate(setup.copy(imageProvider = "p3", imageModel = "flux-dev"))
@@ -60,7 +57,6 @@ class AiProviderModelsTest {
         val (picked, paints) = AiTemplateGen.routes(config, "p1" to "astra", "p1", "dall-e-3")
         assertEquals("astra", picked.model); assertEquals("https://api.openai.com/v1", picked.url); assertEquals("sk-open", picked.key)
         assertEquals("dall-e-3", paints!!.model)
-        // A pick whose provider is gone falls back to the default, never to another provider.
         assertEquals("deepseek-chat", AiTemplateGen.routes(config, "gone" to "x", null, null).first.model)
         assertNull(AiTemplateGen.routes(config.copy(imageProvider = "", imageModel = ""), null, null, null).second)
         assertEquals("deepseek-chat", config.model); assertEquals("gpt-image-1", config.imageModel)

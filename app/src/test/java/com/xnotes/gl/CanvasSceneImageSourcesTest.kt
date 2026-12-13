@@ -12,7 +12,6 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.nio.ByteBuffer
 
-/** Real scene source membership and queued requests, without GL calls or bitmap decoding. */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35])
 class CanvasSceneImageSourcesTest {
@@ -134,7 +133,6 @@ class CanvasSceneImageSourcesTest {
         assertEquals(2, f.work.size)
         assertEquals(1, f.textures.pendingCount)
 
-        // The non-image upsert path must also retire the former source when no parts survive.
         f.scene.upsert(image, emptyList(), image.bounds())
         f.drain()
         f.request(nextSource)
@@ -195,8 +193,6 @@ class CanvasSceneImageSourcesTest {
         val work = ArrayList<Runnable>()
 
         init {
-            // Keep the production cache implementation; only replace its decoder with a guard.
-            // No texture is uploaded, so source eviction has no GPU names to delete.
             scene.textures.close()
             CanvasScene::class.java.getDeclaredField("textures").apply { isAccessible = true }
                 .set(scene, textures)
@@ -218,7 +214,7 @@ class CanvasSceneImageSourcesTest {
         }
 
         fun close() {
-            work.clear() // No executor or thread has started the remaining queued work.
+            work.clear()
             try { textures.close() } finally {
                 for (name in listOf("store", "wetStore", "tailStore")) {
                     val store = field<GeometryStore>(scene, name)
@@ -236,7 +232,6 @@ class CanvasSceneImageSourcesTest {
     }
 
     companion object {
-        // The guarded decoder never reads these paths; no image files or bitmap objects are made.
         private fun source(name: String) = ImageData(File("unused-$name.png"), 512, 512)
 
         private fun item(source: ImageData, x: Double) = ImageItem(source, Rect(x, 0.0, 80.0, 80.0))

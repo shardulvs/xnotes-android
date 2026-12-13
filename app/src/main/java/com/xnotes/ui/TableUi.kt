@@ -66,7 +66,6 @@ import kotlin.math.roundToInt
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/** Table chrome over the canvas: the edit-mode handles and the restyle dialog. */
 @Composable
 fun TableChrome(editor: Editor) {
     // The outline, handles and + buttons sit on the page: give them the page-aware overlay accent.
@@ -74,13 +73,6 @@ fun TableChrome(editor: Editor) {
     editor.tableStyling?.let { TableDialog(editor, it) { editor.closeTableStyle() } }
 }
 
-/**
- * The insert-table dialog ([table] null, from the format bar) and the restyle
- * dialog (from a table's long-press menu). Values start from the saved new-table
- * defaults (restyling: from the table) and stay local to the dialog, like the
- * View menu: "Default for new tables" saves them and Reset returns to factory
- * values. Restyling shows live and lands as one undo step when the dialog closes.
- */
 @Composable
 fun TableDialog(editor: Editor, table: FlowTable?, onDismiss: () -> Unit) {
     val palette = LocalPalette.current
@@ -182,7 +174,6 @@ fun TableDialog(editor: Editor, table: FlowTable?, onDismiss: () -> Unit) {
     }
 }
 
-/** A small live sketch of the table's look: fills and rules. */
 @Composable
 private fun TablePreview(rows: Int, cols: Int, style: TableStyle, autoRule: com.xnotes.core.model.Rgba, modifier: Modifier) {
     val palette = LocalPalette.current
@@ -222,7 +213,6 @@ private fun TablePreview(rows: Int, cols: Int, style: TableStyle, autoRule: com.
     }
 }
 
-/** A number of the table under its [label], stepped one at a time. */
 @Composable
 private fun Stepper(label: String, value: String, modifier: Modifier = Modifier, onMinus: () -> Unit, onPlus: () -> Unit) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(Space.s4)) {
@@ -231,20 +221,15 @@ private fun Stepper(label: String, value: String, modifier: Modifier = Modifier,
     }
 }
 
-/** Auto (null = follow the theme) or a colour of its own. */
 @Composable
 private fun TableColor(value: com.xnotes.core.model.Rgba?, auto: com.xnotes.core.model.Rgba, editor: Editor, onChange: (com.xnotes.core.model.Rgba?) -> Unit) {
     ColorOrNone(stringResource(R.string.auto), value, auto, onChange) { d, p -> ColorPickerPopup(value ?: auto, editor.recentColors, d, p) }
 }
 
-// --- edit mode ---
-
 private enum class Axis { ROW, COL }
 
-/** A row or column being dragged to a new place: its [from] index and the finger in viewport px. */
 private data class Reorder(val axis: Axis, val frag: Int, val from: Int, val pos: Offset)
 
-/** A table slice with its viewport rect; maps page-local coordinates onto the screen. */
 private class Placed(val frag: TableFrag, val vp: Rect) {
     private val sx = vp.w / (frag.right - frag.left)
     private val sy = vp.h / (frag.bottom - frag.top)
@@ -252,19 +237,9 @@ private class Placed(val frag: TableFrag, val vp: Rect) {
     fun x(cx: Double): Float = (vp.left + (cx - frag.left) * sx).toFloat()
     fun y(cy: Double): Float = (vp.top + (cy - frag.top) * sy).toFloat()
 
-    /** Viewport px per content px, vertically. */
     val scaleY: Double get() = sy
 }
 
-/**
- * Structure-edit chrome over [table] (the long-press menu's first button): an
- * accent outline, + buttons at every row and column boundary, grips that drag a
- * row or column to a new place with an x that deletes it, handles on the bottom
- * edge for the column widths and the table's own width, and on the right edge
- * for row heights. Width and height drags preview live and land as one undo
- * step. A tap anywhere else on the canvas ends the mode (the flow controller's
- * gate).
- */
 @Composable
 private fun TableEditOverlay(editor: Editor, table: FlowTable) {
     editor.tableChromeTick
@@ -427,7 +402,6 @@ private fun TableEditOverlay(editor: Editor, table: FlowTable) {
     }
 }
 
-/** Preview [next] while a drag runs; [done] lands it as one undo step (or reverts a cancel). */
 private fun finishDrag(editor: Editor, preview: Editor.TablePreview, next: TableSnapshot, done: Boolean?) {
     when (done) {
         null -> editor.tablePreview(preview, next)
@@ -436,13 +410,11 @@ private fun finishDrag(editor: Editor, preview: Editor.TablePreview, next: Table
     }
 }
 
-/** True when the last row slice of [placed][i] carries on at the top of the next slice. */
 private fun continuesOnNextPage(placed: List<Placed>, i: Int): Boolean {
     val next = placed.getOrNull(i + 1)?.frag?.rows?.firstOrNull() ?: return false
     return placed[i].frag.rows.last().row == next.row
 }
 
-/** Insertion points on a slice: the row index a boundary inserts before, and its viewport y. */
 private fun rowBoundaries(p: Placed): Pair<List<Int>, List<Float>> {
     val rows = mutableListOf<Int>()
     val ys = mutableListOf<Float>()
@@ -458,7 +430,6 @@ private fun rowBoundaries(p: Placed): Pair<List<Int>, List<Float>> {
     return rows to ys
 }
 
-/** A box of [w] x [h] centred on viewport ([x], [y]), named by [tip] when the pen hovers it. */
 @Composable
 private fun Centered(
     x: Float,
@@ -488,7 +459,6 @@ private fun PlusButton(x: Float, y: Float, onClick: () -> Unit) {
     }
 }
 
-/** A row/column pill: a drag grip to move it and an x to delete it. */
 @Composable
 private fun Grip(
     x: Float,
@@ -547,7 +517,6 @@ private fun Grip(
     }
 }
 
-/** One resize drag in flight: the table and the handle's [measure] as it began, and the travel. */
 private class HandleDrag {
     var start: Editor.TablePreview? = null
     var measure = 0.0
@@ -555,14 +524,6 @@ private class HandleDrag {
     var dy = 0f
 }
 
-/**
- * A resize handle at viewport ([x], [y]): a pill across the edge it moves
- * ([vertical] = a column boundary, dragged sideways). [onChange] receives the
- * table and [measure] as the drag began (the layout moves under a live drag),
- * the travel so far, and done = null while moving, true at the end, false on
- * cancel. A handle that leaves the composition mid-drag (its row moved page)
- * lands what it had.
- */
 @Composable
 private fun DragHandle(
     x: Float,
@@ -622,5 +583,4 @@ private val BORDER_CHOICES = listOf(
 private const val LINE_STEP = 0.25
 private const val PREVIEW_MAX = 8
 
-/** Narrowest a column can be dragged, as a fraction of the table. */
 private const val MIN_COL = 0.04

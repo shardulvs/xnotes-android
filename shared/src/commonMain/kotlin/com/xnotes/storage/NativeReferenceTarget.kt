@@ -5,7 +5,6 @@ import com.xnotes.core.model.Document
 import com.xnotes.core.model.ReferenceIdentity
 import com.xnotes.core.util.DocumentKind
 
-/** A permanent native document/page target, never an ordinal or authority to save or migrate. */
 data class NativeReferenceTarget(val documentId:String,val pageId:String?=null,val requiredKind:DocumentKind?=null) {
     init {
         ReferenceIdentity.requireUuid(documentId);pageId?.let(ReferenceIdentity::requireUuid)

@@ -15,7 +15,6 @@ import org.junit.Test
 
 class OutlineTest {
 
-    /** The forest as nested values, e.g. "a(b c) d". */
     private fun <T> shape(nodes: List<OutlineNode<T>>): String = nodes.joinToString(" ") {
         if (it.kids.isEmpty()) "${it.value}" else "${it.value}(${shape(it.kids)})"
     }
@@ -69,7 +68,6 @@ class OutlineTest {
     fun aHeadingOnTheNextPageSaysSo() {
         val flow = TextFlow().apply {
             margins = FlowMargins(0.0, 0.0, 0.0, 0.0)
-            // Six 15.6 px lines fill a 100 px page, so the ninth paragraph lands on the second.
             repeat(8) { paragraphs.add(Paragraph(mutableListOf(Run("line $it")))) }
             paragraphs.add(Paragraph(mutableListOf(Run("Later")), headingLevel = 3))
         }

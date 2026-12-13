@@ -2,7 +2,6 @@ package com.xnotes.core.model
 
 import kotlin.concurrent.Volatile
 
-/** User layers, bottom first. Empty names are displayed using a localized default label. */
 data class DrawingLayer(val id: String, val name: String = "", val visible: Boolean = true, val locked: Boolean = false)
 
 class DrawingLayers {
@@ -34,7 +33,6 @@ class DrawingLayers {
         next.add((at + delta).coerceIn(0, next.lastIndex), next.removeAt(at))
         entries = next
     }
-    /** Drop before a row in the top-first sidebar; null means below every row. */
     fun moveBefore(id: String, beforeId: String?): Boolean {
         if (id == beforeId || entries.none { it.id == id } ||
             beforeId != null && entries.none { it.id == beforeId }) return false
@@ -62,7 +60,6 @@ class DrawingLayers {
         val groups = items.groupBy { it.layerId ?: DEFAULT }
         return entries.filter { it.visible }.flatMap { groups[it.id].orEmpty() }
     }
-    /** Every layer's items in drawing order, hidden layers included, for a renderer that filters at draw time. */
     fun stacked(items: List<CanvasItem>): List<CanvasItem> {
         if (entries.size == 1) return items
         val groups = items.groupBy { it.layerId ?: DEFAULT }
@@ -76,7 +73,6 @@ class DrawingLayers {
     companion object { const val DEFAULT = "default" }
 }
 
-/** Assign newly inserted objects to the current layer; history keeps an object's existing ID. */
 class LayerItems(private val layers: DrawingLayers, initial: List<CanvasItem> = emptyList()) : AbstractMutableList<CanvasItem>() {
     private val backing = initial.toMutableList().also { list -> list.forEach { if (it.layerId == null) it.layerId = DrawingLayers.DEFAULT } }
     override val size: Int get() = backing.size

@@ -3,14 +3,6 @@ package com.xnotes.gl
 import android.opengl.GLES30
 import com.xnotes.core.model.Rgba
 
-/**
- * The eraser cursor: an antialiased ring in device space.
- *
- * Drawn on a quad just big enough to hold the ring rather than over the whole viewport, so the
- * fragment shader shades a few thousand pixels rather than the three million a fullscreen pass
- * would, and the outline itself comes from a distance field rather than from geometry so it stays
- * exactly one pixel wide at any size.
- */
 class CursorShader(contextGen: Int) {
 
     private val program = GlProgram.build(VERTEX_SRC, FRAGMENT_SRC, contextGen)
@@ -19,7 +11,6 @@ class CursorShader(contextGen: Int) {
 
     fun release() = program.release()
 
-    /** Draw a ring centred on device pixel ([cx], [cy]) with [radius] device pixels. */
     fun draw(cx: Double, cy: Double, radius: Double, color: Rgba, viewportW: Int, viewportH: Int) {
         if (viewportW <= 0 || viewportH <= 0 || radius <= 0.0) return
         val pad = RING_WIDTH_PX + 2.0
@@ -40,7 +31,6 @@ class CursorShader(contextGen: Int) {
     }
 
     companion object {
-        /** Ring thickness in device pixels, so the cursor reads the same at any eraser size. */
         const val RING_WIDTH_PX = 1.5
 
         private val VERTEX_SRC = """#version 300 es

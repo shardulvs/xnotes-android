@@ -7,7 +7,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Guards the Double/Cover row layouts: pairing, rects, navigation and the visible range. */
 class ViewingModeLayoutTest {
 
     private fun state(pages: Int, mode: ViewingMode): CanvasState =
@@ -40,7 +39,6 @@ class ViewingModeLayoutTest {
     @Test fun doubleWithOddCountLeavesLastPageAlone() {
         val st = state(5, ViewingMode.DOUBLE)
         assertEquals(listOf(0..1, 2..3, 4..4), st.rowRanges())
-        // The lone last page is centred against the spread width.
         val spread = 2 * st.document.pages[0].width + st.pageGap
         val expectedLeft = st.sideMargin + (spread - st.document.pages[4].width) / 2.0
         assertEquals(expectedLeft, st.pageRects[4].left, 1e-6)
@@ -92,7 +90,7 @@ class ViewingModeLayoutTest {
         st.scrollY = 0.0
         val vis = st.visiblePageRange()!!
         assertEquals(0, vis.first)
-        assertTrue(vis.last >= 1) // both pages of the top spread are in the visible band
+        assertTrue(vis.last >= 1)
     }
 
     @Test fun documentEndVisibleUsesTheLastRowBottom() {
@@ -127,13 +125,13 @@ class ViewingModeLayoutTest {
         val st = state(2, ViewingMode.SINGLE)
         st.insetLeft = 60.0
         st.insetTop = 100.0
-        st.zoom = 16.0 // a 48 px margin now outgrows half the screen
+        st.zoom = 16.0
         val normal = listOf(st.minScrollX(), st.minScrollY(), st.maxScrollX(), st.maxScrollY())
         st.freeMovement = true
         assertTrue(st.minScrollX() <= normal[0] && st.minScrollY() <= normal[1])
         assertTrue(st.maxScrollX() >= normal[2] && st.maxScrollY() >= normal[3])
 
-        st.zoom = CanvasState.MIN_ZOOM // the document is a speck: its edges still stop at the centre
+        st.zoom = CanvasState.MIN_ZOOM
         val last = st.pageRects.last()
         st.scrollBy(1e6, 1e6)
         val corner = st.contentToViewport(com.xnotes.core.geometry.Pt(last.right, last.bottom))

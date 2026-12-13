@@ -2,15 +2,8 @@ package com.xnotes.core.pdf
 
 import com.xnotes.core.util.appendCodePoint
 
-
-/** Word boundaries in a page's text, from the platform word tokenizer. */
 object TextWords {
 
-    /**
-     * The word around character [index] as character indices, or the character alone when it is
-     * no part of a word (a space, a line break, punctuation). A word broken over two lines by a
-     * hyphen is one word.
-     */
     fun wordAt(text: PageText, index: Int): IntRange {
         if (text.isLineBreak(index)) return index..index
         var from = index

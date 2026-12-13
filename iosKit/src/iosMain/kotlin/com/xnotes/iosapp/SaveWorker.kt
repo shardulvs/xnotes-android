@@ -8,11 +8,9 @@ import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_global_queue
 import platform.darwin.dispatch_get_main_queue
 
-/** Runs document writes away from the main thread and reports back on it. */
 internal interface SaveWorker {
     fun <T> launch(work: () -> T, done: (T) -> Unit)
 
-    /** Writes on a background queue; the app asks iOS for time so a save outlives going to the background. */
     object Background : SaveWorker {
         override fun <T> launch(work: () -> T, done: (T) -> Unit) {
             val app = UIApplication.sharedApplication
@@ -34,7 +32,6 @@ internal interface SaveWorker {
         }
     }
 
-    /** Writes in place, for tests that check the outcome right after asking to save. */
     object Inline : SaveWorker {
         override fun <T> launch(work: () -> T, done: (T) -> Unit) = done(work())
     }

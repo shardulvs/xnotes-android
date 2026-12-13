@@ -71,7 +71,7 @@ class LitePdfImportTest {
             val note = assertNotNull(session.note)
             val pageIds = checkNote(note)
             assertContentEquals(original, bytes(pick))
-            fs.delete(pick) // From here on only the imported note can supply the original.
+            fs.delete(pick)
             note.bookmarks += Bookmark(1, "Review")
             session.markEdited()
             assertEquals(LiteSave.Saved, session.save())
@@ -135,7 +135,6 @@ class LitePdfImportTest {
         val files = object : ForwardingFileSystem(fs) {
             override fun openReadWrite(file: Path, mustCreate: Boolean, mustExist: Boolean): FileHandle {
                 if (file.parent?.parent == docs && mustCreate) {
-                    // The bundle writer is about to embed the PDF it has already measured.
                     val snapshot = fs.listRecursively(privateDir).single { fs.metadata(it).isRegularFile }
                     fs.write(snapshot) { write(pdf("72 360")) }
                     replaced = true

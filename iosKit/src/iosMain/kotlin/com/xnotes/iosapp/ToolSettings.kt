@@ -10,14 +10,12 @@ import com.xnotes.core.tools.ToolConversions
 import com.xnotes.core.tools.ToolDefaults
 import platform.Foundation.NSUserDefaults
 
-/** What a tool's popup or the settings popup holds open, so the Pencil's palette gesture can open one too. */
 internal enum class ToolPopup(val tool: Tool?) {
     PEN(Tool.PEN), HIGHLIGHTER(Tool.HIGHLIGHTER), ERASER(Tool.ERASER), SETTINGS(null);
 
     companion object { fun of(tool: Tool) = entries.firstOrNull { it.tool == tool } }
 }
 
-/** Ink colour and per-tool width and eraser mode, kept across launches; the swatches follow the Android set for the theme. */
 internal class ToolSettings(private val store: NSUserDefaults = NSUserDefaults.standardUserDefaults) {
     var colorIndex by mutableIntStateOf(store.integerForKey(COLOR_KEY).toInt().coerceIn(0, SWATCHES - 1)); private set
     var area by mutableStateOf(store.boolForKey(AREA_KEY)); private set
@@ -40,7 +38,6 @@ internal class ToolSettings(private val store: NSUserDefaults = NSUserDefaults.s
     }
 
     companion object {
-        /** As many swatches as Android's bar shows by default. */
         const val SWATCHES = 5
         private const val COLOR_KEY = "activeColor"
         private const val AREA_KEY = "areaEraser"

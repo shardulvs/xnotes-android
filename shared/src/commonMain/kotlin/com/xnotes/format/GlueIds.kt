@@ -8,14 +8,8 @@ import com.xnotes.core.model.Glue
 import com.xnotes.core.util.identitySetOf
 import com.xnotes.core.util.identityMap
 
-/**
- * How both codecs write and read what connectors glue to. In memory a connector holds its targets
- * by reference; a file names them by an `id` written on just the items something glues to, numbered
- * as the connectors name them, so an unchanged list writes the same bytes every time.
- */
 object GlueIds {
 
-    /** The ids for [items]: one for each item a connector among them glues to. */
     fun of(items: List<CanvasItem>): Map<CanvasItem, Int> {
         if (items.none { it is ConnectorItem }) return emptyMap()
         val present = identitySetOf(items)
@@ -32,13 +26,8 @@ object GlueIds {
     }
 }
 
-/** A connector end as read: where it sits, and the id and point it names, if glued. */
 class EndRead(val at: Pt?, val id: Int?, val point: Int)
 
-/**
- * The glue of one item list being read: each item's id as it arrives, and the connectors waiting
- * for the items their ends name, which may come after them.
- */
 class GlueRead {
     private val byId = HashMap<Int, CanvasItem>()
     private val pending = ArrayList<Triple<ConnectorItem, EndRead?, EndRead?>>()
@@ -51,7 +40,6 @@ class GlueRead {
         pending += Triple(c, from, to)
     }
 
-    /** Glue every waiting end to the item it names; an end naming nothing it can glue to stays loose. */
     fun resolve(members:Collection<CanvasItem>?=null) {
         val present = members?.let { identitySetOf(it) }
         if(present!=null) byId.entries.removeAll {it.value !in present}

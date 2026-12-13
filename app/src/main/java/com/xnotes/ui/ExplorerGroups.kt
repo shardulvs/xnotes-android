@@ -13,7 +13,6 @@ import java.time.LocalDate
 import java.time.Month
 import java.time.ZoneId
 
-/** Bridges the Android resource/calendar API to the common datetime enums. */
 internal interface ExplorerWords : com.xnotes.explorer.ExplorerWords {
     fun month(m: Month): String
     fun shortMonth(m: Month): String

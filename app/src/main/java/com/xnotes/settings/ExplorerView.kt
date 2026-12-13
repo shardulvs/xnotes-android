@@ -46,5 +46,4 @@ internal fun ExplorerView.Companion.fromJson(o: JSONObject?): ExplorerView {
     )
 }
 
-/** A note or canvas opened on this device, newest first in [Settings.recentDocs]. */
 data class RecentDoc(val uri: String, val name: String, val opened: Long, val documentId: String = "")

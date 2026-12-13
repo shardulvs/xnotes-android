@@ -3,7 +3,6 @@ package com.xnotes.pen
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** New schema intentionally ignores the old pro_pen_bindings preference. */
 object PenBindingsJson {
     fun read(value: JSONArray?): List<PenShortcut> = runCatching {
         if (value == null) return emptyList()

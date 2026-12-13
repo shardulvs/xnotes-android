@@ -57,7 +57,6 @@ import com.xnotes.ui.theme.toComposeColor
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/** What a preview can do with the file it shows; [openBeside] is null when there's no other note to pair it with. */
 internal class PreviewActions(
     val open: () -> Unit,
     val openBeside: (() -> Unit)?,
@@ -66,11 +65,6 @@ internal class PreviewActions(
     val color: (Rgba?) -> Unit,
 )
 
-/**
- * A file up close without opening it: its first page large, what it is, when it was made and changed, where
- * it lives, and a strip of its first pages. The Columns layout shows it beside the columns; with "Tapping a
- * file shows a preview" on, a tap shows it in a dialog.
- */
 @Composable
 internal fun FilePreview(b: ExplorerBody, e: BrowseEntry, where: String?, actions: PreviewActions, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
@@ -204,7 +198,6 @@ private fun PreviewButton(icon: ImageVector, label: String, filled: Boolean, ena
     }
 }
 
-/** [FilePreview] in a dialog, for "Tapping a file shows a preview". */
 @Composable
 internal fun FilePreviewDialog(b: ExplorerBody, e: BrowseEntry, where: String?, actions: PreviewActions, onDismiss: () -> Unit) {
     val palette = LocalPalette.current

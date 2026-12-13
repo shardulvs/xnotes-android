@@ -3,12 +3,6 @@ package com.xnotes.ui.theme
 import com.xnotes.core.model.Rgba
 import kotlin.math.roundToInt
 
-/**
- * Neutral steps between the background and the foreground, as the share of foreground mixed in.
- * Every step is opaque and achromatic (r == g == b): hierarchy comes from tone, never from hue.
- * Dark steps sit much further out: equal mixes read far weaker on black, and the black paper,
- * panels and menus need a backdrop, fills and hairlines that visibly step away from them.
- */
 internal object MonoTone {
     const val BACKDROP_LIGHT = 0.04
     const val BACKDROP_DARK = 0.12
@@ -22,18 +16,11 @@ internal object MonoTone {
     const val SECONDARY = 0.62
 }
 
-/** [fg] mixed into [bg] by [share], kept grey. */
 internal fun monoTone(bg: Rgba, fg: Rgba, share: Double): Rgba {
     val v = (bg.r + (fg.r - bg.r) * share).roundToInt().coerceIn(0, 255)
     return Rgba(v, v, v, 255)
 }
 
-/**
- * UI colours only. PDF pixels and the stored colours of strokes are not transformed.
- * Paper, panels and menus stay pure white (light) or pure black (dark); the backdrop behind pages,
- * fills, hairlines and secondary text step towards the foreground so the chrome keeps its levels.
- * Selection is the full inversion.
- */
 fun monochromePalette(dark: Boolean): Palette {
     val black = Rgba(0, 0, 0, 255)
     val white = Rgba(255, 255, 255, 255)

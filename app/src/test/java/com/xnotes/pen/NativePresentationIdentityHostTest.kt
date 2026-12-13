@@ -16,7 +16,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Same document identity is insufficient to prove that the original physical owners survived. */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest=Config.NONE,sdk=[35])
 class NativePresentationIdentityHostTest {
@@ -58,7 +57,6 @@ class NativePresentationIdentityHostTest {
             assertTrue(f.editor.matchesNativePresentationIdentity(ticket))
             assertNotNull(f.editor.detachPane(peer))
             assertFalse(f.editor.matchesNativePresentationIdentity(ticket))
-            // Slot retirement is synchronous; the accepted recovery clear must finish before a new adoption.
             (Editor::class.java.getDeclaredField("sessionWriteJob").apply {isAccessible=true}.get(peer) as? Job)?.join()
             assertTrue(peer.openSharedView(f.editor));assertSame(model,peer.state.document)
             assertFalse(f.editor.matchesNativePresentationIdentity(ticket))

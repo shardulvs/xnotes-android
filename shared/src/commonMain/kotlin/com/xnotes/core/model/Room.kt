@@ -5,38 +5,21 @@ import com.xnotes.core.geometry.Rect
 import com.xnotes.core.pal.RasterSurface
 import com.xnotes.core.pal.Renderer
 
-/**
- * Room the Insert space tool opened on a page: a band [size] content px tall from [at] px below the
- * page's top edge, across its whole width. On a page turned a quarter since, the band stands
- * [sideways]: [size] wide from [at] px right of its left edge, down its whole height. Its paper is
- * [color], or the page's own colour when null.
- */
 data class Room(val at: Double, val size: Double, val sideways: Boolean = false, val color: Rgba? = null) {
     val end: Double get() = at + size
 }
 
-/**
- * The arithmetic of a page's rooms ([Page.rooms]). Display space is the page as it stands, room
- * and all; source space is the page as it was before any room opened, which is where its PDF page
- * and the marks on its text lie. Rooms on one axis never touch: a cut inside a room or on its edge
- * grows that room.
- */
 object Rooms {
 
-    /** Shorter than this, in content px, a room or a band is nothing. */
     const val EPS = 1e-6
 
-    /** The rooms on one axis, in order. */
     fun on(rooms: List<Room>, sideways: Boolean): List<Room> = rooms.filter { it.sideways == sideways }
 
-    /** All the room on one axis. */
     fun total(rooms: List<Room>, sideways: Boolean): Double = rooms.sumOf { if (it.sideways == sideways) it.size else 0.0 }
 
-    /** The room a position [along] its axis lies in, counting [slop] past either edge, or null. */
     fun at(rooms: List<Room>, along: Double, sideways: Boolean, slop: Double = 0.0): Room? =
         rooms.firstOrNull { it.sideways == sideways && along >= it.at - slop && along <= it.end + slop }
 
-    /** [rooms] with [size] more room at [at], a new room in [color]: a cut inside a room or on its edge grows that room, and every room after moves on. */
     fun opened(rooms: List<Room>, at: Double, size: Double, sideways: Boolean = false, color: Rgba? = null): List<Room> {
         if (size <= EPS) return rooms
         val grown = at(rooms, at, sideways)
@@ -53,7 +36,6 @@ object Rooms {
         return sorted(out)
     }
 
-    /** [rooms] with the strip [from] to [to] of [room] closed, clamped to it; a room closed to nothing is gone, and every room after moves back. */
     fun closed(rooms: List<Room>, room: Room, from: Double, to: Double): List<Room> {
         val a = maxOf(from, room.at)
         val b = minOf(to, room.end)
@@ -70,7 +52,6 @@ object Rooms {
         return out
     }
 
-    /** A display position along an axis as the source position it shows; a position in a room maps to where that room opened. */
     fun toSource(rooms: List<Room>, along: Double, sideways: Boolean): Double {
         var shift = 0.0
         for (r in rooms) {
@@ -80,7 +61,6 @@ object Rooms {
         return along - shift
     }
 
-    /** A source position along an axis as the display position it shows at; a position exactly where a room opened stays above it. */
     fun toDisplay(rooms: List<Room>, along: Double, sideways: Boolean): Double {
         var shift = 0.0
         for (r in rooms) {
@@ -90,10 +70,8 @@ object Rooms {
         return along + shift
     }
 
-    /** One stretch of source between two cuts, shown [shift] further along. */
     class Band(val from: Double, val to: Double, val shift: Double)
 
-    /** The source's [length] along an axis cut into the bands its rooms open between, empty ones left out. */
     fun bands(rooms: List<Room>, length: Double, sideways: Boolean): List<Band> {
         val out = ArrayList<Band>()
         var from = 0.0
@@ -109,7 +87,6 @@ object Rooms {
         return out.filter { it.to - it.from > EPS }
     }
 
-    /** The stretch [from] to [to] of the source along an axis cut where its rooms open, each piece with the shift it shows at; the ends run on past the source. */
     fun pieces(rooms: List<Room>, from: Double, to: Double, sideways: Boolean): List<Band> {
         val out = ArrayList<Band>()
         var a = from
@@ -128,12 +105,10 @@ object Rooms {
         return out
     }
 
-    /** One rectangle of source, shown moved by [dx], [dy]. */
     class Tile(val source: Rect, val dx: Double, val dy: Double) {
         val display: Rect get() = source.translate(dx, dy)
     }
 
-    /** A [sourceW] by [sourceH] source cut into the tiles its rooms open between. One tile without rooms. */
     fun tiles(rooms: List<Room>, sourceW: Double, sourceH: Double): List<Tile> {
         val xs = bands(rooms, sourceW, true)
         val ys = bands(rooms, sourceH, false)
@@ -142,10 +117,6 @@ object Rooms {
         return out
     }
 
-    /**
-     * The paper of [cover] a [sourceW] by [sourceH] source does not show on once its rooms open:
-     * the margins round it and the rooms through it. Just the margins without rooms.
-     */
     fun paper(cover: Rect, rooms: List<Room>, sourceW: Double, sourceH: Double): List<Rect> {
         val xs = shown(bands(rooms, sourceW, true))
         val ys = shown(bands(rooms, sourceH, false))
@@ -161,10 +132,8 @@ object Rooms {
         return out
     }
 
-    /** Where [bands] show, display intervals in order. */
     private fun shown(bands: List<Band>): List<Pair<Double, Double>> = bands.map { it.from + it.shift to it.to + it.shift }
 
-    /** The stretches of [from] to [to] that [taken], intervals in order, leave. */
     private fun gaps(from: Double, to: Double, taken: List<Pair<Double, Double>>): List<Pair<Double, Double>> {
         val out = ArrayList<Pair<Double, Double>>()
         var at = from
@@ -176,7 +145,6 @@ object Rooms {
         return out.filter { it.second - it.first > EPS }
     }
 
-    /** The source the tiles of a [sourceW] by [sourceH] source show within [region] come from, or null when none shows there. */
     fun sourceOf(region: Rect, rooms: List<Room>, sourceW: Double, sourceH: Double): Rect? {
         var out: Rect? = null
         for (t in tiles(rooms, sourceW, sourceH)) {
@@ -192,11 +160,6 @@ object Rooms {
         return out
     }
 
-    /**
-     * Draw [raster], a render of the source over [at] (source space), through [rooms]: each tile
-     * where it shows, the room between them left bare. One render serves every tile, so the bands
-     * match the page unbanded to the pixel.
-     */
     fun drawBanded(r: Renderer, raster: RasterSurface, at: Rect, rooms: List<Room>, sourceW: Double, sourceH: Double) {
         for (t in tiles(rooms, sourceW, sourceH)) {
             if (!t.source.intersects(at)) continue
@@ -208,7 +171,6 @@ object Rooms {
         }
     }
 
-    /** [rooms] of a [w] by [h] page turned [turns] quarter turns clockwise with it. */
     fun turned(rooms: List<Room>, w: Double, h: Double, turns: Int): List<Room> {
         val q = PageTurn.normalize(turns)
         if (q == 0 || rooms.isEmpty()) return rooms
@@ -223,27 +185,19 @@ object Rooms {
         )
     }
 
-    /** [rooms] scaled by [k] with their page. */
     fun scaled(rooms: List<Room>, k: Double): List<Room> = if (k == 1.0) rooms else rooms.map { it.copy(at = it.at * k, size = it.size * k) }
 
     private fun sorted(rooms: List<Room>): List<Room> = rooms.sortedWith(compareBy<Room>({ it.sideways }, { it.at }))
 }
 
-/**
- * [p], a point of this page as it stands, on the page as it was before any room: where its PDF and
- * the marks on its text are measured. A point in room is on neither side of it, so it is null,
- * unless [clamp] takes it to where that room opened, as a drag across room wants.
- */
 fun Page.sourcePoint(p: Pt, clamp: Boolean = false): Pt? {
     if (rooms.isEmpty()) return p
     if (!clamp && rooms.any { r -> val v = if (r.sideways) p.x else p.y; v > r.at && v < r.end }) return null
     return Pt(Rooms.toSource(rooms, p.x, true), Rooms.toSource(rooms, p.y, false))
 }
 
-/** A point of the page as it was before any room, where this page shows it. */
 fun Page.displayPoint(p: Pt): Pt = if (rooms.isEmpty()) p else Pt(Rooms.toDisplay(rooms, p.x, true), Rooms.toDisplay(rooms, p.y, false))
 
-/** A rect of the page as it was before any room, where this page shows it: in pieces when room cuts across it. */
 fun Page.displayRects(r: Rect): List<Rect> {
     if (rooms.isEmpty()) return listOf(r)
     val xs = Rooms.pieces(rooms, r.left, r.right, true)
@@ -253,10 +207,6 @@ fun Page.displayRects(r: Rect): List<Rect> {
     return out
 }
 
-/**
- * [m], a mark on the page as it was before any room, as this page shows it: each line box where it
- * lands, in pieces when room cuts across it. [pxPerPt] is the page's px a point.
- */
 fun Page.displayMarkup(m: TextMarkup, pxPerPt: Double): TextMarkup {
     if (rooms.isEmpty()) return m
     val quads = m.quads.flatMap { q ->
@@ -267,7 +217,6 @@ fun Page.displayMarkup(m: TextMarkup, pxPerPt: Double): TextMarkup {
     return TextMarkup(m.id, m.type, m.color, m.intensity, quads, m.text, m.note, m.created, m.modified)
 }
 
-/** Run [paint], which draws in this page's source space, once for each tile its room cuts that into, each clipped to where it shows. */
 inline fun Page.paintInBands(r: Renderer, paint: () -> Unit) {
     if (rooms.isEmpty()) return paint()
     for (t in Rooms.tiles(rooms, sourceWidth, sourceHeight)) {
@@ -279,8 +228,6 @@ inline fun Page.paintInBands(r: Renderer, paint: () -> Unit) {
     }
 }
 
-/** The page's width without the room inserted into it: what its PDF page and margins measure against. */
 val Page.sourceWidth: Double get() = width - Rooms.total(rooms, true)
 
-/** The page's height without the room inserted into it. */
 val Page.sourceHeight: Double get() = height - Rooms.total(rooms, false)

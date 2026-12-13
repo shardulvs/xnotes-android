@@ -21,31 +21,13 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.tan
 
-/**
- * Reads an SVG file into a [VectorScene]: paths in paint order, every transform already applied.
- *
- * Ours rather than a capture of a platform renderer's draw calls, for one decisive reason. Android
- * exposes no way to read a `Shader`'s gradient stops back, so a capture can see that a fill is a
- * gradient but never which gradient. It also gives us feature-level knowledge, which is what lets
- * an unsupported construct be named in a log line rather than quietly drawing wrong.
- *
- * DOM-based and JVM-testable, the same trick [FlowXml] uses. Reading is forgiving throughout:
- * unknown elements are skipped, a malformed attribute takes its default, and a file that will not
- * parse at all loads empty rather than throwing.
- */
 object SvgReader {
 
-    /**
-     * [bytes] as a scene. [glyphs] turns any text in the file into outlines; without one, text is
-     * named as unsupported and left out, which is what keeps this parser testable off-device.
-     */
     fun parse(bytes: ByteArray, glyphs: GlyphOutliner? = null): VectorScene {
         val root = parseXml(bytes) ?: return VectorScene.EMPTY
         if (localName(root) != "svg") return VectorScene.EMPTY
         return Reader(root, glyphs).read()
     }
-
-    // --- the walk ---
 
     private class Reader(private val root: Element, private val glyphs: GlyphOutliner?) {
 
@@ -80,17 +62,11 @@ object SvgReader {
             return VectorScene(width, height, paths, skipped)
         }
 
-        /** Every element carrying an id, so `use` and `clip-path` can find their target. */
         private fun index(el: Element) {
             attr(el, "id")?.let { byId.getOrPut(it) { el } }
             for (child in children(el)) index(child)
         }
 
-        /**
-         * The root viewBox mapped onto the document's own width and height, honouring
-         * `preserveAspectRatio`. Only `none` and the `meet` alignments turn up in practice; `slice`
-         * would crop the artboard, which no exporter emits.
-         */
         private fun viewBoxTransform(vb: Rect?, width: Double, height: Double, par: String?): Affine {
             if (vb == null) return Affine.IDENTITY
             val spec = (par ?: "").trim().lowercase()
@@ -144,15 +120,6 @@ object SvgReader {
             }
         }
 
-        /**
-         * Name whatever this element asks for that the pipeline composites approximately or not at
-         * all. All three need the same thing to be exact: the subtree rendered into its own buffer
-         * and composited once, which is the one part of the ladder this canvas has not climbed.
-         *
-         * Named where they are used, not where they are defined: a filter or a mask lives inside
-         * `defs`, which is never walked. The element still draws, unfiltered and unmasked, because
-         * losing a drop shadow is a far smaller loss than losing the card it sits under.
-         */
         private fun nameUnbuilt(el: Element, name: String) {
             if (property(el, "filter") != null) skipped.add("filter")
             if (property(el, "mask") != null) skipped.add("mask")
@@ -166,11 +133,9 @@ object SvgReader {
             }
         }
 
-        /** A property from the element's own `style` attribute, else its presentation attribute. */
         private fun property(el: Element, name: String): String? =
             Style.inlineStyle(attr(el, "style"))[name] ?: attr(el, name)
 
-        /** `use` draws its target again, offset by x/y, under the referring element's own style. */
         private fun expandUse(el: Element, ctm: Affine, style: Style) {
             // A file can point a `use` at its own ancestor; the depth cap is what stops that
             // recursing forever, and the total cap stops a legal but enormous expansion.
@@ -192,8 +157,6 @@ object SvgReader {
             }
             useDepth--
         }
-
-        // --- shapes ---
 
         private fun rect(el: Element): List<VectorContour> {
             val x = length(attr(el, "x"), 0.0)
@@ -228,12 +191,6 @@ object SvgReader {
             return listOf(VectorContour(Pt(x + rx, y), segs, closed = true))
         }
 
-        /**
-         * One rounded corner as the cubic that approximates a quarter ellipse: from [from], leaving
-         * along ([fx], [fy]), to [to], arriving along ([tx], [ty]). The first control point runs
-         * forward from the start and the second runs *back* from the end, which is why the arriving
-         * direction is subtracted.
-         */
         private fun corner(
             from: Pt,
             fx: Double,
@@ -287,8 +244,6 @@ object SvgReader {
         private fun polygonOf(pts: List<Pt>) =
             VectorContour(pts[0], pts.drop(1).map { VectorSeg.Line(it) }, closed = true)
 
-        // --- emit ---
-
         private fun emit(contours: List<VectorContour>, ctm: Affine, style: Style) {
             if (contours.isEmpty()) return
             val box = controlBox(contours)
@@ -317,13 +272,6 @@ object SvgReader {
             )
         }
 
-        // --- text ---
-
-        /**
-         * A `text` element laid out and outlined. The layout is the practical subset: absolute and
-         * relative positions, nested `tspan`s, and `text-anchor` per chunk, which is what a diagram
-         * label uses. Anything beyond that is named rather than guessed at.
-         */
         private fun emitText(el: Element, ctm: Affine, style: Style) {
             val outliner = glyphs ?: run {
                 skipped.add("text")
@@ -354,13 +302,10 @@ object SvgReader {
             }
         }
 
-        /** Where the next run starts, carried across nested `tspan`s. */
         private class Cursor(var x: Double, var y: Double)
 
-        /** One run of characters, with the style and offsets in force where it appeared. */
         private class TextRun(val text: String, val style: Style, val dx: Double, val dy: Double)
 
-        /** Runs sharing one absolute start, which is the unit `text-anchor` applies to. */
         private class Chunk(val x: Double, val y: Double, val anchor: String) {
             val runs = ArrayList<TextRun>()
         }
@@ -403,7 +348,6 @@ object SvgReader {
             }
         }
 
-        /** XML whitespace collapsed the way SVG's default `xml:space` asks for. */
         private fun collapse(raw: String): String {
             val out = StringBuilder(raw.length)
             var space = false
@@ -419,11 +363,6 @@ object SvgReader {
             return out.toString()
         }
 
-        /**
-         * The path's box before it is placed, which is what `objectBoundingBox` gradient units
-         * resolve against. Taken from the control points, which contain the true outline: a curve
-         * never leaves its own control hull, so this is at worst slightly generous.
-         */
         private fun controlBox(contours: List<VectorContour>): Rect {
             var l = Double.MAX_VALUE
             var t = Double.MAX_VALUE
@@ -449,11 +388,6 @@ object SvgReader {
             return Rect(l, t, r - l, b - t)
         }
 
-        /**
-         * One paint source resolved to what the mesher draws with. A reference to something the
-         * pipeline cannot build is named in [skipped] rather than silently painting the wrong
-         * colour, which is what makes a coverage gap visible.
-         */
         private fun paint(
             source: String?,
             channelOpacity: Double,
@@ -471,10 +405,6 @@ object SvgReader {
             return VectorPaint.Solid(base.withAlpha((a * 255.0).toInt().coerceIn(0, 255)))
         }
 
-        /**
-         * A `url(#x)` paint resolved to a gradient, or named in [skipped] when it points at
-         * something the pipeline cannot build.
-         */
         private fun referencedPaint(source: String, alpha: Double, ctm: Affine, box: Rect): VectorPaint? {
             val id = source.substringAfter('#', "").substringBefore(')').trim()
             val el = byId[id]
@@ -491,11 +421,6 @@ object SvgReader {
             return null
         }
 
-        /**
-         * A gradient in document space. Everything a gradient's geometry depends on is resolved
-         * here — bounding-box units, `gradientTransform`, the referring element's own transform —
-         * so nothing downstream carries a matrix or needs to know what the path's box was.
-         */
         private fun gradient(el: Element, alpha: Double, ctm: Affine, box: Rect, radial: Boolean): VectorPaint? {
             val stops = gradientStops(el, alpha)
             if (stops.isEmpty()) return null
@@ -529,7 +454,6 @@ object SvgReader {
             return VectorPaint.Radial(c.x, c.y, r, f.x, f.y, stops, spread)
         }
 
-        /** A gradient coordinate: a fraction under bounding-box units, a length under user space. */
         private fun gradientCoord(text: String?, fallback: Double, onBox: Boolean, reference: Double): Double {
             val t = text?.trim() ?: return fallback
             if (t.isEmpty()) return fallback
@@ -541,7 +465,6 @@ object SvgReader {
             return length(t, fallback, reference)
         }
 
-        /** An attribute of [el] or of whatever it inherits from through `href`. */
         private fun gradientAttr(el: Element, name: String): String? {
             var cur: Element? = el
             var hops = 0
@@ -552,7 +475,6 @@ object SvgReader {
             return null
         }
 
-        /** The nearest stops up the `href` chain, which is how a file shares one ramp everywhere. */
         private fun gradientStops(el: Element, alpha: Double): List<GradientStop> {
             var cur: Element? = el
             var hops = 0
@@ -585,11 +507,6 @@ object SvgReader {
             return byId[href.substring(1)]
         }
 
-        /**
-         * The element's own `clip-path` intersected with whatever it inherited. A rectangular clip
-         * is kept and applied to the geometry; anything else is named and ignored, since dropping
-         * the clipped content entirely would hide far more than the clip ever would.
-         */
         private fun clipped(style: Style, el: Element, ctm: Affine): Style {
             val source = (Style.inlineStyle(attr(el, "style"))["clip-path"] ?: attr(el, "clip-path"))?.trim()
                 ?: return style
@@ -607,11 +524,6 @@ object SvgReader {
             return style
         }
 
-        /**
-         * A `clipPath` as one axis-aligned rectangle in document space, or null when it is anything
-         * else. The artboard clip an exporter writes is exactly this shape, which is the case worth
-         * getting right; a genuinely arbitrary clip would need a polygon boolean library.
-         */
         private fun clipRect(el: Element, ctm: Affine): Rect? {
             if ((attr(el, "clipPathUnits") ?: "userSpaceOnUse").trim() != "userSpaceOnUse") return null
             val kids = children(el).filter { localName(it) != "title" && localName(it) != "desc" }
@@ -651,17 +563,6 @@ object SvgReader {
         }
     }
 
-    // --- style ---
-
-    /**
-     * The inherited presentation state. SVG resolves a property from the `style` attribute first,
-     * then the stylesheet, then the presentation attribute, then whatever the parent had, so the
-     * lookup order here is not incidental.
-     *
-     * Paints are held as their source text rather than as a resolved colour, because `url(#grad)`
-     * cannot be resolved until the gradient is known and `currentColor` cannot be resolved until
-     * `color` is.
-     */
     private class Style(
         val fill: String?,
         val stroke: String?,
@@ -677,7 +578,6 @@ object SvgReader {
         val dash: DoubleArray?,
         val dashOffset: Double,
         val visible: Boolean,
-        /** The rectangular clip in force, in document space; nested clips intersect. */
         val clip: Rect?,
         val fontFamily: String?,
         val fontSize: Double,
@@ -764,13 +664,11 @@ object SvgReader {
                 textAnchor = "start",
             )
 
-            /** The first family a font stack names; the platform matches or substitutes it. */
             fun firstFamily(text: String): String? = text.split(',').firstOrNull()
                 ?.trim()
                 ?.trim('"', '\'')
                 ?.takeIf { it.isNotEmpty() }
 
-            /** A font size, which may be relative to the size it inherited. */
             fun fontSize(text: String, inherited: Double): Double {
                 val t = text.trim().lowercase()
                 if (t.endsWith("%")) return (t.dropLast(1).toDoubleOrNull() ?: 100.0) / 100.0 * inherited
@@ -823,11 +721,6 @@ object SvgReader {
         }
     }
 
-    /**
-     * The `<style>` blocks, reduced to the selectors real files use: a tag name, a class, an id, or
-     * a comma-separated list of those. Anything more involved is ignored, which loses styling
-     * rather than mangling it.
-     */
     private class CssRules {
         private val byClass = HashMap<String, MutableMap<String, String>>()
         private val byTag = HashMap<String, MutableMap<String, String>>()
@@ -870,7 +763,6 @@ object SvgReader {
             }
         }
 
-        /** Declarations for [el], weakest source first, so the caller's own `style` attribute wins. */
         fun declarationsFor(el: Element): Map<String, String> {
             if (byTag.isEmpty() && byClass.isEmpty() && byId.isEmpty()) return emptyMap()
             val out = HashMap<String, String>()
@@ -883,11 +775,8 @@ object SvgReader {
         }
     }
 
-    // --- attribute helpers ---
-
     private fun localName(node: Node): String = node.localName ?: node.nodeName ?: ""
 
-    /** The overlap of two clips; an empty result is a clip that hides everything, which is legal. */
     private fun intersection(a: Rect, b: Rect) = Rect.fromPoints(
         Pt(maxOf(a.left, b.left), maxOf(a.top, b.top)),
         Pt(maxOf(maxOf(a.left, b.left), minOf(a.right, b.right)), maxOf(maxOf(a.top, b.top), minOf(a.bottom, b.bottom))),
@@ -906,16 +795,11 @@ object SvgReader {
         return out
     }
 
-    /** Every number in [text], whatever separates them. */
     private fun numbers(text: String?): List<Double> {
         if (text.isNullOrBlank()) return emptyList()
         return NUMBER.findAll(text).mapNotNull { it.value.toDoubleOrNull() }.toList()
     }
 
-    /**
-     * A CSS length in user units. Percentages resolve against [reference], which is the viewport
-     * side the attribute belongs to; absolute units use the CSS 96-per-inch scale.
-     */
     private fun length(text: String?, fallback: Double, reference: Double = 0.0): Double {
         val t = text?.trim() ?: return fallback
         if (t.isEmpty()) return fallback
@@ -932,7 +816,6 @@ object SvgReader {
         return t.toDoubleOrNull() ?: fallback
     }
 
-    /** An SVG `transform` list, composed left to right as the spec reads it. */
     private fun transform(text: String?): Affine {
         val t = text?.trim() ?: return Affine.IDENTITY
         if (t.isEmpty()) return Affine.IDENTITY
@@ -963,22 +846,18 @@ object SvgReader {
 
     private const val XLINK = "http://www.w3.org/1999/xlink"
 
-    /** Control-point distance that makes a cubic a quarter ellipse, to within a thousandth. */
     private const val KAPPA = 0.5522847498307933
 
     private const val DEFAULT_SIZE = 512.0
 
-    /** CSS's own initial font size, which SVG inherits. */
     private const val DEFAULT_FONT_SIZE = 16.0
 
-    /** A ceiling so a machine-generated map cannot mesh the app into the ground. */
     private const val MAX_PATHS = 20000
 
     private const val MAX_USE_EXPANSIONS = 20000
 
     private const val MAX_USE_DEPTH = 32
 
-    /** How far a gradient's `href` chain is followed for its stops and attributes. */
     private const val MAX_HREF_HOPS = 8
 
     private val NEVER_DRAWN = setOf(

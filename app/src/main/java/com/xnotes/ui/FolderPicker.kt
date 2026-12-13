@@ -38,13 +38,8 @@ import kotlinx.coroutines.withContext
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/** The folder list keeps one height, so the dialog holds still from folder to folder. */
 private val LIST_HEIGHT = 300.dp
 
-/**
- * Picks a folder in the tree under [root] to move things into, starting at [start] (a path of (document id,
- * name) below the top folder). [blocked] folders, the ones being moved, can't be opened or picked.
- */
 @Composable
 internal fun FolderPickerDialog(
     editor: Editor,

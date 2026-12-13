@@ -11,25 +11,17 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
-/** Why a PDF did not open, from PDFium's FPDF_ERR_* codes. */
 enum class PdfOpenError { FILE, FORMAT, PASSWORD, SECURITY, UNKNOWN }
 
-/**
- * A PDF opened with PDFium. The native document lives on [PdfiumThread]: opening is queued
- * there and returns at once, and the calls that need it wait, so keep them off the main thread.
- */
 class PdfiumDocument private constructor(
-    /** The PDF read, owned by the caller: [close] never deletes it. */
     val file: File,
     private val pdfium: PdfiumThread,
 ) : AutoCloseable {
     private class Opened(val pageCount: Int, val error: PdfOpenError?)
 
-    /** Cancelled by [close], which drops this document's queued jobs. */
     private val lifetime = CancelToken()
     private val closed = AtomicBoolean(false)
 
-    /** The native document; read and written on the PDFium thread only. */
     private var handle = 0L
 
     private val opening = pdfium.submit(PdfPriority.INTERACTIVE, lifetime) { openNative() }
@@ -38,10 +30,8 @@ class PdfiumDocument private constructor(
         live.add(this)
     }
 
-    /** The page count, 0 when the PDF did not open. Waits for the open. */
     val pageCount: Int get() = opened().pageCount
 
-    /** Why the PDF did not open, null when it did. Waits for the open. */
     val error: PdfOpenError? get() = opened().error
 
     private fun opened(): Opened = opening.await() ?: NOT_OPENED
@@ -58,26 +48,13 @@ class PdfiumDocument private constructor(
         return Opened(out[1], null)
     }
 
-    /**
-     * Width and height in points of [count] pages from [from], as displayed (/Rotate applied),
-     * 0 for a page that does not load; null when not open. Every page by default.
-     */
     fun pageSizes(
         from: Int = 0, count: Int = Int.MAX_VALUE, priority: PdfPriority = PdfPriority.INTERACTIVE,
     ): FloatArray? = withHandle(priority) { PdfiumNative.nativePageSizes(it, from, count) }
 
-    /**
-     * The boxes of the images on the page [key] names (see [PdfKey]), those inside form XObjects
-     * included: left, top, right, bottom in points as displayed (top-left origin, /Rotate and the
-     * key's turn applied); null when not open.
-     */
     fun imageRects(key: Int, priority: PdfPriority): FloatArray? =
         withHandle(priority) { PdfiumNative.nativeImageRects(it, PdfKey.index(key), PdfKey.turn(key)) }
 
-    /**
-     * The link areas on the page [key] names, one per line of a link that spans several, with where
-     * each goes: another page of this PDF, or a URI. Null when not open.
-     */
     fun links(key: Int, priority: PdfPriority): List<PdfLink>? = withHandle(priority) { handle ->
         val parts = PdfiumNative.nativeLinks(handle, PdfKey.index(key), PdfKey.turn(key)) ?: return@withHandle null
         val boxes = parts[0] as FloatArray
@@ -90,7 +67,6 @@ class PdfiumDocument private constructor(
         }
     }
 
-    /** The text of the page [key] names, with a box for each character; null when not open or the page does not load. */
     fun pageText(key: Int, priority: PdfPriority): PageText? = withHandle(priority) { handle ->
         val t0 = System.nanoTime()
         val parts = PdfiumNative.nativePageText(handle, PdfKey.index(key), PdfKey.turn(key)) ?: return@withHandle null
@@ -98,27 +74,19 @@ class PdfiumDocument private constructor(
         PageText(parts[0] as IntArray, parts[1] as FloatArray, parts[2] as ByteArray, parts[3] as FloatArray?)
     }
 
-    /** How the user space of the page [key] names maps to its points as displayed; null when not open or the page does not load. */
     fun pageGeometry(key: Int, priority: PdfPriority): PdfPageGeometry? {
         val m = withHandle(priority) { PdfiumNative.nativePageGeometry(it, PdfKey.index(key), PdfKey.turn(key)) } ?: return null
         return PdfPageGeometry(m[0], m[1], m[2], m[3], m[4], m[5])
     }
 
-    /** The text of the page [key] names, to search, read without boxes or keeping the page loaded; null when not open or it does not load. */
     fun searchText(key: Int, priority: PdfPriority): SearchText? {
         val parts = withHandle(priority) { PdfiumNative.nativePageChars(it, PdfKey.index(key)) } ?: return null
         return SearchText.ofPdf(parts[0] as IntArray, parts[1] as ByteArray)
     }
 
-    /** The names of the files attached to the document; empty when it has none or is not open. */
     fun attachmentNames(priority: PdfPriority): List<String> =
         withHandle(priority) { PdfiumNative.nativeAttachmentNames(it) }?.toList().orEmpty()
 
-    /**
-     * The document outline in reading order, at most [maxEntries] bookmarks, those without a title
-     * dropped (their children stay); null when not open. A bookmark chain that loops is cut. Read in
-     * short slices, one job each, so a big outline never holds up a page render for long.
-     */
     @Synchronized
     fun outline(maxEntries: Int, priority: PdfPriority): List<PdfOutlineEntry>? {
         val out = ArrayList<PdfOutlineEntry>()
@@ -138,10 +106,6 @@ class PdfiumDocument private constructor(
         }
     }
 
-    /**
-     * Renders the part of the page [key] names at ([left], [top]) of a [fullW] x [fullH] raster of
-     * the whole page into [bitmap] (ARGB_8888), on white. False when cancelled, failed or not open.
-     */
     fun render(
         key: Int, bitmap: Bitmap, fullW: Int, fullH: Int, left: Int, top: Int,
         priority: PdfPriority, token: CancelToken? = null,
@@ -149,20 +113,17 @@ class PdfiumDocument private constructor(
         PdfiumNative.nativeRender(it, PdfKey.index(key), PdfKey.turn(key), bitmap, fullW, fullH, left, top, lifetime, token)
     } ?: false
 
-    /** Runs [body] with the native document on the PDFium thread; null when it is not open. */
     private fun <T> withHandle(priority: PdfPriority, token: CancelToken? = null, body: (Long) -> T): T? {
         val tokens = if (token == null) arrayOf(lifetime) else arrayOf(lifetime, token)
         return pdfium.call(priority, *tokens) { if (handle == 0L) null else body(handle) }
     }
 
-    /** Frees this document's loaded pages, fonts and cached glyphs, which reload when next used. Never blocks. */
     fun trim() {
         pdfium.submit(PdfPriority.INTERACTIVE, lifetime) { if (handle != 0L) PdfiumNative.nativeTrim(handle) }
     }
 
     private var closing:PdfiumTask<Unit>?=null
 
-    /** The same uncancellable queued close is shared by ordinary close and every waiting owner. */
     @Synchronized
     private fun beginClose():PdfiumTask<Unit> {
         closing?.let {return it}
@@ -180,33 +141,26 @@ class PdfiumDocument private constructor(
         }.also {closing=it}
     }
 
-    /** Frees the native document once its running job, if any, ends. Never blocks. */
     override fun close() {beginClose()}
 
-    /** IO-only. The backing PDF lease may be released only after this actual native close completes. */
     fun closeAndAwait() {beginClose().awaitUninterruptibly()}
 
     companion object {
-        /** How long one job of a sliced read may run, so renders queued meanwhile get their turn. */
         private const val SLICE_MS = 8
 
         private val NOT_OPENED = Opened(0, PdfOpenError.UNKNOWN)
         private val openCount = AtomicInteger()
 
-        /** Every document not yet closed, for [trimAll]. */
         private val live: MutableSet<PdfiumDocument> = ConcurrentHashMap.newKeySet()
         @Volatile private var lastOpenMs = -1L
         @Volatile private var lastTextMs = -1L
 
-        /** Starts opening [file] on the shared PDFium thread. */
         fun open(file: File): PdfiumDocument = PdfiumDocument(file, PdfiumThread.shared)
 
-        /** Frees every open document's pages, fonts and glyphs, for when the app is hidden or short on memory. */
         fun trimAll() {
             for (doc in live) doc.trim()
         }
 
-        /** The revision, the open documents, their loaded pages and the last open and text read's times, for the debug HUD. */
         val hud: String
             get() = "%.10s  docs %d  pages %d  open %s  text %s".format(
                 PdfiumNative.revision, openCount.get(),

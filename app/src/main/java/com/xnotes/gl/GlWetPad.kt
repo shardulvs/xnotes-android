@@ -21,24 +21,6 @@ import android.view.SurfaceView
 import com.xnotes.core.infinite.MeshPart
 import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * The surface wet ink is drawn into while the pen is down, in the buffer the panel is scanning out.
- *
- * This is a real front buffer, not a layer the compositor latches: `EGL_KHR_mutable_render_buffer`
- * lets an ordinary window surface be switched to `EGL_SINGLE_BUFFER` at run time, after which GL
- * commands land in the buffer being displayed and a `glFlush` is the whole publish step. There is
- * no queue, no fence handed to SurfaceFlinger and no waiting for a refresh boundary, which is what
- * separates this from every "low latency" wrapper that still posts and latches.
- *
- * It has to be a surface of its own because no multisampled config on this device carries the
- * mutable bit, and the canvas is not giving up its antialiasing. Ink quality comes back in
- * [GlWetPadInk], which draws into a small multisampled buffer and resolves the damage into here.
- * On Android 12 and later that surface is a layer of the pad's own: see [openLayer].
- *
- * ### Threads
- *
- * Everything EGL and GL belongs to [thread]. The main thread posts messages and reads nothing.
- */
 class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context), SurfaceHolder.Callback {
 
     private val ink = GlWetPadInk()
@@ -49,51 +31,26 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
     private var thread: HandlerThread? = null
     private var handler: Handler? = null
 
-    /** Main-thread lifecycle token; queued UI callbacks may only address their own surface. */
     @Volatile private var surfaceGeneration = 0L
 
-    /** The pad's own layer under the SurfaceView's, on Android 12 and later. */
     @Volatile
     private var layer: SurfaceControl? = null
 
-    /** What EGL draws into: [layer]'s surface where there is one, the holder's otherwise. */
     @Volatile
     private var target: Surface? = null
 
-    /**
-     * The display rotation [layer] was opened under, which is the one its buffer is turned to.
-     *
-     * The compositor tells a layer which way the display faces when the layer is made, and the
-     * driver turns the buffer to match when the surface is made. A single buffered surface never
-     * swaps, so neither is looked at again, and a pad left as it was through a rotation has to be
-     * turned by the display on every refresh. Some panels do that by copying the layer first, and
-     * a copy of a front buffer is a frame behind it at best: see [turned]. Main thread only.
-     */
     private var turn = -1
 
-    /** Set when something has arrived that has not been drawn, so offers collapse into one draw. */
     private val dirty = AtomicBoolean(false)
 
-    /** Samples the canvas got for its own surface; live ink is antialiased to the same standard. */
     @Volatile
     private var samples = 0
 
-    /** Whether the surface and its context exist, so a stroke knows there is anywhere to draw. */
     @Volatile
     var ready = false
         private set
 
-    /**
-     * Told on the main thread when every pixel on the pad has gone.
-     *
-     * The host is holding two things the pad cannot see: the stroke under the pen, which it has
-     * stopped drawing itself because the pad was drawing it, and the committed ink it is keeping
-     * out of its cache until the handover. Both are invisible the moment the surface goes, so both
-     * have to be handed back rather than waited on.
-     */
     var onSurfaceLost: (() -> Unit)? = null
-
-    // --- render thread only ---
 
     private var eglDisplay: EGLDisplay = EGL14.EGL_NO_DISPLAY
     private var eglConfig: EGLConfig? = null
@@ -104,63 +61,31 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
     private var contextGen = 0
     private var traced = 0
 
-    /**
-     * The buffer's own size, read back from EGL rather than taken from the callback that asked for
-     * it, because those are the pixels a present addresses. Volatile: a stroke checks the view
-     * against it on the main thread before taking the pad.
-     */
     @Volatile
     private var surfaceW = 0
 
     @Volatile
     private var surfaceH = 0
 
-    /**
-     * Whether the pad is holding an opaque copy of what is under it, so hiding it shows nothing.
-     *
-     * Written by the present that draws the cover, read on the main thread by [extendStroke]: a
-     * stroke may not join a pad that has gone opaque, because what is under its ink is a snapshot
-     * and the canvas has moved on.
-     */
     @Volatile
     var covered = false
         private set
 
     private val mainHandler = Handler(context.mainLooper)
 
-    /** Bumped by anything that outdates a pending handover, so a stale wipe cannot land. */
     private var releaseGen = 0
 
-    /** One refresh of the panel this is on, which is what the handover is timed by. */
     @Volatile
     private var refreshMs = DEFAULT_REFRESH_MS
 
-    /** Whether the surface is live and switched to the front buffer, for the debug readout. */
     @Volatile
     var frontBuffered = false
         private set
 
-    /**
-     * Whether the pad's layer is up, which is what says whether its pixels may be touched.
-     *
-     * Clearing a front buffer is on the glass at the next scanout whatever the canvas has queued,
-     * so a visible pad may not be cleared for a new stroke: see [standDown].
-     */
     @Volatile
     var showing = true
         private set
 
-    /**
-     * Whether this device uses the pad at all, from the preference of the same name.
-     *
-     * Off is not an idle pad but no pad: the view goes away, so the surface, its context and its
-     * thread go with it and the layer leaves the composite entirely. Every stroke then takes the
-     * ordinary path through the canvas, which is what a pad that refuses a stroke already gives.
-     * A panel that hands the single-buffered mode over and then does not honour it cannot be told
-     * apart from one that does, so this is the user's switch rather than a probe.
-     *
-     * Main thread only, like the visibility it sets; the pad's own thread never reads it.
-     */
     var frontBuffering = true
         set(on) {
             if (field == on) return
@@ -177,8 +102,6 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         holder.setFormat(android.graphics.PixelFormat.TRANSLUCENT)
         holder.addCallback(this)
     }
-
-    // --- main thread ---
 
     override fun surfaceCreated(holder: SurfaceHolder) {
         startSurface(holder, ++surfaceGeneration)
@@ -233,13 +156,6 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         dirty.set(false)
     }
 
-    /**
-     * A layer of the pad's own under the SurfaceView's, for EGL to draw into.
-     *
-     * SurfaceView syncs its own buffer queue with every window resize, and a sync that ends while
-     * the driver is still queueing a pad frame crashes inside BLASTBufferQueue. Nothing knows about
-     * this layer's queue, so nothing syncs it. Before Android 12 there is no such sync.
-     */
     private fun openLayer(parent: SurfaceControl?, w: Int, h: Int): Surface? {
         if (android.os.Build.VERSION.SDK_INT < 31 || parent == null) return null
         val child = SurfaceControl.Builder()
@@ -254,17 +170,9 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         return Surface(child)
     }
 
-    /** The SurfaceView's layer, which [layer] hangs under. The view's, so read on the main thread. */
     private fun parentLayer(): SurfaceControl? =
         if (android.os.Build.VERSION.SDK_INT >= 31) surfaceControl?.takeIf { it.isValid } else null
 
-    /**
-     * Whether the display has turned since [layer] was opened, in which case it is opened again.
-     *
-     * Asked when a pen comes down, not when the rotation is announced: the window hears of a
-     * rotation before the compositor has made it, and a layer opened in between is told the old
-     * one. Nobody can write on the turned screen before it is there.
-     */
     private fun turned(): Boolean {
         val now = display?.rotation ?: return false
         if (now == turn) return false
@@ -277,7 +185,6 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         return true
     }
 
-    /** Let the layer go, once nothing on the pad's thread can be drawing into it. */
     private fun closeLayer() {
         val surface = target
         target = null
@@ -290,12 +197,6 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         child.release()
     }
 
-    /**
-     * Take the front buffer for a stroke, painted through the view as it stands now.
-     *
-     * The switch is posted rather than awaited. The handler is in order, so it has happened before
-     * the first draw runs, and nothing here has to block the hand.
-     */
     var lightBlackInk: Boolean = false
 
     fun beginStroke(
@@ -333,15 +234,6 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         return true
     }
 
-    /**
-     * Take the pad for a stroke starting on the view the last one was drawn through, keeping every
-     * pixel already on it.
-     *
-     * The handover is a wipe timed against a canvas frame, and a pen that comes back down before it
-     * has finished would either wipe ink the canvas has not drawn yet or wait for it. Neither is
-     * needed when the new stroke is painted through the same view: the pad simply keeps drawing,
-     * and one handover at the end covers every stroke that joined.
-     */
     fun extendStroke(
         scrollX: Double,
         scrollY: Double,
@@ -356,37 +248,22 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         return true
     }
 
-    /** Ribbon that has stopped moving. */
     fun appendRun(parts: List<MeshPart>) {
         ink.appendRun(parts)
         offer()
     }
 
-    /** The points still under the nib, replacing whatever was there. */
     fun setTail(parts: List<MeshPart>) {
         ink.setTail(parts)
         offer()
     }
 
-    /**
-     * Stop drawing but keep the pixels, because they are the only copy of the stroke until the
-     * canvas has drawn the committed item.
-     */
     fun freeze() {
         ink.end()
     }
 
-    /** Every pixel this stroke has inked, in view pixels, or null if it inked none. */
     fun strokeBox(): Rect? = ink.strokeBox()
 
-    /**
-     * Put [capture], the canvas as it stands under [box], behind the ink already on the pad.
-     *
-     * One front-buffer present, so it is atomic by construction: the pad goes from transparent ink
-     * over a visible canvas to an opaque copy of exactly that composite, with no refresh in
-     * between where it could be either. [done] runs on the caller's thread once the pixels are
-     * down, because nothing may reach the canvas until they are.
-     */
     fun coverWith(capture: Bitmap, box: Rect, done: () -> Unit) {
         val generation = surfaceGeneration
         val pad = handler
@@ -404,19 +281,6 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         }
     }
 
-    /**
-     * Wipe the pad, once the canvas has the stroke, and let the compositor rest.
-     *
-     * One refresh after the canvas swapped, and the number matters in both directions. The pad is
-     * a front buffer, so its wipe is on the glass at the next scanout; the canvas's swapped frame
-     * is only latched at the next vsync. Wipe with the swap and the stroke is gone for the refresh
-     * in between; wipe late and both layers draw it, which does not cancel out, because two
-     * antialiased edges at half coverage composite to three quarters and the line visibly
-     * thickens. One period puts both in the same composite.
-     *
-     * Measured on this panel over a delay sweep: 0 ms leaves two frames at 15% of the ink,
-     * 22 ms and up leave a growing run of frames 13.8% too heavy, and one period leaves neither.
-     */
     fun release() {
         // Nothing on the pad survives this, so no later stroke may lay itself over what is on it.
         ink.forgetFrozen()
@@ -457,18 +321,6 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         }, refreshMs * 8)
     }
 
-    /**
-     * Show or hide the pad's own layer, through a transaction rather than by writing pixels.
-     *
-     * This is what makes the handover invisible. Wiping the pad puts the change on the glass at the
-     * next scanout, because that is what a front buffer is for, while the canvas's frame is only
-     * latched at the next vsync; whichever way that race falls, one refresh shows the stroke twice
-     * or not at all. Twice is not harmless: two antialiased edges at half coverage composite to
-     * three quarters, and the line thickens. A visibility change is latched like a buffer, so both
-     * layers change in the same composite.
-     *
-     * Below API 29 there is no handle to do it with, and the timed wipe is what is left.
-     */
     private fun setLayerVisible(visible: Boolean) {
         if (android.os.Build.VERSION.SDK_INT < 29) return
         val control = (layer ?: surfaceControl)?.takeIf { it.isValid } ?: return
@@ -479,24 +331,6 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         showing = visible
     }
 
-    /**
-     * Take the layer down for a stroke that wants the surface back, and say when it is down.
-     *
-     * The surface is the one being scanned out, so clearing it is on the glass at the next scanout
-     * whether or not the canvas has caught up: a frame the canvas has *committed* is only queued,
-     * and is latched a vsync later. Wiping a pad that is still up therefore drops whatever it was
-     * showing for the refresh in between, which is the blink. Hiding is a transaction and is latched
-     * like a buffer, so the two layers change in one composite; only then are the pixels anyone's to
-     * take. At a vsync rather than at once, for the same reason [release] hides at one.
-     *
-     * Applying the transaction is not the layer going down. One applied *at* a vsync is latched at
-     * the one after, so the compositor is still scanning this buffer out for the refresh in between
-     * and a clear inside it is on the glass. Hence the second wait, which is what makes the whole
-     * sequence hold: queue the hide at a vsync, let a refresh carry it, and only then hand over.
-     *
-     * A pad already down has nothing to time, and hands the surface over on the spot, which is what
-     * a stroke that starts after any sort of pause gets.
-     */
     fun standDown(then: () -> Unit) {
         val generation = surfaceGeneration
         ink.forgetFrozen()
@@ -512,7 +346,6 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         }
     }
 
-    /** Both at once, for a stroke that was abandoned rather than committed. */
     fun endStroke() {
         freeze()
         release()
@@ -527,12 +360,6 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         handler?.post { if (generation == surfaceGeneration) work() }
     }
 
-    /**
-     * Draw the capture behind the ink, on the pad's thread.
-     *
-     * The viewport frames the captured box, so the quad lands exactly where it was taken from, and
-     * the blend leaves every pixel the ink already claimed alone.
-     */
     private fun drawCover(capture: Bitmap, box: Rect) {
         if (!single || surfaceW <= 0 || surfaceH <= 0) return
         val painter = cover ?: return
@@ -556,8 +383,6 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         GLES30.glFlush()
         covered = true
     }
-
-    // --- render thread ---
 
     private fun createEgl(surface: Surface) {
         eglDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
@@ -597,7 +422,6 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         ready = single
     }
 
-    /** What the buffer actually is, which is the frame every present and its y flip are in. */
     private fun measureSurface() {
         val w = IntArray(1)
         val h = IntArray(1)
@@ -607,10 +431,6 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         surfaceH = h[0]
     }
 
-    /**
-     * The config the front buffer needs: a window that may be switched to single buffered, which
-     * on this driver means no multisampling at any sample count.
-     */
     private fun chooseConfig(): EGLConfig? {
         for (stencil in booleanArrayOf(true, false)) {
             val attrs = ArrayList<Int>()
@@ -634,28 +454,11 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         return null
     }
 
-    /**
-     * Follow the window to its new size, by building the surface again.
-     *
-     * A single buffered surface never swaps, and a swap is where EGL would pick a resized window
-     * up, so the buffer keeps the size it was allocated at while the compositor stretches it into
-     * the layer's new frame. Ink drawn through the view as it stands would then land somewhere
-     * else on the glass: a wet stroke that follows the pen at an offset and snaps into place the
-     * moment the canvas takes it back. Nothing here is cheap and nothing here is frequent either,
-     * since a resize is a layout the whole window has already paid for.
-     */
     private fun resize(w: Int, h: Int, generation: Long, parent: SurfaceControl?) {
         if (w == surfaceW && h == surfaceH) return
         rebuild(w, h, parent, generation)
     }
 
-    /**
-     * Build the surface again, on a new layer under [parent] whenever the pad has a layer of its
-     * own. A rotation needs one because resizing a layer in place puts it back to the rotation it
-     * was opened under; a split resize needs one because a new EGLSurface alone still connects to
-     * the old native window's shared-buffer queue, which can report SINGLE and the right size
-     * while the compositor keeps reading the previous buffer.
-     */
     private fun rebuild(w: Int, h: Int, parent: SurfaceControl?, generation: Long) {
         // A pad that never came up will not come up for being asked twice.
         if (!ready) return
@@ -680,20 +483,12 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         Log.i(TAG, "wet pad surface $what for ${w}x$h, got ${surfaceW}x$surfaceH")
     }
 
-    /** SurfaceView sizes its own queue, so the pad's layer is the pad's to size. */
     private fun sizeLayer(w: Int, h: Int) {
         if (android.os.Build.VERSION.SDK_INT < 31) return
         val child = layer?.takeIf { it.isValid } ?: return
         SurfaceControl.Transaction().use { it.setBufferSize(child, w, h).apply() }
     }
 
-    /**
-     * Draw whatever the stroke is now.
-     *
-     * Not what it was when an offer was made: the flag is taken first, so samples that arrive
-     * while this runs raise it again and are drawn by the next beat rather than queued behind
-     * this one. A backlog has to be a backlog of something, and nothing here carries a payload.
-     */
     private fun render() {
         dirty.set(false)
         if (!ready) return
@@ -740,14 +535,6 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         }
     }
 
-    /**
-     * Ask for the front buffer.
-     *
-     * The transition is deferred: the spec says the surface changes over on the next
-     * `eglSwapBuffers`, so one swap follows the attribute, and the mode is read back rather than
-     * assumed. Auto refresh is what keeps the compositor showing the layer while nothing is being
-     * posted, since in this mode nothing ever is.
-     */
     private fun enterSingleBuffer() {
         if (eglSurface == EGL14.EGL_NO_SURFACE || single) return
         if (!EGL14.eglSurfaceAttrib(eglDisplay, eglSurface, EGL_RENDER_BUFFER, EGL_SINGLE_BUFFER)) {
@@ -769,12 +556,6 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         )
     }
 
-    /**
-     * Whether the compositor keeps reading the layer while nothing is posted.
-     *
-     * On is what makes a front buffer visible at all; off is what lets the display pipeline idle
-     * between strokes, since a shared buffer nobody refreshes is a layer nobody composites.
-     */
     private fun setAutoRefresh(on: Boolean) {
         if (eglSurface == EGL14.EGL_NO_SURFACE || !single) return
         EGL14.eglSurfaceAttrib(eglDisplay, eglSurface, EGL_FRONT_BUFFER_AUTO_REFRESH, if (on) 1 else 0)
@@ -802,11 +583,6 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         frontBuffered = false
     }
 
-    /**
-     * What the front buffer is doing, for the debug readout: whether the surface is single
-     * buffered at all, whether the compositor is currently reading it, the last damage, and how
-     * many presents a second the pen is getting.
-     */
     val hud: String
         get() = buildString {
             append(if (single) "single" else "back")
@@ -816,7 +592,6 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
             append(" %.0f/s".format(rate))
         }
 
-    /** Presents a second, over the last window, so the pen's cadence is readable. */
     @Volatile
     private var rate = 0.0
     private var presents = 0
@@ -826,11 +601,9 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         Log.e(TAG, "wet pad unavailable: $what")
     }
 
-
     companion object {
         private const val TAG = "xnotes.gl"
 
-        /** EGL constants for the mutable render buffer, none of which EGL14 declares. */
         const val EGL_RENDER_BUFFER = 0x3086
         const val EGL_SINGLE_BUFFER = 0x3085
         const val EGL_BACK_BUFFER = 0x3084
@@ -838,7 +611,6 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
 
         const val RATE_WINDOW_NS = 500_000_000L
 
-        /** Stands in for a refresh until a eglDisplay says otherwise. */
         const val DEFAULT_REFRESH_MS = 17L
     }
 }

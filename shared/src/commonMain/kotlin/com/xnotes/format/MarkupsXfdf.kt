@@ -8,32 +8,17 @@ import com.xnotes.core.pdf.MarkupPainter
 import com.xnotes.core.pdf.PdfPageGeometry
 import com.xnotes.core.pdf.TextQuad
 
-/**
- * Reads/writes a note's text markups as `markups.xfdf` inside the `.xnote` bundle: XFDF (ISO
- * 19444-1), one text markup annotation per markup on the note page it lies on, which is the page
- * of the same number in an exported PDF. For other tools `coords` and `rect` are in the PDF user
- * space of the page's source page (a page of no PDF: its own points, y up); xnotes reads back
- * `xnotes:quads`, in points as displayed, so loading never needs the PDF. Writing is a
- * deterministic serializer; reading is forgiving: unknown elements are skipped, an annotation
- * missing what xnotes needs is dropped, and malformed XML loads none.
- */
 object MarkupsXfdf {
     const val ENTRY_NAME = "markups.xfdf"
 
-    /** The largest entry read back. */
     const val MAX_BYTES = 32 * 1024 * 1024
 
     private const val NS_XFDF = "http://ns.adobe.com/xfdf/"
     private const val NS_XNOTES = "urn:xnotes:markups:1.0"
 
-    /** Taken by a markup that names none, as Acrobat's default highlight. */
     private val DEFAULT_COLOR = Rgba(255, 255, 0)
     private const val DEFAULT_INTENSITY = 0.5
 
-
-    // --- write ---
-
-    /** Every page's markups, bottom first; [geometry] maps note page i's display points into PDF user space. */
     fun write(pages: List<Page>, geometry: (Int) -> PdfPageGeometry): ByteArray = buildString {
         append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
         append("<xfdf xmlns=\"").append(NS_XFDF).append("\" xmlns:xnotes=\"").append(NS_XNOTES)
@@ -126,7 +111,6 @@ object MarkupsXfdf {
         }
     }
 
-    /** Whether XML 1.0 can hold [c] as written (surrogate halves stay, in pairs from Kotlin strings). */
     private fun xmlChar(c: Char): Boolean = c >= ' ' && c != '￾' && c != '￿'
 
     private fun num(v: Double, places: Int): String {
@@ -137,9 +121,6 @@ object MarkupsXfdf {
 
     private fun date(epochMs: Long): String = "D:" + kotlin.time.Instant.fromEpochMilliseconds(epochMs).toString().substringBefore('.').take(19).filter(Char::isDigit) + "Z"
 
-    // --- read ---
-
-    /** Puts the markups in [bytes] on [pages], on top of any there. */
     fun readInto(pages:List<Page>,bytes:ByteArray) {readObservedInto(pages,bytes)}
     internal fun readObservedInto(pages:List<Page>,bytes:ByteArray):Boolean {
         val root=parse(bytes) ?: return false
@@ -171,7 +152,6 @@ object MarkupsXfdf {
         return out
     }
 
-    /** [el]'s markup and the note page it is on; null when it lacks what xnotes needs. */
     private fun markupOf(el: Element, pageCount: Int): Pair<Int, TextMarkup>? {
         val type = MarkupType.fromId(el.localName ?: el.nodeName) ?: return null
         val page = plain(el, "page")?.trim()?.toIntOrNull()?.takeIf { it in 0 until pageCount } ?: return null
@@ -194,10 +174,8 @@ object MarkupsXfdf {
         )
     }
 
-    /** An attribute of XFDF's own, which takes no prefix. */
     private fun plain(el: Element, name: String): String? = el.attributes.firstOrNull { it.nodeName == name }?.nodeValue
 
-    /** An `xnotes:` attribute. */
     private fun own(el: Element, name: String): String? = el.attributes.firstOrNull { it.namespace == NS_XNOTES && it.localName == name }?.nodeValue
 
     private fun childText(el: Element, name: String): String? {
@@ -230,7 +208,6 @@ object MarkupsXfdf {
         return Rgba((v shr 16) and 0xFF, (v shr 8) and 0xFF, v and 0xFF)
     }
 
-    /** A PDF date (D:YYYYMMDDHHmmSS and an optional Z or +HH'mm' offset, trailing fields optional) as epoch ms. */
     private fun dateOf(s: String?): Long? {
         val m = PDF_DATE.matchEntire(s?.trim() ?: return null) ?: return null
         val g = m.groupValues

@@ -6,7 +6,6 @@ import org.junit.Test
 
 class PageLinksTest {
 
-    /** Cells 6 pt wide and 12 tall, so char k of a line at (0, y) spans x 6k to 6k + 6. */
     @Test
     fun anAddressOnALineIsALink() {
         val page = FakePageText().line("see https://a.io/x. now", 0f, 0f).build()

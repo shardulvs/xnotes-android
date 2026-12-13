@@ -9,7 +9,6 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
-/** OpenAI's newer token field, and the provider's reason carried into a failed request's message. */
 class AiHttpErrorTest {
     private val user = listOf(AiMessage("user", "问题"))
     private val key = "sk-test-0123456789abcdef"

@@ -4,14 +4,8 @@ import com.xnotes.core.model.MarkupType
 import com.xnotes.core.model.Rgba
 import com.xnotes.core.model.TextMarkup
 
-/** Turning selected PDF text into markups. */
 object Markups {
 
-    /**
-     * The markups [sel] makes as [type] in [color] at [intensity]: one on each note page it covers,
-     * over its lines there and holding the text it marks, made at [now]. A page whose share has no
-     * glyphs, or whose text [textOf] does not have, makes none.
-     */
     fun of(
         sel: TextSelection,
         textOf: (Int) -> PageText?,

@@ -7,14 +7,6 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-/**
- * Growable position and index arrays, so a whole item tessellates without allocating per vertex.
- *
- * Everything the canvas draws is triangles built here: ink ribbons, shape outlines, shape fills.
- * Positions stay in content-space doubles, because the canvas is unbounded and a float absolute
- * position has already lost visible precision a million pixels out; the uploader splits each one
- * into a chunk index and a small local offset on its way to the GPU.
- */
 class MeshBuilder(vertexHint: Int = 64, indexHint: Int = 96) {
 
     private var pos = DoubleArray(maxOf(8, vertexHint * 2))
@@ -25,16 +17,6 @@ class MeshBuilder(vertexHint: Int = 64, indexHint: Int = 96) {
 
     val isEmpty: Boolean get() = indexCount == 0
 
-    /**
-     * A vertex at ([x], [y]), displaced ([ox], [oy]) from the line it belongs to.
-     *
-     * The offset is what lets the renderer keep a hair-thin line visible. Zoomed far enough out a
-     * stroke is narrower than a pixel, and a sub-pixel line does not fade evenly: it breaks into a
-     * dotted shimmer that crawls as the canvas pans. Knowing how far each vertex sits from its own
-     * spine lets the shader push it out to a pixel and take the width back out of the alpha, so the
-     * line stays a line and simply gets fainter. A fill has no spine, so its offset is zero and it
-     * is left alone.
-     */
     fun vertex(x: Double, y: Double, ox: Double = 0.0, oy: Double = 0.0): Int {
         if (2 * vertexCount + 2 > pos.size) {
             pos = pos.copyOf(pos.size * 2)
@@ -55,7 +37,6 @@ class MeshBuilder(vertexHint: Int = 64, indexHint: Int = 96) {
         indexCount += 3
     }
 
-    /** A filled disc as a triangle fan, cut fine enough to stay within [tolerance] of true. */
     fun circle(cx: Double, cy: Double, radius: Double, tolerance: Double) {
         if (radius <= 0.0) return
         val segments = circleSegments(radius, tolerance)
@@ -74,7 +55,6 @@ class MeshBuilder(vertexHint: Int = 64, indexHint: Int = 96) {
         if (first >= 0 && prev != first) triangle(centre, prev, first)
     }
 
-    /** A filled ellipse as a triangle fan; the segment count follows the larger radius. */
     fun ellipse(cx: Double, cy: Double, rx: Double, ry: Double, tolerance: Double) {
         if (rx <= 0.0 || ry <= 0.0) return
         val segments = circleSegments(maxOf(rx, ry), tolerance)
@@ -91,7 +71,6 @@ class MeshBuilder(vertexHint: Int = 64, indexHint: Int = 96) {
         if (first >= 0 && prev != first) triangle(centre, prev, first)
     }
 
-    /** Two triangles over an axis-aligned rectangle. */
     fun rect(x: Double, y: Double, w: Double, h: Double) {
         if (w <= 0.0 || h <= 0.0) return
         val a = vertex(x, y)
@@ -102,13 +81,6 @@ class MeshBuilder(vertexHint: Int = 64, indexHint: Int = 96) {
         triangle(a, c, d)
     }
 
-    /**
-     * A constant-width ribbon down [points], with a disc at every vertex so ends are round and hard
-     * turns cannot pinch. This is the shape outline's equivalent of the ink ribbon, and it draws the
-     * same silhouette a round-capped, round-joined pen would. With a [joinDiscAngle] the inner
-     * discs go only where the line turns by more than that, which spares a flattened curve one per
-     * step; the ends always get theirs.
-     */
     fun polylineRibbon(
         points: List<Pt>,
         halfWidth: Double,
@@ -117,13 +89,6 @@ class MeshBuilder(vertexHint: Int = 64, indexHint: Int = 96) {
         joinDiscAngle: Double = -1.0,
     ) = polylineRibbon(points, 0, points.size, halfWidth, closed, tolerance, joinDiscAngle)
 
-    /**
-     * [count] points of [points] from [from], as their own ribbon.
-     *
-     * The range form is what lets a polyline that only grows at its end be built in pieces: the
-     * part that has stopped moving is tessellated once and the rest rebuilt, instead of the whole
-     * line being rebuilt every time a point lands on it.
-     */
     fun polylineRibbon(
         points: List<Pt>,
         from: Int,
@@ -166,7 +131,6 @@ class MeshBuilder(vertexHint: Int = 64, indexHint: Int = 96) {
         }
     }
 
-    /** How far the ring of [n] points from [from] turns at its [i]th, in radians; a stall counts as a full turn. */
     private fun turnAt(points: List<Pt>, from: Int, n: Int, i: Int): Double {
         val a = points[from + (i + n - 1) % n]
         val b = points[from + i]
@@ -179,10 +143,6 @@ class MeshBuilder(vertexHint: Int = 64, indexHint: Int = 96) {
         return abs(kotlin.math.atan2(ux * vy - uy * vx, ux * vx + uy * vy))
     }
 
-    /**
-     * A filled simple polygon, by ear clipping. Only shapes the recognizer produces ever reach
-     * here, so the input is a few dozen vertices at most and the quadratic worst case never bites.
-     */
     fun polygon(points: List<Pt>) {
         if (points.size < 3) return
         val remaining = ArrayList<Pt>(points)
@@ -250,11 +210,9 @@ class MeshBuilder(vertexHint: Int = 64, indexHint: Int = 96) {
     }
 
     companion object {
-        /** Fewest and most segments a full circle is ever cut into. */
         const val MIN_CIRCLE_SEGMENTS = 8
         const val MAX_CIRCLE_SEGMENTS = 64
 
-        /** Segments a circle of [radius] needs to stay within [tolerance] of true. */
         fun circleSegments(radius: Double, tolerance: Double): Int {
             if (!radius.isFinite() || radius <= 0.0) return MIN_CIRCLE_SEGMENTS
             if (!tolerance.isFinite() || tolerance <= 0.0) return MAX_CIRCLE_SEGMENTS
@@ -264,11 +222,6 @@ class MeshBuilder(vertexHint: Int = 64, indexHint: Int = 96) {
             return kotlin.math.ceil(PI / a).toInt().coerceIn(MIN_CIRCLE_SEGMENTS, MAX_CIRCLE_SEGMENTS)
         }
 
-        /**
-         * [points] cut into the runs a dashed outline actually paints, walking the path and
-         * alternating [dashLength] on and [gapLength] off. A degenerate dash returns the whole
-         * path, so a bad setting draws a solid line rather than nothing.
-         */
         fun dashRuns(
             points: List<Pt>,
             dashLength: Double,
@@ -325,7 +278,6 @@ class MeshBuilder(vertexHint: Int = 64, indexHint: Int = 96) {
             return runs
         }
 
-        /** Absolute difference between two angles, folded into `[0, PI]`. */
         fun angleBetween(a: Double, b: Double): Double {
             var d = abs(a - b) % (2 * PI)
             if (d > PI) d = 2 * PI - d

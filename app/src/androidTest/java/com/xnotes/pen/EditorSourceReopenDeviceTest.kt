@@ -9,7 +9,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
-/** Shared actual Editor/storage contracts; compilation alone is not device execution. */
 class EditorSourceReopenDeviceTest : EditorSourceReopenContract() {
     override fun runSourceScenario(block: suspend (Context, File) -> Unit) = runBlocking {
         val base = PenTestRunner.instance.targetContext

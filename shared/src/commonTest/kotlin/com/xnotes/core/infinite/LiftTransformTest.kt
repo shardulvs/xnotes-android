@@ -62,9 +62,6 @@ class LiftTransformTest {
         assertEquals(2.0, b.w, 1e-12)
     }
 
-    // --- any affine, which is what a resize hands over ---
-
-    /** The renderer must land a handle drag exactly where the model would bake it. */
     @Test fun anAffineIsReExpressedAboutThePivotWithoutMovingAnything() {
         val map = Affine.scaleAlongAxes(Pt(40.0, 90.0), 0.6, 1.7, 0.4)
         val at = LiftTransform.of(map, Pt(500.0, 800.0))
@@ -80,9 +77,6 @@ class LiftTransformTest {
         assertEquals(2.0, LiftTransform.of(uneven, Pt.ZERO).linearScale, 1e-12)
     }
 
-    // --- residuals, which is how the cached halo layer is read back ---
-
-    /** The halo is blurred once and read through the residual, so the two must compose exactly. */
     @Test fun theResidualComposesBackOntoWhatItWasBuiltFrom() {
         val pivot = Pt(2.0, 3.0)
         val built = LiftTransform.turn(pivot, 0.4).copy(dx = 10.0, dy = 5.0)
@@ -107,7 +101,6 @@ class LiftTransformTest {
         assertTrue(rest.isLinearIdentity)
     }
 
-    /** A texture read runs destination back to source, so the inverse has to be the real inverse. */
     @Test fun theInverseLinearUndoesTheLinearPart() {
         val at = LiftTransform.of(Affine.scaleAlongAxes(Pt.ZERO, 0.5, 2.0, 0.5), Pt.ZERO)
         val inv = at.inverseLinear()

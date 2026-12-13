@@ -1,12 +1,5 @@
 package com.xnotes.core.model
 
-/**
- * The ink colour and stroke width of a drawn item, lifted out so a finished stroke or shape can be
- * restyled after the fact and put back exactly as it was on undo.
- *
- * Only items that actually carry both have a style: images have neither, and a text box owns its
- * own typography (see [TextStyle]) rather than a stroke width.
- */
 data class DrawStyle(val color: Rgba, val width: Double) {
 
     fun applyTo(item: CanvasItem) {
@@ -48,7 +41,6 @@ data class DrawStyle(val color: Rgba, val width: Double) {
     }
 
     companion object {
-        /** [item]'s current style, or null when it has no colour and width to change. */
         fun of(item: CanvasItem): DrawStyle? = when (item) {
             is Stroke -> DrawStyle(item.config.rgba, item.config.baseWidth)
             is ShapeItem -> if (item.isFill) null else DrawStyle(item.strokeRgba, item.strokeWidth)
@@ -57,7 +49,6 @@ data class DrawStyle(val color: Rgba, val width: Double) {
             else -> null
         }
 
-        /** Settable width range for a restyle, wide enough to span every drawing tool's own range. */
         const val MIN_WIDTH = 1.0
         const val MAX_WIDTH = 80.0
     }

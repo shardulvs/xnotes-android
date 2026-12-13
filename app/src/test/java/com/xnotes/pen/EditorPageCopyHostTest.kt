@@ -50,7 +50,6 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 
-/** A provider can deliberately return target again from createDocument for later fork/new-note tests. */
 internal class EditorPageCopyFixture(base:Context,val root:File,private val namespaced:Boolean=false) {
     val authority="editor-page-copy"
     val sourceId=if(namespaced) "root/source" else "source"
@@ -71,7 +70,6 @@ internal class EditorPageCopyFixture(base:Context,val root:File,private val name
     @Volatile var beforeTargetRead:(()->Unit)?=null
     @Volatile var beforeTargetWrite:(()->Unit)?=null
     @Volatile var afterTargetWrite:(()->Unit)?=null
-    /** Fail every write to the source document, to model a file autosave that does not land. */
     @Volatile var failSourceWrites=false
     private fun file(id:String)=when(id.substringAfterLast('/')) {"source"->source;"target"->target;"retry"->retry;"root"->root;else->error("Unknown document: $id")}
     val provider=object:DocumentsProvider() {
@@ -117,8 +115,6 @@ internal class EditorPageCopyFixture(base:Context,val root:File,private val name
         }
         override fun deleteDocument(documentId:String) {deletes.incrementAndGet();file(documentId).delete()}
     }
-    // Robolectric's resolver calls the pre-O query overload, which DocumentsProvider deliberately
-    // rejects. Delegate just that resolver boundary to the same document operations and real files.
     private val resolverProvider=object:android.content.ContentProvider() {
         override fun onCreate()=true
         override fun query(uri:android.net.Uri,projection:Array<out String>?,selection:String?,args:Array<out String>?,sort:String?)=
@@ -171,7 +167,6 @@ internal class EditorPageCopyFixture(base:Context,val root:File,private val name
         document.dirty=true
         return stroke
     }
-    /** The fixture has no storage root; also stop a refreshed copy's debounce inside its Main callback. */
     fun stopDebounce() {
         (Editor::class.java.getDeclaredField("noteDebounceJob").apply {isAccessible=true}.get(editor) as? Job)?.cancel()
     }
@@ -351,7 +346,6 @@ class EditorPageCopyHostTest {
         val sourceBytes=f.source.readBytes()
         val sourceInfo=com.xnotes.format.TestBundleMetadata.read(f.source)
 
-        // A structurally valid one-page PDF with a real xref table; the note keeps its blank pages.
         val out=java.io.ByteArrayOutputStream()
         fun ascii(value:String) {out.write(value.toByteArray(Charsets.US_ASCII))}
         ascii("%PDF-1.4\n")
@@ -368,8 +362,6 @@ class EditorPageCopyHostTest {
         ascii("trailer\n<< /Size ${offsets.size} /Root 1 0 R >>\nstartxref\n$xref\n%%EOF\n")
         val original=out.toByteArray()
         val hash=java.security.MessageDigest.getInstance("SHA-256").digest(original).joinToString("") {"%02x".format(it)}
-        // The enclosing scenario drains native/cache jobs before removing its root, so this input
-        // remains present for the caller-owned live document and accepted session encoders.
         val input=java.io.File.createTempFile("save-as-original-",".pdf",f.root).apply {writeBytes(original)}
         val done=CompletableDeferred<Boolean>()
         val model=withContext(Dispatchers.Main) {
@@ -417,7 +409,6 @@ class EditorPageCopyHostTest {
         }
     }
 
-
     @Test fun aStoredAnchoredFileCopiesItsRawPayloadAndPdfWithoutSavingOrAdoptingTheLiveDraft()=scenario {f->
         withContext(Dispatchers.IO) {f.seed()}
         val model=withContext(Dispatchers.Main) {
@@ -431,8 +422,6 @@ class EditorPageCopyHostTest {
         val sourceBinding=withContext(Dispatchers.Main) {f.editor.state.document}
         val viewport=withContext(Dispatchers.Main) {Triple(f.editor.state.zoom,f.editor.state.scrollX,f.editor.state.scrollY)}
 
-        // Build a valid PDF and an existing reference-style stored file after the no-PDF Editor opened.
-        // This keeps PDF rendering outside the scenario and proves copying uses disk bytes, not that model.
         val pdfOut=java.io.ByteArrayOutputStream()
         fun ascii(value:String) {pdfOut.write(value.toByteArray(Charsets.US_ASCII))}
         ascii("%PDF-1.4\n")

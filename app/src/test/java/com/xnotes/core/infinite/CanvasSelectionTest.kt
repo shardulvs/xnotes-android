@@ -42,8 +42,6 @@ class CanvasSelectionTest {
 
     private fun docOf(vararg items: CanvasItem) = InfiniteDocument().apply { addAll(items.toList()) }
 
-    // --- membership ---
-
     @Test fun aBandTakesWhateverItOverlaps() {
         val inside = box(10.0, 10.0)
         val outside = box(500.0, 500.0)
@@ -68,8 +66,6 @@ class CanvasSelectionTest {
     @Test fun aDegenerateLassoSelectsNothing() {
         assertTrue(SelectionMath.lassoMembers(listOf(box(0.0, 0.0)), listOf(Pt(0.0, 0.0), Pt(1.0, 1.0))).isEmpty())
     }
-
-    // --- the box ---
 
     @Test fun theBoxWrapsEverythingSelected() {
         val doc = docOf()
@@ -114,8 +110,6 @@ class CanvasSelectionTest {
         assertEquals(50.0, grip.x, 1e-9)
         assertEquals(-30.0, grip.y, 1e-9)
     }
-
-    // --- moving ---
 
     @Test fun aMoveShiftsEveryItemTogether() {
         val a = box(0.0, 0.0)
@@ -182,8 +176,6 @@ class CanvasSelectionTest {
         assertTrue(doc.itemsIn(Rect(-10.0, -10.0, 100.0, 100.0)).isEmpty())
         assertSame(a, doc.itemsIn(Rect(8990.0, 8990.0, 100.0, 100.0)).single())
     }
-
-    // --- resizing ---
 
     @Test fun aCornerDragScalesTheSelection() {
         val a = box(0.0, 0.0, 100.0, 100.0)
@@ -319,14 +311,12 @@ class CanvasSelectionTest {
         assertTrue(!sel.isFramedShape)
     }
 
-    // --- rotating ---
-
     @Test fun aRotationTurnsTheBox() {
         val a = box(0.0, 0.0, 100.0, 60.0)
         val sel = CanvasSelection(docOf(a))
         sel.select(listOf(a))
         sel.beginTransform()
-        sel.rotateLive(Pt(200.0, 30.0)) // pointer to the right of centre
+        sel.rotateLive(Pt(200.0, 30.0))
         assertTrue("the box must have turned", kotlin.math.abs(sel.box!!.angle) > 1e-6)
     }
 
@@ -371,7 +361,6 @@ class CanvasSelectionTest {
         val sel = CanvasSelection(docOf(a))
         sel.select(listOf(a))
         val grip = sel.rotateGrip(34.0)!!
-        // A press at the far edge of the grip's touch target, then no movement at all.
         val grab = Pt(grip.x + 22.0, grip.y)
         sel.beginTransform(grab)
         sel.rotateLive(grab)
@@ -385,7 +374,6 @@ class CanvasSelectionTest {
         val centre = sel.box!!.center
         val grab = Pt(centre.x + 22.0, centre.y - 100.0)
         sel.beginTransform(grab)
-        // A quarter turn of the grab point about the centre must turn the box a quarter turn.
         val swept = Pt(centre.x + 100.0, centre.y + 22.0)
         sel.rotateLive(swept)
         assertEquals(Math.PI / 2.0, sel.box!!.angle, 1e-9)
@@ -414,8 +402,6 @@ class CanvasSelectionTest {
         sel.refreshBox()
         assertEquals("item bounds cannot say what angle the ink is at", 0.0, sel.box!!.angle, 1e-9)
     }
-
-    // --- a lone line or arrow ---
 
     private fun straight(kind: ShapeKind = ShapeKind.LINE) = ShapeItem(kind, Pt(0.0, 0.0), Pt(100.0, 50.0), Rgba(1, 2, 3, 255), 2.0)
 
@@ -465,8 +451,6 @@ class CanvasSelectionTest {
         assertEquals(Pt(100.0, 50.0), l.end)
     }
 
-    // --- overlay geometry ---
-
     @Test fun theOverlayScalesItsOutlineWithTheZoom() {
         val sel = CanvasSelection(docOf())
         sel.select(listOf(box(0.0, 0.0, 100.0, 100.0)))
@@ -474,7 +458,6 @@ class CanvasSelectionTest {
         val zoomedOut = OverlayTessellator.selection(sel.box!!, 0.5, com.xnotes.core.model.Rgba(0, 255, 0, 255), 0.01)
         assertNotNull(zoomedIn.firstOrNull())
         assertNotNull(zoomedOut.firstOrNull())
-        // A constant device width means the content-space geometry is wider when zoomed out.
         val inSpan = span(zoomedIn[0].mesh)
         val outSpan = span(zoomedOut[0].mesh)
         assertTrue("the outline must stay one thickness on screen", outSpan > inSpan)
@@ -497,14 +480,11 @@ class CanvasSelectionTest {
         assertTrue(OverlayTessellator.lasso(listOf(Pt(0.0, 0.0)), 1.0, accent, 0.01).isEmpty())
     }
 
-    /** How far the mesh reaches beyond the box it outlines, which is its content-space thickness. */
     private fun span(mesh: MeshData): Double {
         var maxX = Double.NEGATIVE_INFINITY
         for (i in 0 until mesh.vertexCount) maxX = maxOf(maxX, mesh.positions[2 * i])
         return maxX - 100.0
     }
-
-    // --- a shape leaves what it holds ---
 
     private fun frame() = ShapeItem(ShapeKind.RECTANGLE, Pt(0.0, 0.0), Pt(200.0, 100.0), Rgba(1, 2, 3, 255), 2.0)
 
@@ -550,8 +530,6 @@ class CanvasSelectionTest {
         assertTrue("the frame turned", f.bounds().h > f.bounds().w)
         assertEquals(was, note.samples.map { it.pos })
     }
-
-    // --- connectors ---
 
     private fun rect(l: Double, t: Double, r: Double, b: Double) = ShapeItem(ShapeKind.RECTANGLE, Pt(l, t), Pt(r, b), Rgba(1, 2, 3, 255))
 

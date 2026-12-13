@@ -7,11 +7,6 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.ServiceCompat
 
-/**
- * Keeps the process alive while [PdfExports] works, which Android only does for an app that is
- * off screen when a foreground service runs, and that service must show itself: the Saving PDF
- * notification. The work is [PdfExports]'s; this holds the process and nothing else.
- */
 class PdfExportService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -25,7 +20,6 @@ class PdfExportService : Service() {
         return START_NOT_STICKY
     }
 
-    /** Android's daily allowance for this kind of service has run out: whatever is left waits for the next launch. */
     override fun onTimeout(startId: Int, fgsType: Int) {
         finish()
     }

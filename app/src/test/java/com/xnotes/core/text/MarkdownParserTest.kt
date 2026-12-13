@@ -16,7 +16,6 @@ class MarkdownParserTest {
         assertEquals("Section", p.plainText())
         assertEquals(2, p.headingLevel)
         assertTrue(p.runs[0].style.bold)
-        // The level sizes it (see TextFlowTest), so the run carries no size of its own.
         assertEquals(null, p.runs[0].style.sizePt)
     }
 
@@ -122,7 +121,6 @@ class MarkdownParserTest {
         val paras = parse("a | b\n---\nc")
         assertTrue(CellIndex(paras).isEmpty)
     }
-    // --- maths ---
 
     @Test
     fun dollarsPasteAsAFormula() {
@@ -135,7 +133,6 @@ class MarkdownParserTest {
 
     @Test
     fun aFormulasLatexIsTakenLiterally() {
-        // Stars and underscores inside maths are LaTeX, not emphasis.
         val p = parse("\$a_1 * b^{2} \\times c_2\$")[0]
         val f = p.runs.single()
         assertEquals("a_1 * b^{2} \\times c_2", f.text)
@@ -186,7 +183,6 @@ class MarkdownParserTest {
 
     @Test
     fun pastedAndTypedMathsAgree() {
-        // The parser and the input rules are meant to land the same paragraph.
         val pasted = parse("\$x^2\$")[0]
         val flow = TextFlow()
         var pos = FlowPos.START
@@ -213,8 +209,6 @@ class MarkdownParserTest {
         assertTrue(parse("\$ x^2\$")[0].runs.none { it.style.math })
         assertTrue(parse("\$   \$")[0].runs.none { it.style.math })
     }
-
-    // --- CommonMark ---
 
     @Test
     fun wrappedLinesJoinAndBlankLinesLeaveOneGap() {
@@ -378,8 +372,6 @@ class MarkdownParserTest {
         assertEquals(null, p.runs.last().style.highlight)
         assertEquals(CharStyle.DEFAULT_HIGHLIGHT, parse("==x==")[0].runs.single().style.highlight)
     }
-
-    // --- quotes and callouts ---
 
     @Test
     fun aQuoteIsOneContainerGapsAndAll() {

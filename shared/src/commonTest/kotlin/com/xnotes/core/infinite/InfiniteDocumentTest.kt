@@ -22,7 +22,6 @@ class InfiniteDocumentTest {
     private fun strokeAt(x: Double, y: Double): Stroke =
         Stroke(Tool.PEN, ToolDefaults.configFor(Tool.PEN), mutableListOf(Sample(x, y, 1.0)))
 
-    /** Records the change callbacks so tests can assert the renderer would be told the right thing. */
     private class Recorder : InfiniteDocument.Listener {
         val log = mutableListOf<String>()
         override fun onItemAdded(item: CanvasItem) { log += "add" }
@@ -31,19 +30,18 @@ class InfiniteDocumentTest {
         override fun onReset() { log += "reset" }
     }
 
-    /** Appends keep the cached z map current instead of dropping it; every other edit rebuilds it. */
     @Test fun zOrderStaysCorrectAcrossAppendsAfterTheMapWasBuilt() {
         val doc = InfiniteDocument()
         val all = Rect(-100.0, -100.0, 400.0, 400.0)
         val a = boxAt(0.0, 0.0); val b = boxAt(5.0, 5.0)
         doc.add(a); doc.add(b)
-        assertEquals(listOf<CanvasItem>(a, b), doc.itemsIn(all)) // builds the map
+        assertEquals(listOf<CanvasItem>(a, b), doc.itemsIn(all))
         val c = boxAt(2.0, 2.0)
         doc.add(c)
         assertEquals(listOf<CanvasItem>(a, b, c), doc.itemsIn(all))
         assertTrue(doc.holds(c))
         val d = boxAt(1.0, 1.0)
-        doc.add(0, d) // an insert below shifts every position
+        doc.add(0, d)
         assertEquals(listOf<CanvasItem>(d, a, b, c), doc.itemsIn(all))
         val e = boxAt(3.0, 3.0); val f = boxAt(4.0, 4.0)
         doc.addAll(listOf(e, f))
@@ -55,7 +53,6 @@ class InfiniteDocumentTest {
         assertTrue(!doc.holds(b))
     }
 
-    /** The writer's snapshot: its own list, the same items, and immune to edits made during a save. */
     @Test fun snapshotForWriteSharesItemsOverItsOwnList() {
         val doc = InfiniteDocument()
         val a = strokeAt(0.0, 0.0)
@@ -118,8 +115,6 @@ class InfiniteDocumentTest {
     }
 
     @Test fun zOrderSurvivesAnOutOfOrderIndexWalk() {
-        // Items far apart land in different cells, so the raw query order follows cell order,
-        // not insertion order. The sort must still restore painter order.
         val doc = InfiniteDocument()
         val far = boxAt(5000.0, 5000.0)
         val near = boxAt(0.0, 0.0)

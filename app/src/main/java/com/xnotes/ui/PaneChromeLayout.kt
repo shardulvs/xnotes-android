@@ -28,15 +28,6 @@ import com.xnotes.settings.ToolbarLook
 import com.xnotes.settings.ToolbarPosition
 import com.xnotes.ui.theme.Space
 
-/**
- * Keeps the editor at one composition location while its toolbar changes edges or disappears.
- * Only measurement and placement change; the content's native View never moves between parents.
- * The floating bar still draws at the caller's overlay position, below its menus and popups.
- *
- * [strip] runs along the bottom, docked or floating, over a bar docked there. A long press on the
- * bar lifts it and [onPlace] hears where it was put down. While [reading] the bar fades toward its
- * edge, its room goes to the pages and [islands] lie over the canvas in its place.
- */
 @Composable
 internal fun PaneChromeLayout(
     look: ToolbarLook,
@@ -159,14 +150,9 @@ internal fun PaneChromeLayout(
 
 private val NoFloatingBar: @Composable BoxScope.() -> Unit = {}
 
-/**
- * One axis of an unbounded pane: the content plus a toolbar docked across that axis, otherwise
- * whichever of content and toolbar is longer, never below the parent's minimum.
- */
 internal fun paneChromeUnboundedExtent(content: Int, toolbar: Int, toolbarAlongAxis: Boolean, min: Int): Int =
     maxOf(if (toolbarAlongAxis) content + toolbar else maxOf(content, toolbar), min)
 
-/** Pixel geometry shared by the measure policy and tests; sizes are already parent-constrained. */
 internal data class PaneChromeGeometry(
     val contentX: Int,
     val contentY: Int,
@@ -174,7 +160,6 @@ internal data class PaneChromeGeometry(
     val contentHeight: Int,
     val toolbarX: Int,
     val toolbarY: Int,
-    /** The top of the strip along the bottom: under the content, over a bar docked there. */
     val stripY: Int = contentY + contentHeight,
 )
 

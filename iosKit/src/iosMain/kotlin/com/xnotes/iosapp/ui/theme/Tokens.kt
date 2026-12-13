@@ -35,13 +35,11 @@ internal object ToolbarSize {
     val circle = 38.dp
     val icon = 22.dp
     val maxFilename = 160.dp
-    /** An ink swatch as Android's regular bar draws it, in a slot wide enough to hit. */
     val swatch = 28.dp
     val swatchSlot = 40.dp
     val swatchRing = 2.dp
 }
 
-/** The selection's floating bar and the tool popups, after Android's menus. */
 internal object MenuSize {
     val button = 46.dp
     val gap = 10.dp
@@ -55,7 +53,6 @@ internal object MenuSize {
     val knob = 20.dp
 }
 
-/** The home screen's sizes, after Android's Backstage and explorer. */
 internal object HomeSize {
     val sidebar = 264.dp
     val rail = 80.dp
@@ -88,12 +85,10 @@ internal object HomeSize {
     val fabMargin = 24.dp
     val menuRow = 50.dp
     val menuWidth = 240.dp
-    /** Wide enough for Android's thirteen-column swatch grid. */
     val colorMenuWidth = 320.dp
     val dialogWidth = 360.dp
     val bottomClearance = 88.dp
     val emptyArt = 96.dp
     val hairline = 1.dp
-    /** Grid columns are picked from the screen width so folding the sidebar never reflows the grid. */
     const val TILE_WIDTH = 240f
 }

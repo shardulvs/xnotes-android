@@ -21,7 +21,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
-/** Actual Android file replacement and cross-instance candidate lifetime. */
 class LegacySessionTemporaryFilesAndroidTest {
     private class Store(val dir:File,val isCanvas:Boolean,block:(()->Unit)?=null) {
         private val note=if(isCanvas) null else SessionStore(dir,DocumentCodec(AndroidImageCodec(),AndroidTextMeasurer()),File(dir,"pdf"),File(dir,"images"))

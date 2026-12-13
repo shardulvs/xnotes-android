@@ -3,14 +3,8 @@ package com.xnotes.platform
 import android.content.Context
 import org.json.JSONObject
 
-/**
- * Where playback stood in each recording, so Play picks up where it left off. Kept on this device
- * beside the view states rather than in the note, so listening never edits a file. Keys name a
- * document and a recording in it; a recording played back to its end is forgotten.
- */
 object AudioPositions {
 
-    /** How many recordings are remembered; the oldest go first. */
     private const val LIMIT = 500
 
     private var store: JsonStore? = null

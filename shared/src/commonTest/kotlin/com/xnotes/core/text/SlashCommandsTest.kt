@@ -9,7 +9,6 @@ import kotlin.test.Test
 
 class SlashCommandsTest {
 
-    /** A one-paragraph flow holding [text], with the caret at its end. */
     private fun flowOf(text: String): Pair<TextFlow, FlowPos> {
         val flow = TextFlow()
         FlowEditor(flow).replaceRange(FlowRange.caret(FlowPos.START), text, null)
@@ -23,8 +22,6 @@ class SlashCommandsTest {
 
     private fun ids(text: String): List<String> =
         queryOf(text)?.let { q -> SlashCommands.candidates(q).map { it.id } }.orEmpty()
-
-    // --- when the menu opens ---
 
     @Test
     fun aSlashAtTheStartOfALineOpensTheWholeMenu() {
@@ -66,8 +63,6 @@ class SlashCommandsTest {
         assertNull(SlashCommands.queryAt(flow, pos))
     }
 
-    // --- filtering ---
-
     @Test
     fun aBareHPrefixOffersEveryHeading() {
         assertEquals(listOf("h1", "h2", "h3", "h4", "h5", "h6"), ids("/h"))
@@ -92,7 +87,6 @@ class SlashCommandsTest {
 
     @Test
     fun aSpaceClosesTheKeywordAndFreezesTheList() {
-        // "/code p" must stay on code rather than re-filtering to "pre" or "paragraph".
         assertEquals(listOf("code"), ids("/code p"))
     }
 
@@ -117,8 +111,6 @@ class SlashCommandsTest {
         assertTrue(SlashCommands.ready(queryOf("/h1")!!, entry))
     }
 
-    // --- the double-slash escape ---
-
     @Test
     fun aSecondSlashMarksTheFirstForDeletion() {
         val (flow, pos) = flowOf("//")
@@ -135,8 +127,6 @@ class SlashCommandsTest {
 
     @Test
     fun theEscapedSlashStillReadsAsAQuery() {
-        // Nothing in the text distinguishes it from a slash just typed, so keeping the
-        // menu shut afterwards is the host's flag to hold, not something detection can see.
         val (flow, pos) = flowOf("//")
         val at = SlashCommands.escapeAt(flow, pos)!!
         FlowEditor(flow).deleteRange(FlowRange(FlowPos(0, at), FlowPos(0, at + 1)))
@@ -154,8 +144,6 @@ class SlashCommandsTest {
         val (flow, pos) = flowOf("/")
         assertNull(SlashCommands.escapeAt(flow, pos))
     }
-
-    // --- committing ---
 
     @Test
     fun strippingRemovesTheWholeQueryAndParksTheCaret() {
@@ -193,7 +181,6 @@ class SlashCommandsTest {
 
     @Test
     fun everyEntryIsReachableByItsOwnId() {
-        // A menu entry no query can select would be dead weight in the list.
         for (entry in SlashCommands.entries()) {
             assertTrue(entry.id, ids("/${entry.id}").contains(entry.id))
         }

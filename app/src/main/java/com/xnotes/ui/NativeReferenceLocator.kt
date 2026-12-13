@@ -14,7 +14,6 @@ import com.xnotes.core.pal.Pen
 import com.xnotes.core.pal.Renderer
 import com.xnotes.ui.theme.ReferenceLocatorStyle
 
-/** Transient reading aid. It never borrows the content selection or a history operation. */
 internal class NativeReferenceLocator(private val state:CanvasState,private val view:CanvasView,private val onLocated:()->Unit) {
     private val handler=Handler(Looper.getMainLooper())
     private var model:Document?=null
@@ -42,7 +41,6 @@ internal class NativeReferenceLocator(private val state:CanvasState,private val 
         expires?.let(handler::removeCallbacks);expires=null
         removeObserver();previousFrame=null;model=null;page=null;hint=null;pending=false;enteredHost=false
     }
-    /** A fresh contact is the reader's new intent; never move its active camera on a later frame. */
     fun cancelPending() {if(pending) clear()}
     fun show(document:Document,target:Page?,region:Rect?):ReferenceRegionReveal {
         clear()
@@ -57,7 +55,6 @@ internal class NativeReferenceLocator(private val state:CanvasState,private val 
         hint=clipped;applyIfReady()
         return when {region==null->ReferenceRegionReveal.NONE;clipped==null->ReferenceRegionReveal.OUTSIDE;else->ReferenceRegionReveal.SHOWN}
     }
-    /** Layout callbacks only arm observation; detached viewport dimensions are never a layout proof. */
     fun applyIfReady() {
         if(!pending || !view.isAttachedToWindow) return
         enteredHost=true

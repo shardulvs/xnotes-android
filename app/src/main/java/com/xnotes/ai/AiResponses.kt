@@ -4,12 +4,6 @@ import java.net.URI
 import org.json.JSONArray
 import org.json.JSONObject
 
-/**
- * Which OpenAI wire format a provider speaks. Chat Completions drops an OpenAI reasoning model's
- * thinking between tool calls (and refuses `reasoning_effort` with function tools on newer models),
- * so OpenAI's own API is spoken through Responses, which hands the encrypted reasoning back each round.
- * [AUTO] picks Responses for api.openai.com only; everything else stays on Chat Completions.
- */
 object AiApi {
     const val AUTO = "auto"
     const val CHAT = "chat"
@@ -23,11 +17,6 @@ object AiApi {
     }
 }
 
-/**
- * The Responses API form of a request [AiProtocol.request] builds: the same messages, tools and tool
- * rounds, rewritten as Responses input items. Nothing is stored at the provider; the reasoning comes
- * back encrypted and goes out again with the next round.
- */
 object AiResponses {
     fun request(chat: JSONObject, maxTokens: Int): JSONObject {
         val body = JSONObject().put("model", chat.getString("model")).put("stream", true).put("store", false)
@@ -42,7 +31,6 @@ object AiResponses {
         return body
     }
 
-    /** The thinking fields [request] sends in place of [sent]'s, for telling a refusal of them apart. */
     fun sentKeys(sent: Set<String>): Set<String> = if ("reasoning_effort" in sent) sent + "reasoning" else sent
 
     private fun tools(chat: JSONArray) = JSONArray().apply {
@@ -94,11 +82,6 @@ object AiResponses {
         else -> content as? String ?: ""
     }
 
-    /**
-     * Collects one Responses stream: answer text deltas, the function calls, and the reasoning and call
-     * items to hand back with the tool results. [finished] once the response completed or stopped at its
-     * output limit; [failure] is an OpenAI-style error body when the stream reported one.
-     */
     class Assembler(private val limit: Int) {
         private val items = mutableListOf<JSONObject>()
         private val calls = mutableListOf<AiToolCall>()
@@ -107,7 +90,6 @@ object AiResponses {
         private var truncated = false
         var finished = false; private set
 
-        /** The answer text this event carries, ""; throws through [fail] on an error event. */
         fun accept(event: JSONObject, fail: (String) -> Nothing): String {
             when (event.optString("type")) {
                 "response.output_text.delta" -> return (event.opt("delta") as? String).orEmpty().also { grow(it.length) }

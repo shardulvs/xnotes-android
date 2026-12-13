@@ -43,8 +43,6 @@ class TemplateTest {
         expected.zip(actual).forEach { (e, a) -> assertEquals(e, a, 1e-6) }
     }
 
-    // --- expressions ---
-
     @Test
     fun expressionsHonourUnitsPercentAndPrecedence() {
         assertEquals(20.0, expr("2cm"), 1e-9)
@@ -91,8 +89,6 @@ class TemplateTest {
         assertEquals(null, Expr.literalLength("gap * 2"))
     }
 
-    // --- reader ---
-
     @Test(expected = TemplateFormatException::class)
     fun refusesJsonThatIsNotATemplate() {
         TemplateReader.read("""{ "name": "x", "items": [] }""")
@@ -135,8 +131,6 @@ class TemplateTest {
         assertEquals(Rgba(255, 0, 0), t.param("frame")!!.defaultColor)
     }
 
-    // --- layout ---
-
     @Test
     fun ruledLinesSkipThePaperEdges() {
         val out = eval(tpl("""{ "type": "repeat", "axis": "y", "period": 10, "children": [ { "type": "hline", "y": 0 } ] }"""))
@@ -157,7 +151,6 @@ class TemplateTest {
         val out = eval(
             tpl("""{ "type": "repeat", "axis": "y", "period": 30, "fit": "space", "children": [ { "type": "hline", "y": 5 } ] }"""),
         )
-        // floor(100 / 30) = 3 cells; the 10 mm left over is shared as two 5 mm gaps.
         near(listOf(5.0, 40.0, 75.0), ys(out))
     }
 
@@ -187,7 +180,6 @@ class TemplateTest {
           ]}]
         }"""
         val out = eval(json, 210.0, 297.0)
-        // 267 mm tall box, 20 mm staves: 13 whole staves, 65 lines, none outside the box.
         assertEquals(65, strokes(out).size)
         assertTrue(ys(out).all { it > 15.0 && it < 282.0 })
         assertTrue(strokes(out).all { it.pts[0] == 12.0 && it.pts[2] == 198.0 })
@@ -199,7 +191,7 @@ class TemplateTest {
             """{ "type": "repeat", "axis": "y", "period": "gap", "children": [ { "type": "hline", "y": 0 } ] }""",
             """"params": { "gap": { "type": "length", "default": 10, "min": 20, "max": 50 } },""",
         )
-        assertEquals(4, ys(eval(json)).size) // the default 10 clamps up to 20: lines at 20, 40, 60, 80
+        assertEquals(4, ys(eval(json)).size)
         assertEquals(1, ys(eval(json, values = TemplateValues(mapOf("gap" to 99.0)))).size)
     }
 
@@ -209,8 +201,6 @@ class TemplateTest {
         val out = eval(json, paper = Rect(-15.0, -25.0, 130.0, 150.0))
         near((-2..12).map { it * 10.0 }, ys(out))
         assertTrue(strokes(out).all { it.pts[0] == -15.0 && it.pts[2] == 115.0 })
-        // Not extended: the same repeat stays on the page. Its edges are not the paper's, so the
-        // lines lying on them are kept.
         val plain = eval(json.replace("\"extend\": true, ", ""), paper = Rect(-15.0, -25.0, 130.0, 150.0))
         near((0..9).map { it * 10.0 }, ys(plain))
     }
@@ -228,7 +218,6 @@ class TemplateTest {
 
     @Test
     fun repeatsClipToTheirBox() {
-        // A Cornell-style ruled region: its last partial cell must not draw below the box.
         val out = eval(tpl("""{ "type": "group", "h": 45, "children": [
             { "type": "repeat", "axis": "y", "period": 10, "children": [ { "type": "hline", "y": "100%" } ] } ] }"""))
         near(listOf(10.0, 20.0, 30.0, 40.0), ys(out))
@@ -269,9 +258,9 @@ class TemplateTest {
         for (s in strokes(steep)) {
             val dx = s.pts[2] - s.pts[0]
             val dy = s.pts[3] - s.pts[1]
-            assertEquals(-1.0, dy / dx, 1e-9) // rising to the right on the page
+            assertEquals(-1.0, dy / dx, 1e-9)
         }
-        assertEquals(14, strokes(steep).size) // 141.4 mm of diagonal at 10 mm; the line through a corner is dropped
+        assertEquals(14, strokes(steep).size)
     }
 
     @Test
@@ -315,7 +304,6 @@ class TemplateTest {
         assertEquals(Rect(10.0, 10.0, 20.0, 20.0), fill.rect)
         val outlines = out.layers.first { it.color == ink }.prims.filterIsInstance<TPrim.Stroke>()
         assertTrue(outlines[0].closed)
-        // The second rect crosses the page's right edge: its outline is cut open there.
         assertTrue(outlines.drop(1).none { it.closed })
         assertTrue(outlines.drop(1).all { s -> (0 until s.pts.size step 2).all { s.pts[it] <= 100.0 } })
     }
@@ -339,8 +327,6 @@ class TemplateTest {
         )
         assertEquals(500, out.primCount)
     }
-
-    // --- the bundled rulings match the painter they replace ---
 
     private fun bundled(name: String) = TemplateReader.read(File("src/main/assets/templates/$name.xtemplate").readText())
 
@@ -428,7 +414,6 @@ class TemplateTest {
     fun fitAndPositionPlaceThePicture() {
         val box = Rect(0.0, 0.0, 100.0, 50.0)
         fun place(fit: ImageFit, px: Double, py: Double, iw: Double, ih: Double) = TImage("a", box, box, fit, px, py).dest(iw, ih)
-        // A square picture in a wide box: contain fits its height, cover its width.
         assertEquals(Rect(25.0, 0.0, 50.0, 50.0), place(ImageFit.CONTAIN, 0.5, 0.5, 10.0, 10.0))
         assertEquals(Rect(0.0, 0.0, 50.0, 50.0), place(ImageFit.CONTAIN, 0.0, 0.5, 10.0, 10.0))
         assertEquals(Rect(50.0, 0.0, 50.0, 50.0), place(ImageFit.CONTAIN, 1.0, 0.5, 10.0, 10.0))
@@ -509,7 +494,6 @@ class TemplateTest {
             assertEquals(f.name, TemplateKind.COVER, t.kind)
             for ((w, h) in listOf(210.0 to 297.0, 297.0 to 210.0, 190.5 to 338.7)) {
                 val out = TemplateEval().evaluate(t, TemplatePage(w, h, Rect(0.0, 0.0, w, h), ink, accent))
-                // The board fills the whole page first, in its own colour, so a picture that fails still leaves a cover.
                 val board = out.layers.first().prims.first()
                 assertTrue("${f.name} starts with its board", board is TPrim.FillRect && board.rect == Rect(0.0, 0.0, w, h))
                 assertTrue("${f.name} at $w x $h draws a picture", out.layers.any { it.image != null })
@@ -526,7 +510,6 @@ class TemplateTest {
                 fun eval(numbers: Map<String, Double>) =
                     TemplateEval().evaluate(t, TemplatePage(w, h, Rect(0.0, 0.0, w, h), ink, accent, TemplateValues(numbers)))
                 val shown = eval(emptyMap())
-                // The label is the last three shapes, its shadow, its paper and its rule, each a colour of its own.
                 assertEquals("${f.name} at $w x $h", 3, shown.primCount - eval(mapOf("labelSize" to 0.0)).primCount)
                 for (p in shown.layers.takeLast(3).flatMap { it.prims }) {
                     val b = p.bounds

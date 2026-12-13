@@ -4,7 +4,6 @@ import com.xnotes.core.tools.*
 import com.xnotes.core.testkit.*
 import kotlin.test.Test
 
-/** The canvas's mind map tool: a canvas-only edit tool. */
 class MapToolbarTest {
     private fun items(layout: ToolbarLayout) = layout.visibleSections.flatMap { it.visibleEntries }.map { it.item }
 

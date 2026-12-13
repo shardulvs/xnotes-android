@@ -36,7 +36,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Actual Canvas codec, immutable source snapshot and Editor owner adoption; no replacement engine. */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest=Config.NONE,sdk=[35])
 class NativeCanvasReferenceHostTest {
@@ -141,7 +140,6 @@ class NativeCanvasReferenceHostTest {
                 val other=f.editor.secondaryPane()
                 if(otherKind==DocumentKind.NOTE) {other.openAsync(f.sourceUri,"Other note");other.state.document.identity=model.identity}
                 else {
-                    // A legacy/external live arrangement must be checked even though the product never creates Canvas splits.
                     seedCanvas(f.source)
                     assertTrue(other.openCanvasAsync(f.sourceUri,"Other canvas"))
                     other.infinite.document.identity=original.identity
@@ -263,7 +261,6 @@ class NativeCanvasReferenceHostTest {
             }
             var lateBytes:ByteArray?=null
             val changed=AtomicInteger()
-            // First Canvas decoding has finished before settling the actual outgoing note starts this write.
             f.beforeTargetWrite={
                 changed.incrementAndGet()
                 val entries=java.util.zip.ZipFile(f.source).use {zip->zip.entries().asSequence().map {entry->
@@ -312,7 +309,6 @@ class NativeCanvasReferenceHostTest {
                     f.target.copyTo(f.source,overwrite=true)
                     f.storage.registry.registerObserved(BundleHeader.read(f.source),"xcanvas","Duplicate",f.sourceUri)
                 } else {
-                    // The real InfiniteEditor replacement retires the request even if UUID is reused.
                     f.editor.infinite.replaceDocument(InfiniteDocument().apply {identity=model.identity})
                 }
                 var commits=0

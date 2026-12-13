@@ -32,7 +32,6 @@ class CanvasProjectionTest {
         assertEquals(200.0, d.y, 1e-9)
     }
 
-    /** The regression that came back twice: a factor applied once too often. */
     @Test
     fun `zoom is applied exactly once`() {
         val plain = camera(zoom = 1.0)
@@ -60,7 +59,6 @@ class CanvasProjectionTest {
         assertEquals(-1.0, bottomRight.y, 1e-9)
     }
 
-    /** Splitting a position into chunk plus local must be exactly reversible. */
     @Test
     fun `a far away vertex lands where a near one at the same offset does`() {
         val near = CanvasProjection.devicePoint(
@@ -100,8 +98,6 @@ class CanvasProjectionTest {
 
     @Test
     fun `a sub-pixel stroke widens to half a pixel and loses the width from its alpha`() {
-        // A rail vertex at x=10 displaced 2 from its spine, so the spine runs down x=8. At 0.05x
-        // that half-width reaches 0.1 device px, a fifth of the floor.
         val edge = Vertex.of(10.0, 10.0, offsetX = 2.0, offsetY = 0.0)
         val spine = Vertex.of(8.0, 10.0)
         val cam = camera(zoom = 0.05)
@@ -122,10 +118,8 @@ class CanvasProjectionTest {
         assertEquals(8.0, abs(d.x - c.x), 1e-9)
     }
 
-    /** Neon's core is the body's own geometry narrowed about its centreline. */
     @Test
     fun `the width scale narrows a ribbon about its own centre`() {
-        // Spine at x=6, rail at x=10. A quarter width puts the rail at 7 and leaves the spine put.
         val edge = Vertex.of(10.0, 10.0, offsetX = 4.0, offsetY = 0.0)
         val cam = camera(zoom = 1.0, widthScale = 0.25)
         val d = CanvasProjection.devicePoint(edge, cam)
@@ -134,7 +128,6 @@ class CanvasProjectionTest {
         assertEquals(6.0, CanvasProjection.devicePoint(Vertex.of(6.0, 10.0), cam).x, 1e-9)
     }
 
-    /** Dragging a selection is a uniform, so it must land exactly where moving the model would. */
     @Test
     fun `a live translation matches moving the content itself`() {
         val cam = camera(scrollX = 100.0, scrollY = 50.0, zoom = 1.5)
@@ -153,11 +146,9 @@ class CanvasProjectionTest {
         assertEquals(12.0, shifted.x - plain.x, 1e-9)
     }
 
-    /** Turning a selection is a uniform too, so it must land where rotating the model would. */
     @Test
     fun `a live rotation matches turning the content itself`() {
         val cam = camera(scrollX = 100.0, scrollY = 50.0, zoom = 1.5)
-        // A quarter turn about (200, 100) sends (260, 100) to (200, 160).
         val turned = cam.copy(linA = 0.0, linB = 1.0, linC = -1.0, linD = 0.0, pivotX = 200.0, pivotY = 100.0)
         val live = CanvasProjection.devicePoint(Vertex.of(260.0, 100.0), turned)
         val baked = CanvasProjection.devicePoint(Vertex.of(200.0, 160.0), cam)
@@ -165,7 +156,6 @@ class CanvasProjectionTest {
         assertEquals(baked.y, live.y, 1e-9)
     }
 
-    /** A rotation must leave the ribbon exactly as wide as it was; that is why it can be a uniform. */
     @Test
     fun `a live rotation keeps the ribbon its own width`() {
         val cam = camera(zoom = 1.0)
@@ -176,7 +166,6 @@ class CanvasProjectionTest {
         val spineAt = CanvasProjection.devicePoint(spine, turned)
         val half = kotlin.math.hypot(railAt.x - spineAt.x, railAt.y - spineAt.y)
         assertEquals("a turn is not a scale", 4.0, half, 1e-9)
-        // And the rail turned with the spine: what pointed down now points left.
         assertEquals(-4.0, railAt.x - spineAt.x, 1e-9)
         assertEquals(0.0, railAt.y - spineAt.y, 1e-9)
     }
@@ -191,15 +180,9 @@ class CanvasProjectionTest {
         assertEquals(plain.y, spun.y, 1e-6)
     }
 
-    /**
-     * The one that lets a resize be a uniform. The model maps every sample and scales the width by
-     * `sqrt(sx*sy)`, so a ribbon squashed along its own length must come out that much wider, not
-     * squashed across.
-     */
     @Test
     fun `a live scale widens the ribbon by what the model would`() {
         val cam = camera(zoom = 1.0)
-        // A horizontal ribbon: the spine runs along x, so the rail is displaced along y.
         val stretched = cam.copy(linA = 4.0, linD = 1.0, pivotX = 0.0, pivotY = 0.0)
         val rail = CanvasProjection.devicePoint(Vertex.of(10.0, 13.0, offsetY = 3.0), stretched)
         val spine = CanvasProjection.devicePoint(Vertex.of(10.0, 10.0), stretched)

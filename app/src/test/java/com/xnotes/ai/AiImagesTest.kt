@@ -11,7 +11,6 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
-/** The image model: its settings, the Images API call, and covers built around the picture it paints. */
 class AiImagesTest {
     private val png = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 13, 10, 26, 10, 0, 0)
     private val jpg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0, 0)
@@ -80,7 +79,6 @@ class AiImagesTest {
         assertNull(config.copy(imageModel = " ").imageRoute())
     }
 
-    /** A text model scripted reply by reply, and an image model returning [picture]. */
     private class Models(val replies: List<String>, val picture: ByteArray) : AiTransport {
         val texts = mutableListOf<Pair<AiConfig, List<AiMessage>>>()
         val paints = mutableListOf<Pair<AiConfig, String>>()

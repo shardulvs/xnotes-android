@@ -16,7 +16,6 @@ import org.json.JSONObject
 
 private typealias MarkerObject=Map<String,Any?>
 
-/** Strict, bounded descriptions of local recovery; no original source is accessed. */
 internal object LastPresentationCodec {
     const val MAX_BYTES=64*1024
     private const val MAX_DEPTH=32
@@ -164,7 +163,6 @@ internal object LastPresentationCodec {
     private inline fun <T> optional(json:MarkerObject,key:String,read:(String)->T):T?=if(json.containsKey(key)) read(key) else null
     private data class JsonNumber(val value:BigDecimal)
 
-    /** Grammar and decoded-key uniqueness do not depend on platform org.json behavior. */
     private class JsonReader(private val source:String) {
         private var at=0
         fun read():Any? {val result=value(0);space();require(at==source.length);return result}

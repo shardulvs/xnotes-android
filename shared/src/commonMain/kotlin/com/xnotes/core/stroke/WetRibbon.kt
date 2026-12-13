@@ -6,44 +6,6 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
-/**
- * The ribbon of a stroke still under the pen, grown a sample at a time instead of rebuilt.
- *
- * [StrokeEngine.build] is a batch: every sample re-runs a dozen passes over the whole stroke and
- * allocates a dozen arrays to hold them, so the cost of one frame of ink is proportional to how
- * much ink is already down. Written slowly, a long stroke ends up re-deriving thousands of points
- * to draw the one under the nib, and the line starts trailing the hand.
- *
- * It does not have to. Almost every rule the engine applies is **causal**: the arc-length low-pass
- * ([StrokeEngine.emaByArc]) and the nib's slew limiter ([StrokeEngine.nibStep]) each read one
- * sample and their own previous output, so their answer for a point is fixed the moment that point
- * arrives. What is left looks a bounded distance ahead, and that distance is what this class
- * tracks: [settledCount] is how many leading points can no longer change, whatever the writer does
- * next. Points behind it are computed once and kept. Points in front are the only ones recomputed,
- * and there are never many of them.
- *
- * What holds a point back:
- *  - its **tangent**, a central difference, so the last point is always provisional;
- *  - the **end-pressure hold** ([StrokeEngine.heldPressureAt]), whose window sits over the last
- *    [StrokeEngine.CAP_HOLD_SAMPLES] points and moves with them;
- *  - the **speed** pen's centred window, [StrokeEngine.SPEED_WINDOW_MS] of moving time ahead, and
- *    its blur, [StrokeEngine.SPEED_BLUR_REACH] sigmas of path ahead;
- *  - the **calligraphy** head, which pins every point flat until the stroke first fills
- *    [StrokeEngine.HEAD_LEN] and then rewrites them once;
- *  - the **calligraphy** reversal, which can only be ruled in or out once the stroke has run
- *    [StrokeEngine.reversalWait] past the turn.
- *
- * The taper pen settles nothing: its profile is a fraction of the *total* arc, so every point it
- * has ever drawn moves each time the stroke gets longer. [supports] turns it down.
- *
- * The output is exactly what [StrokeEngine.build] returns for the same samples with
- * `finished = false`, point for point, which the tests hold it to. Lift-time rules (the calligraphy
- * dot and its tail cap) are not modelled here at all: they only fire once the pen is up, and the
- * stroke rebuilds through [StrokeEngine.build] then.
- *
- * A steadied stroke's samples trail the nib, and [setTip] draws the rest of the way as one more
- * point taken back off before the next sample, which settles nothing and leaves no trace.
- */
 class WetRibbon(
     private val baseWidth: Double,
     private val pressureEnabled: Boolean,
@@ -57,19 +19,11 @@ class WetRibbon(
     private val speedTop: Double = StrokeEngine.SPEED_HI,
     speedSmoothing: Double = StrokeEngine.DEFAULT_SPEED_SMOOTHING,
 ) : RibbonPoints {
-    /** Samples taken so far; one ribbon point each. */
     override var pointCount = 0
         private set
 
-    /**
-     * Leading points whose centre and half-width are final. Everything below this index can be
-     * baked into a raster or uploaded to the GPU once and never revisited; everything at or above
-     * it is redrawn each frame. 0 while the stroke is too young for anything to have settled.
-     */
     var settledCount = 0
         private set
-
-    // --- the causal channels, one entry per sample, grown by doubling ---
 
     private var sx = EMPTY_D
     private var sy = EMPTY_D
@@ -77,39 +31,29 @@ class WetRibbon(
     private var tx = EMPTY_D
     private var ty = EMPTY_D
 
-    /** Elapsed ms, cumulative *raw* travel and cumulative moving time: the speed pen's window reads them. */
     private var times = EMPTY_D
     private var rawCum = EMPTY_D
     private var tau = EMPTY_D
 
-    /** The raw samples, which the calligraphy nib judges a reversal by, along with [rawCum]. */
     private var rawX = EMPTY_D
     private var rawY = EMPTY_D
 
-    /** Smoothed travel up to each sample, and each sample's speed factor before the blur. */
     private var pathArc = EMPTY_D
     private var fSpeed = EMPTY_D
 
-    /** Speed factors below this index are final: their windows no longer reach the newest sample. */
     private var fFinal = 0
 
-    /** The nib's slew-limited direction, final up to [nibDone]; calligraphy only. */
     private var nib = EMPTY_D
-
-    // --- the packed output, over-allocated; only [0, pointCount) is meaningful ---
 
     private var centerline = EMPTY_F
     private var halfWidths = EMPTY_F
     private var leftRail = EMPTY_F
     private var rightRail = EMPTY_F
 
-    // --- carried state, so no pass ever restarts at the head of the stroke ---
-
     private var lastRawX = 0.0
     private var lastRawY = 0.0
     private var lastRawP = 0.0
 
-    /** Cumulative travel along the *smoothed* centreline: what the nib's head window is measured in. */
     private var arc = 0.0
 
     private val smoothLen = StrokeEngine.SMOOTH_LEN * max(smoothScale, 0.0)
@@ -119,18 +63,15 @@ class WetRibbon(
     private val reversalWait = StrokeEngine.reversalWait(smoothScale, baseWidth)
     private val turnScratch = DoubleArray(StrokeEngine.REVERSAL_SCRATCH)
 
-    /** Tangents are final below this; the last one is always a backward difference and provisional. */
     private var tanDone = 0
     private var carryTx = 1.0
     private var carryTy = 0.0
 
-    /** The sample the calligraphy head window first filled at, or -1 while it is still short. */
     private var headK = -1
     private var headDir = -1.0
     private var nibValue = 0.0
     private var nibDone = 0
 
-    /** The speed window's two sample cursors as they stand entering [fFinal], and the blur's entering [settledCount]. */
     private val speedCursor = IntArray(2)
     private val speedScratch = IntArray(2)
     private val blurCursor = IntArray(1)
@@ -139,7 +80,6 @@ class WetRibbon(
     private val floor = StrokeEngine.floorSpeed(speedTop, speedScale)
     private val sigma = speedSmoothing * baseWidth
 
-    /** Disc box of the settled points; [bounds] unions the live tail into it. */
     private var minX = Double.POSITIVE_INFINITY
     private var minY = Double.POSITIVE_INFINITY
     private var maxX = Double.NEGATIVE_INFINITY
@@ -148,19 +88,14 @@ class WetRibbon(
     @Volatile
     private var snapshot: StrokeGeometry? = null
 
-    /** Whether this pen reads its speed; a stroke with no timing yet reads as still, and draws at full width. */
     private val timed = speedStrength > 0.0
-
-    // --- reading the ribbon ---
 
     override fun cx(i: Int): Double = centerline[2 * i].toDouble()
     override fun cy(i: Int): Double = centerline[2 * i + 1].toDouble()
     override fun hw(i: Int): Double = halfWidths[i].toDouble()
 
-    /** The packed centres, over-allocated: read `2 * pointCount` floats. */
     fun centerlineArray(): FloatArray = centerline
 
-    /** The packed radii, over-allocated: read [pointCount] floats. */
     fun halfWidthArray(): FloatArray = halfWidths
 
     override fun leftX(i: Int): Double = leftRail[2 * i].toDouble()
@@ -168,15 +103,8 @@ class WetRibbon(
     override fun rightX(i: Int): Double = rightRail[2 * i].toDouble()
     override fun rightY(i: Int): Double = rightRail[2 * i + 1].toDouble()
 
-    /** A ribbon of two points or more has a body; a lone sample is a dot with no rails. */
     override val hasRails get() = pointCount >= 2
 
-    /**
-     * The ribbon as a standalone [StrokeGeometry], copied out at its exact length. Kept until the
-     * next sample lands, so the cold call sites that want a whole geometry (bounds for a neon
-     * halo, a hit test, the pen-up reduction) can have one without forcing the ribbon back into a
-     * batch rebuild.
-     */
     fun geometry(): StrokeGeometry {
         snapshot?.let { return it }
         val n = pointCount
@@ -192,7 +120,6 @@ class WetRibbon(
         return g.also { snapshot = it }
     }
 
-    /** Disc box of the whole ribbon: every centre grown by its own half-width. */
     fun bounds(): Rect {
         if (pointCount == 0) return Rect(0.0, 0.0, 0.0, 0.0)
         var lo0 = minX
@@ -211,20 +138,13 @@ class WetRibbon(
         return Rect(lo0, lo1, hi0 - lo0, hi1 - lo1)
     }
 
-    // --- growing the ribbon ---
-
-    /** Take one more sample: extend every causal channel by a step, then redraw the live tail. */
     fun append(x: Double, y: Double, pressure: Double, t: Double) {
         dropTip()
         grow(x, y, pressure, t)
     }
 
-    // --- the tip ---
-
-    /** Whether the last point is a [setTip] rather than a sample. */
     private var tipped = false
 
-    /** The carried state as it stood before the tip went on, put back when it comes off. */
     private val kept = Kept()
 
     private class Kept {
@@ -251,10 +171,6 @@ class WetRibbon(
         var maxY = 0.0
     }
 
-    /**
-     * Draw one more point at ([x], [y]) exactly as the next sample would, without taking it. It only
-     * writes past the samples or into the tail, so it comes off by putting the carried state back.
-     */
     fun setTip(x: Double, y: Double, pressure: Double, t: Double) {
         if (pointCount == 0) return
         dropTip()
@@ -268,7 +184,6 @@ class WetRibbon(
         maxY = kept.maxY
     }
 
-    /** Take the tip off and redraw the tail as the samples alone leave it. */
     fun clearTip() {
         if (!tipped) return
         dropTip()
@@ -277,7 +192,6 @@ class WetRibbon(
         rebuildTail()
     }
 
-    /** Put the carried state back as it was before the tip; the next pass over the tail redraws it. */
     private fun dropTip() {
         if (!tipped) return
         tipped = false
@@ -381,12 +295,6 @@ class WetRibbon(
         rebuildTail()
     }
 
-    /**
-     * Tangents by finite difference, exactly as the batch build takes them. Only the last one is a
-     * one-sided difference, so each new sample turns the previous last into an interior point and
-     * fixes it for good. [carryTx]/[carryTy] hold the last usable direction entering the first
-     * point still in play, which is what a run of coincident samples falls back on.
-     */
     private fun extendTangents() {
         val n = pointCount
         if (n < 2) return
@@ -418,11 +326,6 @@ class WetRibbon(
         tanDone = n - 1
     }
 
-    /**
-     * The calligraphy head, decided once. Until the stroke's smoothed travel first reaches
-     * [headLen] there is no heading to read and every point draws thin, so nothing settles; the
-     * sample that fills it fixes both the direction and the run of points pinned to it.
-     */
     private fun freezeHeadIfFilled() {
         if (ds <= 0.0 || headK >= 0) return
         if (arc < headLen) return
@@ -434,7 +337,6 @@ class WetRibbon(
         nibDone = k + 1
     }
 
-    /** Re-run the nib from its last final value: the rate, and any reversal the newest samples confirm or rule out. */
     private fun extendNib() {
         if (ds <= 0.0 || headK < 0) return
         val n = pointCount
@@ -451,15 +353,9 @@ class WetRibbon(
         nibDone = f
     }
 
-    /** Travel along the smoothed centreline into point [i]; what the nib measures its rate against. */
     private fun stepAlong(i: Int): Double =
         if (i == 0) 0.0 else hypot(sx[i] - sx[i - 1], sy[i] - sy[i - 1])
 
-    /**
-     * Recompute every point from [settledCount] to the nib, then move the settled mark up to
-     * whatever the rules now allow. This is the only loop that runs per frame, and its length is
-     * bounded by the lookahead the pen needs rather than by the stroke.
-     */
     private fun rebuildTail() {
         val n = pointCount
         val from = settledCount
@@ -502,7 +398,6 @@ class WetRibbon(
         settledCount = target
     }
 
-    /** Recompute the speed factors whose windows still reach the newest sample, and move [fFinal] past the rest. */
     private fun refreshSpeed(n: Int) {
         val tauN = tau[n - 1]
         var jf = fFinal
@@ -522,10 +417,6 @@ class WetRibbon(
         fFinal = jf
     }
 
-    /**
-     * How many leading points can no longer change, as the tightest of the pen's lookaheads. Each
-     * rule is stated as the first index it still has a claim on; the settled mark is the smallest.
-     */
     private fun settleTarget(): Int {
         val n = pointCount
         if (n < 2) return 0
@@ -592,13 +483,6 @@ class WetRibbon(
 
         private const val INITIAL_CAPACITY = 64
 
-        /**
-         * Whether a stroke of this style can be grown rather than rebuilt. The taper pen cannot:
-         * [StrokeEngine.taperFactors] scales the whole profile by the total arc, so a point drawn
-         * at pen-down is still changing width at pen-up. A straight-line tool cannot either, but
-         * for the opposite reason — it holds two samples and replaces the second, so there is
-         * nothing to grow and nothing to gain.
-         */
         fun supports(taperEnabled: Boolean, straight: Boolean): Boolean = !taperEnabled && !straight
     }
 }

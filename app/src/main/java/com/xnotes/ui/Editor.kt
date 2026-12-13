@@ -165,16 +165,6 @@ import kotlinx.coroutines.withContext
 import com.xnotes.core.model.sourcePoint
 import com.xnotes.core.model.displayRects
 
-/**
- * The app-side glue between the imperative canvas (CanvasView + CanvasState +
- * InteractionController + History) and the Compose chrome. Exposes Compose-
- * observable state and the actions the toolbar/menus invoke.
- */
-/** Target of the long-press paste context menu (viewport position + paste point). */
-/**
- * Where a long press landed. [locked] is the pinned item under it, if there was one, and it turns
- * the menu into a single offer to release that item.
- */
 data class ContextMenuTarget(
     val viewportX: Double,
     val viewportY: Double,
@@ -182,12 +172,6 @@ data class ContextMenuTarget(
     val locked: com.xnotes.core.model.CanvasItem? = null,
 )
 
-/**
- * One entry (folder or .xnote file) in the in-app explorer. [documentUri] is a SAF document URI.
- * [modified] is SAF's last-modified time; [created] is the app-tracked creation time used for grid
- * ordering (SAF exposes no creation time — see [CreationTimeStore]). [parentDocId] is the listing
- * folder (where colour writes go), and [color] is the item's explorer colour code, if any.
- */
 data class BrowseEntry(
     override val name: String,
     val documentUri: String,
@@ -204,69 +188,47 @@ data class BrowseEntry(
     }
 }
 
-/** Every note and canvas under a folder, and the names of the folders they sit in, by document id. */
 class TreeFiles(val files: List<BrowseEntry>, val folderNames: Map<String, String>)
 
-/** The document an export of [picked] writes as a plain PDF; null when it takes a zip, for several items or any folder. */
 fun lonePdf(picked: List<BrowseEntry>): BrowseEntry? = picked.singleOrNull()?.takeIf { !it.isDir }
 
-/**
- * A deleted note, canvas or folder waiting in Trash. [entry] is the item where it now lies; [path] names the
- * folders it was deleted from, below the top folder, so it can go back even on another device.
- */
 class TrashItem(val wrapperDocId: String, val entry: BrowseEntry, val path: List<String>, val deleted: Long)
 
-/** A document from Recent as the explorer shows it: the file now, when it was opened and the folder it sits in. */
 class RecentEntry(val entry: BrowseEntry, val opened: Long, val where: String?)
 
 enum class ImportFormat { PDF, DOCX, MARKDOWN }
 
-/** A picked document awaiting a name before it's imported into the explorer's current folder. */
 data class PendingImport(val defaultName: String, val uri: String, val format: ImportFormat)
 
-/** How far a multi-file import has got; drives the count in the import dialog. */
 data class ImportProgress(val done: Int, val total: Int)
 
-/** Per-folder colour sidecar: a hidden ".xnote" dir holding "colors.json" (item name -> hex). */
 private const val SIDECAR_DIR = ".xnote"
 private const val SIDECAR_FILE = "colors.json"
 
-/** Activity recreation can leave an old encoder reading these shared files in this process. */
 private object EditorTempRoots {
     private val used = hashSetOf<String>()
     fun firstUse(directory: java.io.File): Boolean = synchronized(used) { used.add(directory.canonicalPath) }
 }
-/** In the root folder's sidecar only: the names given to colour codes, so they sync with the notes. */
 private const val COLOR_NAMES_FILE = "color-names.json"
 
-/** The most a settings backup's entry may hold: fonts are the largest thing in one. */
 private const val SETTINGS_ENTRY_MAX = 32L * 1024 * 1024
 
-/** The top folder's sidecar file naming the notes pinned to the top of it. */
 private const val PINS_FILE = "pins.json"
 
-/** Inside the top folder's sidecar: deleted items, each in a folder of its own with a [TRASH_INFO] beside it. */
 private const val TRASH_DIR = "trash"
-/** The folder at the top of the workspace that Zotero papers are imported into. */
 private const val ZOTERO_FOLDER = "Zotero"
 private const val TRASH_INFO = "trash.json"
 
-/** Inside the top folder's sidecar: the template library, made on the first import. */
 private const val TEMPLATES_DIR = "templates"
 
-/** How long after a tap its settings change is written, clear of the 150 ms animations it starts. */
 private const val SETTINGS_SAVE_DELAY_MS = 400L
 
-/** How many opened documents Recent remembers. */
 private const val RECENT_MAX = 40
 
-/** How long the view must sit still before a PDF text selection's menu shows again. */
 private const val PDF_TEXT_MENU_SETTLE_MS = 250L
 
-/** Text handed to another app's text action at most, well inside what an intent can carry. */
 private const val PROCESS_TEXT_MAX = 100_000
 
-/** Ctrl shortcuts a focused text field keeps for itself (select, clipboard, undo, word moves). */
 private val FIELD_CTRL_KEYS = setOf(
     android.view.KeyEvent.KEYCODE_A, android.view.KeyEvent.KEYCODE_C, android.view.KeyEvent.KEYCODE_V,
     android.view.KeyEvent.KEYCODE_X, android.view.KeyEvent.KEYCODE_Z, android.view.KeyEvent.KEYCODE_Y,
@@ -274,14 +236,12 @@ private val FIELD_CTRL_KEYS = setOf(
     android.view.KeyEvent.KEYCODE_DEL, android.view.KeyEvent.KEYCODE_FORWARD_DEL,
 )
 
-/** Ctrl shortcuts that change a note, which a read-only note leaves alone. */
 private val CTRL_EDIT_KEYS = setOf(
     android.view.KeyEvent.KEYCODE_Z, android.view.KeyEvent.KEYCODE_X, android.view.KeyEvent.KEYCODE_V,
     android.view.KeyEvent.KEYCODE_D, android.view.KeyEvent.KEYCODE_G, android.view.KeyEvent.KEYCODE_A,
     android.view.KeyEvent.KEYCODE_LEFT_BRACKET, android.view.KeyEvent.KEYCODE_RIGHT_BRACKET,
 )
 
-/** Plain keys that change a note or arm a tool, left alone while it is read-only. */
 private val EDIT_KEYS = setOf(
     android.view.KeyEvent.KEYCODE_DEL, android.view.KeyEvent.KEYCODE_FORWARD_DEL,
     android.view.KeyEvent.KEYCODE_P, android.view.KeyEvent.KEYCODE_C, android.view.KeyEvent.KEYCODE_H,
@@ -289,31 +249,22 @@ private val EDIT_KEYS = setOf(
     android.view.KeyEvent.KEYCODE_S, android.view.KeyEvent.KEYCODE_T,
 )
 
-/** How far off an address written in a PDF's text a tap may land and still open it. */
 private const val AUTO_LINK_SLOP_DP = 4.0
 
-/** How near ink a finger tap during playback may land to play from it. */
 private const val INK_TAP_DP = 8.0
 
-/** Room kept round ink the view follows to. */
 private const val FOLLOW_MARGIN_DP = 64.0
 
-/** Past this many on one page, ink the playhead crossed rebuilds off-thread rather than repainting inline. */
 private const val MANY_CROSSED = 64
 
-/** A markdown file bigger than this is not notes; the import refuses it rather than lay out a book. */
 private const val MAX_MARKDOWN_BYTES = 8 * 1024 * 1024
 
-/** Page-adding passes for an imported markdown note; one is exact unless the pages differ in size. */
 private const val MARKDOWN_PAGE_PASSES = 4
 
-/** How far a markup's note window stands off the markup. */
 private const val NOTE_PEEK_GAP_DP = 10.0
 
-/** How far in from the view's edges a markup's note window opens, at least. */
 private const val NOTE_PEEK_MARGIN_DP = 8.0
 
-/** The one thread every pane's search scans on, at background priority. */
 private val searchWorker: java.util.concurrent.Executor by lazy {
     java.util.concurrent.Executors.newSingleThreadExecutor { r ->
         Thread({
@@ -323,22 +274,12 @@ private val searchWorker: java.util.concurrent.Executor by lazy {
     }
 }
 
-
-/** Recent, shared by both panes of a split so a note opened in either shows up; null until first read from settings. */
 private val sharedRecents = androidx.compose.runtime.mutableStateOf<List<com.xnotes.settings.RecentDoc>?>(null)
 
-/**
- * Which pane of a split view an editor drives. [PRIMARY] is the app's one editor in the ordinary
- * single-note case and the first pane of a split; [SECONDARY] is the second pane, built only when a
- * split opens. The two differ in the app-level chrome they own, not in what they can edit: the
- * secondary never purges the shared temp dirs (the primary may have a note live in them), keeps its
- * session in its own slot, and leaves the tool/toolbar preference snapshot to the primary.
- */
 enum class Pane { PRIMARY, SECONDARY }
 
 internal data class PaneDetach(val remainingPane:Pane?,val retiredPane:Pane)
 
-/** A settled close candidate; only its synchronous commit may retire the observed native slot. */
 internal class PreparedPaneDetach internal constructor(val result:PaneDetach,
     private val check:()->Boolean,private val detach:()->Unit) {
     private var consumed=false
@@ -356,43 +297,31 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private val presentationRuntimeIdentity=Any()
     private var presentationModelIdentity:Any=Any()
 
-    /** The context the views are built from, kept so a second pane can be built the same way. The
-     *  application context will not do: it is not attached to a display, so the cutout probe throws
-     *  on it and any View made from it misses the activity's theme. */
     private val viewContext = context
     private val settingsRepo = SettingsRepository(context)
 
-    /** Read and written through the process-wide [LiveSettings] so both split panes share one copy. */
     private var settings: Settings
         get() = LiveSettings.get(settingsRepo)
         set(value) { LiveSettings.set(value) }
     private var pdfSource: com.xnotes.platform.PdfSource? = null
 
-    /** Whether the open note has a PDF, which the text markup tool needs. Set by the init block, so declared before it. */
     var hasPdf by mutableStateOf(false)
         private set
 
-    /** The markup tool was asked for while the note had no PDF; it comes back with the next note that has one. */
     private var markupResting = false
 
     private val deviceHasDisplayCutout = com.xnotes.deviceHasDisplayCutout(context)
 
-    /** The flow defaults a new note starts with when none are saved: text sized for this screen. */
     val factoryFlow = FlowDefaults(sizePt = FlowDefaults.sizeForScreen(com.xnotes.deviceShortSideDp(context)))
 
-    /** Whether the OS is in dark mode right now; resolves the "system" appearance. */
     private var systemInDarkMode = (context.resources.configuration.uiMode and
         android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES
 
-    /** Whether the window runs in fullscreen. Persisted via [Preferences.startFullscreen]; when unset
-     *  it defaults to on unless the display has a camera cutout. The activity observes this and drives
-     *  the window. */
     var fullscreen by mutableStateOf(settings.prefs.startFullscreen ?: !deviceHasDisplayCutout)
         private set
 
     private val purgeOrphanTemps = EditorTempRoots.firstUse(appContext.filesDir) && pane == Pane.PRIMARY
 
-    /** Purge crash orphans once per process, never while a previous Editor can still encode them. */
     private fun tempDir(name: String): java.io.File =
         java.io.File(appContext.filesDir, name).apply {
             mkdirs()
@@ -401,23 +330,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             }
         }
 
-    /** Private dir holding each note's source PDF as a file, so a large PDF is never held whole in
-     *  RAM (the renderer memory-maps it). Under filesDir, not the reclaimable cacheDir: the OS could
-     *  evict a cacheDir copy mid-session, and the next autosave would then fail to re-embed the PDF.
-     *  Both panes share it; the files inside carry unique temp names. */
     private val pdfDir = tempDir("pdfsrc")
 
-    /** Encoded inserted images, streamed to disk so a note full of large images never loads all their
-     *  bytes into the heap; the renderer decodes from these files on demand. Under filesDir (not the
-     *  reclaimable cacheDir). */
     private val imageDir = tempDir("noteimg")
 
-    /** Scratch dir for [writeNoteSafely]: a note is encoded here in full before any SAF file is
-     *  touched, so a failed encode can never truncate a good note. Lives under filesDir (not the
-     *  reclaimable cacheDir). */
     private val saveTmpDir = tempDir("savetmp")
 
-    /** Where a batch export renders each document before it joins the zip; one file at a time. */
     private val batchDir = tempDir("batchpdf")
 
     init {
@@ -428,26 +346,19 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** The sticker library: encoded image files kept under filesDir across sessions (never purged).
-     *  Only [java.io.File] handles are held in memory; thumbnails and inserts decode from disk. */
     // The directory keeps its old "stamps" name so libraries saved before the rename still load.
     private val stickerDir = java.io.File(appContext.filesDir, "stamps").apply { mkdirs() }
 
-    /** Sticker files, oldest first (names embed the add time so a plain name sort is stable). */
     var stickers: List<java.io.File> by mutableStateOf(listStickers())
         private set
 
     private fun listStickers(): List<java.io.File> = stickerDir.listFiles()?.sortedBy { it.name }.orEmpty()
 
-    /** Re-read the library into both panes: they browse one shared directory, so a sticker added
-     *  or removed on one toolbar has to show up on the other. */
     private fun refreshStickers() {
         stickers = listStickers()
         sibling?.let { it.stickers = it.listStickers() }
     }
 
-    /** The temp PDF file backing the currently open document, tracked so it's deleted when the note
-     *  is swapped out (transient docs used for export/thumbnails manage their own files locally). */
     private var openPdfTemp: java.io.File? = null
 
     val state = CanvasState(
@@ -458,20 +369,14 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     val history = History()
     val view = CanvasView(context).also { it.state = state }
 
-    /** The front buffer wet ink goes into, above [view] and transparent whenever no pen is down. */
     var pad = com.xnotes.gl.GlWetPad(context, onTop = true)
         private set
 
-    /**
-     * The two surfaces, in order. The pad is a sibling above the canvas rather than part of it: the
-     * canvas paints into the window and the front buffer has to be a surface of its own.
-     */
     val surfaces = android.widget.FrameLayout(context).apply {
         addView(view, android.widget.FrameLayout.LayoutParams(-1, -1))
         addView(pad, android.widget.FrameLayout.LayoutParams(-1, -1))
     }
 
-    /** A new AndroidView host must not inherit the old wet View's RenderNode/ancestor clip. */
     fun surfacesForAttach(): android.widget.FrameLayout {
         val old = pad
         controller.frontInk?.surfaceLost()
@@ -499,7 +404,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     }.apply { resolvePdf = { id -> com.xnotes.storage.PdfResources.get(appContext).resolve(id) } }
     private val canvasCodec = com.xnotes.format.CanvasCodec(imageCodec, textMeasurer)
 
-    /** One flow layout + snapshot: repainted from cache threads, so only the published frame is read. */
     private class PublishedFlow(val frame: FlowFrame, val indexOf: Map<Page, Int>)
     private val flowLayout = FlowLayout(textMeasurer, com.xnotes.platform.MathRendering)
 
@@ -507,7 +411,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private val highlighter: com.xnotes.core.text.CodeHighlighter? =
         treeSitter.takeIf { com.xnotes.platform.TreeSitterNative.loaded }
 
-    /** A user-imported Helix code theme (parsed once); null = the built-in dark/light pair. */
     private var customCodeTheme: com.xnotes.core.text.HighlightTheme? =
         settings.prefs.codeThemePath?.let { path ->
             runCatching { com.xnotes.format.HelixTheme.parse(java.io.File(path).readText()) }.getOrNull()
@@ -520,7 +423,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             com.xnotes.core.text.HighlightTheme.LIGHT
         }
 
-    /** Derived spans per code paragraph, keyed by its revision (main thread only). */
     private val highlightCache = HashMap<Paragraph, Pair<Int, List<com.xnotes.core.text.HighlightSpan>>>()
     private var highlightJob: kotlinx.coroutines.Job? = null
 
@@ -528,21 +430,16 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     // Declared this early because the constructor already republishes the flow, which reads them.
 
-    /** The table in structure-edit mode (handles and row/column chrome over it), or null. */
     var editingTable by mutableStateOf<FlowTable?>(null)
         private set
 
-    /** Bumped whenever the table chrome must re-place itself (layout or view moved). */
     var tableChromeTick by mutableStateOf(0)
         private set
 
-    /** The table whose action bar is up (a long press landed in it), or null. */
     var tableMenu by mutableStateOf<FlowTable?>(null)
         private set
     private var publishedFlowStamp = -1L
     private var publishedPageList: List<Page> = emptyList()
-    /** Each pane keeps its working session in its own slot, so two open notes never overwrite
-     *  each other's saved document. */
     private val sessionDir = java.io.File(appContext.filesDir, if (pane == Pane.PRIMARY) "session" else "session-b")
     private val session = com.xnotes.platform.SessionStore(sessionDir, codec, pdfDir, imageDir)
     private val canvasSession = com.xnotes.platform.CanvasSessionStore(sessionDir, canvasCodec, imageDir)
@@ -565,7 +462,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     internal val saveStats=SaveStats()
     internal var checkpointBeforeWriteHook:(suspend ()->Unit)?=null
     private val presentationObservationReady=true
-    /** Everything a cold presentation publishes for this pane; a change of any field is a new version. */
     private data class PresentationSnapshot(
         val noteOpen:Boolean,val canvasOpen:Boolean,val model:Any,val adoption:Long,
         val identity:Any?,val path:String?,val bodyRevision:Long,val cleanFile:Boolean,
@@ -598,7 +494,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private class UnverifiedCanvasSessionOrigin(val model:com.xnotes.core.infinite.InfiniteDocument)
     private var unverifiedCanvasSessionOrigin:UnverifiedCanvasSessionOrigin?=null
     private var recoveredDiscard:OpenDiscard?=null
-    /** A remembered path and dirty=false cannot authorize overwriting a restored cache's source. */
     val requiresIndependentSave:Boolean get()=documentOwner.let {owner->
         if(owner.canvasOpen) owner.infiniteOrNull?.document?.let {owner.unverifiedCanvasSessionOrigin?.model===it}==true
         else owner.unverifiedSessionOrigin?.model===owner.state.document
@@ -613,33 +508,21 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private var thumbnailTheme: String? = null
     var thumbnailVersion by mutableStateOf(0)
         private set
-    /** In-memory note-tile thumbnails keyed by SAF URI, bounded by bytes (Compose owns the pixels —
-     *  no manual recycle). */
     private val noteThumbs = object : LruCache<String, ImageBitmap>(32 * 1024 * 1024) {
         override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4
     }
-    /** App-tracked creation times for explorer ordering (SAF exposes only last-modified). */
     private val createdStore = com.xnotes.platform.CreationTimeStore(com.xnotes.platform.JsonStore.createdTimes(appContext))
     private val docMeta = com.xnotes.platform.DocMetaStore(com.xnotes.platform.JsonStore.docMeta(appContext))
-    /** A single lowest-priority background thread renders explorer thumbnails one at a time, so a
-     *  folder of many notes fills in gradually without ever competing with the UI/render threads. */
     private val thumbDispatcher = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
         Thread(r, "note-thumbs").apply { priority = Thread.MIN_PRIORITY }
     }.asCoroutineDispatcher()
-    /**
-     * Side-panel page thumbnails, rendered once and reused so scrolling the panel doesn't re-render.
-     * Keyed by [Page] **identity** (not index) so a drag-reorder keeps each page's bitmap instead of
-     * re-rendering every row; the whole cache is dropped when [contentVersion] moves (a real edit).
-     */
     private val pageThumbs = object : LruCache<Page, ImageBitmap>(24 * 1024 * 1024) {
         override fun sizeOf(key: Page, value: ImageBitmap) = value.width * value.height * 4
     }
     private var pageThumbsVersion = -1
-    /** In-memory caches so reopening the backstage paints instantly (seed first, refresh after). */
     private val browseCache = java.util.concurrent.ConcurrentHashMap<String, List<BrowseEntry>>()
     private val rootNameCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    /** When non-null, the current note lives in the granted folder and autosaves to this URI. */
     private var ownAutosaveUri: String? = null
     var autosaveUri: String?
         get() = sharedOwner?.autosaveUri ?: ownAutosaveUri
@@ -650,7 +533,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private var captureWakePosted = false
     private var captureBoundary = kotlinx.coroutines.CompletableDeferred<Unit>()
 
-    /** Wake after the whole input/commit stack, including history and tool switching, has returned. */
     private fun contentTransactionChanged() {
         presentationChanged()
         if (captureWakePosted) return
@@ -721,7 +603,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** All synchronous callers still return promptly; only an already clean workspace swaps inline. */
     private fun replaceWhenSaved(
         explicitlyDiscarded: Set<OpenDiscard> = emptySet(),
         whole: Boolean = false,
@@ -749,43 +630,24 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** The note autosave's debounce timer. Cancelled freely: nothing has been written yet. */
     private var noteDebounceJob: kotlinx.coroutines.Job? = null
 
-    /**
-     * The note write itself, from snapshot to bookkeeping. Never cancelled. The write blocks with
-     * no suspension point, so cancelling it does not stop the bytes; it only skips everything after
-     * them, leaving the note dirty, the thumbnail stale and a fork unadopted (so the next save forks
-     * again). Callers [kotlinx.coroutines.Job.join] it instead, which also keeps at most one write
-     * in flight and one waiting behind it.
-     */
     private var noteWriteJob: kotlinx.coroutines.Job? = null
 
-    /** Whether a note write is going out. */
     internal val writingNote: Boolean get() = noteWriteJob?.isActive == true
 
-    /** Serializes every write to a note file so an autosave and a flush/Save-As can't truncate and
-     *  copy the same destination at once (which would corrupt it). */
     private val saveLock = Any()
 
-    /** Buffer for the temp-to-storage copy every save ends with. `copyTo`'s 8 KB default turns a
-     *  large note into thousands of round trips through the provider; a megabyte at a time doesn't. */
     private val copyBuffer = 1024 * 1024
-
-    /** Below this much ahead of the manifest, a note is rebuilt whole rather than spliced: writing
-     *  in place is only worth its (brief) window of an invalid file when the assets are the save. */
 
     var tool by mutableStateOf(Tool.DEFAULT)
         private set
-    /** Formal selection shown in chrome; HOLD shortcuts only change the effective tool. */
     var toolbarTool by mutableStateOf(Tool.DEFAULT)
         private set
     var palette by mutableStateOf(state.palette)
         private set
-    /** How round the chrome is, [Preferences.cornerStyle]. */
     var cornerStyle by mutableStateOf(CornerStyle.ROUNDED)
         private set
-    /** How the toolbar is drawn, [Preferences.toolbarLook]. */
     var toolbarLook by mutableStateOf(ToolbarLook())
         private set
     override var zoomPercent by mutableStateOf(100)
@@ -794,7 +656,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     override var zoomPillShown by mutableStateOf(0)
         private set
 
-    /** The fit magnet the view sits on, as its short label, or null between them. */
     override var zoomFit by mutableStateOf<Int?>(null)
         private set
     var pageIndex by mutableStateOf(0)
@@ -805,12 +666,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         private set
     var canRedo by mutableStateOf(false)
         private set
-    /** Set when a canvas edit changed a persisted style, so the next pause writes it out. */
     private var settingsDirty = false
 
     var activeColorIndex by mutableStateOf(0)
         private set
-    /** The swatches of the appearance in use; the other appearance's wait in [otherSwatches]. */
     var toolbarColors by mutableStateOf(InkPalette.dark)
         private set
     private var otherSwatches = InkPalette.light
@@ -819,57 +678,39 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         private set
     var toolbarLayout by mutableStateOf(ToolbarLayout.DEFAULT)
 
-    /** The infinite canvas's own bar. Its own layout: the two surfaces hold different items. */
     var canvasToolbarLayout by mutableStateOf(ToolbarLayout.CANVAS_DEFAULT)
         private set
     var renderScale by mutableStateOf(1.0)
         private set
     var sidebarVisible by mutableStateOf(false)
     var layerPreviewMode by mutableStateOf(com.xnotes.core.model.LayerPreviewMode.PAGE)
-    /** Granted explorer root (a SAF tree URI), or null until the user picks a folder. */
     var browseRoot by mutableStateOf(settings.browseRoot)
         private set
-    /** Folders pinned to the home sidebar on this device, in pin order. */
     var pinnedFolders by mutableStateOf(settings.pinnedFolders)
         private set
-    /** Names given to colour codes (only named colours reach the sidebar), read from the root's sidecar. */
     var colorNames by mutableStateOf<Map<Rgba, String>>(emptyMap())
         private set
-    /** The view every folder shares, and the fallback for folders without one of their own. */
     var explorerView by mutableStateOf(settings.explorerView)
         private set
-    /** Views set in a single folder, by folder key; consulted only while views are per folder. */
     var folderViews by mutableStateOf(settings.folderViews)
         private set
-    /** A picked document awaiting a name before it's imported into the explorer; drives the inline name field. */
     var pendingImport by mutableStateOf<PendingImport?>(null)
         private set
-    /** True while a committed import is being written off-thread; drives the "Importing…" dialog. */
     var importing by mutableStateOf(false)
         private set
-    /** Documents picked together, awaiting a batch import into the current folder; each keeps its own name. */
     var pendingImports by mutableStateOf<List<PendingImport>>(emptyList())
         private set
-    /** Files finished so far in a batch import; null for a single-file import. */
     var importProgress by mutableStateOf<ImportProgress?>(null)
         private set
-    /** Flipped by the import dialog's Cancel so the in-flight stream-copy aborts at its next buffer. */
     private val importCancelled = java.util.concurrent.atomic.AtomicBoolean(false)
-    /** How far an export of explorer picks has got; drives its dialog, null while none runs. */
     var batchExport by mutableStateOf<com.xnotes.platform.PdfBatch.Progress?>(null)
         private set
-    /** The running batch export's own cancel flag, so a later batch never un-cancels an earlier one. */
     private var batchCancel: java.util.concurrent.atomic.AtomicBoolean? = null
-    /** Holds a batch export back until the one before it has cleaned up, so two never render at once. */
     private val batchLock = kotlinx.coroutines.sync.Mutex()
-    /** True while a tapped note is being read off-thread; drives the "Opening note…" dialog. */
     var opening by mutableStateOf(false)
         private set
-    /** True while a dirty note is being flushed to its folder file off-thread on close; drives the
-     *  "Saving your notes…" dialog so quitting a large note never freezes the UI (ANR). */
     var savingNote by mutableStateOf(false)
         private set
-    /** Flipped by the open dialog's Cancel so a slow open is discarded instead of swapped in. */
     private class NativeOpenRequest {val cancelled=java.util.concurrent.atomic.AtomicBoolean(false)}
     @Volatile private var nativeOpenRequest:NativeOpenRequest?=null
     @Volatile private var pagedPairRequest:Any?=null
@@ -972,7 +813,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             else ed.controller.hasPendingContentTransaction ||
                 ed.tablePreviews.values.any {ed.currentTablePreview(it) && it.table.snapshot()!=it.before}
     }
-    /** Map-to-map presentation observes drafts; even an unchanged live editor must finish itself. */
     private fun mapSourceParkingInputBusy(slot:OpenSlot)=hostParkingInputBusy(slot) ||
         listOf(slot.pane,slot.owner).distinct().any {ed->
             if(slot.canvas) ed.infiniteOrNull?.editingField!=null
@@ -1027,10 +867,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             wetPad===(if(slot.canvas) ed.infiniteOrNull?.pad else ed.pad) && layout==layout()
     }
 
-    /** Park the existing workspace intact; dirty is allowed and no native write is requested here. */
     internal suspend fun awaitHostParking():(() -> Boolean)? = awaitHostParking(commitText=true)
 
-    /** Pure observation for a map source hop: no text, flow, table or selection is confirmed. */
     internal suspend fun awaitMapSourceParking():(() -> Boolean)? = awaitHostParking(commitText=false)
 
     private suspend fun awaitHostParking(commitText:Boolean):(() -> Boolean)? {
@@ -1071,7 +909,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return null
     }
 
-    /** Created only by an explicit Discard click's guard; expires when that exact body changes. */
     class OpenDiscard internal constructor(internal val owner:Editor,private val model:Any,private val revision:Long) {
         private val canvas=model is com.xnotes.core.infinite.InfiniteDocument
         private fun modelPath()=when(model) {is Document->model.path;is com.xnotes.core.infinite.InfiniteDocument->model.path;else->null}
@@ -1094,28 +931,21 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     override var zoomLocked by mutableStateOf(false)
         private set
 
-    /** Whether [viewDefaults] is the dark and OLED set rather than the light one. */
     var viewDefaultsDark by mutableStateOf(resolvedAppearance(settings.prefs) != "light")
         private set
 
-    /** The theme's global View-menu defaults every note without overrides follows (persisted in settings.json). */
     var viewDefaults by mutableStateOf(settings.viewDefaults(viewDefaultsDark))
         private set
 
-    /** The open note's View-menu overrides (stored app-side like zoom/scroll). */
     var viewOverrides by mutableStateOf(com.xnotes.canvas.ViewOverrides())
         private set
 
-    /** The open note's effective View settings: [viewOverrides] resolved over [viewDefaults].
-     *  This is what the canvas, caches and thumbnails all consume. */
     var viewSettings by mutableStateOf(viewDefaults)
         private set
 
-    /** The View menu's autoscroll. Never a View setting: it starts off in every note, and only its speed is remembered. */
     var autoScrollOn by mutableStateOf(false)
         private set
 
-    /** Autoscroll speed in tenths of a paper millimetre per second. */
     var autoScrollSpeed by mutableStateOf(settings.prefs.autoScrollSpeed)
         private set
 
@@ -1132,26 +962,17 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     var wandEnabled by mutableStateOf(false)
         private set
 
-    /**
-     * While true the open note is only read: the toolbar gives way to the reading islands, every
-     * pointer pans, and only bookmarks change. It lasts until the note closes; every note opens editable.
-     */
     var readOnly by mutableStateOf(false)
         private set
 
-    /** Told of every press on the pages, so chrome over them can put away what a tap elsewhere should. */
     var onCanvasPress: (() -> Unit)? = null
 
-    /** Told of a tap on the pages that nothing on them took. */
     var onCanvasTap: (() -> Unit)? = null
 
-    /** Told once a touch has dragged or pinched the pages past tap range. */
     var onCanvasDrag: (() -> Unit)? = null
 
-    /** Read-only waits while this note records, since a recording stamps what is written. */
     val canReadOnly: Boolean get() = AudioRecording.session?.owner !== this
 
-    /** Turn read-only on or off; on, whatever was being edited is let go of first. */
     fun toggleReadOnly() {
         val on = !readOnly
         if (canvasOpen || (on && !canReadOnly)) return
@@ -1171,14 +992,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         view.requestRender()
     }
 
-    /** Every note opens editable, so closing or swapping one ends read-only, with nothing to keep in place. */
     private fun endReadOnly() {
         controller.readOnly = false
         readOnly = false
         coverReadOnly = false
     }
 
-    /** A docked bar on the top or left gives its room to the pages or takes it back: they keep their place on screen. */
     private fun expectBarSpace() {
         val look = toolbarLook
         if (look.floating || !noteOpen) return
@@ -1195,23 +1014,17 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     var shapeConfig by mutableStateOf(ShapeConfig())
         private set
     var message by mutableStateOf<String?>(null)
-    /** "Copy page link" asked for this page index; the activity runs the flow (it outlives a reload). */
     var pageLinkRequest by mutableStateOf<Int?>(null)
-    /** Follows a map v2 node's source; set on the root editor by the activity, which owns navigation. */
     var followMapSource:((InfiniteEditor,com.xnotes.map.NodeId,com.xnotes.map.SourceRef)->Unit)?=null
-    /** A button the next [message] carries, such as Undo, with what it does. */
     var messageAction by mutableStateOf<Pair<String, () -> Unit>?>(null)
 
-    /** Show [text], with [action] as a button on it. */
     fun say(text: String, action: Pair<String, () -> Unit>? = null) {
         messageAction = action
         message = text
     }
 
-    /** Windows over the main screen that show [message] themselves, such as New note, which would hide it. */
     var messageHosts by mutableStateOf(0)
 
-    /** Show [message] on [host], then clear it; its action, when it has one, runs if tapped. */
     suspend fun showMessage(host: androidx.compose.material3.SnackbarHostState) {
         val text = message ?: return
         val action = messageAction
@@ -1224,53 +1037,40 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         message = null
     }
 
-    /** How many items wait in Trash in the current folder tree. */
     var trashCount by mutableStateOf(0)
         private set
 
-    /** Bumped when files change behind the explorer's back (an undone trash, say), so it lists again. */
     var treeVersion by mutableStateOf(0)
         private set
 
-    /** An independent editor returned; reload file metadata and previews without touching open notes. */
     fun refreshStoredFile(uri: String?) {
         uri?.let { invalidateThumb(it) }
         notifyTreeChanged()
     }
 
-    /**
-     * Files were created, renamed, moved, deleted or restyled on disk: every pane home in this
-     * workspace lists again, not only the one whose explorer did it. Both panes browse the same
-     * folder, so a note made on the left must show up on the right without reopening its home.
-     */
     fun notifyTreeChanged() {
         val root = sibling?.takeIf { it.secondary === this } ?: this
         root.treeVersion++
         root.secondary?.let { it.treeVersion++ }
     }
 
-    /** Bumped on every preferences change so open panes refresh (e.g. after an .scm import). */
     var prefsVersion by mutableStateOf(0)
         private set
     var editingField by mutableStateOf<EditingField?>(null)
         private set
 
-    /** The floating text style bar's target (active box rect + style), or null when no box is active. */
     override var textBar by mutableStateOf<TextBar?>(null)
         private set
     override val overlayPalette: Palette get() = state.palette
 
-    /** Viewport rect to anchor the on-selection menu, or null when hidden. */
     var selectionMenu by mutableStateOf<com.xnotes.core.geometry.Rect?>(null)
         private set
 
     override val selectionMenuRect: com.xnotes.core.geometry.Rect? get() = selectionMenu
 
-    /** Viewport rect to anchor the screenshot tool's "copy as image" menu, or null when hidden. */
     var screenshotMenu by mutableStateOf<com.xnotes.core.geometry.Rect?>(null)
         private set
 
-    /** Long-press paste context menu target, or null when hidden. */
     override var contextMenu by mutableStateOf<ContextMenuTarget?>(null)
         private set
     var title by mutableStateOf(state.document.title)
@@ -1278,13 +1078,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     var dirty by mutableStateOf(false)
         private set
 
-    /** True when a note is open (the editor is pushed on top of backstage); false = backstage is the
-     *  bare root of the stack. Starts false so every launch lands on home with no phantom note. */
     var noteOpen by mutableStateOf(false)
         private set
 
-    /** True when the open document is an infinite canvas rather than a paged note, so the editor
-     *  layer hosts the GL canvas and its own chrome. Meaningful only while [noteOpen]. */
     var canvasOpen by mutableStateOf(false)
         private set
 
@@ -1304,9 +1100,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     private var infiniteOrNull: InfiniteEditor? = null
 
-    /** The infinite canvas's orchestrator, built on first use. It hangs off this editor rather
-     *  than standing beside it so it can never race the temp-directory purge in this constructor,
-     *  which would delete an open note's live PDF and image files out from under it. */
     val infinite: InfiniteEditor
         get() = infiniteOrNull ?: InfiniteEditor(appContext).also {
             infiniteOrNull = it
@@ -1359,7 +1152,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             it.view.onFourFingerTap = { dispatchTapGesture(preferences.fourFingerTap) }
         }
 
-    /** Take on a swatch the canvas recoloured, so both bars show it and the next save keeps it. */
     private fun adoptSwatchColor(index: Int, color: Rgba) {
         if (index !in toolbarColors.indices) return
         toolbarColors = toolbarColors.toMutableList().also { it[index] = color }
@@ -1368,15 +1160,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         settingsDirty = true
     }
 
-    /** The canvas's autosave binding, the sibling of [autosaveUri] for the paged note. */
     var canvasAutosaveUri: String? = null
         private set(value) {field=value;presentationChanged()}
 
-    /** The canvas siblings of [noteDebounceJob] / [noteWriteJob], for the same reasons. */
     private var canvasDebounceJob: kotlinx.coroutines.Job? = null
     private var canvasWriteJob: kotlinx.coroutines.Job? = null
 
-    /** Open a fresh, unsaved infinite canvas on top of backstage. */
     fun newCanvas() {
         replaceWhenSaved(newDraft=true) {
             val doc = com.xnotes.core.infinite.InfiniteDocument(created = System.currentTimeMillis())
@@ -1385,10 +1174,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /**
-     * Read the `.xcanvas` at [uri] and push its editor on top of backstage. IO, so call it off the
-     * main thread; the model swap itself hops back to the main thread.
-     */
     suspend fun saveCanvasBeforeReplacement(stillCurrent:()->Boolean={true}): Boolean {
         if(!stillCurrent()) return false
         if (!canvasOpen) return true
@@ -1427,7 +1212,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     var storageProblemText by mutableStateOf("")
         private set
     var storageDuplicate by mutableStateOf(false)
-    /** SHA-256 of the referenced original PDF this install cannot resolve; non-null offers re-linking. */
     var storageMissingPdf by mutableStateOf<String?>(null)
     private var storageProblemName: String? = null
     private data class StorageOpenProblem(val duplicate: Boolean, val missingPdf: String?)
@@ -1464,7 +1248,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             false
         }
     }
-    /** Verify [pdfUri] against the note's recorded original, store it privately, then reopen the note. */
     suspend fun relinkMissingPdf(pdfUri: String): Boolean {
         val uri = storageProblemUri ?: return false
         val id = storageMissingPdf ?: return false
@@ -1490,10 +1273,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         openAsync(uri, storageProblemName)
         return true
     }
-    /**
-     * Open the ink of a note whose original PDF is gone, over blank pages, as an unsaved copy with a
-     * new identity. The note file itself is never written, so a later re-link still finds it intact.
-     */
     suspend fun openInkWithoutPdf(): Boolean {
         val uri = storageProblemUri ?: return false
         val doc = try {
@@ -1524,7 +1303,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     suspend fun openCanvasAsync(uri:String,name:String?):Boolean = openNative(uri,name,DocumentKind.CANVAS)
 
-    /** A bookmarked location must still contain the requested canvas at final adoption. */
     internal suspend fun openCanvasAsync(uri: String, request: NativeReferenceRequest, discarded: Set<OpenDiscard>,
                                          current: () -> Boolean, onAdopted: () -> Unit): Boolean {
         if (request.kind != DocumentKind.CANVAS || request.uri != uri || request.keptOwner != null) return false
@@ -1573,7 +1351,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         canvas.recoverRecordings(fromSession)
     }
 
-    /** Write [doc] to [uri] through a private temp, so a failed encode never truncates a good file. */
     private fun writeCanvasSafely(uri: String, doc: com.xnotes.core.infinite.InfiniteDocument): Boolean = synchronized(saveLock) {
         val tmp = java.io.File.createTempFile("save", ".xcanvas", saveTmpDir)
         try {
@@ -1599,11 +1376,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /**
-     * The canvas sibling of [startNoteWrite], tracked as [canvasWriteJob] and never cancelled. The
-     * writer gets its own item list over the live items ([InfiniteDocument.snapshotForWrite]), taken
-     * here on the main thread; the bookkeeping stays on the live [doc].
-     */
     private fun startCanvasWrite(uri:String,doc:com.xnotes.core.infinite.InfiniteDocument,title:String,
                                  showOverlay:Boolean=false,onDone:((Boolean)->Unit)?=null) {
         val pending = canvasWriteJob
@@ -1658,9 +1430,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Start writing the open canvas to its file; a no-op when it is not a folder canvas or not
-     *  dirty. The sibling of [flushAutosave]: [startCanvasWrite] snapshots on the main thread and
-     *  puts the bytes out on IO, so pausing over a dense canvas never blocks on SAF. */
     fun flushCanvasAutosave() {
         if(requiresIndependentSave) return
         canvasDebounceJob?.cancel() // only the debounce; a write already going out is left to finish
@@ -1670,13 +1439,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         startCanvasWrite(uri, doc, doc.displayName ?: doc.title)
     }
 
-    /**
-     * Flush the open canvas to its folder file off the main thread, then run [onDone] on the main
-     * thread. Shows the "Saving your notes…" overlay while it runs when [showOverlay]. Runs [onDone]
-     * at once (no save) when the canvas isn't a folder canvas or isn't dirty, so the common case
-     * stays instant. The sibling of [flushThen], for the same reason: a dense canvas takes long
-     * enough to write that doing it on the main thread freezes the UI on close.
-     */
     private fun flushCanvasThen(showOverlay: Boolean, onDone: () -> Unit) {
         if(requiresIndependentSave) {
             if(recoveredDiscard?.applies()==true) onDone()
@@ -1709,36 +1471,24 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Bumped whenever page content changes, to refresh thumbnails. */
     var contentVersion by mutableStateOf(0)
         private set
 
-    /** Bumped when the bookmark list changes. */
     var bookmarkVersion by mutableStateOf(0)
         private set
 
-    /** The open PDF's extracted outline (its table of contents), empty for non-PDF notes or PDFs with
-     *  no outline. Parsed off-thread on document open; [tocVersion] bumps when it arrives. */
     private var toc: List<com.xnotes.platform.PdfOutlineEntry> = emptyList()
     val tableOfContents: List<com.xnotes.platform.PdfOutlineEntry> get() = toc
     var tocVersion by mutableStateOf(0)
         private set
 
-    /** The outline entries folded shut in the Contents tab, by index; a new outline opens unfolded. */
     var tocFolded by mutableStateOf<Set<Int>>(emptySet())
 
-    /** Bumped when the side-panel thumbnails must re-render (rotation or PDF filter change).
-     *  Observed by the thumbnail producer. */
     var pdfThumbTick by mutableStateOf(0)
         private set
 
-    /** Pages the side panel has selected, by **identity** so reorder/delete never breaks the set. */
     private val selectedPages = mutableStateListOf<Page>()
 
-    /** Deep-cloned pages held for paste (cleared when the document changes). A snapshot list so
-     *  paste affordances recompose when it gains/loses contents. */
-
-    /** The current document's storage location (a SAF content URI string), or null. */
     val currentUri: String? get() = state.document.path
     data class MissingDocument(val id: String, val uri: String, val snapshot: org.json.JSONObject, val prefix: String)
     var missingDocument by mutableStateOf<MissingDocument?>(null)
@@ -1782,7 +1532,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** The bookmarks in page order; ones on the same page keep the order they were made in. */
     val bookmarks: List<Bookmark> get() = state.document.bookmarks.sortedBy { it.page }
 
     val controller: InteractionController = InteractionController(
@@ -1811,10 +1560,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         onHaptic = { runCatching { view.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) } },
     ).also { it.onContentTransactionChanged = ::contentTransactionChanged }
 
-    /**
-     * Accents from a physical keyboard's dead keys, composed through the layout the user
-     * selected. Declared ahead of [flowText] because its caret callback clears the latch.
-     */
     private val deadKeys = DeadKeyLatch { accent, ch ->
         android.view.KeyCharacterMap.getDeadChar(accent, ch)
     }
@@ -1898,14 +1643,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Bumped whenever the flow caret/selection or pending style moves (the format bar keys on it). */
     var flowSelTick by mutableStateOf(0)
         private set
 
-    /** The text the caret is in: a text box's while one is being typed in, else the note's own. */
     private val liveFlow: com.xnotes.core.text.TextFlow get() = flowText.surface.flow
 
-    /** True while a text box is being typed in (drives the format strip and Back). */
     var boxTyping by mutableStateOf(false)
         private set
 
@@ -1917,11 +1659,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             it.onForwardDeleteSpecial = { flowForwardDeleteSpecial() }
         }
 
-    /** True while the inline text caret session is live (drives the bottom format bar/IME). */
     var flowEditingActive by mutableStateOf(false)
         private set
 
-    /** The PDF text of note pages, read through the open PDF's text cache. */
     private val pdfTexts = object : com.xnotes.canvas.PdfTextSource {
         private fun pdfPageOf(page: Int): Int? = state.document.pages.getOrNull(page)?.pdfKey
 
@@ -1960,12 +1700,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Marks the PDF text selection as [type]: the selection bar's mark buttons. */
     fun markPdfSelection(type: MarkupType) {
         pdfText.selection?.let { markSelection(it, type) }
     }
 
-    /** Marks [sel] as [type] in the active ink colour, a markup on each page it covers, as one undo step. */
     fun markSelection(sel: com.xnotes.core.pdf.TextSelection, type: MarkupType) {
         val intensity = controller.configFor(Tool.MARKUP).markupIntensity
         val color = controller.inkColor
@@ -1979,21 +1717,16 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** A markup's tap menu: the markup on note page [page], where it shows in the viewport, and the link under the tap. */
     class MarkupMenu(val page: Int, val markup: TextMarkup, val anchor: Rect, val openLink: (() -> Unit)?)
 
-    /** The open markup menu, or null. */
     var markupMenu by mutableStateOf<MarkupMenu?>(null)
         private set
 
-    /** The markup whose note is being written, or null. */
     var markupNote by mutableStateOf<MarkupMenu?>(null)
         private set
 
-    /** What a tap lands on: [markup] on note page [page], and the tap in its page space when it is on the markup itself. */
     private class MarkupHit(val page: Int, val markup: TextMarkup, val local: Pt?)
 
-    /** The markup a tap at viewport [at] lands on: a note icon first, being drawn on top, then the topmost markup there. */
     private fun markupHit(at: Pt): MarkupHit? {
         noteIcons.at(at)?.let { return MarkupHit(it.page, it.markup, null) }
         val content = state.viewportToContent(at)
@@ -2008,14 +1741,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return MarkupHit(pageIndex, m, at)
     }
 
-    /** How far off a markup or a written address a tap may land, in points at the current zoom. */
     private fun markupSlopPt(): Double = AUTO_LINK_SLOP_DP * state.devicePxPerDp / state.zoom * 72.0 / state.document.dpi
 
-    /**
-     * A tap at viewport [at] on a markup: one with a note shows the note first and its menu on the
-     * next tap; any other opens its menu, with "Open link" when [withLink] and a link lies under the
-     * tap. False when no markup is there.
-     */
     private fun tapMarkup(at: Pt, withLink: Boolean): Boolean {
         val hit = markupHit(at) ?: return false
         val anchor = markupAnchor(hit.page, hit.markup) ?: return false
@@ -2037,7 +1764,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    /** Opens the link at ([x], [y]) in points on [page]'s PDF page, an annotation's or an address in its text; null for none known yet. */
     private fun linkOpener(page: Page, x: Float, y: Float, slop: Float): (() -> Unit)? {
         val src = pdfSource ?: return null
         val pdfIdx = page.pdfKey ?: return null
@@ -2047,7 +1773,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return { openUrl(link.uri) }
     }
 
-    /** [m] on note page [pageIndex] in viewport px, its note icon included, for its menu to stand by; null when off the layout. */
     private fun markupAnchor(pageIndex: Int, m: TextMarkup): Rect? {
         val b = MarkupPainter.bounds(m) ?: return null
         if (pageIndex !in state.pageRects.indices) return null
@@ -2066,29 +1791,20 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         markupMenu = null
     }
 
-    /** A markup's note shown by a tap: the markup on note page [page], and where it and the view stood then, in px. */
     class NotePeek(val page: Int, val markup: TextMarkup, val openedAt: Rect, val viewW: Int, val viewH: Int)
 
-    /** The note on show, or null. */
     var notePeek by mutableStateOf<NotePeek?>(null)
         private set
 
-    /** Bumped as the view moves, so the note's window moves with its markup. */
     var notePeekTick by mutableStateOf(0)
         private set
 
-    /** The note window's size in px as last laid out; null until it is. */
     private var notePeekSize: Pair<Int, Int>? = null
 
     fun notePeekLaidOut(w: Int, h: Int) {
         notePeekSize = w to h
     }
 
-    /**
-     * Where the note's window goes in viewport px, [w] by [h]: above its markup and icon as the menu
-     * goes (below when there was no room above), centred on it but on screen, as it opened; from then
-     * on it moves with the markup. Null when the markup is not laid out.
-     */
     fun notePeekRect(w: Int, h: Int): Rect? {
         val peek = notePeek ?: return null
         val now = markupAnchor(peek.page, peek.markup) ?: return null
@@ -2102,7 +1818,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return Rect(x + now.centerX - open.centerX, y + dy, w.toDouble(), h.toDouble())
     }
 
-    /** Keeps the note's window with its markup as the view moves; it goes with the markup, or once out of view. */
     private fun followNotePeek() {
         val peek = notePeek ?: return
         val page = state.document.pages.getOrNull(peek.page)
@@ -2116,7 +1831,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         if (r == null || !r.intersects(Rect(0.0, 0.0, state.viewportW.toDouble(), state.viewportH.toDouble()))) notePeek = null
     }
 
-    /** A tap anywhere at viewport [at]: the note on show goes unless the tap is on its markup. */
     private fun tapClosesNotePeek(at: Pt): Boolean {
         val peek = notePeek ?: return false
         if (markupHit(at)?.markup === peek.markup) return false
@@ -2124,7 +1838,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    /** Puts [after] in the menu markup's place as one undo step, and closes the menu. */
     private fun replaceMenuMarkup(after: (TextMarkup) -> TextMarkup) {
         val menu = markupMenu ?: markupNote ?: return
         markupMenu = null
@@ -2133,7 +1846,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         applyMarkupEdit(ReplaceMarkup(page, menu.markup, after(menu.markup)))
     }
 
-    /** Recolours the menu's markup; the toolbar's colour stays as it is. */
     fun recolorMarkup(color: Rgba) = replaceMenuMarkup { it.copy(color = color.withAlpha(255), modified = System.currentTimeMillis()) }
 
     fun retypeMarkup(type: MarkupType) = replaceMenuMarkup { it.copy(type = type, modified = System.currentTimeMillis()) }
@@ -2146,7 +1858,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         applyMarkupEdit(RemoveMarkup(page, menu.markup))
     }
 
-    /** Copies the text the menu's markup marks, as it was when marked. */
     fun copyMarkupText() {
         val menu = markupMenu ?: return
         markupMenu = null
@@ -2160,13 +1871,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         open()
     }
 
-    /** Opens the menu markup's note to read or write. */
     fun editMarkupNote() {
         markupNote = markupMenu ?: return
         markupMenu = null
     }
 
-    /** Keeps [text] as the note being written (none when blank) and closes it. */
     fun saveMarkupNote(text: String) {
         val note = text.replace("\r\n", "\n").takeIf { it.isNotBlank() }
         if (note != markupNote?.markup?.note) replaceMenuMarkup { it.copy(note = note, modified = System.currentTimeMillis()) }
@@ -2177,7 +1886,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         markupNote = null
     }
 
-    /** The PDF text of note [pages], read where the cache let it go, handed to [then] on the main thread once all is in. */
     private fun readPdfTexts(pages: IntRange, then: (Map<Int, com.xnotes.core.pdf.PageText>) -> Unit) {
         val got = HashMap<Int, com.xnotes.core.pdf.PageText>()
         val missing = ArrayList<Int>()
@@ -2206,18 +1914,15 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     private val noteIcons = com.xnotes.canvas.NoteIcons(state).also { controller.noteIcons = it }
 
-    /** Viewport bounds the PDF text selection's menu anchors to, or null when it is hidden. */
     var pdfTextMenu by mutableStateOf<Rect?>(null)
         private set
 
-    /** Whether a pointer is on the canvas; the PDF text menu waits for none before it shows again. */
     private var canvasTouched = false
 
     private val showPdfTextMenu = Runnable {
         if (!canvasTouched && pdfText.selection != null) pdfTextMenu = pdfText.menuAnchor()
     }
 
-    /** Hides the PDF text menu while the view moves under it, showing it again once it settles. */
     private fun settlePdfTextMenu() {
         if (pdfText.selection == null) return
         pdfTextMenu = null
@@ -2229,10 +1934,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         pdfTextMenu = null
     }
 
-    /**
-     * Hands the PDF text selection to [use] on the main thread, as copied (see [TextSelection.text]).
-     * Pages whose text the cache let go are read again off the main thread first.
-     */
     private fun withPdfSelectionText(use: (String) -> Unit) {
         val sel = pdfText.selection ?: return
         val src = pdfSource ?: return
@@ -2247,7 +1948,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Copies the PDF text selection, raw: the PDF's own order, line breaks and hyphens. */
     fun copyPdfText() {
         withPdfSelectionText { text ->
             val cm = appContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
@@ -2257,7 +1957,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         pdfText.clear()
     }
 
-    /** The apps that act on selected text ("Translate", "Search" and the like): label and activity. */
     fun pdfTextActions(): List<Pair<String, android.content.ComponentName>> {
         val pm = appContext.packageManager
         val query = android.content.Intent(android.content.Intent.ACTION_PROCESS_TEXT).setType("text/plain")
@@ -2270,7 +1969,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return found.map { it.loadLabel(pm).toString() to android.content.ComponentName(it.activityInfo.packageName, it.activityInfo.name) }
     }
 
-    /** Hands the PDF text selection to [app] read-only, as a read-only text field would. */
     fun processPdfText(app: android.content.ComponentName) {
         withPdfSelectionText { text ->
             val intent = android.content.Intent(android.content.Intent.ACTION_PROCESS_TEXT)
@@ -2283,7 +1981,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         pdfText.clear()
     }
 
-    /** The clipboard's text content, or null. */
     private fun clipboardText(): String? {
         val cm = appContext.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
             as? android.content.ClipboardManager ?: return null
@@ -2293,7 +1990,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     fun clipboardHasText(): Boolean = com.xnotes.platform.SystemClipboard.hasText(appContext)
 
-    /** Viewport bounds the flow-editing action bar anchors to, or null when closed. */
     var flowContextMenu by mutableStateOf<Rect?>(null)
         private set
 
@@ -2301,7 +1997,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         flowContextMenu = null
     }
 
-    /** The flow selection's viewport bounds (the caret's rect when collapsed). */
     private fun flowMenuAnchor(fallback: Pt): Rect {
         val sel = flowText.selection.normalized()
         val surface = flowText.surface
@@ -2315,14 +2010,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return Rect(tl.x, tl.y, br.x - tl.x, br.y - tl.y)
     }
 
-    /** Paste the clipboard's text verbatim at the flow caret. */
     fun pastePlainAtCaret() {
         if (!flowText.active) return
         val text = clipboardText() ?: return
         flowText.replaceExternal(flowText.selection, text)
     }
 
-    /** Parse the clipboard's text as markdown and paste it at the caret's font size. */
     fun pasteMarkdownAtCaret() {
         if (flowText.box != null) return pastePlainAtCaret() // tables, code and quotes have no place in a box
         if (!flowText.active) return
@@ -2349,7 +2042,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         insertFlowParagraphs(paras)
     }
 
-    /** Paste the clipboard's text as a code block, at the caret's font size. */
     fun pasteAsCodeAtCaret() {
         if (flowText.box != null) return pastePlainAtCaret()
         if (!flowText.active) return
@@ -2366,11 +2058,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         )
     }
 
-    /**
-     * Splice ready-made paragraphs at the caret as one undo step (rich paste). Inside a
-     * table cell they join the cell as plain rich text (a pasted table flattens); in body
-     * text any pasted table gets the empty lines it needs around it.
-     */
     private fun insertFlowParagraphs(input: List<Paragraph>) {
         if (input.isEmpty()) return
         flowText.flushBurst()
@@ -2429,12 +2116,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         flowText.commitEdit(cmd, caretTo)
     }
 
-    /**
-     * A flow mutation landed. While the session is live the flow is lifted out of the
-     * caches, so keystrokes only republish the layout snapshot and repaint; everything
-     * else (checkbox taps, menu pastes, session-less edits) takes the full invalidate +
-     * refresh path so the baked layer and chrome follow.
-     */
     private fun onFlowChanged(live: Boolean) {
         tableMenu = null
         state.document.dirty = true
@@ -2442,7 +2123,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         if (live) onRender() else refreshContent()
     }
 
-    /** A burst landed. */
     private fun onFlowFlushed() {
         refreshContent()
     }
@@ -2462,21 +2142,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         onRender()
     }
 
-    /**
-     * Invalidate the drawing view even while the front buffer owns the live stroke. A container
-     * invalidation can reuse the child's display list after split panes are reparented, without
-     * publishing the window frame some compositors need to display front-buffer updates.
-     * The overlay already skips front-owned ink, so this does not paint the stroke twice. The
-     * page caches stay intact and requestRender coalesces input samples onto the next vsync.
-     */
     private fun onRender() {
         view.requestRender()
     }
 
-    /** Formulas set off the main thread landing: a box moves the layout, a raster only repaints. */
     private val mathLanded = com.xnotes.platform.MathRendering.Listener { sized, idle -> onMathLanded(sized, idle) }
 
-    /** Set when a side-panel thumbnail stood in for a formula, so they render again once it lands. */
     @Volatile private var thumbsAwaitMath = false
 
     // Initialized before rebuildPdfSource() runs in the constructor.
@@ -2579,9 +2250,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         rebuildPdfSource()
     }
 
-    // --- audio ---
-
-    /** The page that last held a pill the player asked about: the player asks about one pill, ten times a second. */
     private var audioPage: Page? = null
 
     private fun pageOfAudio(item: com.xnotes.core.model.AudioItem): Page? {
@@ -2607,7 +2275,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         message = appContext.getString(R.string.audio_off_while_recording)
     }
 
-    /** Start recording in this pane, on the canvas when one is open; the microphone is already granted. */
     fun startRecording() {
         if (canvasOpen) AudioRecording.start(infinite) else AudioRecording.start(this)
     }
@@ -2654,11 +2321,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             holds={item->model.items.any {it===item}})
     }
 
-    /**
-     * Place recordings a crash left behind for the note now open, once it is laid out, so they land
-     * where the view is. [fromSession]: this is the session the app came back to, which a recording
-     * in an unsaved note can only be found by.
-     */
     private fun recoverRecordings(fromSession: Boolean) {
         val target=noteRecordingTarget(fromSession) ?: return
         fun attempt(tries:Int) {view.postDelayed({
@@ -2678,10 +2340,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     override val recordingTitle: String get() = title
 
-    /**
-     * A finger tap on a pill plays it (see [AudioPlayback.tap]); during playback a tap on ink written
-     * during that recording plays from a little before it. Anything else is left to links and markups.
-     */
     private fun tapAudio(pageIndex: Int, local: com.xnotes.core.geometry.Pt): Boolean {
         val page = state.document.pages.getOrNull(pageIndex) ?: return false
         val item = page.items.lastOrNull { it is com.xnotes.core.model.AudioItem && it.contains(local) } as? com.xnotes.core.model.AudioItem
@@ -2697,7 +2355,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    /** The playing recording's items in moment order, kept until the note changes. */
     private var syncIndex: com.xnotes.core.audio.SyncIndex<Page>? = null
     private var syncIndexVersion = -1
 
@@ -2743,7 +2400,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         view.requestRender()
     }
 
-    /** Bring ink the playback just reached into view, turning to its page if need be; nothing when it is on screen. */
     private fun followInk(page: Page, item: com.xnotes.core.model.CanvasItem) {
         val i = state.document.pages.indexOf(page)
         if (i < 0) return
@@ -2798,8 +2454,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         say(appContext.getString(R.string.audio_unlinked), appContext.getString(R.string.undo) to { undo() })
     }
 
-    // --- selection menu / clipboard ---
-
     override val hasClipboardItems: Boolean get() = controller.hasClipboardItems()
     override val clipboardHasImage: Boolean get() = com.xnotes.platform.SystemClipboard.hasImage(appContext)
 
@@ -2816,7 +2470,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         runCatching { renderRegionBitmap(rect) }.getOrNull()
     }
 
-    /** The screenshot tool's capture placed beside it as a picture, selected, as one undo step. */
     fun duplicateScreenshot() {
         val rect = controller.screenshotRect ?: return
         val index = state.pageIndexAtContent(rect.center) ?: state.currentPageIndex()
@@ -2877,7 +2530,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return ok
     }
 
-    /** Stage the PNG. The caller finishes the capture once its destination accepts it. */
     fun exportScreenshotImage(): java.io.File? {
         val file = renderScreenshotBitmap()?.let { com.xnotes.platform.ShareFiles.png(appContext, it, state.document.title) }
             ?.takeIf { it.length() > 0 }
@@ -2889,14 +2541,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         if (keepTool) controller.clearScreenshot() else finishScreenshot()
     }
 
-    // --- crop: a lone picture cut down to part of itself, for good ---
-
     override fun canCropSelection(): Boolean = controller.selectedItems().singleOrNull() is ImageItem
 
     override var cropFrame by mutableStateOf<CropFrame?>(null)
         private set
 
-    /** The picture in crop mode, or null outside it. */
     private var cropping: ImageItem? = null
 
     override fun startCrop() {
@@ -2947,7 +2596,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return file
     }
 
-    /** The selected items alone over the pages beneath them, cut to their bounds; null with nothing selected. */
     private fun renderSelectionBitmap(): android.graphics.Bitmap? {
         val picked = controller.selectedItems()
         if (picked.isEmpty()) return null
@@ -2963,9 +2611,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return bounds?.let { renderRegionBitmap(it, HashSet(picked)) }
     }
 
-    /** Render a content-space rectangle (whatever it overlaps: pages, backgrounds, ink, the gap)
-     *  into a bitmap, the screenshot tool's "what I see" capture. With [only], just those items
-     *  are drawn over the pages, and no typed text. */
     private fun renderRegionBitmap(
         content: com.xnotes.core.geometry.Rect,
         only: Set<com.xnotes.core.model.CanvasItem>? = null,
@@ -3018,7 +2663,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     override fun pasteClipboardImageAt(content: com.xnotes.core.geometry.Pt) = pasteClipboardImage(content)
 
-    /** Insert the clipboard's image at [at] (the current page when null), read off the main thread. */
     private fun pasteClipboardImage(at: com.xnotes.core.geometry.Pt?) {
         autosaveScope.launch {
             val bytes = withContext(Dispatchers.IO) { com.xnotes.platform.SystemClipboard.imageBytes(appContext) }
@@ -3121,9 +2765,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Read the open PDF's outline off-thread, publishing it to the Contents tab when it lands. Clears
-     *  the TOC immediately so a non-PDF note or a document swap never shows the previous note's
-     *  outline; a read that finishes after another swap is dropped by the source-identity guard. */
     private fun refreshToc() {
         toc = emptyList()
         tocFolded = emptySet()
@@ -3138,9 +2779,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** The note page each outline entry opens, or -1: the page whose [Page.pdfPage] is the entry's
-     *  source PDF page, falling back to the nearest preceding imported page so an entry into a
-     *  trimmed import still lands somewhere. */
     fun tocTargets(): IntArray {
         val pages = state.document.pages
         val first = HashMap<Int, Int>()
@@ -3151,15 +2789,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** The outline's entries with the note page each opens on, in outline order; one that leads nowhere is left out. */
     fun tableOfContentsPages(): List<Pair<com.xnotes.platform.PdfOutlineEntry, Int>> {
         val targets = tocTargets()
         return toc.indices.mapNotNull { k -> targets[k].takeIf { it >= 0 }?.let { toc[k] to it } }
     }
 
-    /** Records [doc] as the open note for source-PDF temp-file lifetime: deletes the previously open
-     *  note's temp PDF (unless [doc] reuses the same file) and tracks [doc]'s. Call on every document
-     *  swap so a closed note's (possibly huge) cached PDF doesn't linger on disk. */
     private fun adoptOpenPdf(doc: Document) {
         val keep = doc.pdfFile
         // A peer can be the last view releasing this file while its actual owner still encodes it.
@@ -3178,23 +2812,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         openPdfTemp = keep
     }
 
-    /**
-     * Installs the page-background painter: the source-PDF raster (when the page links one) plus the
-     * page-style ruling (lines/dots/grid) on top. Always non-null — so plain notes get rulings too —
-     * and reads [pdfSource] live, so a single install survives document swaps; [CanvasState.hasPageBackground]
-     * gates which pages actually allocate a background surface (a plain colour page allocates none).
-     * Text markups go into the PDF raster, under its colour filter; a page without a PDF draws them last.
-     */
     private fun installPageBackground() {
         state.paintPageBackground = { page, renderer, res, region -> paintBackground(page, renderer, res, region) }
         state.paintRoomPaper = { view, renderer -> paintRoomPaper(view, renderer) }
     }
 
-    /**
-     * The paper [view]'s old layers leave bare on its page, ruled as the page will be: the room
-     * opening on a PDF page, ruled as its margins are, or the page a plain page grew by. Closing
-     * room leaves nothing bare.
-     */
     private fun paintRoomPaper(view: com.xnotes.canvas.RoomView, r: Renderer) {
         if (view.shift <= 0.0 || view.sideways) return
         val page = view.page
@@ -3213,7 +2835,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** The open note's page background over [region] at [res]; [minLine] is the template's thinnest line in content px. */
     private fun paintBackground(page: Page, renderer: Renderer, res: Double, region: Rect, minLine: Double = 0.0) {
         val src = pdfSource
         val pi = page.pdfKey
@@ -3255,7 +2876,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         if (pi == null) MarkupPainter.paint(renderer, markups, state.document.dpi / 72.0)
     }
 
-    /** [region] cropped to a [w] by [h] content box, a page's own size before any room, or null when it misses it. */
     private fun clampToContent(region: com.xnotes.core.geometry.Rect, w: Double, h: Double): com.xnotes.core.geometry.Rect? {
         val l = region.left.coerceAtLeast(0.0)
         val t = region.top.coerceAtLeast(0.0)
@@ -3264,12 +2884,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return if (r > l && b > t) com.xnotes.core.geometry.Rect(l, t, r - l, b - t) else null
     }
 
-    /**
-     * Installs the flow-text painter: it draws the PUBLISHED layout snapshot for the page
-     * (never the live model — cache threads call this), under the ink and over the page
-     * background via [CanvasState.paintFlow]. A page unknown to the snapshot paints nothing.
-     * Formulas go through [CanvasState.paintMath] instead, painted live rather than cached.
-     */
     private fun installFlowPainter() {
         state.paintFlow = { page, renderer, region ->
             val pf = publishedFlow
@@ -3305,10 +2919,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         onRender()
     }
 
-    /**
-     * Formula boxes landed: lay the flow out again and rebuild just the pages whose text moved,
-     * their old surfaces still up meanwhile, so nothing blinks while a note's maths settles.
-     */
     private fun republishForMath() {
         val old = publishedFlow?.frame
         val oldPages = publishedPageList
@@ -3324,7 +2934,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         if (moved.isNotEmpty()) state.refreshInk(moved)
     }
 
-    /** Feed the layout derived highlight colours (published on the main thread only). */
     private fun installHighlighter() {
         flowLayout.codeSpans = spans@{ para ->
             val (rev, spans) = highlightCache[para] ?: return@spans null
@@ -3344,12 +2953,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         flowLayout.calloutLabel = { callouts.getValue(it) }
     }
 
-    /**
-     * Debounced async highlighting: snapshot the dirty contiguous same-language code
-     * blocks on the main thread, parse each block as ONE text off-thread (so
-     * multi-line strings/comments highlight right), then publish spans per paragraph
-     * only when its revision still matches, and republish the layout.
-     */
     private fun scheduleHighlight() {
         val hl = highlighter ?: return
         highlightJob?.cancel()
@@ -3403,7 +3006,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** A cheap content fingerprint of the flow (structure + every paragraph revision). */
     private fun flowStamp(): Long {
         val flow = state.document.flow
         var s = flow.rev.toLong()
@@ -3411,11 +3013,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return s
     }
 
-    /**
-     * Recompute and publish the flow layout for the current document. With [invalidate]
-     * the pages the flow covered before or after the change drop their ink caches, so
-     * the baked layer follows the text; the undo path instead repaints in place.
-     */
     private fun republishFlow(invalidate: Boolean) {
         val doc = state.document
         val oldFlow = publishedFlow
@@ -3445,14 +3042,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Republish the flow when its content or the page list moved (cheap no-op otherwise). */
     private fun republishFlowIfStale() {
         if (publishedFlowStamp == flowStamp() && publishedPageList == state.document.pages) return
         republishFlow(invalidate = true)
     }
 
-    /** Act on a tapped PDF link: open a web/mail URL externally, or jump to an internal destination
-     *  page (mapped from the source-PDF page index to whichever document page carries it). */
     private fun followLink(link: com.xnotes.platform.PdfLink) {
         val url = link.url
         if (url != null) {
@@ -3464,11 +3058,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         if (docPage >= 0) goToPage(docPage)
     }
 
-    /**
-     * Opens the address written out in the text of [src]'s page [pdfIdx] at ([x], [y]) in points,
-     * where no link annotation is. True when it opened at once; a page whose text is not held yet is
-     * read first and its link opens a moment later, as an annotation's does on a page's first tap.
-     */
     private fun openAutoLink(src: com.xnotes.platform.PdfSource, pdfIdx: Int, x: Float, y: Float, slop: Float): Boolean {
         val text = src.text.peek(pdfIdx)
         if (text != null) {
@@ -3482,7 +3071,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return false
     }
 
-    /** The address of a link in the text at [pageLocal] on page [pageIndex], within a finger's reach. */
     private fun flowLinkAt(pageIndex: Int, pageLocal: Pt): String? {
         val slop = AUTO_LINK_SLOP_DP * state.devicePxPerDp / state.zoom
         val page = state.document.pages.getOrNull(pageIndex) ?: return null
@@ -3495,7 +3083,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return pf.frame.linkAt(idx, pageLocal, slop)
     }
 
-    /** Open an external web/mail URL in the system handler. Restricted to safe schemes; never throws. */
     private fun openUrl(url: String) {
         val u = url.trim()
         val ok = u.startsWith("http://", ignoreCase = true) ||
@@ -3512,7 +3099,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     fun insertImage(bytes: ByteArray) = insertImageAt(bytes, null)
 
-    /** Insert an image, centred on [atContent] (or on the current page when null). */
     fun insertImageAt(bytes: ByteArray, atContent: com.xnotes.core.geometry.Pt?) {
         val file = runCatching {
             java.io.File.createTempFile("img", null, imageDir).apply { writeBytes(bytes) }
@@ -3556,10 +3142,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         view.requestRender()
     }
 
-    /**
-     * Attach the audio file at [uri] as a pill where the view is, on the canvas when one is open.
-     * The file is copied and checked off the main thread, and its waveform is read after it lands.
-     */
     fun attachAudio(uri: android.net.Uri) {
         autosaveScope.launch {
             val result = withContext(Dispatchers.IO) { com.xnotes.platform.AudioFiles.attach(appContext, uri, imageDir) }
@@ -3577,7 +3159,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Place [audio] as a pill on the page in view, centred where the view is, selected so it can be dragged at once. */
     fun placeAudio(audio: com.xnotes.core.model.AudioData, name: String, rid: Int? = null): com.xnotes.core.model.AudioItem? {
         val doc = state.document
         val centre = state.viewportToContent(com.xnotes.core.geometry.Pt(state.viewportW / 2.0, state.viewportH / 2.0))
@@ -3606,7 +3187,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return item
     }
 
-    /** Read [item]'s waveform in the background, then show it and keep it with the note. */
     private fun readPeaks(item: com.xnotes.core.model.AudioItem) {
         val audio = item.audio
         com.xnotes.platform.AudioPeaks.readLater(audio.file, audio.durationMs) { peaks ->
@@ -3627,7 +3207,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Save an encoded image into the on-disk sticker library (validated by a probe decode). */
     fun addSticker(bytes: ByteArray) {
         val file = runCatching {
             java.io.File.createTempFile("stamp-${System.currentTimeMillis()}-", null, stickerDir)
@@ -3647,7 +3226,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         refreshStickers()
     }
 
-    /** Insert a sticker as a fresh copy, so the note never references the library file itself. */
     fun insertSticker(file: java.io.File) {
         val bytes = runCatching { file.takeIf { it.isFile }?.readBytes() }.getOrNull()
         if (bytes == null) {
@@ -3660,13 +3238,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     fun pasteImage() = pasteClipboardImage(null)
 
-    /**
-     * A [FlowLayout] carrying the active code theme, for transient layout passes (PDF
-     * export, explorer tiles). The async [highlightCache] only feeds the live published
-     * layout, so [flow]'s code blocks are parsed synchronously here — cheap (blocks are
-     * small) and safe off-thread (the highlighter is stateless per call).
-     */
-    /** Explicit colours for a historical preview; no live note or preferences are consulted. */
     private data class SnapshotPaint(
         val paper:Rgba=Rgba(255,255,255),val autoText:Rgba=Rgba(28,28,28),
         val accent:Rgba=Rgba(0,0,0),val rule:Rgba=Rgba(100,100,100),
@@ -3713,11 +3284,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return layout
     }
 
-    /**
-     * The flow layer for a PDF export of [doc]: a private layout pass over its own pages
-     * (exports run off-thread and may target transient/subset documents, so the published
-     * on-screen snapshot is never reused). Pages foreign to [doc] carry no flow.
-     */
     private fun flowExportHooks(doc: Document): com.xnotes.platform.PdfExporter.FlowExport {
         if (doc.flow.isEmpty) return com.xnotes.platform.PdfExporter.FlowExport.NONE
         val frame = themedFlowLayout(doc.flow)
@@ -3727,12 +3293,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return com.xnotes.platform.PdfExporter.FlowExport(doc.flow, frame) { index[it] }
     }
 
-    /**
-     * Flatten the open note to a PDF written to [out], reporting per-page progress and
-     * polling [isCancelled] so a long export can show a dialog and be aborted. The caller
-     * runs this off the main thread; it throws on failure (no message side-effects) so the
-     * caller can tell success / failure / cancel apart.
-     */
     fun exportPdf(
         out: OutputStream,
         onProgress: (Int, Int) -> Unit = { _, _ -> },
@@ -3779,7 +3339,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    /** The double-press window for recorded buttons; both panes read it at the next press. */
     fun setPenDoublePressMs(ms: Int) {
         val value = ms.coerceIn(com.xnotes.pen.PenBinding.DOUBLE_PRESS_RANGE)
         if (value == preferences.penDoublePressMs) return
@@ -3789,13 +3348,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         prefsVersion++
     }
 
-    /**
-     * First-run only: a device with no stylus/pen cannot draw at all under the default
-     * finger-pans behaviour, so turn finger-draw on automatically. Runs once per install
-     * (guarded by [Settings.fingerDrawAutoChecked]); only ever flips the default off→on,
-     * never on a device that has a pen — so a stylus tablet keeps finger-pans and any
-     * later choice in the Preferences dialog is preserved.
-     */
     private fun maybeAutoEnableFingerDraw() {
         if (settings.fingerDrawAutoChecked) return
         var prefs = settings.prefs
@@ -3827,16 +3379,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         applyPagePrefsToState(settings.prefs)
     }
 
-    /** The appearance mode to render: "system" follows the OS dark/light state. */
     private fun resolvedAppearance(p: Preferences): String =
         if (p.uiAppearance == "system") (if (systemInDarkMode) "dark" else "light") else p.uiAppearance
 
-    /** Pure black/white chrome; system appearance only chooses light or dark. */
     private fun buildPalette(p: Preferences): Palette =
         com.xnotes.ui.theme.monochromePalette(resolvedAppearance(p) != "light")
 
-    /** The OS dark/light state flipped (uiMode arrives via onConfigurationChanged, no activity
-     *  recreation): under the "system" appearance, rebuild the chrome and themed content live. */
     fun onSystemDarkModeChanged(dark: Boolean) {
         secondary?.onSystemDarkModeChanged(dark) // the other pane rethemes with this one
         if (systemInDarkMode == dark) return
@@ -3850,7 +3398,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         view.requestRender()
     }
 
-    /** Thumbnails render with the theme, the page colour and the View defaults: a change to any starts a fresh cache. */
     private fun useThumbnailTheme() {
         val theme = "$palette|${state.pageColorOverride}|$viewDefaults"
         if (thumbnailTheme == theme) return
@@ -3913,30 +3460,24 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     private var cacheMemoryMb = settings.prefs.cacheMemoryMb
 
-    /** What an automatic page-cache budget comes to in this window, in bytes. */
     fun automaticCacheBudget(): Long {
         val m = viewContext.resources.displayMetrics
         val ram = com.xnotes.platform.DeviceMemory.total(viewContext)
         return com.xnotes.canvas.CacheBudget.automatic(m.widthPixels, m.heightPixels, com.xnotes.canvas.CacheBudget.ceiling(ram))
     }
 
-    /** The text of string [id], for chrome that has no resources of its own. */
     internal fun string(id: Int, vararg args: Any): String = appContext.getString(id, *args)
 
-    /** The most cache memory a user may set on this device, in MB. */
     fun maxCacheMemoryMb(): Int = com.xnotes.canvas.CacheBudget.maxMb(com.xnotes.platform.DeviceMemory.total(viewContext))
 
-    /** This pane's page-cache budget in bytes: the user's figure or the automatic one, halved while two panes show. */
     private fun cacheBudget(): Long {
         val whole = if (cacheMemoryMb > 0) cacheMemoryMb.toLong() shl 20 else automaticCacheBudget()
         return if (noteOpen && sibling?.noteOpen == true) whole / 2 else whole
     }
 
-    /** Whether typed markdown markers convert; the text tool's config popup toggles it. */
     var markdownInput by mutableStateOf(settings.prefs.markdownInput)
         private set
 
-    /** Set the Markdown shortcuts preference, applying it to both panes and persisting it. */
     fun setMarkdownInputPref(on: Boolean) {
         settings = settings.copy(prefs = settings.prefs.copy(markdownInput = on))
         settingsRepo.save(settings)
@@ -3946,11 +3487,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Whether "/" opens the command menu; the text tool's config popup toggles it. */
     var slashCommands by mutableStateOf(settings.prefs.slashCommands)
         private set
 
-    /** Set the Slash commands preference, applying it to both panes and persisting it. */
     fun setSlashCommandsPref(on: Boolean) {
         settings = settings.copy(prefs = settings.prefs.copy(slashCommands = on))
         settingsRepo.save(settings)
@@ -3961,8 +3500,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Set fullscreen and persist it as an explicit choice (used by the toolbar, F11, and the
-     *  Preferences toggle); lightweight, no canvas refresh. */
     fun setFullscreenPref(v: Boolean) {
         fullscreen = v
         settings = settings.copy(prefs = settings.prefs.copy(startFullscreen = v))
@@ -3973,7 +3510,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     fun toggleFullscreen() = setFullscreenPref(!fullscreen)
 
-    /** Apply edited preferences live and persist (used by the Preferences dialog). */
     fun applyPreferences(p: Preferences) {
         val marginChanged = p.sideMargin != settings.prefs.sideMargin
         settings = settings.copy(prefs = p)
@@ -3994,7 +3530,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         tabsOrNull?.turn(settings.prefs.openInTabs)
     }
 
-    /** Apply preferences only the home screen reads, without the canvas refresh [applyPreferences] does. */
     fun applyHomePreferences(p: Preferences) {
         settings = settings.copy(prefs = p)
         cornerStyle = p.cornerStyle
@@ -4003,20 +3538,17 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         prefsVersion++
     }
 
-    /** Put the toolbar on [position], floating or docked there, as a carry of the bar chose. */
     fun placeToolbar(position: com.xnotes.settings.ToolbarPosition, floating: Boolean) {
         val look = toolbarLook.copy(position = position, floating = floating)
         if (look != toolbarLook) applyHomePreferences(preferences.copy(toolbarLook = look))
     }
 
-    /** Apply an edited toolbar layout live and persist (used by the toolbar customiser). */
     fun applyToolbarLayout(layout: ToolbarLayout) {
         toolbarLayout = layout
         settings = settings.copy(toolbarLayout = layout)
         settingsRepo.save(settings)
     }
 
-    /** The same, for the infinite canvas's bar. */
     fun applyCanvasToolbarLayout(layout: ToolbarLayout) {
         canvasToolbarLayout = layout
         infiniteOrNull?.toolbarLayout = layout
@@ -4024,7 +3556,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         settingsRepo.save(settings)
     }
 
-    /** Set how many colour swatches the toolbar shows (1-15) and persist. */
     fun applyToolbarColorCount(count: Int) {
         val c = count.coerceIn(1, InkPalette.MAX_SWATCHES)
         toolbarColorCount = c
@@ -4034,11 +3565,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         settingsRepo.save(settings)
     }
 
-    /**
-     * Hand the canvas the same persisted pen styles, shape style and ink the paged editor uses, so
-     * a pen tuned on one surface is that pen on the other rather than a second one that happens to
-     * look similar.
-     */
     private fun pushToolsToCanvas() {
         val canvas = infiniteOrNull ?: return
         for (t in ToolDefaults.persistedTools) canvas.setToolConfig(t, settings.configFor(t))
@@ -4050,7 +3576,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         canvas.pickColor(activeColorIndex)
     }
 
-    /** Snapshot live state into settings and save (call on pause/stop). */
     fun persist() {
         if (canvasOpen) infiniteOrNull?.commitText() else commitNoteTextForSave()
         if (pane == Pane.PRIMARY && active !== this) {
@@ -4099,7 +3624,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             trayOrNull?.persist()
         }
     }
-    /** Settings and ordinary reading state only; layout checkpoints never confirm content drafts. */
     internal fun persistPresentationSettings() {
         if(pane==Pane.PRIMARY) {
             val source=active
@@ -4190,7 +3714,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     internal class PreparedNativePresentationCheckpoint internal constructor(val value:LastPresentation.Native,private val check:()->Boolean) {
         fun current()=check()
     }
-    /** This pane's complete persisted note view: what working-session metadata and every cold slot restore. */
     private fun checkpointNoteView():ColdNativeView {
         val pending=state.pendingInitialView as? InitialView.Restore
         return ColdNativeView(readingPositionForPersistence(),pending?.fitWidth ?: state.fitWidthActive,zoomLocked)
@@ -4212,7 +3735,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         if(canvasOpen) return null
         return checkpointWorkingSession(stillCurrent)
     }
-    /** Persists this physical slot's actual displayed model, including a visible borrowed view. */
     private suspend fun checkpointWorkingSession(stillCurrent:()->Boolean,onIssue:(NativeCheckpointResult)->Unit={}):WorkingCheckpoint? {
         saveStats.checkpointStarted.incrementAndGet()
         if (!noteOpen || !stillCurrent()) return null
@@ -4299,7 +3821,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         if(root!==this) return root.prepareColdNativePresentation(value,stillCurrent)
         return NativeColdRestoreCoordinator(ColdRestoreHost()).prepare(value,stillCurrent)
     }
-    /** The root pane's operations for [NativeColdRestoreCoordinator]; each participant stays its own pane's restore. */
     private inner class ColdRestoreHost:NativeColdRestoreCoordinator.Host {
         private fun editor(pane:Pane)=if(pane==Pane.PRIMARY) this@Editor else requireNotNull(secondary)
         override fun ensurePanes(slots:List<ColdNativeSlot>) {if(slots.any {it.pane==Pane.SECONDARY}) secondaryPane()}
@@ -4442,27 +3963,21 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         refreshTextBar()
     }
 
-    /** Proactively parse the current page's PDF links off-thread (coalesce + cancel-stale) so a tap
-     *  lands on a warm cache. Cheap and idempotent; a fast scroll keeps moving the target, so only the
-     *  page it settles on is parsed, never a backlog. The on-tap parse stays as a fallback. */
     private fun warmVisibleLinks(pageIndex: Int) {
         val src = pdfSource ?: return
         val pdfIdx = state.document.pages.getOrNull(pageIndex)?.pdfKey ?: return
         src.warmLinks(pdfIdx)
     }
 
-    /** Recompute the floating text style bar's anchor + values (it follows pan/zoom/selection). */
     private fun refreshTextBar() {
         textBar = controller.computeTextBar()
     }
 
-    /** Set the active text box's font family (and the family new boxes are created with). */
     override fun setTextFace(face: FontFace) {
         controller.setTextFace(face)
         refreshTextBar()
     }
 
-    /** Set the active text box's point size (and the size new boxes are created with). */
     override fun setTextPointSize(size: Double) {
         controller.setTextPointSize(size)
         refreshTextBar()
@@ -4476,28 +3991,20 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         controller.commitTextEdit(text, select = true)
     }
 
-    /** A one-finger drag over the editor scrolls the page (edit stays open), not the box's own text. */
     override fun panWhileEditing(dxFinger: Float, dyFinger: Float) {
         controller.panWhileEditing(dxFinger.toDouble(), dyFinger.toDouble())
     }
 
-    // --- page styles (paper colour + ruling): document-wide ("All Pages") and per-page ---
-
-    /** The document-wide style override; per-page styles layer on top (see [PageStyle]). */
     val documentStyle: PageStyle get() = state.document.style
 
-    /** The page in view, or null when there is none. */
     val currentPage: Page? get() = state.document.pages.getOrNull(state.currentPageIndex())
 
-    /** The current page's own style override (an empty [PageStyle] when there is no page). */
     val currentPageStyle: PageStyle
         get() = currentPage?.style ?: PageStyle()
 
-    /** The saved All Pages style stamped onto newly created notes (empty ⇒ app built-ins). */
     var newNoteStyle by mutableStateOf(settings.newNoteStyle)
         private set
 
-    /** Save (or, passing an empty style, forget) the All Pages style new notes start with. */
     fun saveNewNoteStyle(style: PageStyle) {
         if (newNoteStyle == style) return
         // New notes copy their template from the library, so adopt one only this note carries.
@@ -4507,15 +4014,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         settingsRepo.save(settings)
     }
 
-    /** The flow defaults stamped onto newly created notes: the saved ones, else [factoryFlow]. */
     var newNoteFlow by mutableStateOf(settings.newNoteFlow ?: factoryFlow)
         private set
 
-    /** Save (or, passing [factoryFlow], forget) the flow defaults new notes start with. */
-    /** What a new text box starts as before anyone sets it: the note text's own font and size, bare. */
     val factoryBox: com.xnotes.core.model.BoxDefaults get() = com.xnotes.core.model.BoxDefaults(factoryFlow.face, factoryFlow.sizePt)
 
-    /** What a new text box starts as: the Text box tool's popup. App-wide. */
     var boxDefaults by mutableStateOf(settings.textBox ?: factoryBox)
         private set
 
@@ -4547,11 +4050,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         settingsRepo.save(settings)
     }
 
-    /** The saved background stamped onto newly created canvases (null ⇒ app built-ins). */
     var newCanvasBackground by mutableStateOf(settings.newCanvasBackground)
         private set
 
-    /** Save (or, passing null, forget) the background new canvases start with. */
     fun saveNewCanvasBackground(background: com.xnotes.core.infinite.CanvasBackground?) {
         if (newCanvasBackground == background) return
         newCanvasBackground = background
@@ -4561,19 +4062,16 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     override fun swatches(role: SwatchRole): List<Rgba> = settings.swatchesFor(role)
 
-    /** Recolour one circle; notes keep the colours they already use. */
     override fun setSwatch(role: SwatchRole, index: Int, color: Rgba) {
         settings = settings.withSwatch(role, index, color)
         saveSettingsSoon()
     }
 
-    /** A blank document at the user's default page size, custom dimensions included. */
     private fun blankDocument(): Document {
         val (w, h) = settings.prefs.newPagePixels()
         return Document.blankPixels(Document.DEFAULT_NEW_PAGES, w, h).also { it.created = System.currentTimeMillis() }
     }
 
-    /** Stamp the saved new-note defaults (page style + flow config) onto a fresh [doc]. */
     private fun stampNewNoteDefaults(doc: Document): Document {
         doc.enableReferenceAnchors()
         doc.style = settings.newNoteStyle
@@ -4588,7 +4086,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return doc
     }
 
-    /** Replace the document-wide ("All Pages") style override, and with it the own styles in [pages]. */
     fun setDocumentStyle(style: PageStyle, pages: Map<Page, PageStyle> = emptyMap()) {
         val prev = state.document.style
         if (prev == style && pages.isEmpty()) return
@@ -4601,25 +4098,21 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         applyStyleChange(prev, style, state.document.pages.toList())
     }
 
-    /** Set the All Pages template to [key]; [memory] keeps what the note and the pages following it had for the one left. */
     fun setDocumentTemplate(key: String, memory: TemplateMemory) {
         val change = memory.pickForNote(state.document, key)
         setDocumentStyle(change.style, change.pages)
     }
 
-    /** All Pages back to Default: [memory] forgets everything, and the pages following the note lose their settings. */
     fun resetDocumentStyle(memory: TemplateMemory) {
         val change = memory.resetNote(state.document)
         setDocumentStyle(change.style, change.pages)
     }
 
-    /** Set the current page's template to [key] (null follows All Pages); [memory] keeps what it had for the one left. */
     fun setCurrentPageTemplate(key: String?, memory: TemplateMemory) {
         val page = currentPage ?: return
         setCurrentPageStyle(memory.pickForPage(state.document, page, key))
     }
 
-    /** Replace the current page's style override. */
     fun setCurrentPageStyle(style: PageStyle) {
         val page = currentPage ?: return
         val prev = page.style
@@ -4629,23 +4122,17 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         applyStyleChange(prev, style, listOf(page))
     }
 
-    // --- page margins (extra paper on any edge): document-wide ("All Pages") and per-page ---
-
-    /** The document-wide margin override; per-page margins layer on top (see [PageMargins]). */
     val documentMargins: PageMargins get() = state.document.margins
 
-    /** The current page's own margin override (an empty [PageMargins] when there is no page). */
     val currentPageMargins: PageMargins
         get() = state.document.pages.getOrNull(state.currentPageIndex())?.margins ?: PageMargins()
 
-    /** Replace the document-wide ("All Pages") margin override. */
     fun setDocumentMargins(margins: PageMargins) {
         if (state.document.margins == margins) return
         state.document.margins = margins
         applyMarginChange()
     }
 
-    /** Replace the current page's margin override. */
     fun setCurrentPageMargins(margins: PageMargins) {
         val page = state.document.pages.getOrNull(state.currentPageIndex()) ?: return
         if (page.margins == margins) return
@@ -4653,11 +4140,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         applyMarginChange()
     }
 
-    /**
-     * Apply a margin change and persist it (dirty -> autosave) — deliberately **not** onto the undo
-     * stack, like a style change. A margin resizes the paper, so every cached surface is now the
-     * wrong shape: they are dropped rather than repaired, and the document is laid out again.
-     */
     private fun applyMarginChange() {
         state.invalidatePageGeometry()
         state.relayout()
@@ -4666,10 +4148,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         view.requestRender()
     }
 
-    /** The size pages added to the note take, or null when each takes the size of the page before it. */
     val newPageSize: PageSizeChoice? get() = state.document.newPageSize
 
-    /** Replace [newPageSize]; saved with the note but, like a style change, not an undo step. */
     fun setNewPageSize(size: PageSizeChoice?) {
         if (state.document.newPageSize == size) return
         state.document.newPageSize = size
@@ -4677,11 +4157,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         refreshContent()
     }
 
-    /**
-     * Apply a style change to the caches and persist it (dirty -> autosave) — deliberately **not**
-     * onto the undo stack. The paper colour is filled live each frame, so a colour-only change just
-     * repaints; a ruling change ([pages] are the pages it may affect) rebuilds their background caches.
-     */
     private fun applyStyleChange(prev: PageStyle, next: PageStyle, pages: List<Page>) {
         val rulingChanged = prev.template != next.template ||
             prev.patternColor != next.patternColor ||
@@ -4699,7 +4174,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         view.requestRender()
     }
 
-    // --- export-time style resolution: resolved against the document being exported (which may be a
     //     closed note loaded by URI, or a page subset), not necessarily the open one ---
 
     private fun exportPaper(doc: Document, page: Page): Rgba =
@@ -4711,7 +4185,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         TemplateLibrary.paint(r, doc, page, cover, cover)
     }
 
-    /** [page]'s whole paper in page space, margins included, resolved against [doc] (export/thumbnails). */
     private fun exportFootprint(doc: Document, page: Page): com.xnotes.core.geometry.Rect {
         val i = page.insets(doc)
         return com.xnotes.core.geometry.Rect(-i.left, -i.top, i.left + page.width + i.right, i.top + page.height + i.bottom)
@@ -4763,27 +4236,19 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         sharedInkRegions = null
     }
 
-    // --- side panel ---
-
-    /** A live snapshot of the document's pages, for the side panel (recompose keyed on [contentVersion]). */
     fun pagesSnapshot(): List<Page> = state.document.pages.toList()
 
     fun pageAt(index: Int): Page? = state.document.pages.getOrNull(index)
 
-    /** The side panel's tab; the panel's own button opens it on Pages. */
     var sidePanelTab by mutableStateOf(SidePanelTab.PAGES)
 
-    /** Bumped to send focus to the search field, its tab open already or not. */
     var searchFocusTick by mutableStateOf(0)
         private set
 
-    /** The tab the panel goes back to when search closes. */
     private var tabBeforeSearch = SidePanelTab.PAGES
 
-    /** Whether the side panel is showing search instead of its tabs. */
     val searchOpen: Boolean get() = sidebarVisible && sidePanelTab == SidePanelTab.SEARCH
 
-    /** Shows the side panel's search with its field focused (Ctrl+F, the toolbar's Search). */
     fun openSearch() {
         if (sidePanelTab != SidePanelTab.SEARCH) tabBeforeSearch = if (sidebarVisible) sidePanelTab else SidePanelTab.PAGES
         sidePanelTab = SidePanelTab.SEARCH
@@ -4791,12 +4256,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         searchFocusTick++
     }
 
-    /** Search gives the panel back to its tabs, where it was before. */
     fun closeSearch() {
         if (sidePanelTab == SidePanelTab.SEARCH) sidePanelTab = tabBeforeSearch
     }
 
-    /** The toolbar's Search: opens search, or puts the panel away when search is what it shows. */
     fun toggleSearch() {
         if (searchOpen) {
             sidebarVisible = false
@@ -4806,8 +4269,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    // --- search (the side panel's Search tab) ---
-
     var searchQuery by mutableStateOf("")
         private set
     var searchMatchCase by mutableStateOf(false)
@@ -4815,24 +4276,19 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     var searchWholeWords by mutableStateOf(false)
         private set
 
-    /** The open search's matches so far; null while the tab is closed or the query empty. */
     var searchResults by mutableStateOf<SearchResults?>(null)
         private set
 
-    /** The match prev and next step from, tinted stronger on its page. */
     var searchCurrent by mutableStateOf<SearchHit?>(null)
         private set
 
     private var search: SearchSession? = null
 
-    /** The page a scan started from, which its first match is picked after. */
     private var searchFrom = 0
 
-    /** The match to stay on when a scan reruns because the note changed. */
     private var searchKeep: SearchHit? = null
     private var searchStampSeen = 0L
 
-    /** A fresh query's first match is brought into view once it is known (an edit's rerun stays put). */
     private var searchReveal = false
 
     private val searchUi = object : com.xnotes.core.search.UiThread {
@@ -4851,7 +4307,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** What a search of this note reads: [src] for the PDF, the live model for the rest. */
     private fun searchCorpus(src: com.xnotes.platform.PdfSource?) = object : SearchCorpus {
         override fun pdfPages(): IntArray = state.document.pages.let { ps -> IntArray(ps.size) { ps[it].pdfKey ?: -1 } }
 
@@ -4863,7 +4318,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         override fun pdfText(index: Int): SearchText? = src?.searchText(index)
     }
 
-    /** The Search tab came into view: a session starts, looking for the query it last had. */
     fun openSearchSession() {
         if (search != null) return
         search = SearchSession(searchCorpus(pdfSource), searchUi, searchWorker).also { it.onResults = ::onSearchResults }
@@ -4871,7 +4325,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         runSearch(now = true)
     }
 
-    /** The Search tab went away: the session ends, letting go of the texts it read and its tints. */
     fun closeSearchSession() {
         search?.close()
         search = null
@@ -4897,7 +4350,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         runSearch(now = true)
     }
 
-    /** Steps to the next match, or back to the one before, round the ends. */
     fun searchStep(forward: Boolean) {
         val r = searchResults ?: return
         if (r.count == 0) return
@@ -4910,7 +4362,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         showSearchHit(r.hit(next))
     }
 
-    /** Makes [hit] the current match and brings it into view. */
     fun showSearchHit(hit: SearchHit) {
         searchCurrent = hit
         searchReveal = false
@@ -4946,7 +4397,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Changes whenever what a search reads does: the flow, the page list, a text box. */
     private fun searchStamp(): Long {
         var stamp = flowStamp()
         for (p in state.document.pages) {
@@ -4958,7 +4408,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return stamp
     }
 
-    /** Looks again when an edit changed what the open search reads, staying on the match it was on. */
     private fun refreshSearch() {
         if (search == null) return
         val stamp = searchStamp()
@@ -4967,20 +4416,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         runSearch(now = false, keep = searchCurrent)
     }
 
-    /**
-     * A page's display height/width ratio (rotation-aware). The side panel reserves each thumbnail
-     * row's height from this so rows don't grow when their bitmap finishes loading — that resizing
-     * was what made the scrollbar thumb wobble while scrolling (its size is derived from the
-     * visible rows' heights).
-     */
     fun pageAspectRatio(page: Page): Float = (state.displayH(page) / state.displayW(page)).toFloat()
 
-    /**
-     * Renders a page to a thumbnail bitmap (paper + PDF/template background + items). [active] is
-     * polled before the costly steps (PDF background, each item) so a render abandoned mid-flight —
-     * the side-panel row scrolled out of view — bails out instead of burning CPU the scroll needs.
-     * [lineFloor] is the template's thinnest line in output px.
-     */
     fun renderThumbnail(page: Page, widthPx: Int, active: () -> Boolean = { true }, forExport: Boolean = false, lineFloor: Double = 0.0): android.graphics.Bitmap? {
         val cover = state.footprint(page)
         val scale = widthPx / cover.w
@@ -5017,12 +4454,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return surface.bitmap
     }
 
-    /**
-     * A defensive copy of a page's items: thumbnails render off the main thread, so iterating
-     * [Page.items] directly can race a main-thread edit and throw [ConcurrentModificationException].
-     * Retries a few times (an edit is momentary), then gives up rather than crash — a dropped frame
-     * re-renders on the next [contentVersion] bump.
-     */
     private fun itemsSnapshot(page: Page): List<CanvasItem> {
         repeat(8) {
             try {
@@ -5034,7 +4465,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return emptyList()
     }
 
-    /** An already-rendered side-panel thumbnail for [page] at the current content, or null. */
     fun cachedPageThumbnail(page: Page): ImageBitmap? = synchronized(pageThumbs) {
         if (pageThumbsVersion != contentVersion) {
             pageThumbs.evictAll()
@@ -5043,12 +4473,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         pageThumbs.get(page)
     }
 
-    /**
-     * The side-panel thumbnail for [page], rendered off the main thread and cached so scrolling the
-     * panel reuses bitmaps instead of re-rendering each page on every pass — that re-render churn
-     * (heap allocation + GC) was what made the panel scroll janky. Keyed by page identity, so a
-     * reorder keeps it; dropped wholesale when [contentVersion] moves (see [cachedPageThumbnail]).
-     */
     suspend fun pageThumbnail(page: Page, widthPx: Int): ImageBitmap? {
         val generation = thumbnailGeneration
         val version = contentVersion
@@ -5070,7 +4494,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Rotate a page-space bitmap by the view rotation, for thumbnails that mirror the canvas. */
     private fun rotateForView(bmp: android.graphics.Bitmap): android.graphics.Bitmap {
         val deg = viewSettings.rotation
         if (deg == 0) return bmp
@@ -5083,7 +4506,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         bookmarksChanged()
     }
 
-    /** Bookmark page [index], or take its bookmarks off, with Undo, when it has some. */
     fun toggleBookmark(index: Int) {
         val marks = state.document.bookmarks
         val taken = marks.withIndex().filter { it.value.page == index }
@@ -5122,21 +4544,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         bookmarksChanged()
     }
 
-    // --- file operations (SAF streams provided by the activity) ---
-
-    /**
-     * Open the note at [uri], driving the "Opening note…" dialog via [opening]. The heavy part is
-     * [DocumentCodec.read] streaming a (possibly large) embedded PDF out to a temp file; on the main
-     * thread that would freeze the UI and stall the spinner, so only the read runs on IO and the
-     * document swap ([replaceDocument], which only invalidates caches and requests an off-thread
-     * render) stays on the caller's main thread. A mid-read Cancel ([cancelOpenInProgress]) discards
-     * the loaded note and leaves the explorer as it was. A second tap while one open is in flight is
-     * ignored, so two reads never race to swap in a document.
-     */
     private fun liveReferenceOwners(documentId:String)=openPanes.filter {it.missingDocument==null}.map {it.documentOwner}.distinct()
         .filter {owner->if(owner.canvasOpen) owner.infiniteOrNull?.document?.identity?.documentId==documentId
             else owner.state.document.identity.documentId==documentId}
-    /** Freeze the actual panes and models, while allowing another owner a same-model Save As. */
     internal suspend fun prepareReference(target:com.xnotes.storage.NativeReferenceTarget,region:Rect?=null,
                                           selectedUri:String?=null,pagedDestination:Editor?=null,
                                           allowCanvasHome:Boolean=false):NativeReferencePreparation {
@@ -5335,7 +4745,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     internal val penInputOwnerToken:Any
         get()=if(canvasOpen) infinite.presentationModelIdentity else presentationModelIdentity
 
-    /** One request covers preparation, saving the old owners and synchronous adoption. */
     internal suspend fun prepareNativePairOpen(first:NativeSplitSource,second:NativeSplitSource,
         layout:NativeSplitOpenLayout=NativeSplitOpenLayout(),explicitlyDiscarded:Set<OpenDiscard> = emptySet(),
         stillCurrent:()->Boolean={true},guardOwners:suspend (List<Editor>,()->Boolean)->Set<OpenDiscard>?={_,_->emptySet()}):PreparedNativeSplitOpen? {
@@ -5539,7 +4948,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return prepareNativePairOpen(resolved[0],resolved[1],request.layout,explicitlyDiscarded,stillCurrent,guardOwners)
     }
 
-    /** One request covers preparation, saving the old owners and synchronous adoption. */
     private data class DecodedFile(val note: Document?, val canvas: com.xnotes.core.infinite.InfiniteDocument?,
         val complete: Boolean, val byteSize: Long, val assets: java.io.File, val evidence: com.xnotes.format.RecordingBodyEvidence?,
         val savedAssets: SavedAssets? = null)
@@ -5710,10 +5118,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             else !canvasOpen && state.document===adoptedModel
     }
 
-    /** Both paged and canvas preparation use this cancellation route. */
     fun cancelOpenInProgress() {nativeOpenRequest?.cancelled?.set(true)}
 
-    /** Used before a picker opens its destination, as well as by explicit save commands. */
     suspend fun awaitStableForSave(): Boolean {
         val owner = documentOwner
         if (owner !== this) return owner.awaitStableForSave()
@@ -5730,16 +5136,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-
-    /**
-     * Save the current document over its existing SAF file at [uri] via [writeNoteSafely], so a
-     * failed encode never truncates the note, then run [onDone] on the main thread with whether the
-     * bytes landed. A failure shows a message, and lets the caller fall back to a Save-As picker.
-     *
-     * The write goes out on [autosaveScope] + IO like every other save here. Doing it inline was an
-     * ANR: an explicit save targets whatever the system picker handed over, and openOutputStream on
-     * a cloud provider is an untimed binder call into that provider's process.
-     */
     private data class CreatedNoteWrite(val error: Exception? = null, val recordingPublication: AudioRecovery.Published? = null)
 
     private fun recordingEvidence(file:java.io.File,ownerToken:Any,checkActive:()->Unit={}):com.xnotes.format.RecordingBodyEvidence? {
@@ -5807,7 +5203,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         save({ sessionOwner.isCurrent() && matchesNativePresentationIdentity(identity) }, onDone)
     }
 
-    /** An independent canvas copy adopts its new identity on the same live model, preserving C1. */
     private fun saveAsCanvasToThen(uri:String,name:String?,beforeAdopt:(()->Boolean)?,onDone:(Boolean)->Unit) {
         val owner=documentOwner
         if(owner!==this) {owner.saveAsCanvasToThen(uri,name,beforeAdopt,onDone);return}
@@ -5856,7 +5251,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         canvasWriteJob=job;job.start()
     }
 
-    /** Ordinary same-target saves and explicit new copies have separate publication authority. */
     private fun saveToThen(uri:String,name:String?,forceCreation:Boolean,onDone:(Boolean)->Unit,beforeAdopt:(()->Boolean)?=null) {
         sharedOwner?.let {it.saveToThen(uri,name,forceCreation,onDone,beforeAdopt);return}
         if(requiresIndependentSave && (!forceCreation || state.document.path?.let(::documentKey)==documentKey(uri))) {
@@ -5947,20 +5341,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    // --- explorer thumbnails & document identity ---
-
-    /**
-     * Canonical identity of a document — provider authority + document id — so the same file
-     * reached as a tree URI (the in-app explorer / a folder note) and as a plain document URI
-     * (the system "Open…" picker) maps to one key. Shared by the per-note view state ([viewKey])
-     * and the creation-time store. Falls back to the raw string for non-document URIs.
-     */
     private fun documentKey(uri: String): String = runCatching {
         val u = android.net.Uri.parse(uri)
         "${u.authority}|${android.provider.DocumentsContract.getDocumentId(u)}"
     }.getOrDefault(uri)
 
-    /** The storage display name for a document/tree URI (no extension stripped), or null. */
     private fun queryDisplayName(uri: android.net.Uri): String? = if(uri.scheme=="file") uri.lastPathSegment else runCatching {
         appContext.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
             if (c.moveToFirst()) {
@@ -5970,10 +5355,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }.getOrNull()
 
-    /** The first page of a loaded document rendered to a [sidePx]×[sidePx] tile, cropped to the page
-     *  top (the square surface clips the overflow). Uses [itemsSnapshot] because the close-hook renders
-     *  the live document off-thread, which a main-thread edit can mutate underneath it. [filter] and
-     *  [rotation] are the note's own View settings resolved against the global defaults. */
     private fun renderDocThumbnailSquare(doc: Document, sidePx: Int, filter: com.xnotes.canvas.PdfPageFilter, rotation: Int = 0): android.graphics.Bitmap? {
         val page = doc.pages.firstOrNull() ?: return null
         val side = sidePx.coerceAtLeast(1)
@@ -5992,7 +5373,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return tile.bitmap
     }
 
-    /** Page [index] whole, [heightPx] tall once turned by [rotation], at the page's own shape. */
     private fun renderDocPage(doc: Document, index: Int, heightPx: Int, filter: com.xnotes.canvas.PdfPageFilter, rotation: Int = 0,
                               style:SnapshotPaint?=null,maxSidePx:Int?=null,strictPdf:Boolean=false,checkActive:()->Unit={}): android.graphics.Bitmap? {
         checkActive()
@@ -6007,7 +5387,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return paintDocPage(doc,index,w,h,scale,rotation,filter,style,strictPdf,checkActive)
     }
 
-    /** Page [index] painted from its top-left corner at [scale] onto a [w]×[h] surface, then turned by [rotation]. */
     private fun paintDocPage(
         doc: Document, index: Int, w: Int, h: Int, scale: Double, rotation: Int, filter: com.xnotes.canvas.PdfPageFilter,
         style:SnapshotPaint?=null,strictPdf:Boolean=false,checkActive:()->Unit={},
@@ -6072,18 +5451,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /**
-     * The square tile for an infinite canvas: its content framed with a little margin, drawn with
-     * the ordinary CPU renderer rather than through GL. The items are the same [CanvasItem]s the
-     * paged note holds, so they paint themselves, and doing it here keeps thumbnails off the render
-     * thread entirely, with no readback and nothing that needs a live EGL context.
-     */
     private fun renderCanvasThumbnailSquare(
         doc: com.xnotes.core.infinite.InfiniteDocument,
         sidePx: Int,
     ): android.graphics.Bitmap? = renderCanvasThumbnail(doc, sidePx, sidePx)
 
-    /** A canvas's content framed with a little margin in a [wPx]×[hPx] tile. */
     private fun renderCanvasThumbnail(
         doc: com.xnotes.core.infinite.InfiniteDocument,
         wPx: Int,
@@ -6110,7 +5482,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         } finally {if(!transferred) surface.recycle()}
     }
 
-    /** The square thumbnail for the canvas at [uri]; null when it is not a readable canvas. */
     suspend fun canvasTileThumbnail(uri: String): ImageBitmap? {
         val generation = thumbnailGeneration
         synchronized(noteThumbs) { noteThumbs.get(uri)?.let { return it } }
@@ -6149,8 +5520,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             }
         }
 
-
-    /** The square tile for the document at [uri], whichever kind it is. */
     suspend fun tileThumbnail(uri: String, name: String): ImageBitmap? =
         if (DocumentKind.ofName(name) in listOf(DocumentKind.MIND_MAP,DocumentKind.SPLIT)) {
             null
@@ -6160,22 +5529,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             noteTileThumbnail(uri)
         }
 
-    /** The square side (px) explorer tiles render at — fixed so rotation/column changes don't re-render. */
     private val tilePx = 600
 
-    /** The height (px) whole-page thumbnails render at. */
     private val pageThumbPx = 600
 
-    /** An already-loaded tile for [uri] at its current content, to seed the grid instantly. */
     fun cachedNoteTile(uri: String): ImageBitmap? = synchronized(noteThumbs) { noteThumbs.get(uri) }
 
-    /**
-     * The square thumbnail for the note at [uri], for the explorer grid. Returns a cached hit
-     * (memory, then disk) as-is; otherwise renders off the main thread on the single low-priority
-     * [thumbDispatcher] (one note at a time) so a folder of many notes fills in gradually without
-     * stalling the UI. The cache is authoritative — a cached tile is shown unconditionally; a content
-     * change drops it ([invalidateThumb]) so it re-renders, and closing a note regenerates it.
-     */
     suspend fun noteTileThumbnail(uri: String): ImageBitmap? {
         val generation = thumbnailGeneration
         synchronized(noteThumbs) { noteThumbs.get(uri)?.let { return it } }
@@ -6200,17 +5559,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** The key a document's whole-page thumbnail is cached under, beside its square tile's. */
     private fun pageThumbKey(uri: String): String = "$uri#page"
 
-    /** An already-rendered whole-page thumbnail for [uri], to seed a tile instantly. */
     fun cachedPageThumb(uri: String): ImageBitmap? = synchronized(noteThumbs) { noteThumbs.get(pageThumbKey(uri)) }
 
-    /**
-     * The first page whole, for Gallery and the "Whole page" tiles: [pageThumbPx] tall at the page's own shape,
-     * or for a canvas its content in a landscape frame of the same size. Cached like the square tiles, and dropped
-     * with them when the document changes.
-     */
     suspend fun pageThumbnail(uri: String, name: String): ImageBitmap? {
         if (DocumentKind.ofName(name) in listOf(DocumentKind.MIND_MAP,DocumentKind.SPLIT))
             return null
@@ -6248,7 +5600,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** The first [max] pages of the note at [uri], each [heightPx] tall, for a preview's page strip; empty for a canvas. */
     suspend fun pageStrip(uri: String, name: String, max: Int, heightPx: Int): List<ImageBitmap> {
         val generation = thumbnailGeneration
         if (DocumentKind.ofName(name) in listOf(DocumentKind.CANVAS, DocumentKind.MIND_MAP, DocumentKind.SPLIT)) return emptyList()
@@ -6270,8 +5621,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Delete the temp image files backing a transient document (thumbnail/export/cancelled open), so
-     *  they don't pile up in [imageDir] until the next launch purge. Never called on the open note. */
     private fun deleteImageTemps(doc: Document) {
         for (page in doc.pages) for (item in page.items) {
             if (item is ImageItem) runCatching { item.image.file.delete() }
@@ -6280,7 +5629,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         for (file in doc.templatePackages.values) runCatching { file.delete() }
     }
 
-    /** [deleteImageTemps] for a canvas, whose items are one flat list rather than per page. */
     private fun deleteCanvasImageTemps(doc: com.xnotes.core.infinite.InfiniteDocument) {
         for (item in doc.items) {
             if (item is ImageItem) runCatching { item.image.file.delete() }
@@ -6288,19 +5636,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Drop a note's cached tile (memory + disk) so it re-renders with fresh content next time it's shown. */
     private fun invalidateThumb(uri: String) {
         synchronized(noteThumbs) { noteThumbs.remove(uri); noteThumbs.remove(pageThumbKey(uri)) }
         thumbCache.remove(uri)
         thumbCache.remove(pageThumbKey(uri))
     }
 
-    /**
-     * Render the just-closed note's tile from the in-memory document and cache it (memory + disk), so
-     * the grid shows it instantly and current. Runs on the low-priority [thumbDispatcher]; identity-
-     * guarded so that if the user has already opened another note (state.document changed) it bails
-     * rather than caching the wrong pixels. Called from [goHome] — never during editing.
-     */
     private suspend fun regenerateClosedNoteThumb(uri: String) {
         val generation = thumbnailGeneration
         val doc = state.document
@@ -6318,18 +5659,14 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Whether the next launch should open the home screen (true) or the last-open note (false). */
     val startOnHome: Boolean get() = settings.startOnHome
 
-    /** Record whether the home screen is the current surface, so relaunch returns to it. */
     fun setStartOnHome(home: Boolean) {
         if (settings.startOnHome != home) {
             settings = settings.copy(startOnHome = home)
             settingsRepo.save(settings)
         }
     }
-
-    // --- in-app file explorer (a user-granted SAF tree) ---
 
     fun updateBrowseRoot(treeUri: String) {
         val next = settings.copy(browseRoot = treeUri)
@@ -6345,7 +5682,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         reloadTemplateLibrary()
     }
 
-    /** Persisted SAF grants survive restarts and are retained when changing roots. */
     fun workspaceRoots(): List<String> = buildList {
         add(com.xnotes.platform.AppStorageDocumentsProvider.treeUri(appContext).toString())
         browseRoot?.let { add(it) }
@@ -6354,7 +5690,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             .forEach { add(it.uri.toString()) }
     }.distinct()
 
-    /** A missing/revoked folder must not replace the current usable workspace. */
     suspend fun switchWorkspace(treeUri: String) {
         val readable = withContext(Dispatchers.IO) {
             runCatching { browseRootName(treeUri) != null }.getOrDefault(false)
@@ -6363,12 +5698,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         else say(appContext.getString(R.string.workspace_unavailable))
     }
 
-    /** Browse the app's own private storage instead of a granted folder; no SAF grant needed. */
     fun useInternalStorage() {
         updateBrowseRoot(com.xnotes.platform.AppStorageDocumentsProvider.treeUri(appContext).toString())
     }
 
-    /** The pins under the current explorer root; the rest wait for their folder to be the root again. */
     val sidebarPins: List<com.xnotes.settings.PinnedFolder>
         get() = browseRoot?.let { root -> pinnedFolders.filter { isUnderTree(it.uri, root) } }.orEmpty()
 
@@ -6393,7 +5726,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         settingsRepo.save(settings)
     }
 
-    /** The explorer's (doc id, name) stack from [treeUri]'s root down to [folderUri], or null when it can't be reached. IO. */
     fun folderChain(treeUri: String, folderUri: String): List<Pair<String, String>>? {
         val tree = android.net.Uri.parse(treeUri)
         val rootId = browseRootDocId(treeUri)
@@ -6408,7 +5740,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** On wide screens, whether the home sidebar is collapsed to its icon rail. */
     var backstageRail by mutableStateOf(settings.backstageRail)
         private set
 
@@ -6424,13 +5755,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     private var settingsSaveJob: kotlinx.coroutines.Job? = null
 
-    /** Persist [settings] a moment after the tap that changed them; changes in between share the one write. */
     private fun saveSettingsSoon() {
         settingsSaveJob?.cancel()
         settingsSaveJob = autosaveScope.launch { delay(SETTINGS_SAVE_DELAY_MS); settingsRepo.save(settings) }
     }
 
-    /** Notes and canvases opened on this device, newest first. */
     val recentDocs: List<com.xnotes.settings.RecentDoc>
         get() = sharedRecents.value ?: settings.recentDocs.also { sharedRecents.value = it }
 
@@ -6441,26 +5770,19 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         saveSettingsSoon()
     }
 
-    /** Put [uri] at the front of Recent. Main thread. */
     private fun rememberOpened(uri: String, name: String?) {
         val key = documentKey(uri)
         val entry = com.xnotes.settings.RecentDoc(uri, name ?: uri.substringAfterLast('/'), System.currentTimeMillis(), visibleDocumentId)
         setRecents((listOf(entry) + recentDocs.filterNot { it.documentId == visibleDocumentId || documentKey(it.uri) == key }).take(RECENT_MAX))
     }
 
-    /** Forget everything in Recent. */
     fun clearRecents() = setRecents(emptyList())
 
-    /** Drop from Recent everything at or under [docUri], a deleted or trashed document. */
     private fun dropRecentsWithin(docUri: String) {
         val key = documentKey(docUri)
         autosaveScope.launch { setRecents(recentDocs.filterNot { com.xnotes.core.util.DocKeys.within(documentKey(it.uri), key) }) }
     }
 
-    /**
-     * What Recent shows under [treeUri]: each document as it is now, when it was opened and the folder it's in.
-     * Missing documents and retired map formats are hidden without removing their records; IO.
-     */
     fun recentEntries(treeUri: String): List<RecentEntry> {
         val tree = android.net.Uri.parse(treeUri)
         val colors = HashMap<String, Map<String, Rgba>>()
@@ -6490,7 +5812,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return out.distinctBy { it.entry.documentUri }
     }
 
-    /** The folder the explorer last showed, for Home to open on again. */
     val lastFolder: String? get() = settings.lastFolder
 
     fun setLastFolder(uri: String?) {
@@ -6499,14 +5820,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         saveSettingsSoon()
     }
 
-    /** The key a folder's own view is kept under: the same identity [documentKey] gives its document uri. */
     fun folderKey(treeUri: String, docId: String): String = "${android.net.Uri.parse(treeUri).authority}|$docId"
 
-    /** The view folder [key] shows in. */
     fun viewFor(key: String?): ExplorerView =
         if (settings.prefs.perFolderViews && key != null) folderViews[key] ?: explorerView else explorerView
 
-    /** Changes folder [key]'s view, or every folder's while views are shared; a null [view] resets it. */
     fun setView(key: String?, view: ExplorerView?) {
         if (settings.prefs.perFolderViews && key != null) {
             folderViews = if (view == null) folderViews - key else folderViews + (key to view)
@@ -6518,14 +5836,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         saveSettingsSoon()
     }
 
-    /** Sets the layout every folder without a view of its own opens in (Preferences' default layout). */
     fun setDefaultLayout(layout: com.xnotes.explorer.ExplorerLayout) {
         explorerView = explorerView.copy(layout = layout)
         settings = settings.copy(explorerView = explorerView)
         saveSettingsSoon()
     }
 
-    /** Forget the granted folder: release its SAF permission and clear the root. */
     fun clearBrowseRoot() {
         browseRoot?.let { old ->
             runCatching {
@@ -6549,7 +5865,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         thumbCache.prune(emptySet()) // every cached tile belonged to the released folder
     }
 
-    /** The granted root folder's display name (e.g. "Documents"), or null. */
     fun browseRootName(treeUri: String): String? {
         val tree = android.net.Uri.parse(treeUri)
         val root = android.provider.DocumentsContract.buildDocumentUriUsingTree(
@@ -6558,10 +5873,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return queryDisplayName(root)?.also { rootNameCache[treeUri] = it }
     }
 
-    /** Cached root-folder name, to seed the breadcrumb instantly before the refresh. */
     fun cachedRootName(treeUri: String): String? = rootNameCache[treeUri]
 
-    /** Creates a subfolder [name] under [parentDocId] in tree [treeUri]; IO, call off-thread. */
     fun createFolder(treeUri: String, parentDocId: String, name: String): Boolean = runCatching {
         val parent = android.provider.DocumentsContract.buildDocumentUriUsingTree(android.net.Uri.parse(treeUri), parentDocId)
         android.provider.DocumentsContract.createDocument(
@@ -6569,11 +5882,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         ) != null
     }.getOrDefault(false)
 
-    /**
-     * The stem a new note gets from the filename template, expanded against the current moment.
-     * A template carrying `#` advances its number past every name in [takenLower] (lowercased,
-     * with extension); one that doesn't is returned as-is, for the caller to de-duplicate.
-     */
     fun newNoteStem(takenLower: Set<String>): String {
         val template = settings.prefs.newNoteNameTemplate
         val c = java.util.Calendar.getInstance()
@@ -6592,8 +5900,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return NameTemplate.withSequence(stem, n)
     }
 
-    /** Resolves a document file name: blank -> the filename template; else ensures the extension
-     *  for [kind] and avoids conflicts with a "_N" suffix. */
     private fun uniqueDocumentName(
         treeUri: String,
         parentDocId: String,
@@ -6616,7 +5922,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return "${base}_$n$ext"
     }
 
-    /** A provider's returned URI is only a proposed target, never evidence that we own its contents. */
     private fun createDocumentTarget(treeUri:String,parentDocId:String,name:String):android.net.Uri? {
         val parent = android.provider.DocumentsContract.buildDocumentUriUsingTree(android.net.Uri.parse(treeUri), parentDocId)
         return try {
@@ -6631,7 +5936,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return null
     }
 
-    /** Detached new documents are projected once; a live fork must supply its owner's prepared snapshot. */
     private fun createNoteFile(treeUri:String,parentDocId:String,name:String,document:Document,
                                intent:String?=null,checkActive:()->Unit={},
                                recordingObserved:((AudioRecovery.Published?)->Unit)?=null):String? {
@@ -6659,8 +5963,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return createdFileResult(uri,written)
     }
 
-
-    /** Creates a blank `.xcanvas` under [parentDocId]; returns its URI, or null. IO — call off-thread. */
     fun createBlankCanvasFile(treeUri: String, parentDocId: String, rawName: String): String? {
         val name = uniqueDocumentName(treeUri, parentDocId, rawName, com.xnotes.core.util.DocumentKind.CANVAS)
         val intent=java.util.UUID.randomUUID().toString()
@@ -6671,17 +5973,14 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return createCanvasFile(treeUri,parentDocId,name,snapshot,intent)
     }
 
-    /** Creates a blank `.xnote` under [parentDocId]; returns its URI, or null. IO — call off-thread. */
     fun createBlankNoteFile(treeUri: String, parentDocId: String, rawName: String): String? {
         val name = uniqueDocumentName(treeUri, parentDocId, rawName, com.xnotes.core.util.DocumentKind.NOTE)
         val blank = blankDocument().also { stampNewNoteDefaults(it) }
         return createNoteFile(treeUri,parentDocId,name,blank)
     }
 
-    /** What the New note screen chose: the page size in mm, every page's style, and the cover's when there is one. */
     class NewNoteSetup(val widthMm: Double, val heightMm: Double, val style: PageStyle, val cover: PageStyle?)
 
-    /** Creates a `.xnote` under [parentDocId] as [setup] describes, a cover first when it has one; returns its URI, or null. IO. */
     fun createNoteFile(treeUri: String, parentDocId: String, rawName: String, setup: NewNoteSetup): String? {
         val name = uniqueDocumentName(treeUri, parentDocId, rawName, com.xnotes.core.util.DocumentKind.NOTE)
         val doc = LiteNoteSetup(setup.widthMm, setup.heightMm, setup.style, setup.cover).newDocument { note, key ->
@@ -6691,8 +5990,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return createNoteFile(treeUri,parentDocId,name,doc)
     }
 
-    /** Imports the PDF at [pdfFile] into a new `.xnote` under [parentDocId] (named after [rawName]);
-     *  returns its URI, or null. The PDF is streamed to the shared store; the bundle keeps a reference. IO. */
     fun createPdfNoteFile(treeUri: String, parentDocId: String, rawName: String, pdfFile: java.io.File): String? {
         val source = com.xnotes.platform.PdfSource.open(pdfFile)
         try {
@@ -6708,13 +6005,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         } finally {source.close()}
     }
 
-    /**
-     * A Zotero PDF becomes a note in `Zotero/<folders…>` at the top of [treeUri]. [download] first
-     * writes the PDF into a private temp (dropped afterwards), so a failed download leaves no folders
-     * behind; then each folder is found (ignoring case, as many providers do) or made. A folder that
-     * cannot be made leaves the note in the deepest one that could. Returns the note's URI and
-     * document UUID, or null when nothing was made. [download]'s exceptions pass through. IO.
-     */
     fun importZoteroPdf(treeUri: String, folders: List<String>, rawName: String, download: (java.io.OutputStream) -> Unit): Pair<String, String>? {
         val staged = java.io.File.createTempFile("zotero", ".tmp", pdfDir)
         try {
@@ -6741,7 +6031,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Where note [documentId] lives now under [treeUri]; null when it is gone, duplicated, or only in Trash. IO. */
     fun zoteroNoteLocation(treeUri: String, documentId: String): String? {
         val uri = runCatching { notebookStorage.registry.resolve(documentId) }.getOrNull() ?: return null
         if (!isUnderTree(uri, treeUri)) return null
@@ -6750,11 +6039,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return uri.takeIf { queryDisplayName(android.net.Uri.parse(it)) != null }
     }
 
-    /**
-     * Creates a `.xnote` under [parentDocId] whose text is [markdown], read the way Paste as
-     * Markdown reads it, on the new-note defaults with as many pages as the text fills; returns
-     * its URI, or null. IO.
-     */
     fun createMarkdownNoteFile(treeUri: String, parentDocId: String, rawName: String, markdown: String): String? {
         val doc = blankDocument().also { stampNewNoteDefaults(it) }
         doc.flow.paragraphs.addAll(
@@ -6778,7 +6062,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return createNoteFile(treeUri,parentDocId,name,doc,checkActive={if(importCancelled.get()) throw DocumentCodec.WriteCancelled()})
     }
 
-    /** The text of the markdown file at [uri], or null when it cannot be read or is too big to be one. IO. */
     private fun readMarkdown(uri: String): String? = runCatching {
         appContext.contentResolver.openInputStream(android.net.Uri.parse(uri))?.use { input ->
             val out = java.io.ByteArrayOutputStream()
@@ -6793,13 +6076,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }.getOrNull()
 
-    /** Why the last PDF given to [createPdfNoteFile] or [insertPdfAfter] did not open, null when it did. */
     var lastImportError: com.xnotes.platform.PdfOpenError? = null
         private set
 
-    /** Streams [input] to a private temp file for a pending import; returns it, or null. The caller
-     *  owns the file (it's handed to [requestImport]). Copies in small buffers so a large pick never
-     *  loads into RAM. IO — call off the main thread. */
     private fun stageImport(input: InputStream): java.io.File? {
         val f = runCatching { java.io.File.createTempFile("import", ".tmp", pdfDir) }.getOrNull() ?: return null
         return runCatching {
@@ -6808,8 +6087,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }.getOrElse { f.delete(); null } // failed or cancelled mid-copy: drop the partial temp
     }
 
-    /** Copies [input] to [out] in small buffers, polling [isCancelled] so a long copy can abort
-     *  (throwing [DocumentCodec.WriteCancelled], which [createNoteFile] turns into a discarded file). */
     private fun copyStream(input: InputStream, out: OutputStream, isCancelled: () -> Boolean) {
         val buf = ByteArray(64 * 1024)
         input.use {
@@ -6822,20 +6099,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** A picked document (referenced by content URI) now awaits a name before being saved into the
-     *  folder. The file is deliberately **not** copied yet — that happens at [commitImport], under the
-     *  import loader — so the name dialog can appear instantly instead of after a big copy. */
     fun requestImport(item: PendingImport) {
         pendingImport = item
     }
 
-    /** Discards a pending import (the user cancelled the name prompt). Nothing was copied yet. */
     fun cancelImport() { pendingImport = null }
 
-    /** Saves a pending import into [parentDocId] under [treeUri] as [rawName]; returns its URI, or null.
-     *  Copies the picked file to a local temp first (the slow part, shown under the import loader), then
-     *  builds the note and drops the temp. Clears the request on success or cancel; keeps it on a genuine
-     *  failure so the user can retry the name. IO — call off-thread. */
     fun commitImport(treeUri: String, parentDocId: String, rawName: String): String? {
         val pending = pendingImport ?: return null
         importCancelled.set(false)
@@ -6883,10 +6152,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Commits the pending import off the main thread while driving the "Importing…" dialog via
-     *  [importing]. Returns the new note's URI, or null on failure/cancel. On cancel [pendingImport]
-     *  is cleared (dialog dismisses); on a genuine failure it's kept so the caller can show an error
-     *  and let the user retry. */
     suspend fun commitImportAsync(treeUri: String, parentDocId: String, rawName: String): String? {
         importing = true
         return try {
@@ -6898,16 +6163,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Queues a multi-file pick; the explorer commits it into whichever folder it is showing. */
     fun requestImports(items: List<PendingImport>) {
         pendingImports = items
     }
 
-    /** Imports every queued document into [parentDocId] one at a time; returns how many landed. Each file
-     *  is staged to its own temp, written into its `.xnote`, then dropped before the next is opened,
-     *  so a batch costs the same memory as a single import however long the list is. Names come from
-     *  the source files. Cancel stops after the file in flight, discarding only that one; whatever
-     *  already landed stays. [importProgress] drives the dialog's count. IO — runs off-thread. */
     suspend fun commitImportsAsync(treeUri: String, parentDocId: String): Int {
         val items = pendingImports
         if (items.isEmpty()) return 0
@@ -6933,10 +6192,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Aborts an in-flight import (the dialog's Cancel) so its stream-copy stops at the next buffer. */
     fun cancelImportInProgress() { importCancelled.set(true) }
 
-    /** Renames a document (file or folder) to [newName]; follows the open note. IO, call off-thread. */
     fun renameDocument(docUri: String, newName: String): Boolean {
         val result = runCatching {
             android.provider.DocumentsContract.renameDocument(appContext.contentResolver, android.net.Uri.parse(docUri), newName)
@@ -6953,7 +6210,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    /** Carry everything keyed by a document's identity across a rename or move; [newName] is set for a rename. */
     private fun onDocumentMoved(oldUri: String, newUri: String, newName: String? = null) {
         notebookStorage.registry.moved(oldUri, newUri)
         val from = documentKey(oldUri)
@@ -6991,7 +6247,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** The created time for a file just read: its own when it records one, else the earliest clue; cached either way. IO. */
     private fun settleCreated(uri: String, own: Long?): Long? {
         val key = documentKey(uri)
         val created = own ?: com.xnotes.core.util.DocKeys.inferCreated(createdStore.get(key), stampOf(uri)?.modified)
@@ -6999,12 +6254,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return created
     }
 
-    /**
-     * Renames the currently open note. With a backing file it renames the file (and
-     * follows it, like [renameDocument]); with none it just sets the in-memory title
-     * the next save will use. Main thread — touches Compose state; the file rename is
-     * a quick provider call. Returns false on a blank name or a failed file rename.
-     */
     fun renameCurrentDocument(rawName: String): Boolean {
         sharedOwner?.let { return it.renameCurrentDocument(rawName) }
         val name = rawName.trim()
@@ -7020,7 +6269,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Rename the canvas using its own extension and autosave binding. */
     fun renameCurrentCanvas(rawName: String): Boolean {
         val canvas = infiniteOrNull ?: return false
         // Do not rename a file while a background writer still owns its old URI.
@@ -7049,21 +6297,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    /** Deletes a document (file or folder), then erases every trace of it. IO, call off-thread. */
     fun deleteDocument(docUri: String): Boolean = runCatching {
         val ok = android.provider.DocumentsContract.deleteDocument(appContext.contentResolver, android.net.Uri.parse(docUri))
         if (ok) purgeDeleted(docUri)
         ok
     }.getOrDefault(false)
 
-    /**
-     * Erase every trace of a just-deleted document — or, when it's a folder, everything beneath
-     * it: discard the open note if it was the deleted file, drop matching recents, and discard
-     * their cached thumbnails and remembered views. Matching is by document identity (authority +
-     * id), not the raw URI string, so a file reached through more than one URI form is fully
-     * purged. Discarding the open note is what stops it from coming back — via [persist] re-adding
-     * it to recents, autosave rewriting its file, or the unsaved-changes guard offering to save it.
-     */
     private fun purgeDeleted(docUri: String) {
         val target = android.net.Uri.parse(docUri)
         val delId = runCatching { android.provider.DocumentsContract.getDocumentId(target) }.getOrNull() ?: return
@@ -7093,17 +6332,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         dropRecentsWithin(docUri)
     }
 
-    /** Drop every pin at or under [docUri], a deleted or trashed folder. */
     private fun dropPinsWithin(docUri: String) {
         val key = documentKey(docUri)
         autosaveScope.launch { savePins(pinnedFolders.filterNot { com.xnotes.core.util.DocKeys.within(documentKey(it.uri), key) }) }
     }
 
-    /**
-     * The note on screen was just deleted or trashed. Detach it at once (cancel autosave, drop its path, mark it
-     * clean) so nothing can rewrite the file or prompt to "save" it back, then drop the document itself for a
-     * fresh blank note on the main thread. The identity guard skips that reset if another note opened meanwhile.
-     */
     private fun detachIfOpen(docUri: String) {
         val target = android.net.Uri.parse(docUri)
         val delId = runCatching { android.provider.DocumentsContract.getDocumentId(target) }.getOrNull() ?: return
@@ -7128,16 +6361,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /**
-     * Copies [sourceUri] into the folder [targetParentDocId] within [treeUri]. On a name clash — most
-     * often pasting a copy into the same folder — a file is duplicated under a free "… copy" name
-     * rather than failing. (A folder can't be byte-streamed, so a folder name clash still fails.)
-     * IO, call off-thread.
-     */
     fun copyDocumentInto(treeUri: String, sourceUri: String, targetParentDocId: String): Boolean =
         copyDocumentAs(treeUri, sourceUri, targetParentDocId) != null
 
-    /** [copyDocumentInto], returning the copy's name, or null when it failed. */
     private fun copyDocumentAs(treeUri: String, sourceUri: String, targetParentDocId: String): String? = runCatching {
         val tree = android.net.Uri.parse(treeUri)
         val target = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, targetParentDocId)
@@ -7189,7 +6415,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         else if (DocumentKind.ofName(queryDisplayName(uri).orEmpty()) in listOf(DocumentKind.NOTE,DocumentKind.CANVAS)) notebookStorage.assignCopy(uri.toString())
     }
 
-    /** Copies [entries] into [targetParentDocId], colour codes included; returns how many were copied. IO. */
     fun copyEntriesInto(treeUri: String, entries: List<BrowseEntry>, targetParentDocId: String): Int {
         val colors = HashMap<String, Rgba?>()
         var copied = 0
@@ -7202,11 +6427,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return copied
     }
 
-    /**
-     * Moves [entries] into [targetParentDocId], each from the folder it was listed in, carrying their colour
-     * codes from the old folder's sidecar to the new one's. A folder never moves into itself. Returns how many
-     * ended up in the target. IO.
-     */
     fun moveEntriesInto(treeUri: String, entries: List<BrowseEntry>, targetParentDocId: String): Int {
         val carried = HashMap<String, Rgba?>()
         val cleared = HashMap<String, HashMap<String, Rgba?>>()
@@ -7225,11 +6445,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return moved
     }
 
-    /**
-     * Duplicates folder [srcFolder] into [targetParent] under [newName]. The new folder starts empty, so
-     * each child copies in with no name clash and the provider's native copy recurses into subfolders.
-     * Best-effort: returns false if any child failed (a partial copy is left in place). IO, call off-thread.
-     */
     private fun copyFolderAs(treeUri: String, srcFolder: android.net.Uri, targetParent: android.net.Uri, newName: String): Boolean {
         val dest = android.provider.DocumentsContract.createDocument(
             appContext.contentResolver, targetParent, android.provider.DocumentsContract.Document.MIME_TYPE_DIR, newName,
@@ -7245,7 +6460,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return ok
     }
 
-    /** Every child document URI under [folderDocId] in tree [treeUri] (all kinds, not just notes/folders). */
     private fun childDocumentUris(treeUri: String, folderDocId: String): List<android.net.Uri> {
         val tree = android.net.Uri.parse(treeUri)
         val childrenUri = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, folderDocId)
@@ -7263,7 +6477,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return out
     }
 
-    /** A free name for a duplicate: the original if it's free, else "<stem> copy<.ext>" then "copy 2", "copy 3", … */
     private fun uniqueCopyName(name: String, taken: Set<String>, splitExtension: Boolean): String {
         if (name.lowercase() !in taken) return name
         val dot = if (splitExtension) name.lastIndexOf('.') else -1
@@ -7275,7 +6488,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return candidate
     }
 
-    /** Moves [sourceUri] from [sourceParentDocId] into [targetParentDocId] within [treeUri]; follows the open note. IO. */
     fun moveDocumentInto(treeUri: String, sourceUri: String, sourceParentDocId: String, targetParentDocId: String): Boolean {
         // Pasting a cut into the folder the items already live in is a no-op (and SAF would reject the
         // same-parent move), so report success without touching anything.
@@ -7286,7 +6498,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return moveDocumentAs(treeUri, sourceUri, name, isDir, sourceParentDocId, targetParentDocId) != null
     }
 
-    /** Moves [sourceUri] into [targetParentDocId], as "Name (2)" when its [name] is taken there; returns the name it landed under. IO. */
     private fun moveDocumentAs(
         treeUri: String, sourceUri: String, name: String, isDir: Boolean, sourceParentDocId: String, targetParentDocId: String,
     ): String? = runCatching {
@@ -7320,8 +6531,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         landed
     }.getOrNull()
 
-    // --- autosave (notes living in the granted folder write back automatically) ---
-
     private fun isUnderTree(fileUri: String, treeUri: String): Boolean = runCatching {
         val f = android.net.Uri.parse(fileUri)
         val t = android.net.Uri.parse(treeUri)
@@ -7331,7 +6540,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         fileId == treeId || fileId.startsWith(if (treeId.endsWith(':')) treeId else "$treeId/")
     }.getOrDefault(false)
 
-    /** Storage follows the opened document, independently of the explorer's selected workspace. */
     private fun documentStorageRoot(uri: String): String? =
         workspaceRoots().filter { isUnderTree(uri, it) }.maxByOrNull { browseRootDocId(it).length }
 
@@ -7339,25 +6547,18 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private fun inDocumentWorkspace(uri:String)=browseRoot?.let {isUnderTree(uri,it)}==true ||
         isUnderTree(uri,builtInWorkspaceUri) || documentStorageRoot(uri)!=null
 
-    // --- divergence guard (something else rewrote the file underneath the open editor) ---
-
-    /** The stamp each file carried after this editor last opened or wrote it, by uri. */
     private val knownStamps = java.util.concurrent.ConcurrentHashMap<String, FileStamp>()
 
-    /** Where a fork landed: the new file's uri, and the name to show the user. */
     private class NoteForkDraft(val intent:String,val copy:Result<com.xnotes.core.model.PageReferenceCopy>)
     private class Fork(val uri:String,val name:String,val identity:com.xnotes.format.BundleIdentity,
                        val originalTarget:String,val base:String,val pageCopy:com.xnotes.core.model.PageReferenceCopy?=null,
                        val pdfFile:java.io.File?=null,
                        val recordingPublication:AudioRecovery.Published?=null)
 
-    /** Where a guarded save landed; [fork] is null when it wrote the file in place as usual. */
     private class SaveResult(val uri: String, val fork: Fork?)
 
-    /** The forks made here, so a save queued before its document forked follows it into the fork. */
     private val forks = com.xnotes.core.util.ForkLedger()
 
-    /** Size + mtime of the document at [uri], or null when the provider will not report either. */
     private fun stampOf(uri: String): FileStamp? = runCatching {
         appContext.contentResolver.query(
             android.net.Uri.parse(uri),
@@ -7374,29 +6575,17 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }.getOrNull()
 
-    /** Keep what the provider now reports for [uri] as its known stamp, or forget it when it reports nothing. */
     private fun rememberStamp(uri: String) {
         val stamp = stampOf(uri)
         if (stamp != null) knownStamps[uri] = stamp else knownStamps.remove(uri)
     }
 
-    /**
-     * Has something else rewritten [uri] since this editor last wrote it? A folder-sync app pulling
-     * in the other device's copy does exactly that, and so does the other split pane holding the same
-     * note. Writing in place would then throw away whatever they put there, with no error and no
-     * conflict copy, so the caller forks instead.
-     *
-     * An unreadable stamp is **not** evidence. A provider that won't report size or mtime must never
-     * trigger a fork: a spurious duplicate file is a worse default than the plain write. Nor is an
-     * mtime that drifted under two seconds at the same size, which SD cards do on their own.
-     */
     private fun changedUnderneath(uri: String): Boolean {
         val known = knownStamps[uri] ?: return false
         val now = stampOf(uri) ?: return false
         return !known.matches(now)
     }
 
-    /** The parent folder's document id for the file at [uri], or null when it has none. */
     private fun parentDocIdOf(uri: String): String? {
         val id = runCatching {
             android.provider.DocumentsContract.getDocumentId(android.net.Uri.parse(uri))
@@ -7406,14 +6595,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** The name a fork numbered from [title] takes, de-duplicated the usual way (`title_1`, `title_2`, ...). */
     private fun forkName(root: String, parentId: String, title: String, kind: com.xnotes.core.util.DocumentKind): String =
         uniqueDocumentName(root, parentId, com.xnotes.core.util.DocumentKind.stripSuffix(title), kind)
 
-    /**
-     * Write [doc] to a new sibling of [uri], leaving the file that changed underneath us untouched.
-     * Both versions survive and both sync onward; nothing is merged and nothing is overwritten.
-     */
     private fun forkNote(uri:String,doc:Document,title:String,draft:NoteForkDraft):Fork? {
         val root = documentStorageRoot(uri) ?: return null
         val parentId = parentDocIdOf(uri) ?: return null
@@ -7426,7 +6610,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return Fork(forked,name,projected.identity,uri,DocumentKind.stripSuffix(title),copy,projected.pdfFile,audio)
     }
 
-    /** The canvas sibling of [forkNote]. */
     private fun forkCanvas(uri:String,doc:com.xnotes.core.infinite.InfiniteDocument,title:String,
                            intent:String):Fork? {
         val root = documentStorageRoot(uri) ?: return null
@@ -7442,7 +6625,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private fun isNativeSaveRejection(error:Throwable)=error is com.xnotes.storage.ReferenceContractViolation ||
         error is com.xnotes.storage.PdfResources.Unavailable
 
-    /** The same candidate/registry transaction is used for notes and canvases. IO. */
     private fun saveNoteGuarded(uri:String,doc:Document,title:String,owner:Document,draft:NoteForkDraft):SaveResult? = synchronized(saveLock) {
         try {
             val target=forks.target(uri,owner)
@@ -7475,7 +6657,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Point the open note at the copy it just forked into, and say so. Main thread. */
     private fun adoptNoteFork(fork:Fork) {
         val oldId=state.document.identity.documentId
         requireNotNull(fork.pageCopy).adopt(state.document)
@@ -7492,7 +6673,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         message = appContext.getString(R.string.note_forked, com.xnotes.core.util.DocumentKind.stripSuffix(fork.name))
     }
 
-    /** The canvas sibling of [adoptNoteFork]. Main thread. */
     private fun adoptCanvasFork(fork: Fork) {
         val oldId=infinite.document.identity.documentId
         infinite.document.identity = fork.identity
@@ -7513,13 +6693,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         presentationChanged()
     }
 
-    /**
-     * Write [doc] into its SAF file at [uri] without ever truncating a good note on a failed encode.
-     * The bytes are serialized to a private temp first, so a missing embedded PDF, an OOM, or any
-     * codec error aborts *before* the destination is opened; only a complete temp is copied over.
-     * The old path opened the destination in "wt" (truncate) and encoded straight into it, so a
-     * throw mid-encode left the note as 0 bytes. Returns true only when [uri] now holds the note.
-     */
     private fun pinPdfForWrite(doc: Document) {
         doc.pdfFile?.let { pdf ->
             val resources=com.xnotes.storage.PdfResources.get(appContext)
@@ -7652,12 +6825,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }.getOrDefault(false)
 
-    /** Elapsed milliseconds since a [System.nanoTime] mark, for the debug overlay's save timings. */
     private fun msSince(startNs: Long): Long = msBetween(startNs, System.nanoTime())
 
     private fun msBetween(startNs: Long, endNs: Long): Long = (endNs - startNs) / 1_000_000L
 
-    /** The on-disk size of the SAF document at [uri] in bytes, or -1 when the provider won't say. */
     private fun fileSizeOf(uri: String): Long = runCatching {
         appContext.contentResolver.query(
             android.net.Uri.parse(uri),
@@ -7680,12 +6851,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /**
-     * Capture a stable fixed view of [doc], write to [uri] and track the bookkeeping as
-     * [noteWriteJob]. Launched into [autosaveScope] rather than as a child of the caller, so that
-     * cancelling a debounce (or a flush) can never cancel a write that is already going out.
-     * [startNs] is when the caller began the save, for the debug overlay's total.
-     */
     private fun startNoteWrite(uri:String,doc:Document,title:String,startNs:Long,
                                showOverlay:Boolean=false,onDone:((Boolean)->Unit)?=null) {
         if(unverifiedSessionOrigin?.model===doc) {onDone?.invoke(false);return}
@@ -7758,12 +6923,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /**
-     * Start writing the current note to its autosave file; a no-op when not autosaving or clean.
-     * Returns promptly; capture follows earlier writes and active content transactions. Callers
-     * replacing or closing the model must await [flushThen], rather than scheduling a write and
-     * immediately swapping the document.
-     */
     fun flushAutosave() {
         sharedOwner?.let { it.flushAutosave(); return }
         if(requiresIndependentSave) return
@@ -7785,12 +6944,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         writes.forEach {it.join()}
     }
 
-    /**
-     * Flush the open note to its folder file off the main thread, then run [onDone] on the main thread.
-     * Shows the "Saving your notes…" overlay while it runs when [showOverlay]. Runs [onDone] at once
-     * (no save) when the note isn't a folder note or isn't dirty, so the common case stays instant.
-     * Off-threading the write is what stops a large note from freezing the UI (ANR) on close/pause.
-     */
     private fun flushThen(showOverlay: Boolean, onDone: () -> Unit) {
         sharedOwner?.let { it.flushThen(showOverlay, onDone); return }
         if(requiresIndependentSave) {
@@ -7822,18 +6975,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    // --- per-document view state (folder notes remember their own zoom + scroll) ---
-
-    /**
-     * The view-state key for a note in the granted folder — its document identity, shared with
-     * [documentKey] — or null when it isn't a folder document, so only folder notes remember a view.
-     */
     private fun viewKey(uri: String?): String? {
         val u = uri ?: return null
         return if (documentStorageRoot(u) != null) documentKey(u) else null
     }
 
-    /** Remember the current note's view (zoom + scroll); a no-op unless it's a laid-out folder note. */
     private fun saveViewState(includePendingRestore:Boolean=false) {
         if (sharedOwner != null) return // split positions are saved separately, never over the owner
 
@@ -7848,9 +6994,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         viewStates.put(key, position.zoom, position.x, position.y, position.overrides, fitWidth)
     }
 
-    /** Update the theme's View-menu defaults (the menu's "Default for all notes" checkbox),
-     *  persist them, and re-resolve the open note in both panes; a note only follows the change
-     *  where it has no override of its own. The layout half is shared with the other theme. */
     fun updateViewDefaults(new: com.xnotes.canvas.ViewSettings) {
         if (viewDefaults == new) return
         settings = settings.withViewDefaults(viewDefaultsDark, new)
@@ -7861,11 +7004,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** The theme's View defaults before the user saved any. */
     val factoryViewDefaults: com.xnotes.canvas.ViewSettings
         get() = com.xnotes.canvas.ViewSettings.factory(viewDefaultsDark)
 
-    /** Follow the [dark] theme's View defaults (dark and OLED share one set). */
     private fun useViewDefaultsFor(dark: Boolean) {
         viewDefaultsDark = dark
         val d = settings.viewDefaults(dark)
@@ -7874,7 +7015,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         applyResolvedViewSettings()
     }
 
-    /** Update the open note's View-menu overrides and persist them. */
     fun updateViewOverrides(new: com.xnotes.canvas.ViewOverrides) {
         if (viewOverrides == new) return
         viewOverrides = new
@@ -7884,13 +7024,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         presentationChanged()
     }
 
-    /** Install a just-opened note's View-menu overrides (no persistence — nothing changed yet). */
     private fun installViewOverrides(o: com.xnotes.canvas.ViewOverrides) {
         viewOverrides = o
         applyResolvedViewSettings()
     }
 
-    /** Start or stop autoscroll; it only runs in vertical scrolling, and keeps the screen awake while it does. */
     fun setAutoScroll(on: Boolean) {
         val run = on && viewSettings.verticalScroll
         if (run == autoScrollOn) return
@@ -7913,7 +7051,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         saveSettingsSoon()
     }
 
-    /** Re-resolve the effective settings and react to whatever actually changed. */
     private fun applyResolvedViewSettings() {
         val prev = viewSettings
         val resolved = viewOverrides.resolve(viewDefaults)
@@ -7922,7 +7059,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         onViewSettingsChanged(prev, resolved)
     }
 
-    /** Push a settings change into the canvas/caches; each View-menu feature reacts here. */
     private fun onViewSettingsChanged(prev: com.xnotes.canvas.ViewSettings, new: com.xnotes.canvas.ViewSettings) {
         val beforeOrigin = state.origin()
         state.freeMovement = new.freeMovement
@@ -7983,7 +7119,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         view.requestRender()
     }
 
-    /** The open note's PDF colour filter (its resolved View-menu settings). */
     private fun pdfPageFilter(): com.xnotes.canvas.PdfPageFilter = pdfPageFilterFor(viewSettings)
 
     private fun pdfPageFilterFor(vs: com.xnotes.canvas.ViewSettings): com.xnotes.canvas.PdfPageFilter =
@@ -7992,27 +7127,18 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             keepImages = vs.keepImages,
         )
 
-    /** A note's resolved View-menu settings by URI: the open note's live value, a folder note's
-     *  remembered overrides over the global defaults, else the defaults themselves. */
     private fun viewSettingsFor(uri: String?): com.xnotes.canvas.ViewSettings = when {
         uri != null && uri == currentUri -> viewSettings
         else -> (viewKey(uri)?.let { viewStates.get(it)?.overrides } ?: com.xnotes.canvas.ViewOverrides())
             .resolve(viewDefaults)
     }
 
-    /** Drop every cached side-panel thumbnail backed by a PDF page (the filter changed). */
     private fun evictPdfPageThumbnails(): Boolean = synchronized(pageThumbs) {
         var evicted = false
         state.document.pages.forEach { if (it.pdfPage != null && pageThumbs.remove(it) != null) evicted = true }
         evicted
     }
 
-    /**
-     * Choose a just-installed document's initial view — its remembered view for a folder note,
-     * else fit-width — and apply it now if the viewport is sized, else on the next layout. Setting
-     * it explicitly is what stops the previous document's zoom/scroll from carrying over. The
-     * note's View-menu settings ride along (folder notes remember them; anything else resets).
-     */
     private fun installInitialView(path: String?) {
         setAutoScroll(false)
         val saved = viewKey(path)?.let { viewStates.get(it) }
@@ -8023,15 +7149,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         if (state.viewportW > 0) state.establishInitialView()
     }
 
-    /** The document id of the explorer root, for listing its top-level children. */
     fun browseRootDocId(treeUri: String): String =
         android.provider.DocumentsContract.getTreeDocumentId(android.net.Uri.parse(treeUri))
 
-    /** The document id of a folder entry, for descending into it. */
     fun browseDocId(documentUri: String): String =
         android.provider.DocumentsContract.getDocumentId(android.net.Uri.parse(documentUri))
 
-    /** Lists folders and `.xnote` files under [parentDocId] within tree [treeUri]; IO, call off-thread. */
     fun browseChildren(treeUri: String, parentDocId: String): List<BrowseEntry> {
         val tree = android.net.Uri.parse(treeUri)
         val childrenUri = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentDocId)
@@ -8081,9 +7204,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return result
     }
 
-    // --- per-folder colour sidecar (a hidden ".xnote/colors.json" beside the items it colours) ---
-
-    /** Doc id of the child named [name] under [parentDocId] (a dir when [dir], else a file), or null. */
     private fun findChildDocId(tree: android.net.Uri, parentDocId: String, name: String, dir: Boolean): String? = runCatching {
         val childrenUri = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, parentDocId)
         appContext.contentResolver.query(
@@ -8103,7 +7223,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }.getOrNull()
 
-    /** Reads the colour map (item name -> colour) from sidecar dir [sidecarDocId]. Forgiving. */
     private fun readSidecarColors(tree: android.net.Uri, sidecarDocId: String): Map<String, Rgba> {
         val fileId = findChildDocId(tree, sidecarDocId, SIDECAR_FILE, dir = false) ?: return emptyMap()
         val fileUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, fileId)
@@ -8122,7 +7241,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }.getOrDefault(emptyMap())
     }
 
-    /** Overwrites sidecar dir [sidecarDocId]'s colors.json with [map], creating the file if needed. */
     private fun writeSidecarColors(tree: android.net.Uri, sidecarDocId: String, map: Map<String, Rgba>): Boolean {
         var fileId = findChildDocId(tree, sidecarDocId, SIDECAR_FILE, dir = false)
         if (fileId == null) {
@@ -8142,12 +7260,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }.getOrDefault(false)
     }
 
-    /** Sets (or clears, when [color] is null) the explorer colour for [itemName] in folder [parentDocId];
-     *  persisted to that folder's hidden ".xnote/colors.json". IO, call off-thread. */
     fun setItemColor(treeUri: String, parentDocId: String, itemName: String, color: Rgba?): Boolean =
         setItemColors(treeUri, parentDocId, mapOf(itemName to color))
 
-    /** Applies [changes] (item name to colour, null clears it) to [parentDocId]'s sidecar in one read and one write. IO. */
     fun setItemColors(treeUri: String, parentDocId: String, changes: Map<String, Rgba?>): Boolean = runCatching {
         if (changes.isEmpty()) return@runCatching true
         val tree = android.net.Uri.parse(treeUri)
@@ -8158,7 +7273,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         writeSidecarColors(tree, sidecarId, map)
     }.getOrDefault(false)
 
-    /** Doc id of [parentDocId]'s hidden sidecar dir, made on demand when [create]; null when absent or on failure. */
     private fun sidecarDir(tree: android.net.Uri, parentDocId: String, create: Boolean): String? {
         findChildDocId(tree, parentDocId, SIDECAR_DIR, dir = true)?.let { return it }
         if (!create) return null
@@ -8169,13 +7283,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return android.provider.DocumentsContract.getDocumentId(made)
     }
 
-    // --- notes pinned to the top of the top folder, kept in its sidecar so they sync with the notes ---
-
-    /** The notes pinned to the top of the explorer's top folder, as their paths under it, oldest pin first. */
     var notePins by mutableStateOf<List<String>>(emptyList())
         private set
 
-    /** Re-reads [notePins] for the current root, which another device may have changed. IO. */
     fun loadNotePins() {
         notePins = browseRoot?.let { readNotePins(it) }.orEmpty()
     }
@@ -8196,7 +7306,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         writeSidecarJson(tree, sidecarId, PINS_FILE, org.json.JSONObject().put("version", 1).put("pins", org.json.JSONArray(pins)))
     }.getOrDefault(false).also { if (it) notePins = pins }
 
-    /** Where the document at [uri] lies under the top folder [root], as a pin names it; null outside it. */
     private fun pinPath(root: String, uri: String): String? = runCatching {
         val rootId = browseRootDocId(root)
         val id = browseDocId(uri)
@@ -8205,14 +7314,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     fun isNotePinned(uri: String): Boolean = browseRoot?.let { pinPath(it, uri) }?.let { it in notePins } == true
 
-    /** Pin the note at [uri] to the top of the top folder, or unpin it. IO. */
     fun setNotePinned(uri: String, pin: Boolean): Boolean {
         val root = browseRoot ?: return false
         val path = pinPath(root, uri) ?: return false
         return writeNotePins(root, readNotePins(root).filter { it != path } + listOfNotNull(path.takeIf { pin }))
     }
 
-    /** Keep the pins on what went from [fromUri] to [toUri], a note or a folder and all in it; one moved into the sidecar (Trash) loses its pin. IO. */
     private fun repin(fromUri: String, toUri: String) {
         val root = browseRoot ?: return
         val from = pinPath(root, fromUri) ?: return
@@ -8229,7 +7336,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         writeNotePins(root, next)
     }
 
-    /** The pinned notes and canvases as the explorer lists them, dropping pins whose file is gone. IO. */
     fun pinnedEntries(root: String): List<BrowseEntry> {
         val pins = notePins
         if (pins.isEmpty()) return emptyList()
@@ -8271,7 +7377,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return out
     }
 
-    /** Re-reads [colorNames] for the current root, which another device may have changed. IO. */
     fun loadColorNames() {
         val root = browseRoot ?: run { colorNames = emptyMap(); return }
         val tree = android.net.Uri.parse(root)
@@ -8280,7 +7385,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }.getOrNull().orEmpty()
     }
 
-    /** Names [color] for the whole folder tree; a blank [name] forgets it. IO. */
     fun setColorName(color: Rgba, name: String?): Boolean = runCatching {
         val root = browseRoot ?: return@runCatching false
         val tree = android.net.Uri.parse(root)
@@ -8310,7 +7414,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }.getOrDefault(emptyMap())
     }
 
-    /** Overwrites [fileName] in sidecar dir [sidecarDocId] with [obj], creating the file if needed. */
     private fun writeSidecarJson(tree: android.net.Uri, sidecarDocId: String, fileName: String, obj: org.json.JSONObject): Boolean {
         val fileId = findChildDocId(tree, sidecarDocId, fileName, dir = false) ?: run {
             val dirUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, sidecarDocId)
@@ -8326,7 +7429,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }.getOrDefault(false)
     }
 
-    /** Every folder and note in the tree carrying [color], in the explorer's sort order. One query per folder; IO. */
     fun findByColor(treeUri: String, color: Rgba): List<BrowseEntry> {
         val out = ArrayList<BrowseEntry>()
         val seen = HashSet<String>()
@@ -8342,7 +7444,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return out.sortedWith(explorerComparator(explorerView.sortKey, explorerView.descending))
     }
 
-    /** Carries a colour across a rename: moves key [oldName] -> [newName] in [parentDocId]'s sidecar. */
     fun moveItemColor(treeUri: String, parentDocId: String, oldName: String, newName: String): Boolean = runCatching {
         val tree = android.net.Uri.parse(treeUri)
         val sidecarId = findChildDocId(tree, parentDocId, SIDECAR_DIR, dir = true) ?: return@runCatching true
@@ -8352,11 +7453,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         writeSidecarColors(tree, sidecarId, map)
     }.getOrDefault(false)
 
-    /** The page count and PDF flag [entry]'s tile shows, if they're known for the file as it is now. Instant. */
     fun cachedMeta(entry: BrowseEntry): com.xnotes.platform.DocMetaStore.Meta? =
         docMeta.get(documentKey(entry.documentUri), entry.modified)
 
-    /** [cachedMeta], reading the file's manifest when the cache has nothing current, and taking the created time it records; null for folders. IO. */
     fun docMetaFor(entry: BrowseEntry): com.xnotes.platform.DocMetaStore.Meta? {
         if (entry.isDir) return null
         val kind = DocumentKind.ofName(entry.name) ?: return null
@@ -8377,10 +7476,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return meta.also { docMeta.put(key, it) }
     }
 
-    /** [entry]'s created time as known now, which its file's own record, read after the listing, may have replaced. Instant. */
     fun createdOf(entry: BrowseEntry): Long = createdStore.get(documentKey(entry.documentUri)) ?: entry.created
 
-    /** Whether a note annotates a PDF, from whatever was last read of it, however old. */
     fun knownPdf(entry: BrowseEntry): Boolean = docMeta.latest(documentKey(entry.documentUri))?.pdf == true
 
     private fun <T> peekFile(uri: String, viaChannel: (java.nio.channels.FileChannel) -> T?, viaStream: (java.io.InputStream) -> T?): T? {
@@ -8393,7 +7490,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     private val folderCounts = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Int>>()
 
-    /** How many notes, canvases and folders [folder] holds, as the explorer would list them. IO, cached by the folder's mtime. */
     fun folderItemCount(treeUri: String, folder: BrowseEntry): Int {
         folderCounts[folder.documentUri]?.takeIf { it.first == folder.modified && folder.modified > 0 }?.let { return it.second }
         val tree = android.net.Uri.parse(treeUri)
@@ -8416,15 +7512,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return n
     }
 
-    /** Last-listed children for a folder, to seed the explorer instantly before the refresh. */
     fun cachedChildren(treeUri: String, parentDocId: String): List<BrowseEntry>? = browseCache["$treeUri|$parentDocId"]
 
-    /**
-     * Recursively finds notes at or below [startDocId] in tree [treeUri] whose name (sans `.xnote`)
-     * contains [query], case-insensitively. Folders are descended into but not themselves returned;
-     * results follow the explorer's chosen sort order. Does one provider query per folder, so it's IO
-     * and can be slow on deep trees — call off-thread (and debounce the keystrokes that drive it).
-     */
     fun searchNotes(treeUri: String, startDocId: String, query: String): List<BrowseEntry> {
         val needle = query.trim()
         if (needle.isEmpty()) return emptyList()
@@ -8446,9 +7535,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return out.sortedWith(explorerComparator(explorerView.sortKey, explorerView.descending))
     }
 
-    // --- Trash (a hidden folder in the top folder's sidecar, so it travels with the notes) ---
-
-    /** The Trash folder under [treeUri]'s top folder, made on demand when [create]; null when there is none. */
     private fun trashDir(treeUri: String, create: Boolean): String? {
         val tree = android.net.Uri.parse(treeUri)
         val side = sidecarDir(tree, browseRootDocId(treeUri), create) ?: return null
@@ -8461,14 +7547,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return android.provider.DocumentsContract.getDocumentId(made)
     }
 
-    /** The folder names from the top folder down to [folderDocId], or null when the provider can't say. IO. */
     private fun namesTo(treeUri: String, folderDocId: String): List<String>? {
         if (folderDocId == browseRootDocId(treeUri)) return emptyList()
         val uri = android.provider.DocumentsContract.buildDocumentUriUsingTree(android.net.Uri.parse(treeUri), folderDocId).toString()
         return folderChain(treeUri, uri)?.map { it.second }
     }
 
-    /** (id, name, is a folder) for each child of [docId]. */
     private fun childRows(tree: android.net.Uri, docId: String): List<Triple<String, String, Boolean>> {
         val out = ArrayList<Triple<String, String, Boolean>>()
         runCatching {
@@ -8490,10 +7574,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return out
     }
 
-    /**
-     * Moves [entries] into Trash, each into a folder of its own with a note of where it was, when and in what
-     * colour. Returns what went in, for an undo, and what couldn't (a provider that can't move, say). IO.
-     */
     fun trashEntries(treeUri: String, entries: List<BrowseEntry>): Pair<List<TrashItem>, List<BrowseEntry>> {
         val tree = android.net.Uri.parse(treeUri)
         val resolver = appContext.contentResolver
@@ -8547,7 +7627,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return trashed to failed
     }
 
-    /** What waits in Trash, newest first. A wrapper whose item has gone is cleared away. IO. */
     fun listTrash(treeUri: String): List<TrashItem> {
         val tree = android.net.Uri.parse(treeUri)
         val trash = trashDir(treeUri, create = false) ?: run { trashCount = 0; return emptyList() }
@@ -8582,16 +7661,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return out.sortedByDescending { it.deleted }
     }
 
-    /** Recount Trash for the sidebar. IO. */
     fun refreshTrashCount(treeUri: String) {
         val trash = trashDir(treeUri, create = false)
         trashCount = if (trash == null) 0 else childRows(android.net.Uri.parse(treeUri), trash).count { it.third }
     }
 
-    /**
-     * Puts [item] back in the folder it came from, or in the top folder when that one is gone, under a free
-     * name if its own is taken there, colour code and all. IO.
-     */
     fun restoreTrash(treeUri: String, item: TrashItem): Boolean = runCatching {
         val tree = android.net.Uri.parse(treeUri)
         val resolver = appContext.contentResolver
@@ -8615,7 +7689,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         true
     }.getOrDefault(false)
 
-    /** "Name (2).xnote": [name] made free among [taken] (lowercased). */
     private fun freeName(name: String, taken: Set<String>, splitExtension: Boolean): String {
         val dot = if (splitExtension) name.lastIndexOf('.') else -1
         val stem = if (dot > 0) name.substring(0, dot) else name
@@ -8626,7 +7699,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return candidate
     }
 
-    /** Takes [items] back out of Trash, off the screen that trashed them, and has the explorer list again. */
     fun undoTrash(treeUri: String, items: List<TrashItem>) {
         autosaveScope.launch {
             withContext(Dispatchers.IO) { items.forEach { restoreTrash(treeUri, it) } }
@@ -8634,7 +7706,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Deletes [item] for good. IO. */
     fun deleteTrash(treeUri: String, item: TrashItem, recount: Boolean = true): Boolean = runCatching {
         val wrapper = android.provider.DocumentsContract.buildDocumentUriUsingTree(android.net.Uri.parse(treeUri), item.wrapperDocId)
         val ok = android.provider.DocumentsContract.deleteDocument(appContext.contentResolver, wrapper)
@@ -8643,14 +7714,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         ok
     }.getOrDefault(false)
 
-    /** Deletes everything in Trash for good; returns how many items went. IO. */
     fun emptyTrash(treeUri: String): Int {
         val gone = listTrash(treeUri).count { deleteTrash(treeUri, it, recount = false) }
         refreshTrashCount(treeUri)
         return gone
     }
 
-    /** Deletes for good whatever has waited in Trash longer than [days]; nothing when Trash keeps things until emptied. IO. */
     fun purgeExpiredTrash(treeUri: String, days: Int) {
         if (days <= 0) { refreshTrashCount(treeUri); return }
         val cutoff = System.currentTimeMillis() - days * 86_400_000L
@@ -8658,7 +7727,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         refreshTrashCount(treeUri)
     }
 
-    /** Every note and canvas in [startDocId], and in its subfolders too when [recursive]. One query per folder; IO. */
     fun filesUnder(treeUri: String, startDocId: String, recursive: Boolean): TreeFiles {
         val tree = android.net.Uri.parse(treeUri)
         val files = ArrayList<BrowseEntry>()
@@ -8681,10 +7749,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return TreeFiles(files, names)
     }
 
-    /** Whether two uris name the same document, however each was reached. */
     fun isSameDocument(a: String, b: String): Boolean = documentKey(a) == documentKey(b)
 
-    /** Warm the backstage caches off-thread (after launch) so its first open paints instantly. */
     fun prewarmBackstage() {
         autosaveScope.launch {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -8698,9 +7764,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    // --- per-file actions in the explorer (operate on a stored note URI, not the open document) ---
-
-    /** A read-only stored source. No live editor or source write authority is acquired. IO only. */
     private fun <T> withStoredNativeSource(srcUri:String,kind:DocumentKind,checkActive:()->Unit,
                                           action:(java.io.File,com.xnotes.format.BundleIdentity,java.io.File?)->T):T {
         checkActive()
@@ -8727,7 +7790,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         } finally { if (local == null) source.delete() }
     }
 
-    /** Exports a self-contained bundle, embedding the referenced PDF without re-encoding ink. */
     fun copyFileTo(srcUri:String,out:OutputStream,newIdentity:Boolean=false) {
         val kind=DocumentKind.ofName(queryDisplayName(android.net.Uri.parse(srcUri)).orEmpty())
         if(kind==DocumentKind.MIND_MAP || kind==DocumentKind.SPLIT) {
@@ -8741,7 +7803,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Explicit explorer copy: publish only the saved file, never an unsaved live model. */
     internal suspend fun copyStoredFileTo(srcUri:String,destinationUri:String,name:String?):Boolean {
         val caller=kotlinx.coroutines.currentCoroutineContext()
         val result=withContext(Dispatchers.IO) {
@@ -8786,12 +7847,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /**
-     * Loads the document at [srcUri] and writes it flattened to a PDF in [out] (share-as-PDF /
-     * export). Dispatches on the stored file's kind, because a canvas is a different bundle read by a
-     * different codec and flattened by a different exporter. The decision lives here rather than at
-     * the call sites so neither of them can forget it and export an `.xcanvas` as a paged note.
-     */
     fun exportFileToPdf(
         srcUri: String,
         out: OutputStream,
@@ -8824,11 +7879,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /**
-     * The canvas half of [exportFileToPdf]: one page cut to the drawing. The paper is the canvas's own
-     * colour where it set one, else the theme's, which is what the explorer tile and the live canvas
-     * both show.
-     */
     private fun exportCanvasFileToPdf(
         srcUri: String,
         out: OutputStream,
@@ -8850,10 +7900,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /**
-     * Exports explorer picks under [treeUri] as PDFs into [dest], a file the user just created: a [lonePdf] as itself, else a
-     * zip of every document the picks hold. A cancel, from the dialog or the caller's scope going away, discards [dest].
-     */
     suspend fun exportPdfsAsync(treeUri: String, picked: List<BrowseEntry>, dest: String): com.xnotes.platform.PdfBatch.Result {
         val cancel = java.util.concurrent.atomic.AtomicBoolean(false)
         batchCancel = cancel
@@ -8883,7 +7929,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Stops the running batch export (the dialog's Cancel); it cleans up behind the dialog, which goes at once. */
     fun cancelBatchExport() {
         val cancel = batchCancel ?: run { batchExport = null; return }
         synchronized(cancel) {
@@ -8892,7 +7937,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** [e] as a batch export sees it: a folder carries everything under it, as the explorer lists it. IO. */
     private fun exportNode(treeUri: String, e: BrowseEntry, stop: () -> Boolean, seen: MutableSet<String> = HashSet()): com.xnotes.core.util.ExportZip.Node {
         val key = documentKey(e.documentUri)
         val children = if (e.isDir && seen.add(key) && !stop()) {
@@ -8905,7 +7949,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return com.xnotes.core.util.ExportZip.Node(e.name, key, e.documentUri, e.isDir, children)
     }
 
-    /** The file a batch export was asked to fill; deleted when the export doesn't keep it, or at least emptied. IO. */
     private fun exportDestination(uri: String) = object : com.xnotes.platform.PdfBatch.Destination {
         private val u = android.net.Uri.parse(uri)
         private val resolver = appContext.contentResolver
@@ -8970,8 +8013,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         recoverRecordings(fromSession = false)
     }
 
-    // --- tools & colour ---
-
     fun selectTool(t: Tool) {
         proPenInput.selected(t)
         // The markup tool marks a PDF's text: a note without one gets Pan, and the next with one gets it back.
@@ -8981,8 +8022,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         tool = armed
     }
 
-
-    /** Run the action a two/three-finger tap or stylus double-tap is mapped to; "none" does nothing. */
     private fun dispatchTapGesture(action: String) = when {
         action == "hide_tabs" -> tabs.toggleHidden()
         action == "debug" -> if (canvasOpen) infinite.toggleDebug() else view.toggleDebug()
@@ -8998,18 +8037,15 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         else -> Unit
     }
 
-    /** Arm [target], or if it is already armed, return to the previous tool (no-op if none yet). */
     private fun toggleTool(target: Tool) {
         if (controller.tool == target) controller.previousTool?.let { selectTool(it) }
         else selectTool(target)
     }
 
-    /** Switch to the single previous tool; no-op on a fresh launch with no previous tool. */
     private fun toggleToPreviousTool() {
         controller.previousTool?.let { selectTool(it) }
     }
 
-    /** Show the light or the dark appearance's swatches; the armed slot stays, so the ink becomes its partner. */
     private fun useSwatchesFor(dark: Boolean) {
         if (dark == swatchesDark) return
         otherSwatches = toolbarColors.also { toolbarColors = otherSwatches }
@@ -9018,7 +8054,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         infiniteOrNull?.adoptSwatches(toolbarColors)
     }
 
-    /** The colour selected on the toolbar, which typed and pasted ==text== highlights in. */
     private fun toolbarInk(): Rgba = toolbarColors[activeColorIndex.coerceIn(0, toolbarColors.lastIndex)]
 
     fun pickColor(index: Int) {
@@ -9029,14 +8064,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         refreshTextBar()
     }
 
-    /** Live swatch recolour while the picker is open: applies to the canvas but does *not* yet
-     *  commit to recents (a spectrum drag fires this on every sample and would flood the list). */
     override fun setSwatchColor(index: Int, color: Rgba) {
         toolbarColors = toolbarColors.toMutableList().also { it[index] = color }
         pickColor(index)
     }
 
-    /** Recolour a swatch from a fill row's picker without arming it; the ink follows when it is the active one. */
     override fun recolorSwatch(index: Int, color: Rgba) {
         if (index !in toolbarColors.indices) return
         toolbarColors = toolbarColors.toMutableList().also { it[index] = color }
@@ -9045,12 +8077,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     override val hostToolbarColorCount: Int get() = toolbarColorCount
 
-    /** Commit the swatch's current colour to the recent-colours list — called once the picker closes. */
     override fun rememberSwatchColor(index: Int) {
         toolbarColors.getOrNull(index)?.let { settings = settings.rememberColor(it) }
     }
-
-    // --- colour drop ---
 
     private val colorDropper = ColorDropper(object : DropSurface {
         override fun beginDrop() {
@@ -9109,10 +8138,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         state.applyPageTransform(r, page)
     }
 
-    /** A closed bit this wide on screen, in px, fills along with the area round it. */
     private fun dropSmallHolePx(): Double = DROP_SMALL_HOLE_MM / 25.4 * appContext.resources.displayMetrics.xdpi
 
-    /** Carry out a colour drop on page [spot]'s frame as one undo step, or say why nothing happened. */
     private fun applyColorDrop(spot: DropSpot, action: DropAction, color: Rgba) {
         val page = state.document.pages.getOrNull(spot.frame)?.takeIf { it === spot.key } ?: return
         fun onPage(item: CanvasItem) = page.items.any { it === item }
@@ -9158,7 +8185,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         controller.shapeConfig = config
     }
 
-    /** The live config for a stroke tool (read by its config popup). */
     override fun toolConfig(tool: Tool): com.xnotes.core.tools.ToolConfig = controller.configFor(tool)
 
     override val hostShapeConfig: ShapeConfig get() = shapeConfig
@@ -9173,14 +8199,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         controller.setToolConfig(tool, config.copy(rgba = controller.inkColor))
     }
 
-    /** The colours a picker offers as recent: the ones used, then the toolbar's own. */
     val recentColors: List<Rgba> get() = recentsWith(settings.recentColors, toolbarColors)
 
-    /** Bumped when a page's layer list changes (current layer, visibility, lock, name, order) without its contents changing. */
     var layerVersion by mutableStateOf(0)
         private set
 
-    /** A layer edit that moves objects between layers or deletes them: a content edit like any other. */
     fun editLayers(page: Page, change: () -> Unit): Boolean {
         if (!beginLayerChange(page)) return false
         history.push(com.xnotes.core.history.EditLayers.capture(page, change))
@@ -9189,10 +8212,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    /**
-     * Visibility, lock, name, order or a new empty layer: what is on each layer stays the same, so
-     * layer thumbnails and search keep, and the page's existing bands change composition.
-     */
     fun editLayerStack(page: Page, change: () -> Unit): Boolean {
         if (!beginLayerChange(page)) return false
         history.push(com.xnotes.core.history.EditLayers.captureStack(page.layers, page, change))
@@ -9201,7 +8220,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    /** Only where the next stroke lands changes: nothing on screen is rebuilt. */
     fun selectLayer(page: Page, id: String): Boolean {
         if (page.layers.activeId == id || page.layers.entries.none { it.id == id }) return false
         if (!beginLayerChange(page)) return false
@@ -9218,7 +8236,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    /** The bookkeeping every layer change shares, in both panes of a shared note. */
     private fun layersChanged(page: Page, save: Boolean = true) {
         val peer = sharedPeer()
         for (editor in listOfNotNull(this, peer)) {
@@ -9238,7 +8255,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         if (autosaveUri != null) scheduleAutosave()
     }
 
-    /** Update each pane's composition or, after a membership edit, its cached ink. */
     private fun repaintLayerPage(page: Page, stackOnly: Boolean = true) {
         for (editor in listOfNotNull(this, sharedPeer())) {
             if (stackOnly) editor.state.layerStackChanged(page) else editor.state.refreshInk(listOf(page))
@@ -9256,8 +8272,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         require(page.layers.entries.any { it.id == id && it.visible && !it.locked })
         controller.layerSelection(page).forEach { it.layerId = id }
     }
-
-    // --- history ---
 
     fun undo() {
         finishTablePreviews()
@@ -9305,7 +8319,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         afterHistory(pagesBefore, viewed, spanning(was, touchedRegions(command)), command?.reshaped().orEmpty(), page)
     }
 
-    /** Applies a markup edit (built, not yet applied) as one undo step. */
     fun applyMarkupEdit(command: Command) {
         command.redo()
         history.push(command)
@@ -9315,7 +8328,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         view.requestRender()
     }
 
-    /** Paints afresh the backgrounds of the pages [command]'s markups lie on; the overlay shows new ones meanwhile. */
     private fun bakeMarkups(command: Command?) {
         val touched = command?.touchedMarkups().orEmpty()
         for (page in touched.map { it.first }.distinct()) {
@@ -9325,11 +8337,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /**
-     * Where [command]'s items sit right now, page-local. Read on both sides of an undo/redo so an
-     * item that moved, resized or reflowed is repaired where it was *and* where it landed; null
-     * (the command can't say) asks for the old full repaint of every cached page.
-     */
     private fun touchedRegions(command: Command?): List<Pair<Page, Rect>>? {
         if (command == null) return emptyList()
         return command.touched(itemPageLocator())?.map { (page, item) -> page to item.paintBounds() }
@@ -9340,10 +8347,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         after: List<Pair<Page, Rect>>?,
     ): List<Pair<Page, Rect>>? = if (before == null || after == null) null else before + after
 
-    /**
-     * Finds the page an item sits on, for commands that hold items but not pages. The index is built
-     * on first use and only then: most commands carry their own page and never ask.
-     */
     private fun itemPageLocator(): (CanvasItem) -> Page? {
         var index: HashMap<CanvasItem, Page>? = null
         return { item ->
@@ -9403,8 +8406,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         view.requestRender()
     }
 
-    // --- view ---
-
     private fun afterView() {
         refreshView()
         view.requestRender()
@@ -9436,16 +8437,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     override fun setAllTapePeeled(peeled: Boolean) = controller.setAllTapePeeled(peeled)
 
-    // --- pages ---
-
-    /** The page typed text starts on: past the cover, when the note has one. */
     private fun flowStart(doc: Document): Int = if (doc.pages.size > 1 && doc.pages[0].cover) 1 else 0
 
-    /**
-     * Insert a blank page at [index] (clamped into range), at the note's new page size or else the
-     * size of the page at [refIndex]. Undoable; relayouts and refreshes. Returns the new page's
-     * final index.
-     */
     private fun insertBlankPageAt(index: Int, refIndex: Int): Int {
         val pages = state.document.pages
         val ref = pages.getOrNull(refIndex) ?: pages.getOrNull(index) ?: pages.lastOrNull()
@@ -9462,18 +8455,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return at
     }
 
-    // --- the cover: always the first page, marked so, and only ever added, restyled or removed ---
-
-    /** Whether the note starts with a cover. */
     val hasCover: Boolean get() = state.document.pages.firstOrNull()?.cover == true
 
-    /** The cover's style, null without one. */
     val coverStyle: PageStyle? get() = state.document.pages.firstOrNull()?.takeIf { it.cover }?.style
 
-    /** Whether the page in view is the cover. */
     val currentPageIsCover: Boolean get() = state.document.pages.getOrNull(state.currentPageIndex())?.cover == true
 
-    /** The first page's size in mm, which a cover takes. */
     val firstPageMm: Pair<Double, Double>
         get() {
             val p = state.document.pages.firstOrNull() ?: return 210.0 to 297.0
@@ -9481,7 +8468,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             return p.width * k to p.height * k
         }
 
-    /** Give the note a cover of [style], or restyle the one it has. Adding one is undoable like adding a page. */
     fun setCover(style: PageStyle) {
         val pages = state.document.pages
         TemplateLibrary.embed(state.document, style.template, imageDir)
@@ -9503,12 +8489,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         goToPage(0)
     }
 
-    /** Take the cover away, as deleting its page would. */
     fun removeCover() {
         if (hasCover) deletePages(listOf(0))
     }
 
-    /** Common tail for a side-panel page edit: re-layout, refresh the chrome, repaint. */
     private fun afterPageEdit() {
         controller.clearSelection()
         bookmarkVersion++
@@ -9519,17 +8503,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         view.requestRender()
     }
 
-    /** Toolbar "Add page": insert a blank page right after the current one (sized from it) and go to it. */
     fun addPage() {
         val current = state.currentPageIndex()
         val at = insertBlankPageAt(current + 1, current)
         goToPage(at)
     }
 
-    /**
-     * Append a blank page at the very end — used by the pull-past-the-end gesture. Stays at the
-     * current scroll position so the user is not yanked to the new page; they can scroll to it.
-     */
     fun addPageAtEnd() {
         insertBlankPageAt(state.document.pages.size, state.document.pages.lastIndex)
     }
@@ -9550,20 +8529,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         view.requestRender()
     }
 
-    // --- side-panel page operations (operate on explicit page indices) ---
-
-    /** Insert a blank page right after [index] (sized from it) and reveal it. */
     fun insertPageAfter(index: Int) {
         goToPage(insertBlankPageAt(index + 1, index))
     }
 
-    /** A PDF joined onto the note's source: the source to keep, where its pages start in it, and their sizes. */
     private class JoinedPdf(val file: java.io.File, val first: Int, val sizes: FloatArray)
 
-    /**
-     * Insert the pages of the PDF at [uri] right after page [index], as one undoable step, behind
-     * the import dialog. They join the note's source PDF, so the note still embeds a single PDF.
-     */
     suspend fun insertPdfAfter(index: Int, uri: String) {
         val doc = state.document
         val base = doc.pdfFile
@@ -9594,7 +8565,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         goToPage(at)
     }
 
-    /** Stage the PDF at [uri] and join it onto [base], the note's source, read by [baseSource]. IO. */
     private fun joinPdf(uri: String, base: java.io.File?, baseSource: com.xnotes.platform.PdfSource?): JoinedPdf? {
         lastImportError = null
         val staged = runCatching {
@@ -9616,11 +8586,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /**
-     * Join [extra], whose pages measure [sizes], onto [base] as [baseSource] reads it, into a new
-     * source file; with no [base], [extra] is copied to be the source. [extra] is left as it was.
-     * Null when it failed or was cancelled. IO.
-     */
     private fun joinFile(extra: java.io.File, sizes: FloatArray, base: java.io.File?, baseSource: com.xnotes.platform.PdfSource?): JoinedPdf? {
         val out = runCatching { java.io.File.createTempFile("source", ".pdf", pdfDir) }.getOrNull() ?: return null
         if (base == null) {
@@ -9636,10 +8601,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return null
     }
 
-    /**
-     * [cargo]'s own PDF of the PDF pages it shows, made from [source], its note's PDF, the first
-     * time it is asked for. Null when it shows none or it could not be made. IO.
-     */
     private fun cargoPdf(cargo: com.xnotes.core.model.PageCargo, source: java.io.File?): java.io.File? = synchronized(cargo) {
         cargo.pdf?.takeIf { it.exists() }?.let { return it }
         if (cargo.pdfIndices.isEmpty() || source == null) return null
@@ -9652,7 +8613,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         out
     }
 
-    /** Clear every item off the pages at [indices] but keep the pages and their backgrounds, as one undo step. */
     fun erasePages(indices: List<Int>) {
         val pages = indices.distinct().sorted().mapNotNull { pageAt(it) }
         val removals = pages.flatMap { page -> page.items.map { page to it } }
@@ -9668,10 +8628,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         afterPageEdit()
     }
 
-    /** Put copies of the pages at [indices] (note order) on the page clipboard, for a paste in any note. */
     fun copyPages(indices: List<Int>) = putPagesBy(indices, cut = false)
 
-    /** Copy [indices] to the clipboard then delete them (kept ≥ 1 page). */
     fun cutPages(indices: List<Int>) {
         if (indices.isEmpty()) return
         if (indices.distinct().size >= state.document.pages.size) {
@@ -9690,19 +8648,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         PageClipboard.put(PageClipboard.Clip(cargo, java.lang.ref.WeakReference(doc), pdf, cut))
     }
 
-    /** [file] under a second name in the PDF temp dir, else a copy, so it outlives its note; null when neither worked. */
     private fun keepPdf(file: java.io.File): java.io.File? {
         val to = runCatching { java.io.File.createTempFile("clip", ".pdf", pdfDir).also { it.delete() } }.getOrNull() ?: return null
         if (runCatching { android.system.Os.link(file.path, to.path) }.isSuccess) return to
         return runCatching { file.copyTo(to, overwrite = true) }.getOrNull() ?: run { to.delete(); null }
     }
 
-    /**
-     * Put fresh copies of the clipboard's pages right after [index], as one undo step, and reveal
-     * the first. Back in their own note they paste as they were. In another note they keep their
-     * look and bring their bookmarks, and PDF pages first join their PDF onto this note's, behind
-     * the progress dialog.
-     */
     fun pastePagesAfter(index: Int) {
         val clip = PageClipboard.clip ?: return
         val doc = state.document
@@ -9745,7 +8696,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         landPages(clip.cargo.unpack(doc, joined.first, textMeasurer), index, clip.cargo.bookmarks)
     }
 
-    /** Put [pages] in after page [index] as one undo step, [marks] (bookmarks by place in [pages]) on them, and reveal the first. */
     private fun landPages(pages: List<Page>, index: Int, marks: List<Bookmark>) {
         if (pages.isEmpty()) return
         val doc = state.document
@@ -9762,21 +8712,13 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         goToPage(firstAt)
     }
 
-    /** What the progress dialog says while [importing] is not an import: a paste of pages, a note being made. */
     var busyWith by mutableStateOf<Int?>(null)
         private set
 
-    /** Opens a stored note in this pane, guarded like a tap in the explorer; the screen around it installs it. */
     var openInPane: ((String) -> Unit)? = null
 
-    /** A file this editor made: its uri and the name it got. */
     class MadeFile(val uri: String, val name: String)
 
-    /**
-     * Copy the pages at [indices] into a new note named [name], next to this one, or in the top
-     * folder when this note lies outside it; with [move] they then leave this note, as one undo
-     * step. This note stays open, and a message names the new one with a button to open it.
-     */
     fun extractPages(indices: List<Int>, name: String, move: Boolean) {
         val root=browseRoot ?: run {message=appContext.getString(R.string.err_extract_pages);return}
         val doc=state.document
@@ -9827,10 +8769,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /**
-     * Write [cargo], pages from [from], as a new note named [rawName] under [parentId]: their pages,
-     * PDF pages and bookmarks, no typed text, and [from]'s note-wide look for pages added later. IO.
-     */
     private fun writeCargoNote(
         root: String, parentId: String, rawName: String, from: Document,
         cargo: com.xnotes.core.model.PageCargo, sourcePdf: java.io.File?,
@@ -9857,12 +8795,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return MadeFile(uri, name)
     }
 
-    /**
-     * Merge the notes at [uris], in that order, into a new note named [rawName] beside the first:
-     * the first note as it is, then each other's pages in their own look, its typed text starting on
-     * its own first page. The notes picked stay as they were. Runs behind the progress dialog, which
-     * can cancel it; [onDone] gets the new note, or null.
-     */
     fun mergeNotes(uris: List<String>, rawName: String, onDone: (MadeFile?) -> Unit) {
         val root = browseRoot ?: return onDone(null)
         val parentId = parentDocIdOf(uris.first()) ?: browseRootDocId(root)
@@ -9885,7 +8817,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** [writeMergedNote]'s work, reading each note afresh and dropping its temp files after. IO. */
     private fun writeMergedNote(root: String, parentId: String, rawName: String, uris: List<String>): MadeFile? {
         val docs = ArrayList<Document>()
         val temps = ArrayList<java.io.File>()
@@ -9955,13 +8886,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Every page's size in points of the PDF at [file], or null when it does not read. IO. */
     private fun pdfSizesOf(file: java.io.File): FloatArray? {
         val read = com.xnotes.platform.PdfSource.open(file)
         return try { read.allPageSizePoints() } finally { read.close() }
     }
 
-    /** The name Extract suggests for the pages at [indices]: the note's, then which pages or how many. */
     fun extractName(indices: List<Int>): String {
         val picked = indices.distinct().sorted()
         val title = state.document.title
@@ -9973,10 +8902,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /**
-     * Put copies of the pages at [indices] as one block, in order, right after the last of them,
-     * as one undo step, and reveal the first copy. A copied cover becomes an ordinary page.
-     */
     fun duplicatePages(indices: List<Int>) {
         val pages = state.document.pages
         val picked = indices.filter { it in pages.indices }.distinct().sorted()
@@ -9997,7 +8922,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         goToPage(firstAt)
     }
 
-    /** Turn the pages at [indices] [turns] quarter turns clockwise, content and all, as one undo step. */
     fun rotatePages(indices: List<Int>, turns: Int) {
         val pages = indices.distinct().sorted().mapNotNull { pageAt(it) }
         if (pages.isEmpty()) return
@@ -10008,17 +8932,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         afterReshape(pages)
     }
 
-    /** Where [page] stands in the note, or -1. */
     fun pageIndexOf(page: Page): Int = state.document.pages.indexOfFirst { it === page }
 
-    /** The size the page at [index] is, as Page size… offers it. */
     fun pageSizeChoice(index: Int): PageSizeChoice? = pageAt(index)?.let { PageSizeChoice.of(it.width, it.height, state.document.dpi) }
 
-    /**
-     * Give the plain pages at [indices] the size [choice] makes, as one undo step. Nothing on them is
-     * scaled or moved: what a smaller page leaves off stays there out of sight, and comes back if the
-     * page grows again. The room inserted into them becomes plain page. PDF pages keep theirs.
-     */
     fun resizePages(indices: List<Int>, choice: PageSizeChoice) {
         val all = indices.distinct().sorted().mapNotNull { pageAt(it) }
         val plain = all.filter { it.pdfPage == null }
@@ -10036,7 +8953,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         afterReshape(pages)
     }
 
-    /** Lay the note out again round [pages], whose shape changed, and repaint them whole. */
     private fun afterReshape(pages: List<Page>) {
         controller.clearSelection()
         for (page in pages) {
@@ -10052,7 +8968,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         view.requestRender()
     }
 
-    /** Delete [indices] as one undoable edit, refusing to empty the note. */
     fun deletePages(indices: List<Int>) {
         val pages = state.document.pages
         val targets = indices.filter { it in pages.indices }.distinct().sortedDescending()
@@ -10072,10 +8987,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         afterPageEdit()
     }
 
-    /**
-     * Move [moving] together, in their order, to just before the page at [gap] (an index into the
-     * pages as they stand), as one undoable step. The cover stays first. True when the order changed.
-     */
     fun movePages(moving: List<Page>, gap: Int): Boolean {
         val pages = state.document.pages
         val cover = pages.firstOrNull()?.takeIf { it.cover }
@@ -10094,14 +9005,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    /** The page in view and where it lies, so a reorder can keep it there. */
     private fun viewedPage(): Pair<Page, Rect>? {
         val i = state.currentPageIndex()
         val page = state.document.pages.getOrNull(i) ?: return null
         return state.pageRects.getOrNull(i)?.let { page to it }
     }
-
-    // --- side-panel page selection (multi-select) ---
 
     val canPastePages: Boolean get() = PageClipboard.clip != null
     val pageSelectionCount: Int get() = selectedPages.size
@@ -10114,14 +9022,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     fun isPageSelected(page: Page): Boolean = selectedPages.any { it === page }
 
-    /** Selected page indices in document order. */
     fun selectedPageIndices(): List<Int> =
         state.document.pages.mapIndexedNotNull { i, p -> if (selectedPages.any { it === p }) i else null }
 
-    /** The selected pages in document order. */
     fun selectedPagesInOrder(): List<Page> = state.document.pages.filter { p -> selectedPages.any { it === p } }
 
-    /** Toggle a page's membership in the selection (entering selection mode on the first add). */
     fun togglePageSelection(index: Int) {
         val p = pageAt(index) ?: return
         val at = selectedPages.indexOfFirst { it === p }
@@ -10139,9 +9044,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         selectedPages.addAll(pages)
     }
 
-    // --- export a subset of pages (side-panel Share / Save as) ---
-
-    /** Flatten the pages at [indices] (document order) into a PDF written to [out]. */
     fun exportPagesToPdf(
         indices: List<Int>,
         out: OutputStream,
@@ -10174,7 +9076,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** PNG bytes for page [index], rendered at full page resolution (paper + background + items), or null. */
     fun pageImagePng(index: Int): ByteArray? {
         val page = pageAt(index) ?: return null
         val bmp = renderThumbnail(page, state.outerW(page).toInt().coerceAtLeast(1), forExport = true) ?: return null
@@ -10183,8 +9084,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             out.toByteArray()
         }
     }
-
-    // --- selection edits ---
 
     override fun deleteSelection() = controller.deleteSelection()
     fun selectAll() = controller.selectAll()
@@ -10245,9 +9144,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         sidebarVisible = !sidebarVisible
     }
 
-    // --- keyboard shortcuts (spec 11 §2) ---
-
-    /** File-ish actions that live in the Compose layer (SAF launchers, dialogs). */
     class KeyActions(
         val newNote: () -> Unit = {},
         val open: () -> Unit = {},
@@ -10260,7 +9156,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     var keyActions = KeyActions()
 
-    /** A text field in the side panel has the keyboard: typing and its editing keys are its own. */
     var panelFieldFocused = false
 
     fun handleKeyDown(e: android.view.KeyEvent): Boolean {
@@ -10326,10 +9221,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    /**
-     * The volume keys, when Preferences make them turn pages: up for the previous page, down for
-     * the next, one page a press. They keep the volume while a recording plays or no note is up.
-     */
     fun onVolumeKey(e: android.view.KeyEvent): Boolean {
         val up = e.keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP
         if (!up && e.keyCode != android.view.KeyEvent.KEYCODE_VOLUME_DOWN) return false
@@ -10341,7 +9232,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    /** Keys while the flow caret is live: editing, navigation and formatting shortcuts. */
     private fun handleFlowKey(e: android.view.KeyEvent): Boolean {
         val ctrl = e.isCtrlPressed
         val shift = e.isShiftPressed
@@ -10412,28 +9302,16 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    // --- flow formatting (the bottom format bar + shortcuts) ---
-
-    /**
-     * The text box the format strip styles whole: one selected with the Text box tool while
-     * nothing is being typed. Its every character is then what the strip reads and changes.
-     */
     private fun styledBox(): TextItem? =
         if (flowText.active || tool != Tool.TEXT_BOX) null else controller.activeTextItem()
 
-    /** True while the format strip is a text box's: one is being typed in, or selected with its tool. */
     val boxBar: Boolean get() = tool == Tool.TEXT_BOX && (boxTyping || (hasSelection && controller.activeTextItem() != null))
 
-    /** The text the strip reads and styles, and how much of it. */
     private fun barFlow(): com.xnotes.core.text.TextFlow = styledBox()?.flow ?: liveFlow
 
     private fun barRange(): FlowRange =
         styledBox()?.let { FlowRange(FlowPos.START, it.flow.endPos()) } ?: flowText.selection.normalized()
 
-    /**
-     * Record [cmd], already applied to what the strip styles. In a session it is the session's
-     * edit; on a selected box, which painted over [boxWas] before it, it is one step of the box's.
-     */
     private fun commitBarEdit(cmd: Command?, boxWas: Rect?) {
         val box = styledBox()
         if (box == null) {
@@ -10445,10 +9323,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         controller.recordBoxChange(box, controller.activeTextPage(), boxWas ?: box.paintBounds(), com.xnotes.core.history.BoxEdit(box, cmd))
     }
 
-    /**
-     * Change the selected box's base colour, size or face, taking off every run the override of
-     * its own that would hide the change. One undo step.
-     */
     private fun rebaseBox(box: TextItem, change: (com.xnotes.core.history.BoxBase) -> com.xnotes.core.history.BoxBase) {
         val old = com.xnotes.core.history.BoxBase.of(box)
         val new = change(old)
@@ -10467,7 +9341,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         flowSelTick++
     }
 
-    /** The style the bar reports: pending/typing style at a caret, the first char of a selection. */
     fun flowCaretStyle(): CharStyle {
         val sel = barRange()
         val editor = FlowEditor(barFlow())
@@ -10478,23 +9351,16 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** The paragraph under the caret / selection start, for the bar's paragraph toggles. */
     fun flowCaretParagraph(): Paragraph? =
         barFlow().paragraphs.getOrNull(barRange().start.para)
 
     fun flowDefaultSizePt(): Double = barFlow().defaultSizePt
-    /**
-     * The flow's base text colour for the active paper: the near-white default on
-     * dark/OLED paper, a near-black on light paper (where near-white would vanish).
-     */
     private fun defaultTextColor(): Rgba =
         if (palette.isDark) com.xnotes.core.text.TextFlow.DEFAULT_COLOR else Rgba(28, 28, 28, 255)
 
-    /** The effective base text colour: the flow's explicit default, else the theme auto colour. */
     fun flowDefaultColor(): Rgba = barFlow().defaultColor ?: defaultTextColor()
     fun flowDefaultFace(): FontFace = barFlow().defaultFace
 
-    /** Rewrite character styles over the selection, or arm them for the next typed run. */
     fun flowSetChar(apply: (CharStyle) -> CharStyle) {
         styledBox()?.let { box ->
             val was = box.paintBounds()
@@ -10515,7 +9381,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         flowSelTick++
     }
 
-    /** Toggle a character style on the selection, or arm it for the next typed run. */
     private fun flowToggleStyle(prop: (CharStyle) -> Boolean, apply: (CharStyle, Boolean) -> CharStyle) {
         val target = !prop(flowCaretStyle())
         flowSetChar { apply(it, target) }
@@ -10525,7 +9390,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     fun flowToggleItalic() = flowToggleStyle({ it.italic }) { s, v -> s.copy(italic = v) }
     fun flowToggleUnderline() = flowToggleStyle({ it.underline }) { s, v -> s.copy(underline = v) }
     fun flowToggleStrike() = flowToggleStyle({ it.strike }) { s, v -> s.copy(strike = v) }
-    /** On a selected box these three change its base style, so headings and later typing follow. */
     fun flowSetCharColor(c: Rgba?) {
         styledBox()?.let { box -> return rebaseBox(box) { it.copy(color = c) } }
         flowSetChar { it.copy(color = c) }
@@ -10538,11 +9402,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         flowSetChar { it.copy(face = f) }
     }
 
-    /** The size the bar shows: the caret style's own, else the one its paragraph sets text at. */
     fun flowShownSizePt(): Double =
         flowCaretStyle().sizePt ?: flowCaretParagraph()?.textSizePt(barFlow()) ?: flowDefaultSizePt()
 
-    /** Step the bar's shown size by [delta] and apply that one size across the selection. */
     fun flowAdjustSize(delta: Double) {
         styledBox()?.let { box ->
             val target = (box.pointSize + delta).coerceIn(6.0, 96.0)
@@ -10552,7 +9414,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         flowSetChar { it.copy(sizePt = target) }
     }
 
-    /** Apply a paragraph-property change over the selection as one undo step. */
     private fun flowParaOp(mutate: (Paragraph) -> Unit) {
         val box = styledBox()
         if (!flowText.active && box == null) return
@@ -10562,11 +9423,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         flowSelTick++
     }
 
-    /** Toggle the paragraph(s) into [kind], or back to plain text when already that kind. */
     fun flowToggleList(kind: ListKind) =
         flowSetList(if (flowCaretParagraph()?.list == kind) ListKind.NONE else kind)
 
-    /** Put the paragraph(s) into [target] outright; the slash menu asks, it does not toggle. */
     fun flowSetList(target: ListKind) {
         flowParaOp {
             it.list = target
@@ -10575,12 +9434,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /**
-     * Make the selected paragraph(s) heading [level], or body text at 0. The runs
-     * turn bold alongside the paragraph flag and drop any size of their own, which
-     * the level supplies; this is also the path that keeps headings reachable with
-     * markdown shortcuts off.
-     */
     fun flowSetHeading(level: Int) {
         val box = styledBox()
         if (!flowText.active && box == null) return
@@ -10610,16 +9463,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         flowSelTick++
     }
 
-    // --- the emoji completion ---
-
-    /** The shortcode whose completion the user dismissed, so it stays shut until they move off it. */
     internal var emojiDismissed: FlowPos? = null
 
-    /** Row the arrow keys have picked, or -1 while the top one is implied. */
     var emojiSelected by mutableStateOf(-1)
         private set
 
-    /** The shortcode being completed, or null; read straight off the flow, like [slashQuery]. */
     fun emojiQuery(): com.xnotes.core.text.EmojiShortcodes.Query? {
         if (!markdownInput || !flowText.active) return null
         val sel = flowText.selection
@@ -10630,7 +9478,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return q
     }
 
-    /** Shut the completion for the shortcode it is on, leaving the typed text alone. */
     fun dismissEmojiMenu() {
         val q = emojiQuery() ?: return
         emojiDismissed = FlowPos(q.para, q.colon)
@@ -10638,7 +9485,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         flowSelTick++
     }
 
-    /** Arrow the completion's highlight by [delta], wrapping; false when none is open. */
     private fun moveEmojiSelection(delta: Int): Boolean {
         val q = emojiQuery() ?: return false
         val count = com.xnotes.core.text.EmojiShortcodes.complete(q.text).size
@@ -10649,7 +9495,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    /** Enter while the completion is open puts in its highlighted emoji, the top one until arrowed. */
     private fun commitEmojiMenu(): Boolean {
         val q = emojiQuery() ?: return false
         val list = com.xnotes.core.text.EmojiShortcodes.complete(q.text)
@@ -10658,7 +9503,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    /** Put [emoji] in place of the shortcode [q] is typing, as its own undo step. */
     fun pickEmoji(q: com.xnotes.core.text.EmojiShortcodes.Query, emoji: String) {
         if (!flowText.active) return
         flowText.flushBurst()
@@ -10670,20 +9514,11 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         flowSelTick++
     }
 
-    // --- the slash command menu ---
-
-    /** The slash whose menu the user dismissed, so it stays shut until they move off it. */
     internal var slashDismissed: FlowPos? = null
 
-    /** Row the arrow keys have picked, or -1 while the highlight is still implicit. */
     var slashSelected by mutableStateOf(-1)
         private set
 
-    /**
-     * The open slash query, or null. Read straight off the flow during composition,
-     * so the menu tracks the caret with no state to keep in step; [flowSelTick] and
-     * [contentVersion] are what make the read happen again.
-     */
     fun slashQuery(): SlashCommands.Query? {
         if (!slashCommands || !flowText.active) return null
         val sel = flowText.selection
@@ -10694,25 +9529,16 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return q
     }
 
-    /** The caret's viewport rect, which the menu hangs under. */
     fun slashAnchor(): Rect? = flowText.caretViewportRect()
 
-    /** The canvas viewport in px, so chrome anchored to a point can keep itself on screen. */
     fun viewportSize(): Pt = Pt(state.viewportW.toDouble(), state.viewportH.toDouble())
 
-    /** The read-only state the last toolbar cover was reported in. */
     private var coverReadOnly = false
 
-    /** What the toolbar covers of the canvas, left, top, right and bottom, in px. */
     private val barCover = DoubleArray(4)
 
-    /** What a docked side panel covers along the canvas's left edge, in px. */
     private var panelCover = 0.0
 
-    /**
-     * What the toolbar covers of this pane's pages, in px per edge. The fits, page jumps and
-     * scroll range keep clear of it, and whatever sat at the clear area's corner stays there.
-     */
     fun setToolbarCover(left: Double, top: Double, right: Double, bottom: Double) {
         barCover[0] = left
         barCover[1] = top
@@ -10721,7 +9547,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         applyCover()
     }
 
-    /** A docked side panel lies over the canvas's left edge, and the pages keep clear of it as they do of the bar. */
     fun setPanelCover(left: Double) {
         panelCover = left
         applyCover()
@@ -10752,7 +9577,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         view.requestRender()
     }
 
-    /** Shut the menu for the slash it is on, leaving the typed text alone. */
     fun dismissSlashMenu() {
         val q = slashQuery() ?: return
         slashDismissed = FlowPos(q.para, q.slash)
@@ -10760,18 +9584,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         flowSelTick++
     }
 
-    /**
-     * The entry Enter would commit. Arrowing to a row arms it outright; until then
-     * the top ready row is armed, but only once a keyword is under way, so a bare
-     * "/" still breaks the line rather than running whatever happens to be first.
-     */
     fun slashArmed(query: SlashCommands.Query, entries: List<SlashCommands.Entry>): SlashCommands.Entry? {
         entries.getOrNull(slashSelected)?.let { return it }
         if (query.text.isEmpty()) return null
         return entries.firstOrNull { SlashCommands.ready(query, it) }
     }
 
-    /** Arrow the menu's highlight by [delta], wrapping; false when no menu is open. */
     private fun moveSlashSelection(delta: Int): Boolean {
         val query = slashQuery() ?: return false
         val count = SlashCommands.candidates(query).size
@@ -10782,21 +9600,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    /**
-     * Enter while the menu is open commits its first ready entry; true when it did.
-     * A bare "/" commits nothing, so ending a line on a slash still just breaks it.
-     */
     private fun commitSlashMenu(): Boolean {
         val q = slashQuery() ?: return false
         val entry = slashArmed(q, SlashCommands.candidates(q)) ?: return false
         return runSlash(q, entry)
     }
 
-    /**
-     * Run [entry] against [q]: the query text is deleted first, as its own undo step,
-     * then the command applies to the clean paragraph. Arguments are validated before
-     * anything is deleted, so a bad one leaves the typed text where the user can fix it.
-     */
     fun runSlash(q: SlashCommands.Query, entry: SlashCommands.Entry): Boolean {
         if (!flowText.active || !SlashCommands.ready(q, entry)) return false
         val arg = q.arg
@@ -10847,7 +9656,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    /** Today's date or the time, in the reader's locale. */
     private fun dateStamp(style: java.time.format.FormatStyle, time: Boolean): String {
         val fmt = if (time) {
             java.time.format.DateTimeFormatter.ofLocalizedTime(style)
@@ -10857,14 +9665,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return java.time.LocalDateTime.now().format(fmt)
     }
 
-    /** The language "/code xyz" means: a known token, else whatever the bar last used. */
     private fun slashCodeLanguage(arg: String): String =
         codeLanguageChoices().firstOrNull { it.equals(arg, ignoreCase = true) } ?: lastCodeLanguage()
 
-    /**
-     * Put the selected paragraph(s) in one new quote, or callout of [kind]. A paragraph already
-     * in one is left as it is: a callout's kind is set when it is made and never changed.
-     */
     fun flowStartQuote(kind: com.xnotes.core.text.CalloutKind?) {
         if (flowText.box != null) return // a text box holds none of these
         val flow = liveFlow
@@ -10875,7 +9678,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         flowParaOp { if (it.table == null && it.codeLang == null && !it.rule) it.quote = quote }
     }
 
-    /** Break the page at the caret: what follows it starts the next page. Tables cannot hold one. */
     fun flowInsertPageBreak() {
         if (flowText.box != null) return // a text box holds none of these
         if (!flowText.active) return
@@ -10890,7 +9692,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         flowText.commitEdit(ed.combined(listOfNotNull(split, mark)), caret)
     }
 
-    /** "/table 3x4" sizes the grid; anything unparsed falls back to the saved default. */
     private fun slashInsertTable(arg: String) {
         val m = Regex("^(\\d{1,2})\\s*[x×*]\\s*(\\d{1,2})$").find(arg.trim())
         val rows = m?.groupValues?.get(1)?.toIntOrNull() ?: newTableDefaults.rows
@@ -10898,7 +9699,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         flowInsertTable(rows, cols, newTableDefaults.style)
     }
 
-    /** Toggle the paragraph(s) into code lines in the last-used language, or back to plain. */
     fun flowToggleCode() {
         if (flowText.box != null) return // a text box holds none of these
         if (flowCaretParagraph()?.codeLang != null) {
@@ -10908,15 +9708,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Language token ("plain" or a tree-sitter id) the code toggle arms next. */
     fun lastCodeLanguage(): String =
         settings.prefs.lastCodeLanguage.ifEmpty { settings.prefs.defaultCodeLanguage }
 
-    /** Tokens the language menu offers: plain plus every highlightable language. */
     fun codeLanguageChoices(): List<String> =
         listOf("plain") + (if (treeSitterAvailable) scmLanguages() else emptyList())
 
-    /** Pick a code language: retarget the caret's whole code block, or start one. */
     fun flowSetCodeLanguage(token: String) {
         if (flowText.box != null) return // a text box holds none of these
         if (!flowText.active) return
@@ -10943,7 +9740,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         settingsRepo.save(settings)
     }
 
-    /** Make the selected paragraph(s) code lines in [token]'s language. */
     private fun flowStartCode(token: String) {
         val lang = if (token == "plain") "" else token
         flowParaOp {
@@ -10965,7 +9761,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     fun flowIndent(delta: Int) = flowParaOp { it.indent += delta }
 
-    /** Tab inside a list item nests it (Shift un-nests) rather than typing a tab. */
     private fun flowTabIndent(back: Boolean): Boolean {
         val para = flowCaretParagraph() ?: return false
         if (para.list == ListKind.NONE) return false
@@ -10974,13 +9769,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    // --- flow tables ---
-
-    /** The size and look new tables start from (factory values = nothing saved). */
     var newTableDefaults by mutableStateOf(settings.newTable)
         private set
 
-    /** Save (or, passing factory values, forget) what the insert dialog starts from. */
     fun saveNewTableDefaults(d: TableDefaults) {
         if (newTableDefaults == d) return
         newTableDefaults = d
@@ -10988,13 +9779,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         settingsRepo.save(settings)
     }
 
-    /** A table's Auto rule colour: a grey, lighter on dark paper and darker on light paper. */
     fun tableRuleColor(): Rgba = if (palette.isDark) Rgba(140, 140, 140) else Rgba(100, 100, 100)
 
-    /** The table the caret or selection start sits in, or null. */
     fun flowCaretTable(): FlowTable? = flowCaretParagraph()?.table
 
-    /** Insert an empty table at the caret (never inside another table) as one undo step. */
     fun flowInsertTable(rows: Int, cols: Int, style: TableStyle) {
         if (flowText.box != null) return // a text box holds none of these
         if (!flowText.active) return
@@ -11010,7 +9798,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         flowSelTick++
     }
 
-    /** The table whose style dialog is open (from its long-press menu), or null. */
     var tableStyling by mutableStateOf<FlowTable?>(null)
         private set
 
@@ -11023,7 +9810,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         tableMenu = null
     }
 
-    /** Both action bars go when a table action runs. */
     private fun dismissTableMenus() {
         flowContextMenu = null
         tableMenu = null
@@ -11034,16 +9820,10 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         flowReshowIme()
     }
 
-    /** A dialog took the keyboard from a live caret: give it back. */
     fun flowReshowIme() {
         if (flowText.active) flowText.requestIme()
     }
 
-    /**
-     * Enter structure-edit mode on [table]. The caret session ends (keyboard away,
-     * cells not writable) but the flow stays lifted out of the page caches, so the
-     * live previews of width and height drags repaint without re-baking a page.
-     */
     fun startTableEdit(table: FlowTable) {
         dismissTableMenus()
         flowText.endSession()
@@ -11068,7 +9848,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         onRender()
     }
 
-    /** True while [editingTable] is still in the document (undo can take it away). */
     private fun tableEditLive(): Boolean {
         val t = editingTable ?: return false
         if (CellIndex(state.document.flow.paragraphs).blockOf(t) != null) return true
@@ -11076,11 +9855,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return false
     }
 
-    /** [table]'s page slices in the published layout (page index attached). */
     fun tableFrags(table: FlowTable): List<Pair<Int, com.xnotes.core.text.TableFrag>> =
         publishedFlow?.frame?.fragsOf(table).orEmpty()
 
-    /** A page-local rect on page [pageIndex] in viewport px, or null when that page is not laid out. */
     fun pageRectToViewport(pageIndex: Int, r: Rect): Rect? {
         if (state.pageRects.getOrNull(pageIndex) == null) return null
         val c = state.fromPageSpaceRect(pageIndex, r)
@@ -11089,10 +9866,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return Rect(tl.x, tl.y, br.x - tl.x, br.y - tl.y)
     }
 
-    /** Viewport px per content px. */
     val viewZoom: Double get() = state.zoom
 
-    /** Apply one table edit as its own undo step; edit mode ends if the table went away. */
     private fun tableEdit(build: (TableEditor) -> Pair<Command, FlowPos?>?) {
         flowText.flushBurst()
         val (cmd, caret) = build(TableEditor(state.document.flow)) ?: return
@@ -11134,7 +9909,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         noteOpen && !canvasOpen && preview.document === state.document && tablePreviews[preview.table] === preview &&
             state.document.flow.paragraphs.any { it.table === preview.table }
 
-    /** Only a token issued for this actual document can mutate its preview. */
     fun tablePreview(preview: TablePreview, snapshot: TableSnapshot) {
         if (!currentTablePreview(preview) || preview.table.snapshot() == snapshot) return
         snapshot.applyTo(preview.table)
@@ -11144,7 +9918,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         contentTransactionChanged()
     }
 
-    /** A no-op and a cancellation are real endings too: both release a waiting save. */
     fun finishTablePreview(preview: TablePreview, commit: Boolean) {
         val current = currentTablePreview(preview)
         if (tablePreviews[preview.table] === preview) tablePreviews.remove(preview.table)
@@ -11163,7 +9936,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         contentTransactionChanged()
     }
 
-    /** The magic wand: column widths that even out the cell heights across each row. */
     fun tableAutoFit(table: FlowTable) {
         dismissTableMenus()
         val frag = tableFrags(table).firstOrNull()?.second ?: return
@@ -11171,12 +9943,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         tableEdit { ed -> ed.setSnapshot(table, table.snapshot().copy(widths = widths))?.let { it to null } }
     }
 
-    // --- flow document config (the text tool's popup: margins + defaults; not undoable) ---
-
-    /** The document's flow defaults as one value, for the text tool's config popup. */
     fun flowConfigValue(): FlowDefaults = FlowDefaults.of(state.document.flow)
 
-    /** Replace the document's flow defaults (clamped), relayout, and mark it dirty. */
     fun setFlowConfig(config: FlowDefaults) {
         val next = config.copy(
             sizePt = config.sizePt.coerceIn(6.0, 96.0),
@@ -11200,15 +9968,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         onRender()
     }
 
-    // --- user code themes (Helix .toml) ---
-
     val treeSitterAvailable: Boolean get() = highlighter != null
 
     fun scmLanguages(): List<String> = com.xnotes.platform.TreeSitterHighlighter.SUPPORTED.sorted()
 
     val hasCustomCodeTheme: Boolean get() = customCodeTheme != null
 
-    /** Adopt a Helix theme file for code colours; reports via [message]. */
     fun importCodeTheme(bytes: ByteArray, sourceName: String? = null) {
         val parsed = com.xnotes.format.HelixTheme.parse(String(bytes, Charsets.UTF_8))
         if (parsed == null) {
@@ -11226,9 +9991,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         message = appContext.getString(R.string.code_theme_imported)
     }
 
-    // --- settings backup: how the app is set up, as one zip to carry to another device ---
-
-    /** A settings backup as read, waiting for the go-ahead to replace the settings with it. */
     class SettingsBackup internal constructor(
         internal val settings: org.json.JSONObject,
         internal val fonts: List<Pair<String, ByteArray>>,
@@ -11236,11 +9998,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         internal val keepsBuiltInCodeTheme: Boolean,
     )
 
-    /**
-     * Write how the app is set up to [out] as a zip: settings.json, without the notes folder, pins,
-     * recents, per-folder views or this device's performance switches, then the imported fonts and
-     * the code theme as files. IO.
-     */
     fun exportSettings(out: OutputStream) {
         val json = com.xnotes.settings.SettingsBackup.portable(settings.toJson())
         val theme = settings.prefs.codeThemePath?.let { java.io.File(it) }?.takeIf { it.isFile }
@@ -11267,7 +10024,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** The settings backup in [input], or null when it is not one. IO. */
     fun readSettingsBackup(input: InputStream): SettingsBackup? = runCatching {
         var root: org.json.JSONObject? = null
         val fonts = ArrayList<Pair<String, ByteArray>>()
@@ -11292,7 +10048,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         SettingsBackup(json, fonts, theme?.let { r.optString("code_theme_name").ifEmpty { null } to it }, !r.optBoolean("code_theme", true))
     }.getOrNull()
 
-    /** Up to [max] bytes of the zip entry [zis] stands at, or null when it holds more. */
     private fun readAtMost(zis: java.util.zip.ZipInputStream, max: Long): ByteArray? {
         val out = java.io.ByteArrayOutputStream()
         val buf = ByteArray(64 * 1024)
@@ -11307,10 +10062,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return out.toByteArray()
     }
 
-    /**
-     * Take on [backup]: everything it carries replaces what is set here, and what it leaves out
-     * stays. Its fonts join the font list, and its code theme replaces the one in use.
-     */
     fun applySettingsBackup(backup: SettingsBackup) {
         val merged = com.xnotes.settings.SettingsBackup.merged(settings.toJson(), backup.settings)
         val next = runCatching { Settings.fromJson(merged) }.getOrNull() ?: run {
@@ -11341,7 +10092,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         message = appContext.getString(R.string.settings_imported)
     }
 
-    /** Back to the built-in dark/light code colours. */
     fun resetCodeTheme() {
         settings.prefs.codeThemePath?.let { runCatching { java.io.File(it).delete() } }
         customCodeTheme = null
@@ -11349,19 +10099,15 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         retheme()
     }
 
-    /** Colours changed, classification didn't: republish so frames rebuild with the new theme. */
     private fun retheme() {
         republishFlow(invalidate = true)
         onRender()
     }
 
-    // --- user fonts (Preferences imports .ttf/.otf; notes reference them by name) ---
-
     val customFonts = mutableStateListOf<com.xnotes.platform.FontCatalog.Choice>().apply {
         addAll(com.xnotes.platform.FontCatalog.customFonts())
     }
 
-    /** Adopt a font file for the pickers; reports via [message]. */
     fun importFont(bytes: ByteArray, sourceName: String?) {
         com.xnotes.platform.FontCatalog.importFont(appContext, bytes, sourceName)
             .onSuccess { message = appContext.getString(R.string.font_imported, it.id) }
@@ -11369,7 +10115,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         fontsChanged()
     }
 
-    /** Adopt the template file at [uri], plain or packaged, reporting the outcome as a message. */
     fun importTemplate(uri: android.net.Uri) {
         val name = runCatching {
             appContext.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
@@ -11402,7 +10147,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Make a cover or page template from the picture at [uri] and add it to the library. */
     fun templateFromImage(uri: android.net.Uri, kind: com.xnotes.core.template.TemplateKind) {
         val name = runCatching {
             appContext.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
@@ -11425,11 +10169,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** The key of the template last added to the library, so a picker that asked for it can select it. */
     var adoptedTemplate by mutableStateOf<String?>(null)
         private set
 
-    /** Run [work] off the main thread, then report it and refresh the pickers. */
     private fun adoptTemplate(work: () -> TemplateCatalog.Entry) {
         autosaveScope.launch {
             val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching(work) }
@@ -11443,7 +10185,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Forget an imported template. Notes that use it keep drawing it from their own copy. */
     fun removeTemplate(key: String) {
         autosaveScope.launch {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { TemplateLibrary.remove(key) }
@@ -11451,10 +10192,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /**
-     * Add a template the AI made in the new-note screen to the library, and select it as an imported
-     * one is: plain text as it is, a cover with a painted picture packaged with it first.
-     */
     fun importGeneratedTemplate(made: com.xnotes.ai.AiTemplateGen.Generated) {
         val picture = made.picture ?: return adoptTemplate { TemplateLibrary.importText(made.json) }
         adoptTemplate {
@@ -11471,7 +10208,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Add a template this note carries, but the library lacks, to the library. */
     fun keepNoteTemplate(key: String) {
         val pkg = state.document.templatePackages[key]
         val text = state.document.templates[key]
@@ -11481,7 +10217,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** The templates of [kind] to offer: the library's, then any this note carries that the library lacks. */
     fun templateChoices(kind: com.xnotes.core.template.TemplateKind = com.xnotes.core.template.TemplateKind.PAGE): List<TemplateCatalog.Entry> {
         val lib = TemplateLibrary.all().filter { it.template.kind == kind }
         val known = TemplateLibrary.all().mapTo(HashSet()) { it.key }
@@ -11494,7 +10229,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return lib + carried.sortedBy { it.template.name.lowercase() }
     }
 
-    /** Re-read the template library from the notes folder off the main thread, then refresh the pickers. */
     private fun reloadTemplateLibrary() {
         val root = browseRoot
         autosaveScope.launch {
@@ -11505,7 +10239,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** The notes folder's `.xnote/templates/`, through the same SAF calls as the other sidecar files. */
     private inner class TemplateStore(private val root: String) : TemplateLibrary.Store {
         private val tree = android.net.Uri.parse(root)
         private val resolver get() = appContext.contentResolver
@@ -11559,10 +10292,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     fun templateFor(key: String): com.xnotes.core.template.Template? = TemplateLibrary.template(state.document, key)
 
-    /** The note's resolution: content px per inch, for turning template mm into the style's px. */
     val documentDpi: Int get() = state.document.dpi
 
-    /** The current page's size in mm, for template previews. */
     val currentPageMm: Pair<Double, Double>
         get() {
             val p = state.document.pages.getOrNull(state.currentPageIndex()) ?: return 210.0 to 297.0
@@ -11575,12 +10306,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         fontsChanged()
     }
 
-    /**
-     * The bar's equation control: selected text becomes the formula it spells,
-     * since that is the LaTeX the user already wrote. With nothing selected
-     * there is nothing to set, so it says so rather than leaving a placeholder
-     * the caret has already stepped out of.
-     */
     fun flowToggleMath() {
         if (!flowText.active) return
         val sel = flowText.selection.normalized()
@@ -11597,13 +10322,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         flowSelTick++
     }
 
-    /**
-     * Put [latex] in at the caret as a formula, drawn as one straight away. The
-     * caret lands against its closing edge, which is outside it, so the next key
-     * types beside the equation rather than into its LaTeX. the caret
-     * lands against its closing edge, which is where the source would otherwise
-     * open, and the next key types beside it rather than into it.
-     */
     fun flowInsertMath(latex: String) {
         if (!flowText.active) return
         val text = latex.trim()
@@ -11617,32 +10335,14 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         flowSelTick++
     }
 
-    /**
-     * The formula open in the frame that is currently published, packed as
-     * paragraph and offset, or -1. Set by [republishFlow] from the state it
-     * actually laid out, so a caret move can tell whether what is on screen still
-     * matches where the caret is.
-     */
     private var revealedMath = -1L
 
-    /** The same for the text box being typed in, which lays its own text out. */
     private var boxRevealedMath = -1L
 
-    /**
-     * The formula an arrow key stepped into at one of its edges, or -1. A formula's
-     * edge offset is two places at once: beside the equation, and at the very end
-     * (or start) of its LaTeX. Nothing in the position tells them apart, so which
-     * one the caret is at is where it came from, and this is that memory.
-     */
     private var mathHeld = -1L
 
     private fun packMath(para: Int, start: Int): Long = (para.toLong() shl 32) or start.toLong()
 
-    /**
-     * Which formula the caret is inside right now, as a single comparable value,
-     * so a caret move can tell whether the paragraph needs shaping again. Inside
-     * means strictly within it, or at an edge the caret was stepped onto.
-     */
     private fun revealedMathKey(): Long {
         if (!flowText.active) return -1L
         val sel = flowText.selection.normalized()
@@ -11655,7 +10355,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return if (start < 0) -1L else packMath(sel.start.para, start)
     }
 
-    /** The math run the caret is inside, as its char offset into [para], or -1. */
     private fun revealedMathIn(para: Paragraph): Int {
         val key = revealedMathKey()
         if (key < 0L) return -1
@@ -11663,7 +10362,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return (key and 0xFFFFFFFFL).toInt()
     }
 
-    /** True while the caret still lies within the formula [mathHeld] names. */
     private fun heldMathHoldsCaret(): Boolean {
         if (mathHeld < 0L) return false
         val sel = flowText.selection
@@ -11672,12 +10370,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return MathCaret.holds(para, sel.start.offset, (mathHeld and 0xFFFFFFFFL).toInt())
     }
 
-    /**
-     * Spend an arrow press stepping into the formula the caret is standing at the
-     * edge of, instead of moving past it. Going left that edge is its end, going
-     * right its start, so either way the press lands the caret at the near end of
-     * the LaTeX with the source open. True when the press was spent doing it.
-     */
     private fun stepIntoMath(delta: Int): Boolean {
         if (!flowText.active) return false
         val sel = flowText.selection
@@ -11692,12 +10384,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    /**
-     * Spend an arrow press stepping back out of the formula the caret is held in,
-     * when the press would otherwise carry it past the far edge. The caret stays
-     * where it is and the formula is drawn again, so leaving reads the same way
-     * round as arriving did. True when the press was spent doing it.
-     */
     private fun stepOutOfMath(delta: Int): Boolean {
         if (mathHeld < 0L || !flowText.active) return false
         val sel = flowText.selection
@@ -11709,13 +10395,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    /**
-     * Take up [held] and lay the paragraph out for it. Crossing a formula's edge
-     * changes what the caret means as surely as moving it does, so the armed
-     * style goes the way [FlowTextController.placeCaret] sends it: a caret that
-     * has just stepped into a formula must type into the formula, not carry in
-     * the style that was waiting for it to type beside one.
-     */
     private fun settleMathEdge(held: Long) {
         mathHeld = held
         flowText.pendingStyle = null
@@ -11724,21 +10403,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         onRender()
     }
 
-    /**
-     * The style typing at [pos] must take, or null to let the flow decide. Only
-     * the held edge needs saying: everywhere else the run under the caret already
-     * answers it, and this is the one place position alone cannot.
-     */
     private fun mathStyleAt(pos: FlowPos): CharStyle? {
         if (mathHeld < 0L || (mathHeld ushr 32).toInt() != pos.para) return null
         val para = liveFlow.paragraphs.getOrNull(pos.para) ?: return null
         return MathCaret.heldStyle(para, pos.offset, (mathHeld and 0xFFFFFFFFL).toInt())
     }
 
-    /**
-     * The maths renderer arrived. Until it does every formula measures as its own
-     * source, so anything already on screen has to re-shape now that it will set.
-     */
     fun refreshFlowMath() {
         if (state.document.flow.paragraphs.none { p -> p.runs.any { it.style.math } }) return
         state.document.flow.reshapeAll()
@@ -11747,7 +10417,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         onRender()
     }
 
-    /** Font resolution moved under open content: re-shape, re-bake, re-list. */
     private fun fontsChanged() {
         customFonts.clear()
         customFonts.addAll(com.xnotes.platform.FontCatalog.customFonts())
@@ -11781,15 +10450,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         if (cut) flowText.replaceExternal(sel, "")
     }
 
-    /**
-     * Backspace at the start of a paragraph strips one block property (an empty
-     * code line, a list marker, a heading, then an indent) instead of deleting
-     * anything: see [InputRules.forBackspace]. Also the only way out for an empty
-     * code line at the very start of the document, where there is no preceding
-     * character to merge into. At a table edge it never merges across: a cell's
-     * first line stays put, and the line after a table steps into its last cell.
-     * Returns true when it applied.
-     */
     fun flowBackspaceSpecial(): Boolean {
         if (!flowText.active) return false
         val sel = flowText.selection.normalized()
@@ -11805,13 +10465,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    /**
-     * Forward delete at the end of a line whose NEXT line is a block (list item,
-     * checkbox, code): the line is prepended into the block, which keeps its
-     * paragraph properties, instead of the block being flattened into a plain
-     * line. Only fires when the current line is not itself a block, so merging
-     * two list items keeps the current item's state. Returns true when it applied.
-     */
     fun flowForwardDeleteSpecial(): Boolean {
         if (!flowText.active) return false
         val sel = flowText.selection.normalized()
@@ -11830,11 +10483,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    /**
-     * A delete at the edge of paragraph [p] that would merge across a table boundary:
-     * refused at a cell's own edge, turned into a step into the table from the body
-     * line beside it. Returns true when the key is spent.
-     */
     private fun flowTableEdge(p: Int, forward: Boolean): Boolean {
         val flow = liveFlow
         val cells = CellIndex(flow.paragraphs)
@@ -11849,10 +10497,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    /**
-     * Tab / Shift+Tab in a table: select the next / previous cell's text; Tab in the
-     * last cell appends a row. False outside tables (the key types a tab).
-     */
     private fun flowTabCell(back: Boolean): Boolean {
         val flow = liveFlow
         val cells = CellIndex(flow.paragraphs)
@@ -11952,10 +10596,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         flowText.ensureCaretVisible()
     }
 
-    /** Feeder C entry point: route stylus side-button key presses (Bluetooth/USI pens) to the
-     *  controller's held latch. Other pen keys (vendor clicks, page keys) act only through recorded
-     *  mappings, which [onRecordedPenKey] sees first. Returns true when consumed, so the host
-     *  swallows the key. */
     fun onRecordedPenKey(e: android.view.KeyEvent): Boolean =
         if (canvasOpen) infinite.onRecordedPenKey(e) else proPenInput.key(e)
 
@@ -11979,7 +10619,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         replaceDocument(blankDocument().also { stampNewNoteDefaults(it) })
     }
 
-    /** A second view borrows the owner's model/history; only the owner may write the file. */
     private var sharedOwner: Editor? = null
     val documentOwner: Editor get() = sharedOwner ?: this
     val isSharedView: Boolean get() = sharedOwner != null || sharedPeer() != null
@@ -12005,7 +10644,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             it.state.document === state.document && (sharedOwner === it || it.sharedOwner === this)
     }
 
-    /** The receiving pane must be empty or guarded by the caller before replacing its document. */
     fun openSharedView(source: Editor,beforeAdopt:()->Boolean={true}): Boolean {
         val owner = source.documentOwner
         require(owner !== this && !owner.canvasOpen && owner.noteOpen)
@@ -12048,7 +10686,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
-    /** Release a borrowed view without clearing its owner's history or deleting the shared PDF. */
     private fun leaveSharedDocument() {
         sharedOwner?.let {
             invalidateNativeOpen()
@@ -12122,7 +10759,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Preserve an adopted native split without changing either pane's tools or unfinished input. */
     internal fun persistNativeSplitPresentation(publishRecent:Boolean=true) {
         val root=sibling?.takeIf {it.secondary===this} ?: this
         if(root!==this) {root.persistNativeSplitPresentation(publishRecent);return}
@@ -12132,15 +10768,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     }
 
     private val splitRecentWriter by lazy {SplitRecentWriter.forFilesDir(appContext.filesDir)}
-    /**
-     * Whether a readable recent arrangement is on disk right now. A plain read of the shared writer's
-     * state: the home screen observes that StateFlow itself, and a per-editor collector on the
-     * never-cancelled [autosaveScope] kept every released secondary pane and every recreated
-     * activity's primary editor alive for the life of the process.
-     */
     val hasSavedSplit:Boolean get()=splitRecentWriter.state.value.let {it.loaded && (it.read as? SplitArrangementRead.Ready)?.request is SplitOpenRequest.Native}
 
-    /** Await writes without overwriting an externally changed clean file. */
     suspend fun flushSplitDocument(): Boolean {
         if(requiresIndependentSave) return false
         if (missingDocument != null) return true
@@ -12161,8 +10790,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return state.document === doc && !doc.dirty && !noteTransactionsPending(doc)
     }
 
-
-    /** Only fresh single-document splits use the preference; restoring never calls this. */
     fun startFreshSplit(current: Pane) {
         val position = preferences.newSplitPosition
         splitSideBySide = position == "left" || position == "right"
@@ -12177,7 +10804,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     private val splitDirectory get() = java.io.File(appContext.filesDir, "splits")
 
-    /** App-owned arrangements only; ordinary document storage remains independent. IO thread. */
     fun storedSplitFiles(): List<java.io.File> = splitDirectory.listFiles()?.filter {
         it.isFile && it.extension == "xsplit"
     }?.sortedWith(compareByDescending<java.io.File> { it.lastModified() }.thenBy { it.name }) ?: emptyList()
@@ -12190,9 +10816,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return file
     }
 
-
-
-    /** Validate the arrangement and both references before replacing the current workspace. */
     suspend fun openSplitFile(uri:String?=null,explicitlyDiscarded:Set<OpenDiscard> = emptySet()):Boolean {
         acceptPresentationIntent()
         val cap=prepareNativeSplitFile(uri,explicitlyDiscarded) ?: return false
@@ -12201,7 +10824,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         } finally {cap.close()}
     }
 
-    /** Main-menu file selection starts a single document, even when a split is parked behind Home. */
     suspend fun openSingleFromHome(uri:String,name:String?,explicitlyDiscarded:Set<OpenDiscard> = emptySet(),
                                    stillCurrent:()->Boolean={true},beforeAdopt:(()->Boolean)?=null,onAdopted:()->Unit={}):Boolean {
         val kind=if(DocumentKind.ofName(name ?: "")==DocumentKind.CANVAS) DocumentKind.CANVAS else DocumentKind.NOTE
@@ -12209,7 +10831,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     }
 
     private class OpenSlot(val pane:Editor,val owner:Editor,val model:Any,val canvas:Boolean,val open:Boolean)
-    /** Main-only guard around the final IO verification, including edits that have saved clean. */
     private class OpenReadStamp(private val slot:OpenSlot) {
         private val revision=revision()
         private val path=path()
@@ -12295,7 +10916,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         if(!readyToAdopt(slots,whole,discarded,request,retainedOwner)) {if(current()) say(appContext.getString(R.string.native_open_changed));return false}
         return true
     }
-    /** Await all owners, then synchronously detach only the exact settled workspace. */
     private suspend fun detachWorkspaceForOpen(explicitlyDiscarded:Set<OpenDiscard>):Boolean {
         val slots=captureOpenSlots(true)
         if(!settleOpenSlots(slots,true,explicitlyDiscarded,null)) return false
@@ -12314,7 +10934,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Called from the main menu when no documents are open; failed files never replace live edits. */
     suspend fun openSavedSplit(snapshot:org.json.JSONObject?=null):Boolean {
         if(openPanes.isNotEmpty()) return false
         acceptPresentationIntent()
@@ -12330,7 +10949,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         } finally {cap.close()}
     }
 
-    /** Restore the workspace after the primary session, validating identities before sharing. */
     suspend fun restoreSplitWorkspace() {
         val json = splitWorkspace.read()
         if (!json.optBoolean("secondOpen")) return
@@ -12338,7 +10956,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         if(requiresIndependentSave && (json.optString("primaryId")!=visibleDocumentId ||
                 json.optString("primaryPath").takeIf {it.isNotBlank()}?.let(::documentKey)!=visibleDocumentUri?.let(::documentKey))) return
         if (json.optBoolean("primaryOpen") && restoredPagedSession) noteOpen = true
-        // An older workspace that paired a canvas reopens only the primary pane's own session.
+        // A workspace that paired a canvas reopens only the primary pane's own session.
         if (splitIncludesCanvas(json)) return
         splitReversed = json.optBoolean("reversed")
         splitRatio = json.optDouble("ratio", 0.5).toFloat().coerceIn(0.18f, 0.82f)
@@ -12381,38 +10999,21 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         focusedPane = if (json.optString("focused") == Pane.SECONDARY.name) Pane.SECONDARY else Pane.PRIMARY
     }
 
-    // --- split view ---
-    //
-    // A split is two editors side by side, one per open file, each with its own toolbar. The primary
-    // editor owns the arrangement (the secondary is a plain second instance that knows nothing about
-    // it) and also owns the app-level chrome, so the backstage underneath always talks to the
-    // primary. Which panes are drawn follows straight from [noteOpen]: both open is a split, one open
-    // is that pane full-screen, neither is the backstage. Closing a pane is just its own [goHome].
-
-    /** The second pane's editor while a split is open, else null. Only ever set on the primary. */
     var secondary: Editor? by mutableStateOf(null)
         private set
 
-    /** The other pane's editor, from either side, while a split is open. */
     var sibling: Editor? = null
         private set
 
-    /** The divider position, as the first pane's share of the split axis. */
     var splitRatio by mutableStateOf(0.5f)
 
-    /** The pane that keyboard shortcuts and the file/export actions act on. */
     var focusedPane by mutableStateOf(Pane.PRIMARY)
 
-    /** The infinite canvas is a sketching surface that only opens on its own; saved splits from
-     *  before that rule may still name one, and are not restored as splits. */
     private fun splitIncludesCanvas(json: org.json.JSONObject): Boolean =
         json.optBoolean("primaryCanvas") || json.optBoolean("secondCanvas")
 
-    /** True while two panes are open together. */
     val inSplit: Boolean get() = secondary?.noteOpen == true && noteOpen
 
-    /** The editor a note-scoped action should run against: the focused pane while both are open,
-     *  otherwise whichever pane still has a note. */
     val active: Editor
         get() {
             val other = secondary ?: return this
@@ -12421,12 +11022,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             return this
         }
 
-    /** Every pane with a note open, first pane first. Empty on the backstage. */
     val openPanes: List<Editor>
         get() = listOfNotNull(takeIf { it.noteOpen }, secondary?.takeIf { it.noteOpen })
 
-    /** Build the second pane on first use. It shares the temp dirs and the live settings with this
-     *  one, and keeps its own document, history, canvas and session slot. */
     fun secondaryPane(): Editor = secondary ?: Editor(viewContext, Pane.SECONDARY).also {
         it.keyActions = keyActions // the shortcuts already resolve their target pane themselves
         it.sibling = this
@@ -12435,7 +11033,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         secondary = it
     }
 
-    /** Give up on a second pane whose file never opened, so a failed split leaves no stray editor. */
     fun abandonSecondary() {
         val other = secondary ?: return
         if (other.noteOpen) return
@@ -12443,7 +11040,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         releaseClosedSecondary()
     }
 
-    /** The shared toolbar transfers its configuration before the next pane accepts input. */
     fun copyToolSettingsFrom(source: Editor) {
         if (source === this) return
         val sourceCanvas = source.infiniteOrNull?.takeIf { source.canvasOpen }
@@ -12474,7 +11070,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         } else selectTool(if (selected == Tool.MARKUP && !hasPdf) Tool.PAN else selected)
     }
 
-    /** UI Back, Home and Close all use this one-pane operation. */
     fun closePane(target: Editor) {
         if (openPanes.any { it.stylusInContact }) return
         if (inSplit) saveSplitWorkspace()
@@ -12492,7 +11087,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             focusedPane = it.pane
         }
     }
-
 
     internal fun nativeRestoreHint():NativeRestoreHint? {
         val owner=documentOwner
@@ -12582,7 +11176,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         if (canvasOpen) infinite.inheritPenInput(snapshot) else proPenInput.inherit(snapshot)
     }
 
-    /** All incoming pen routes take focus before the sample reaches the target state machine. */
     private fun focusForPenInput(event: android.view.MotionEvent) {
         observeHostInput(event)
         if (!noteOpen || event.actionMasked !in listOf(android.view.MotionEvent.ACTION_DOWN,
@@ -12595,8 +11188,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         workspace.focusPane(pane)
     }
 
-
-    /** Give [pane] the keyboard and the file actions. */
     fun focusPane(pane: Pane) {
         if (focusedPane != pane) {
             if (active.stylusInContact) return
@@ -12614,14 +11205,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         }
     }
 
-    /** Set once the second pane has actually had a document pushed onto it, so it is not released in
-     *  the moment between being built and its file finishing its off-thread read. */
     private var secondaryStarted = false
 
-    /**
-     * Drop the second pane once it has no note open, releasing its canvas and GL surfaces. Called by
-     * the shell after a pane closes; a no-op while the split is live or still loading.
-     */
     fun releaseClosedSecondary() {
         val other = secondary ?: return
         if (other.noteOpen) { secondaryStarted = true; return }
@@ -12641,32 +11226,24 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         focusedPane = Pane.PRIMARY
     }
 
-    // --- tabs ---
-
-    /** The primary editor, which holds what the app has one of. */
     private val app: Editor get() = presentationRoot()
 
     internal val filesDir: java.io.File get() = appContext.filesDir
 
     private var tabsOrNull: OpenTabs? = null
 
-    /** The open files as tabs; one set for the app, held by the primary editor. */
     val tabs: OpenTabs get() = app.let { p -> p.tabsOrNull ?: OpenTabs(p).also { p.tabsOrNull = it; it.enabled = p.settings.prefs.openInTabs } }
 
     private var trayOrNull: Tray? = null
 
-    /** The top bar's tray; one for the app, held by the primary editor. */
     val tray: Tray get() = app.let { p -> p.trayOrNull ?: Tray(com.xnotes.platform.JsonStore(java.io.File(p.filesDir, "tray.json"))).also { p.trayOrNull = it } }
 
-    /** The name the provider gives the file at [uri]. */
     fun displayNameOf(uri: String): String? = queryDisplayName(android.net.Uri.parse(uri))
 
-    /** Whether the document on screen has edits that only a prompt can keep: no autosave carries them. */
     val holdsUnsavedEdits: Boolean get() = noteOpen && missingDocument == null &&
         if (canvasOpen) infinite.document.dirty && canvasAutosaveUri == null
         else documentOwner.state.document.dirty && documentOwner.autosaveUri == null
 
-    /** The folder holding the file at [uri], as the explorer names folders, when it lies under the explorer's root. */
     fun folderUriOf(uri: String): String? {
         val root = browseRoot ?: return null
         if (!isUnderTree(uri, root)) return null
@@ -12674,15 +11251,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return android.provider.DocumentsContract.buildDocumentUriUsingTree(android.net.Uri.parse(root), parent).toString()
     }
 
-    /** Close every open pane, so the backstage is what's left. */
     fun goHomeAll(explicitlyDiscarded: Set<OpenDiscard> = emptySet()) {
         replaceWhenSaved(explicitlyDiscarded, whole = true) {
             detachSettledWorkspace()
         }
     }
 
-    /** Pop back to backstage: detach the current note (flush autosave, drop the binding) and clear
-     *  [noteOpen] so the editor is removed from the stack. The document stays as an inert buffer. */
     fun goHome() {
         acceptPresentationIntent()
         if (presentationRoot().onPresentationIntent != null) {
@@ -12745,8 +11319,6 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         infiniteOrNull?.let { AudioRecording.stopFor(it) }
         AudioPlayback.closeFor(this)
         infiniteOrNull?.let { AudioPlayback.closeFor(it) }
-        // A canvas has none of the paged note's text sessions, autosave binding or thumbnails yet,
-        // so leaving one is just popping the layer.
         if (canvasOpen) {
             val closing=infinite.document
             infinite.commitText() // an open label goes down with what was typed

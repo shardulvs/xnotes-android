@@ -31,7 +31,6 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/** Exercises the actual SplitHost/EditorPane composition, with real editor Views in a window. */
 class SplitHostLifecycleTest {
     @Test fun singleCanvasWindowStylusUsesCurrentContentCoordinates() = withWorkspace { host, workspace ->
         val editor = host.onMain { workspace.editor(canvas = true) }
@@ -155,7 +154,6 @@ class SplitHostLifecycleTest {
             host.awaitStableWindowBounds(editor.view, second.view)
             host.onMain { assertTrue(screenX(editor.view) > screenX(second.view)) }
             assertPagedRetained(host, survivor, parent, counter, pad)
-            // The document first becomes the pane's home; closing the home then removes that pane.
             host.change { homes.value = setOf(closing.pane) }
             assertPagedRetained(host, survivor, parent, counter, pad)
             host.change { editor.closePane(closing); homes.value = emptySet() }
@@ -204,7 +202,7 @@ class SplitHostLifecycleTest {
                 assertEquals(Tool.PEN, canvas.tool)
                 deliver(canvas, MotionEvent.ACTION_DOWN, 0, 100f)
                 deliver(canvas, MotionEvent.ACTION_MOVE, 256, 140f)
-                assertEquals(Tool.PEN, canvas.tool) // SELECT remains deferred until normal UP.
+                assertEquals(Tool.PEN, canvas.tool)
                 deliver(canvas, MotionEvent.ACTION_UP, 256, 180f)
                 assertEquals(Tool.PAN, canvas.tool)
                 assertEquals(Tool.PAN, canvas.toolbarTool)
@@ -215,7 +213,7 @@ class SplitHostLifecycleTest {
             host.onMain {
                 assertTrue(canvas.document.items.any { it === stroke })
                 deliver(canvas, MotionEvent.ACTION_HOVER_MOVE, 256)
-                canvas.armTool(Tool.PEN) // Explicit selection supersedes an already observed SELECT.
+                canvas.armTool(Tool.PEN)
             }
             host.change { look.value = look.value.copy(position = ToolbarPosition.BOTTOM, floating = false) }
             host.onMain {
@@ -371,8 +369,6 @@ class SplitHostLifecycleTest {
                 zoom = viewport.zoom
             } else {
                 val state = target.state
-                // Fit the actual page into this pane's current unobscured rectangle. Test points
-                // are then independently inverted through content and page coordinates.
                 state.fitPage()
                 val page = state.document.pages.first()
                 start = state.contentToViewport(state.fromPageSpace(0, Pt(page.width * .4, page.height * .45)))
@@ -398,7 +394,6 @@ class SplitHostLifecycleTest {
             )
         }
         try {
-            // Real screen coordinates go through the window, Compose hit testing and AndroidView.
             injectWindowStylus(plan.screenStart, plan.screenEnd, rawButtons)
             host.await("injected stroke committed to intended document") { items(target).size > plan.before }
             host.onMain {
@@ -440,7 +435,6 @@ class SplitHostLifecycleTest {
         } finally { event.recycle() }
     }
 
-    /** Keep these window tests independent of the app's saved workspace and global settings. */
     private fun withWorkspace(test: (ComposeHostFixture, Workspace) -> Unit) = ComposeHostFixture.run { host ->
         val workspace = host.onMain { Workspace(host) }
         try { test(host, workspace) } finally {
@@ -470,7 +464,6 @@ class SplitHostLifecycleTest {
 
         fun emptySecond(owner: Editor): Editor = owner.secondaryPane().also {
             if (it !in editors) editors.add(it)
-            // No persisted workspace is under test. closePane still writes split JSON into root.
             Editor::class.java.getDeclaredField("sessionLoaded").apply { isAccessible = true }.setBoolean(it, false)
         }
 
@@ -489,8 +482,6 @@ class SplitHostLifecycleTest {
                     pages = mutableListOf(com.xnotes.core.model.Page(600.0, 800.0, pdfPage = 0)),
                     pdfFile = file,
                 )
-                // Install an actual one-page PDF through the production binding method, without
-                // involving a storage provider/registry, migration or an autosave destination.
                 Editor::class.java.getDeclaredMethod("replaceDocument", com.xnotes.core.model.Document::class.java)
                     .apply { isAccessible = true }.invoke(editor, doc)
                 assertTrue(editor.hasPdf)
@@ -504,9 +495,6 @@ class SplitHostLifecycleTest {
                     editors.map { editor ->
                         val canvas = field(editor, "infiniteOrNull") as? InfiniteEditor
                         if (canvas != null && !canvas.view.isAttachedToWindow && !canvas.view.detachedFromWindow) {
-                            // setRenderer starts a GLThread even before the first window attach.
-                            // If setup failed before composition, give the existing View a real
-                            // detach so cleanup does not depend on GLSurfaceView.finalize().
                             val surfaces = canvas.surfaces
                             (surfaces.parent as? android.view.ViewGroup)?.removeView(surfaces)
                             try { host.activity.host.addView(surfaces) } finally {
@@ -538,7 +526,6 @@ class SplitHostLifecycleTest {
                 released = true
             } finally {
                 host.onMain { globals.forEach { (field, value) -> field.set(null, value) } }
-                // A timed-out worker may still use the files; preserve them in that failure case.
                 if (released) root.deleteRecursively()
             }
         }

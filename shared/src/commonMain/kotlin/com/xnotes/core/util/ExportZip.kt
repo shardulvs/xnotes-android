@@ -1,9 +1,7 @@
 package com.xnotes.core.util
 
-/** Where each document of a batch PDF export lands in its zip: picked folders keep their trees, picked documents sit at the top. */
 object ExportZip {
 
-    /** A folder or document as the explorer lists it: [key] identifies it however it was reached, [source] is what gets exported. */
     class Node(
         val name: String,
         val key: String,
@@ -12,10 +10,8 @@ object ExportZip {
         val children: List<Node> = emptyList(),
     )
 
-    /** One zip entry, made from the item called [name]: a folder when [source] is null, its [path] ending in '/', else the PDF of [source]. */
     data class Entry(val path: String, val source: String?, val name: String)
 
-    /** The zip's entries for [picked], each folder before what it holds. */
     fun plan(picked: List<Node>): List<Entry> {
         // A pick that sits inside another picked folder lands only there.
         val inside = HashSet<String>()
@@ -45,7 +41,6 @@ object ExportZip {
         }
     }
 
-    /** [stem] + [ext], numbered "stem (2)" and up while a sibling has that name in any case, as most file systems compare. */
     private fun unique(stem: String, ext: String, taken: MutableSet<String>): String {
         var name = "$stem$ext"
         var n = 2
@@ -53,7 +48,6 @@ object ExportZip {
         return name
     }
 
-    /** [name] as a single path segment: no separators or control characters, and never "." or "..". */
     private fun segment(name: String): String {
         val s = buildString { for (c in name) append(if (c == '/' || c == '\\' || c < ' ') '_' else c) }
         return if (s.isBlank() || s == "." || s == "..") "_" else s

@@ -12,8 +12,6 @@ import okio.Path.Companion.toPath
 import platform.CoreGraphics.*
 import platform.posix.*
 
-/** A URL-backed CGPDFContext has no write-error result. Supply a checked file consumer so a
- * short write or failed flush during CGPDFContextClose cannot publish a truncated PDF. */
 internal fun writePdf(out: Path, cancelled: () -> Boolean, paint: (OwnedContext) -> Boolean): Boolean {
     val stage = (out.parent ?: ".".toPath()) / ".${Uuids.random()}.tmp"
     val file = fopen(stage.toString(), "wbx") ?: throw IOException("Could not create PDF staging file")

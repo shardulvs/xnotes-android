@@ -135,7 +135,6 @@ class AudioPillTest {
 
     @Test fun shrinkingStopsWhereTheDiscAndClockStillFitAndTheHeldSideStays() {
         val item = pill()
-        // Dragging the left side nearly onto the right one: the right side holds still.
         item.applyTransform(com.xnotes.core.geometry.Affine.scaleAlongAxes(Pt(388.0, 20.0), 0.0, 0.05, 1.0))
         assertEquals(388.0, item.rect.right, 1e-9)
         assertEquals(83.0 * AudioItem.MIN_ASPECT, item.rect.w, 1e-9)

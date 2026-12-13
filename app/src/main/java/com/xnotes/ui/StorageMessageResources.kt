@@ -5,7 +5,6 @@ import com.xnotes.R
 import com.xnotes.storage.StorageMsg
 import com.xnotes.storage.StorageText
 
-/** Exhaustive so every message keeps a resource under R8 shrinking and new entries fail to compile. */
 internal fun StorageMsg.resId(): Int = when (this) {
     StorageMsg.MIGRATION_RECOVERY_PENDING -> R.string.storage_msg_migration_recovery_pending
     StorageMsg.MIGRATION_RECOVERY_INVALID -> R.string.storage_msg_migration_recovery_invalid
@@ -41,7 +40,6 @@ internal fun StorageMsg.resId(): Int = when (this) {
     StorageMsg.PDF_RESOURCE_MISMATCH -> R.string.storage_msg_pdf_resource_mismatch
 }
 
-/** Routes storage messages through Android resources so they follow the app locale. */
 fun installStorageText(context: Context) {
     val app = context.applicationContext
     StorageText.lookup = { m, a -> app.getString(m.resId(), *a) }

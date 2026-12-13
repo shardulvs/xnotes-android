@@ -39,7 +39,6 @@ import kotlin.math.roundToInt
 internal val LocalActions = staticCompositionLocalOf<HomeActions> { error("No home actions") }
 internal val LocalHomeState = staticCompositionLocalOf<HomeState> { error("No home state") }
 
-/** What the home screen is asking about through a sheet: a name, a folder to move into, a colour's name, or whether to delete for good. */
 internal sealed interface HomeSheet {
     class Rename(val item: Path) : HomeSheet
     class MoveTo(val items: List<Path>) : HomeSheet
@@ -50,7 +49,6 @@ internal sealed interface HomeSheet {
 
 internal val LocalSheet = staticCompositionLocalOf<MutableState<HomeSheet?>> { error("No sheet") }
 
-/** A colour code drawn on the explorer: as stored in the dark theme, deepened in the light one, as Android does. */
 internal fun codeTint(c: Rgba, dark: Boolean): Color {
     if (dark) return Color(c.r, c.g, c.b)
     val lum = (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) / 255.0
@@ -58,7 +56,6 @@ internal fun codeTint(c: Rgba, dark: Boolean): Color {
     return Color((c.r * k).toInt().coerceIn(0, 255), (c.g * k).toInt().coerceIn(0, 255), (c.b * k).toInt().coerceIn(0, 255))
 }
 
-/** Android's swatch grid: thirteen hues from pale tint to near-black, then a row of greys. */
 internal object SwatchGrid {
     private val hues = (0 until 13).map { it * 360.0 / 13.0 }
     private val shades = listOf(0.18 to 1.0, 0.34 to 1.0, 0.52 to 1.0, 0.72 to 1.0, 0.88 to 1.0, 1.0 to 1.0,
@@ -79,7 +76,6 @@ internal object SwatchGrid {
     }
 }
 
-/** The ⋮ on a tile or row and the menu it opens: Android's entry menu, less what iPad does not do yet. */
 @Composable
 internal fun EntryMenuButton(e: IosDocumentEntry, tint: Color, width: androidx.compose.ui.unit.Dp = 32.dp) {
     var open by remember { mutableStateOf(false) }
@@ -121,7 +117,6 @@ private fun EntryMenu(e: IosDocumentEntry, dismiss: () -> Unit) {
     }
 }
 
-/** No colour, then Android's swatch grid: thirteen hues in five shades, and a row of greys. */
 @Composable
 internal fun ColorCodeChoices(pick: (Rgba?) -> Unit) {
     val p = LocalHome.current
@@ -138,7 +133,6 @@ internal fun ColorCodeChoices(pick: (Rgba?) -> Unit) {
     }
 }
 
-/** The bar over the files while items are picked: how many, select all, and what to do with them. */
 @Composable
 internal fun SelectionBar(all: List<Path>) {
     val p = LocalHome.current
@@ -163,7 +157,6 @@ internal fun SelectionBar(all: List<Path>) {
     }
 }
 
-/** The ring a tile or row shows in select mode, filled with a check once picked. */
 @Composable
 internal fun CheckRing(on: Boolean, modifier: Modifier = Modifier) {
     val p = LocalHome.current
@@ -173,7 +166,6 @@ internal fun CheckRing(on: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-/** The sheets the explorer opens: rename, move to a folder, name a colour, empty Trash. */
 @Composable
 internal fun HomeSheets(state: HomeState) {
     val sheet = LocalSheet.current
@@ -200,7 +192,6 @@ internal fun HomeSheets(state: HomeState) {
     }
 }
 
-/** Android's Move to folder: the folder tree from the top, the folders being moved left out, and Move here. */
 @Composable
 private fun MoveDialog(state: HomeState, items: List<Path>, onMove: (Path) -> Unit, onDismiss: () -> Unit) {
     val p = LocalHome.current
@@ -254,7 +245,6 @@ private fun MoveRow(name: String, depth: Int, chosen: Boolean, expanded: Boolean
     }
 }
 
-/** A question with Cancel and one answer that cannot be taken back. */
 @Composable
 internal fun ConfirmDialog(title: String, body: String, confirm: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     val p = LocalHome.current

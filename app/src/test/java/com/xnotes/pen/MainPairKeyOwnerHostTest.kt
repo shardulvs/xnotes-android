@@ -25,7 +25,6 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Actual Main key dispatch and actual prepared native commits. */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest=Config.NONE,sdk=[35])
 class MainPairKeyOwnerHostTest {
@@ -76,7 +75,6 @@ class MainPairKeyOwnerHostTest {
             f.editor.selectTool(Tool.PAN)
             assertTrue(activity.dispatchKeyEvent(key(KeyEvent.ACTION_DOWN,repeat=1)))
             assertEquals(Tool.PAN,f.editor.tool)
-            // A current press with the same persistent trigger must survive the old generation's UP.
             assertTrue(activity.dispatchKeyEvent(key(KeyEvent.ACTION_DOWN,device=98)))
             assertEquals(Tool.ERASER,f.editor.tool);assertEquals(Tool.PAN,f.editor.toolbarTool)
             assertTrue(activity.dispatchKeyEvent(key(KeyEvent.ACTION_UP)))

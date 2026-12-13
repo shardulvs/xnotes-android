@@ -77,17 +77,6 @@ import kotlin.math.roundToInt
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/**
- * The bottom text-format strip, shown while the inline text tool is armed, and for a
- * text box being typed in or selected with its tool (and no label edit is open). It runs along the bottom as the toolbar does: a
- * docked strip, or a pill floating over the page, and over the toolbar when that is at the bottom too. The adjustResize window lifts
- * it over the soft keyboard. Controls, in
- * order: checkbox item, font colour, highlight, font face, size, bold/italic/
- * underline/strikethrough, heading level, ordered and unordered lists, code block
- * (tap toggles, long-press picks the language), table, alignment (cycles), indent,
- * outdent. Inside a table cell the heading, list, code, table and indent controls
- * disable. Centred when it fits, scrollable when it does not.
- */
 @Composable
 fun TextFormatBar(editor: Editor) {
     editor.flowSelTick // recompose whenever the caret, selection or pending style moves
@@ -166,7 +155,6 @@ private fun alignIcon(align: ParaAlign): ImageVector = when (align) {
     ParaAlign.JUSTIFY -> Icons.Filled.FormatAlignJustify
 }
 
-/** Short form shown on the active code toggle; "" is plain/unhighlighted code. */
 private fun shortLangLabel(lang: String): String = when (lang) {
     "" -> "txt"
     "bash" -> "sh"
@@ -178,13 +166,6 @@ private fun shortLangLabel(lang: String): String = when (lang) {
     else -> lang.take(4)
 }
 
-/**
- * Heading level: a bare H, gaining its number while one is on, so the button reads
- * the same either way. Material has no H glyph (only Title, a T), and a letter that
- * turns into H2 beats an icon that does. A tap opens the level menu rather than
- * toggling, since no one level is the obvious default, and each entry trails its
- * markdown marker so the bar also teaches the shortcut it duplicates.
- */
 @Composable
 private fun HeadingButton(editor: Editor, level: Int, enabled: Boolean) {
     val palette = LocalPalette.current
@@ -247,8 +228,6 @@ private fun HeadingButton(editor: Editor, level: Int, enabled: Boolean) {
     }
 }
 
-/** Code block: tap toggles it like a list, long-press picks the block's language.
- *  While on, the icon gives way to the active language's short form. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CodeBlockButton(editor: Editor, lang: String?, enabled: Boolean) {
@@ -343,7 +322,6 @@ private fun BarDivider() {
     )
 }
 
-/** Font colour: an "A" over a bar in the caret's colour, opening the shared picker. */
 @Composable
 private fun FontColorButton(editor: Editor, current: Rgba?) {
     val palette = LocalPalette.current
@@ -383,7 +361,6 @@ private fun FontColorButton(editor: Editor, current: Rgba?) {
     }
 }
 
-/** Highlight: an "A" on a swatch; tap clears an active highlight, or opens the picker. */
 @Composable
 private fun HighlightButton(editor: Editor, current: Rgba?) {
     val palette = LocalPalette.current
@@ -425,12 +402,9 @@ private fun HighlightButton(editor: Editor, current: Rgba?) {
     }
 }
 
-/** Black or white, whichever reads against the swatch colour. */
 private fun swatchInk(c: Rgba): Color =
     if (0.299 * c.r + 0.587 * c.g + 0.114 * c.b > 150) Color.Black else Color.White
 
-/** Font face: applies to the selection, or arms for what is typed next (like bold).
- *  Labelled with the effective font's name in that font. */
 @Composable
 private fun FontFaceButton(editor: Editor, current: FontFace?) {
     val palette = LocalPalette.current

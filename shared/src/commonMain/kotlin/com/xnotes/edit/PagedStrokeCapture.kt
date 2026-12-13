@@ -37,7 +37,6 @@ class PagedStrokeCapture(private val space: PageSpace) {
         return true
     }
 
-    /** The host can hit-test with [writablePageAt] before a ruler moves the first sample off the paper. */
     fun beginOnPage(downPage: Int, content: Pt, pressure: Double, tool: Tool, config: ToolConfig, timeMs: Long, speedScale: Double): Stroke {
         val zoom = space.zoom
         val ink = if (config.scale) config else config.copy(

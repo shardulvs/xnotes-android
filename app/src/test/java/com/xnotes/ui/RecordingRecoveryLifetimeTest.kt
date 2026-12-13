@@ -82,7 +82,7 @@ class RecordingRecoveryLifetimeTest {
             val next=AudioRecovery.beginExport(newer,newer.candidates.single())!!
             AudioRecovery.detach(original);AudioRecovery.finishExport(export)
             assertSame(newer,AudioRecovery.dialog);assertTrue("Old completion cannot release the new export",AudioRecovery.busy)
-            AudioRecovery.busy=true // An independent accepted recovery worker is still running.
+            AudioRecovery.busy=true
             AudioRecovery.finishExport(next);assertTrue(AudioRecovery.busy)
             AudioRecovery.busy=false;assertFalse(AudioRecovery.busy)
         } finally {

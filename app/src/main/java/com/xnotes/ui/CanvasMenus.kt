@@ -60,134 +60,77 @@ import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 import com.xnotes.ui.theme.MinTouchTarget
 
-/**
- * What the selection menu needs from whichever editor is open.
- *
- * The bar is the same bar on either canvas, so it is the same composable rather than a second one
- * that resembles it. Taking the few members it reads through an interface is what makes "identical"
- * a property of the code rather than something to keep checking, exactly as [ToolPopupHost] does
- * for the tool popups.
- */
 interface SelectionMenuHost : SwatchHost {
-    /** Where the settled selection sits in viewport pixels, or null to hide the bar. */
     val selectionMenuRect: com.xnotes.core.geometry.Rect?
 
     fun deleteSelection()
     fun cutSelection()
     fun copySelection()
-    /** Move the selection up or down the stack of items it sits in, as one undo step. */
     fun arrange(how: com.xnotes.core.model.Arrange)
     fun duplicateSelection()
 
-    /** The text box selected on its own, which the bar offers to open and to frame. */
     fun selectedTextBox(): com.xnotes.core.model.TextItem? = null
 
-    /** Open [selectedTextBox] for typing, arming the Text box tool. */
     fun editSelectedTextBox() {}
 
-    /**
-     * Give [selectedTextBox] the frame [style]. A [preview] call skips history, and the next call
-     * without it records everything since as one undo step.
-     */
     fun setSelectedBoxStyle(style: com.xnotes.core.model.BoxStyle, preview: Boolean = false) {}
 
-    /** The audio pill selected on its own, which the bar offers to play. */
     fun selectedAudio(): com.xnotes.core.model.AudioItem?
 
-    /** Play or pause [selectedAudio]: the way to play it when a finger draws rather than pans. */
     fun playSelectedAudio()
 
-    /** Give [selectedAudio] a new name, undoably. */
     fun renameSelectedAudio(name: String)
 
-    /** Untie the ink written during [selectedAudio] from it, undoably, with Undo on the message. */
     fun unlinkSelectedAudio()
     fun dismissSelectionMenu()
 
-    /** Pin the selection where it is and put it away; a held finger over it offers to release it. */
     fun lockSelection()
 
-    /** The colour and width of every selected stroke/shape, for the restyle popup to open on. */
     fun selectionStyles(): List<DrawStyle>
 
-    /**
-     * Recolour and/or re-thicken the selection; a null [color] or [width] leaves that half alone.
-     * A [preview] call skips history, and the next call without it records everything since as one
-     * undo step, so dragging the thickness slider is a single edit rather than one per sample.
-     */
     fun restyleSelection(color: Rgba?, width: Double?, preview: Boolean = false)
 
-    /** The fills of the selected shapes that have one, for the restyle popup to open on. */
     fun selectionFills(): List<Rgba>
 
-    /** The first selected tape's pattern, for the restyle popup to open on; null when no tape is selected. */
     fun selectionTapePattern(): com.xnotes.core.model.TapePattern?
 
-    /** Print [pattern] on every selected tape, as one undo step. */
     fun setSelectionTapePattern(pattern: com.xnotes.core.model.TapePattern)
 
-    /**
-     * Recolour the selected shapes' fills in [color], each keeping its opacity; null fills each in
-     * its outline's colour. A [preview] call skips history, and the next call without it records
-     * everything since as one undo step, so a drag through the picker is a single edit.
-     */
     fun refillSelection(color: Rgba?, preview: Boolean = false)
 
-    /** A lone selected star's points or polygon's sides and the counts it can take; null otherwise. */
     fun selectionCount(): ShapeCount?
 
-    /** Set that count, as one undo step. */
     fun setSelectionCount(n: Int)
 
-    /** True when the lone selection is a shape that can take a typed label. */
     fun canLabelSelection(): Boolean
 
-    /** Open the editor on that shape's label. */
     fun labelSelection()
 
-    /** True when the lone selection is a connector whose route can be planned afresh. */
     fun canRerouteSelection(): Boolean
 
-    /** Plan that connector's route afresh round what is in its way, as one undo step. */
     fun rerouteSelection()
 
-    /** True when the selection can be mirrored: it holds no text, which would read backwards. */
     fun canMirrorSelection(): Boolean
 
-    /** Mirror the selection about its own centre, left to right or [upsideDown], as one undo step. */
     fun mirrorSelection(upsideDown: Boolean)
 
-    /** Put the selection, drawn alone over what lies beneath it and cut to its bounds, on the clipboard as a picture. */
     fun copySelectionAsImage()
 
-    /** That picture as a PNG ready for the share sheet, or null (with a message) when it could not be made. */
     fun selectionImageForShare(): java.io.File?
 
-    /** True when the selection is two or more items not already one group. */
     fun canGroupSelection(): Boolean
 
-    /** True when the selection holds a group. */
     fun canUngroupSelection(): Boolean
 
-    /** Put the selection in one group, any groups in it merged, as one undo step. */
     fun groupSelection()
 
-    /** Free every item of the groups in the selection, as one undo step. */
     fun ungroupSelection()
 
-    /** True when the selection is a lone picture, which the bar offers to crop. */
     fun canCropSelection(): Boolean
 
-    /** Put that picture in crop mode, the frame standing over it. */
     fun startCrop()
 }
 
-/**
- * Floating action bar shown above a settled selection (spec-adjacent): delete,
- * cut, copy, arrange, duplicate, and an overflow menu for the rest.
- * Hidden while moving/resizing. Rotation is not here: everything the bar can be
- * shown over turns by its own grip.
- */
 @Composable
 fun SelectionMenu(
     host: SelectionMenuHost,
@@ -319,7 +262,6 @@ fun SelectionMenu(
     }
 }
 
-/** The Arrange menu's rows, top of the stack first. */
 private val ARRANGE_ROWS = listOf(
     com.xnotes.core.model.Arrange.FRONT to R.string.bring_to_front,
     com.xnotes.core.model.Arrange.FORWARD to R.string.bring_forward,
@@ -327,7 +269,6 @@ private val ARRANGE_ROWS = listOf(
     com.xnotes.core.model.Arrange.BACK to R.string.send_to_back,
 )
 
-/** Rename a recording: its name, ready to type over. */
 @Composable
 private fun AudioNameDialog(initial: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     var text by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(initial, androidx.compose.ui.text.TextRange(0, initial.length))) }
@@ -341,12 +282,6 @@ private fun AudioNameDialog(initial: String, onConfirm: (String) -> Unit, onDism
     }
 }
 
-/**
- * "Change style" on a settled selection: the toolbar's swatches plus the full colour picker, and a
- * thickness slider. Both apply live, so the result can be judged on the page rather than guessed
- * at. The controls open on the styles the selection had when the popup did — a shared colour when
- * every item agrees, the first item's otherwise.
- */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SelectionStylePopup(host: SelectionMenuHost, onDismiss: () -> Unit) {
@@ -483,7 +418,6 @@ private fun SelectionStylePopup(host: SelectionMenuHost, onDismiss: () -> Unit) 
     }
 }
 
-/** A star's [n] points, a polygon's [n] sides and so on ([kind] says which), and the counts it can take. */
 class ShapeCount(val n: Int, val range: IntRange, val kind: com.xnotes.core.shapes.CountKind) {
     companion object {
         fun of(shape: com.xnotes.core.model.ShapeItem?): ShapeCount? {
@@ -494,7 +428,6 @@ class ShapeCount(val n: Int, val range: IntRange, val kind: com.xnotes.core.shap
     }
 }
 
-/** "Match outline" for a fill: the outline's colour with a link over it. */
 @Composable
 private fun MatchDot(outline: Rgba, selected: Boolean, onClick: () -> Unit) {
     val palette = LocalPalette.current
@@ -511,7 +444,6 @@ private fun MatchDot(outline: Rgba, selected: Boolean, onClick: () -> Unit) {
     }
 }
 
-/** Shared by both screenshot menus so failure keeps the capture frame, tool, and AI capture mode intact. */
 internal fun runScreenshotAiAction(
     export: () -> java.io.File?,
     accept: (java.io.File) -> Boolean,
@@ -528,10 +460,6 @@ internal fun runScreenshotOtherAction(succeeded: Boolean, onFinished: () -> Unit
     return succeeded
 }
 
-/**
- * The screenshot tool's floating actions, shown above the frozen capture rectangle: copy the region
- * as an image, place a copy of it beside the capture, or share it.
- */
 @Composable
 fun ScreenshotMenu(editor: Editor, onShare: (java.io.File) -> Unit) {
     // The tool this pane had before the AI card's capture mode armed it; given back when the mode ends.
@@ -671,7 +599,6 @@ fun ScreenshotMenu(editor: InfiniteEditor, onShare: (java.io.File) -> Unit) {
     }
 }
 
-
 @Composable
 private fun ActionIcon(icon: ImageVector, desc: String, enabled: Boolean = true, shortcut: String? = null, onClick: () -> Unit) {
     val palette = LocalPalette.current
@@ -683,16 +610,9 @@ private fun ActionIcon(icon: ImageVector, desc: String, enabled: Boolean = true,
     }
 }
 
-/** A bar placed beside what it acts on opens its tips away from it, on the same side as itself. */
 private fun tipSideFor(barAbove: Boolean) = if (barAbove) TipSide.ABOVE else TipSide.BELOW
 
-/**
- * What the long-press menu needs from whichever editor is open. Same reasoning as
- * [SelectionMenuHost]: one menu, taken through an interface, rather than two that resemble each
- * other and drift.
- */
 interface LongPressMenuHost {
-    /** Where the press landed, or null when no menu is open. */
     val contextMenu: ContextMenuTarget?
 
     val hasClipboardItems: Boolean
@@ -702,21 +622,13 @@ interface LongPressMenuHost {
     fun pasteClipboardImageAt(content: com.xnotes.core.geometry.Pt)
     fun dismissContextMenu()
 
-    /** Release [item], so it can be selected again. */
     fun unlockItem(item: com.xnotes.core.model.CanvasItem)
 
-    /** Whether the menu offers "Copy canvas link" (a canvas, for map v2 sources). */
     val offersCanvasLink: Boolean get() = false
 
-    /** Put a link to this whole canvas on the clipboard, or say why not. */
     fun copyCanvasLink() {}
 }
 
-/**
- * Long-press menu: paste copied items or an image from the system clipboard at the press point, or
- * insert an image there. A press that landed on a locked item offers only to release it, since
- * nothing else can be done with one and there is no other way back.
- */
 @Composable
 fun LongPressMenu(host: LongPressMenuHost, onInsertImageAt: (com.xnotes.core.geometry.Pt) -> Unit) {
     val target = host.contextMenu ?: return
@@ -745,13 +657,6 @@ fun LongPressMenu(host: LongPressMenuHost, onInsertImageAt: (com.xnotes.core.geo
     }
 }
 
-/**
- * The flow-editing action bar (long press with the text tool, after the word
- * selection lands): a thin icon row like [SelectionMenu], anchored above the
- * selection so the drag handles stay visible. Not a popup: it never steals
- * focus (the keyboard stays up) and any canvas touch quietly retires it. The
- * paste icon expands the explicit paste modes (no auto-detection anywhere).
- */
 @Composable
 fun FlowEditMenu(editor: Editor) {
     val rect = editor.flowContextMenu ?: return
@@ -813,11 +718,6 @@ fun FlowEditMenu(editor: Editor) {
     }
 }
 
-/**
- * The PDF text selection's bar: Copy, the four marks (made in the active ink colour), and behind
- * the overflow the apps that act on selected text ("Translate", "Search" and the like). Never takes
- * focus; a canvas touch hides it until the selection, or the view under it, settles again.
- */
 @Composable
 fun PdfSelectionMenu(editor: Editor) {
     val rect = editor.pdfTextMenu ?: return
@@ -875,11 +775,6 @@ fun PdfSelectionMenu(editor: Editor) {
     }
 }
 
-/**
- * A markup's tap menu: its colour and kind (each a small list), its note, Copy (the text it marks),
- * Delete, and Open link when the tap was on a link. Placed like the selection bar, by the markup.
- * On a read-only note it keeps only Copy and Open link.
- */
 @Composable
 fun MarkupMenu(editor: Editor) {
     val menu = editor.markupMenu ?: return
@@ -951,11 +846,6 @@ fun MarkupMenu(editor: Editor) {
     }
 }
 
-/**
- * A markup's note, shown by a first tap on it: placed as its menu would be, then moving with the
- * page, one size at any zoom. It takes no focus and leaves the page working around it; on itself it
- * takes touches, so a long note scrolls. It goes once scrolled out of view.
- */
 @Composable
 fun MarkupNotePeek(editor: Editor) {
     val peek = editor.notePeek ?: return
@@ -985,10 +875,8 @@ fun MarkupNotePeek(editor: Editor) {
     }
 }
 
-/** The most of the view's height a markup's note window takes before it scrolls. */
 private const val NOTE_PEEK_MAX_HEIGHT = 0.4f
 
-/** A markup's note to read or write: plain text, kept on Save, dropped when emptied or deleted. */
 @Composable
 fun MarkupNoteDialog(editor: Editor) {
     val target = editor.markupNote ?: return
@@ -1023,7 +911,6 @@ private fun MarkupDot(color: Color, active: Boolean, onClick: () -> Unit) {
 
 private fun markIcon(type: com.xnotes.core.model.MarkupType): ImageVector = PDF_MARKS.first { it.first == type }.second
 
-/** The selection bar's marks, in the order the markup tool's popup lists them. */
 private val PDF_MARKS = listOf(
     Triple(com.xnotes.core.model.MarkupType.HIGHLIGHT, XnotesIcons.highlight, R.string.markup_highlight),
     Triple(com.xnotes.core.model.MarkupType.UNDERLINE, XnotesIcons.underline, R.string.underline),
@@ -1033,11 +920,6 @@ private val PDF_MARKS = listOf(
 
 private const val TABLE_BAR_ICONS = 4
 
-/**
- * Where the table bar sits in viewport px: centred over the top of the table's
- * first slice and kept on screen (it overlaps the table rather than leave the
- * top of the view). Null when the table is not laid out.
- */
 private fun tableBarRect(editor: Editor, table: com.xnotes.core.text.FlowTable, density: androidx.compose.ui.unit.Density): androidx.compose.ui.geometry.Rect? {
     editor.tableChromeTick
     val (pi, frag) = editor.tableFrags(table).firstOrNull() ?: return null
@@ -1051,13 +933,6 @@ private fun tableBarRect(editor: Editor, table: com.xnotes.core.text.FlowTable, 
     return androidx.compose.ui.geometry.Rect(x, y, x + w, y + h)
 }
 
-/**
- * The table's action bar: edit its structure, fit its columns (the magic wand),
- * restyle it, delete it. Opens the moment a long press holds the table itself
- * (a rule, padding, empty cell space), above the table whatever part was
- * pressed. Like the text bar it never takes focus; the next canvas touch
- * retires it.
- */
 @Composable
 fun FlowTableMenu(editor: Editor) {
     val table = editor.tableMenu ?: return

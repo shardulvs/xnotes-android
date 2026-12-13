@@ -9,7 +9,6 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
-/** OpenAI's own API goes through Responses, so a reasoning model keeps its thinking across tool rounds. */
 class AiResponsesTest {
     private class Fake(val status: Int, val body: String) : HttpURLConnection(URL("https://api.openai.com/v1/responses")) {
         val sent = ByteArrayOutputStream()

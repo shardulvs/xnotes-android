@@ -12,7 +12,6 @@ import java.util.concurrent.TimeUnit
 
 class PdfiumThreadTest {
 
-    /** A worker held by its first job until the returned gate opens. */
     private fun heldWorker(): Pair<PdfiumThread, CountDownLatch> {
         val worker = PdfiumThread("test-pdfium")
         val gate = CountDownLatch(1)

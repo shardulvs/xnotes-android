@@ -36,14 +36,6 @@ import kotlin.math.round
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/**
- * An editable geometric shape (spec 02 §5.4). Its [shape] kind builds the outline inside the box
- * spanned by [start]/[end], [flip] mirrors it there, and [rotation] turns the result about the box
- * centre, so a turned or mirrored shape keeps its kind and its own frame. Line and arrow are drawn
- * from their two ends instead; polygon, polyline and curve carry their own outline in [path].
- * Closed shapes are stroked and optionally filled. Shapes erase like ink: whole on contact in
- * STROKE mode, and cut into outline fragments by the AREA eraser.
- */
 class ShapeItem(
     var shape: ShapeKind,
     var start: Pt,
@@ -51,27 +43,18 @@ class ShapeItem(
     var strokeRgba: Rgba,
     var strokeWidth: Double = 3.0,
     var fillRgba: Rgba? = null,
-    /** Render the outline as a glowing neon tube (halo + white-hot core). */
     var neon: Boolean = false,
-    /** Glow intensity in [0, 1] (halo size + brightness); used only when [neon]. */
     var neonStrength: Double = 0.6,
-    /** A free kind's outline, normalized to [box] so it reshapes with it; null for every other kind. */
     var path: List<VectorContour>? = null,
-    /** Stroke the outline dashed (dash/gap run lengths in content px). */
     var dashed: Boolean = false,
     var dashLength: Double = 10.0,
     var dashGap: Double = 8.0,
-    /** Turn about the box centre in radians, clockwise on screen; always zero for line/arrow. */
     var rotation: Double = 0.0,
-    /** Knob values, as the kind defines them. */
     var adj: DoubleArray = shape.defaultAdj.copyOf(),
-    /** A star's points or a polygon's sides; 0 for kinds without. */
     var n: Int = shape.defaultN,
-    /** What an open shape's two ends carry; an arrow starts with a chevron at its end. */
     var headStart: Head = shape.defaultHeadStart,
     var headEnd: Head = shape.defaultHeadEnd,
 ) : CanvasItem, Resizable, Labelled {
-
 
     override val kind = KIND
     override val resizable = true
@@ -80,32 +63,23 @@ class ShapeItem(
     override var group: Int? = null
     override var sync: SyncMark? = null
 
-    /** Drawn text is words, which a mirror would turn backwards. */
     override val mirrorable: Boolean get() = shape != ShapeKind.GLYPHS
 
-    /** How the kind's drawing is mirrored inside the box, before [rotation] turns it; always none for line, arrow and free outlines. */
     var flip: Flip = Flip.NONE
 
-    /** The typed label: centred in a closed kind's text rect and turning with it, or upright on an open kind's line; null for none. */
     override var label: ShapeLabel? = null
 
-    /** True while the label is being typed: the editor shows it, so the shape draws without. Never saved. */
     @Volatile
     override var labelHidden = false
 
-    /** Where along an open shape's line its label sits, as a share of the line's length. */
     var labelAt: Double = 0.5
 
-    /** Normalized AABB of the two drag points: the shape's frame before [rotation] turns it. */
     val box: Rect get() = Rect.fromPoints(start, end)
 
-    /** True for the kinds that hold their outline in [path] rather than drawing it from the box. */
     val isFree: Boolean get() = shape.isFree
 
-    /** True for a dropped colour's area: only fill, which an eraser takes whole and nothing glues to. */
     val isFill: Boolean get() = shape == ShapeKind.FILL
 
-    /** [p] from the shape's unturned frame onto the page: turned by [rotation] about the box centre. */
     fun toPage(p: Pt): Pt {
         if (rotation == 0.0) return p
         val c = box.center
@@ -116,7 +90,6 @@ class ShapeItem(
         return Pt(c.x + dx * cs - dy * sn, c.y + dx * sn + dy * cs)
     }
 
-    /** [p] from the page into the shape's unturned frame; the inverse of [toPage]. */
     fun toLocal(p: Pt): Pt {
         if (rotation == 0.0) return p
         val c = box.center
@@ -127,21 +100,15 @@ class ShapeItem(
         return Pt(c.x + dx * cs + dy * sn, c.y - dx * sn + dy * cs)
     }
 
-    /** A free kind's vertices on the page (every contour's start and segment ends); null for the rest. */
     fun vertices(): List<Pt>? {
         if (!isFree) return null
         val contours = path ?: return null
         return FreePath.place(contours, box).flatMap { FreePath.vertices(it) }.map(::toPage)
     }
 
-    /** The outline pen the shape's style describes, before any role adjusts it. */
     internal fun pen() =
         Pen(color = strokeRgba, width = strokeWidth, cosmetic = false, dashed = dashed, dashOn = dashLength, dashGap = dashGap)
 
-    /**
-     * The kind's geometry in the shape's unturned frame (map it with [toPage]): its paths, vertex
-     * dots, glue points and label area. A line or arrow is built from its two ends.
-     */
     fun localGeometry(): ShapeGeometry {
         val g = if (shape.isEndpointShape) {
             ShapeGeometry(listOf(ShapePath.polyline(listOf(start, end))), textRect = Rect.fromPoints(start, end))
@@ -152,10 +119,8 @@ class ShapeItem(
         return ShapeGeometry(Head.attach(g.paths, headStart, headEnd, strokeWidth), g.corners, g.connections, g.textRect)
     }
 
-    /** What the kind builds in the box, mirrored by [flip]; the unturned frame, no heads. */
     private fun kindGeometry(): ShapeGeometry = shape.build(box, ShapeParams(adj, n, path, strokeWidth)).flipped(flip, box)
 
-    /** True when either end of an open shape carries a head. */
     fun hasHeads(): Boolean = shape.isOpen && (headStart != Head.NONE || headEnd != Head.NONE)
 
     fun ellipsePolygon(segments: Int = 48): List<Pt> {
@@ -170,17 +135,11 @@ class ShapeItem(
         }
     }
 
-    /**
-     * The shape's geometry as paths in page space: the one outline the note, the canvas and the PDF
-     * all draw. Open kinds are stroke-only, and an arrow's chevron is a [PathRole.HEAD] so it stays
-     * solid on a dashed arrow.
-     */
     fun paths(): List<ShapePath> {
         val local = localPaths()
         return if (rotation == 0.0) local else local.map { it.mapped(::toPage) }
     }
 
-    /** The kind's paths in the unturned frame, an open shape's line broken round its label. */
     private fun localPaths(): List<ShapePath> {
         val paths = localGeometry().paths
         if (shape.isClosed) return paths
@@ -193,7 +152,6 @@ class ShapeItem(
         }
     }
 
-    /** The line an open shape's label rides: its first stroked run, in the unturned frame. */
     private fun labelLine(): VectorContour? =
         localGeometry().paths.firstOrNull { it.role == PathRole.STROKE_ONLY }?.contours?.firstOrNull { it.segments.isNotEmpty() }
 
@@ -202,7 +160,6 @@ class ShapeItem(
         paintLabel(r)
     }
 
-    /** Everything but the label: fills, then the outline, glowing when neon. */
     fun paintBody(r: Renderer) {
         val paths = paths()
         if (neon) return Outline.paintNeon(r, paths, fillRgba, pen(), neonStrength, paintBounds())
@@ -210,7 +167,6 @@ class ShapeItem(
         ShapePainter.stroke(r, paths, pen())
     }
 
-    /** The label set in [labelRect] and turned with the shape, as text a PDF reader can select. */
     fun paintLabel(r: Renderer) {
         if (labelHidden) return
         val l = label ?: return
@@ -222,14 +178,8 @@ class ShapeItem(
         if (r.writesText) r.endMark()
     }
 
-    /**
-     * Where the label's lines set, in the unturned frame: as wide as the kind's text rect (never
-     * under [ShapeLabel.MIN_WIDTH_LINES] lines' height), as tall as they wrap, centred on the rect
-     * and spilling past it evenly when long. Null without a label.
-     */
     override fun labelRect(): Rect? = label?.takeIf { it.text.isNotEmpty() }?.let(::frameOf)
 
-    /** [labelRect] even while the label is empty, one line tall: where the editor types it. */
     override fun labelFrame(): Rect? = label?.let(::frameOf)
 
     private fun frameOf(l: ShapeLabel): Rect {
@@ -248,7 +198,6 @@ class ShapeItem(
         return Rect(t.centerX - w / 2.0, t.centerY - h / 2.0, w, h)
     }
 
-    /** Where a connector may glue, on the page, each with its ways out turned with the shape; none for a line or arrow. */
     fun connectionPoints(): List<ConnectionPoint> {
         if (shape.isEndpointShape) return emptyList()
         val local = localGeometry().connections
@@ -275,26 +224,15 @@ class ShapeItem(
 
     override val labelBackdrop: Rgba? get() = fillRgba
 
-    /**
-     * What a note keeps of the label when the area eraser cuts the shape: a text box centred where
-     * the words were, upright since boxes never turn. Null without a label.
-     */
     fun labelAsTextBox(): TextItem? = labelRect()?.let { r -> label?.asTextBox(r, ::toPage) }
 
-    /**
-     * What a canvas keeps of the label when the area eraser cuts the shape: its letters as a
-     * filled [ShapeKind.GLYPHS] shape exactly where they were, turned with it. Null without a label,
-     * or when the host cannot outline text.
-     */
     fun labelAsGlyphs(): ShapeItem? = labelRect()?.let { r -> label?.asGlyphs(r, ::toPage, rotation) }
 
-    /** The label's four corners on the page, turned with the shape; empty without a label. */
     fun labelCorners(): List<Pt> {
         val r = labelRect() ?: return emptyList()
         return listOf(r.topLeft, Pt(r.right, r.top), Pt(r.right, r.bottom), Pt(r.left, r.bottom)).map(::toPage)
     }
 
-    /** True when page point [p] lands on the label's lines. */
     override fun labelContains(p: Pt): Boolean = labelRect()?.contains(toLocal(p)) == true
 
     override fun paintBounds(): Rect =
@@ -308,36 +246,25 @@ class ShapeItem(
         return if (corners.isEmpty()) own else own.union(Rect.bounding(corners))
     }
 
-    /**
-     * The shape's own frame as a selection box in page space, turned with it; null for a line or
-     * arrow, which its two endpoints frame instead. The chrome draws it [framePad] further out.
-     */
     fun frameObb(): Obb? {
         if (shape.isEndpointShape) return null
         val b = box
         return Obb(b.center, b.w / 2.0, b.h / 2.0, rotation)
     }
 
-    /** How far past the frame the outline itself reaches: half its width, and a pixel to spare. */
     val framePad: Double get() = strokeWidth / 2.0 + 1.0
 
-    /** True when the knobs and point count are the kind's own defaults, as every older file's are. */
     private fun hasDefaultParams(): Boolean = n == shape.defaultN &&
         shape.defaultAdj.indices.all { abs(shape.adjOf(adj, it) - shape.defaultAdj[it]) < 1e-12 }
 
-    // --- knobs ---
-
-    /** Where the kind's knobs sit on the page; none for a free outline, a line or an arrow. */
     fun knobDots(): List<Pt> =
         if (shape.isEndpointShape) emptyList() else shape.knobs.map { toPage(flip.map(it.position(box, adj, n), box)) }
 
-    /** True when page point [p] is within [reach] of any knob, vertex dot or edge dot. */
     fun dotNear(p: Pt, reach: Double): Boolean =
         knobDots().any { it.distanceTo(p) <= reach } ||
             vertexDots().any { it.at.distanceTo(p) <= reach } ||
             edgeDots().any { it.at.distanceTo(p) <= reach }
 
-    /** Drag knob [index] to page point [to]: the kind turns that into new knob values, or a new box. */
     fun dragKnob(index: Int, to: Pt) {
         val knob = shape.knobs.getOrNull(index) ?: return
         val reframe = knob.reframe
@@ -355,9 +282,6 @@ class ShapeItem(
         end = Pt(if (ltr) b.right else b.left, if (down) b.bottom else b.top)
     }
 
-    // --- point editing ---
-
-    /** The outline a point edit works on: a free kind's own, or the curves a box kind would become. */
     private fun editOutline(): List<VectorContour> {
         val contours = when {
             shape.isEndpointShape -> listOf(FreePath.lines(listOf(start, end), closed = false))
@@ -368,14 +292,9 @@ class ShapeItem(
         return contours.map(VertexEdit::canonical)
     }
 
-    /** True when the shape shows point dots: a line or arrow (its middle), a free outline, a kind with corners. */
     private fun editable(): Boolean =
         shape.pointEditable && (shape.isEndpointShape || isFree || localGeometry().corners.isNotEmpty())
 
-    /**
-     * The dots on the vertices a drag can move, on the page; none for a smooth kind, and none for a
-     * line or arrow, whose two ends are already its resize handles.
-     */
     fun vertexDots(): List<EditDot> {
         if (!editable() || shape.isEndpointShape) return emptyList()
         return editOutline().flatMapIndexed { ci, c ->
@@ -383,10 +302,6 @@ class ShapeItem(
         }
     }
 
-    /**
-     * The dots halfway along each edge, which a drag splits into a new vertex; only beside vertex
-     * dots, and only on edges whose ends are at least [minLength] apart, so a short one stays clear.
-     */
     fun edgeDots(minLength: Double = 0.0): List<EditDot> {
         if (!editable()) return emptyList()
         // An open shape's label sits on its line; a dot it covers moves to where the line shows.
@@ -403,10 +318,6 @@ class ShapeItem(
         }
     }
 
-    /**
-     * Become a free outline of the curves this kind draws, if not one already, so its points can
-     * move one by one. Style, fill and frame are kept; the kind's own knobs go. True when it changed.
-     */
     fun toFree(): Boolean {
         if (isFree) return false
         val outline = editOutline()
@@ -417,13 +328,11 @@ class ShapeItem(
         return true
     }
 
-    /** Move a free outline's vertex [spot] to page point [to]. */
     fun moveVertex(spot: PathSpot, to: Pt) {
         if (!isFree) return
         edited(VertexEdit.moveVertex(editOutline(), spot, toLocal(to)))
     }
 
-    /** Split a free outline's edge [spot] at its middle; the new vertex's spot, or null when not free. */
     fun splitEdge(spot: PathSpot): PathSpot? {
         if (!isFree) return null
         val (contours, added) = VertexEdit.split(editOutline(), spot)
@@ -431,17 +340,14 @@ class ShapeItem(
         return added
     }
 
-    /** Delete a free outline's vertex [spot]; false when too few would be left. */
     fun deleteVertex(spot: PathSpot): Boolean {
         if (!isFree) return false
         edited(VertexEdit.delete(editOutline(), spot) ?: return false)
         return true
     }
 
-    /** Store an edited outline (unturned frame), reboxing it in the same turned frame. */
     private fun edited(contours: List<VectorContour>) = refit(FreePath.map(contours, ::toPage), rotation)
 
-    /** The turned outline's page-space bounds, before the stroke's own width. */
     private fun outlineBounds(): Rect {
         if (rotation == 0.0 && shape.staysInBox && !hasHeads()) return box
         if (shape == ShapeKind.ELLIPSE || shape == ShapeKind.CIRCLE) {
@@ -465,14 +371,8 @@ class ShapeItem(
 
     override fun centroid(): Pt = bounds().center
 
-    /**
-     * True when page point [p] lands on the shape itself: within [tolerance] of a stroked edge (or
-     * half the outline's width, if wider), anywhere in a fill, or on its label. The empty middle of
-     * an unfilled shape is not the shape, so a press there can start a new one inside it.
-     */
     fun touches(p: Pt, tolerance: Double): Boolean = hits(toLocal(p), max(strokeWidth / 2.0, tolerance)) || labelContains(p)
 
-    /** True if an eraser circle of [radius] at (cx,cy) touches the shape's geometry; a fill's, even at its edge. */
     override fun intersectsCircle(cx: Double, cy: Double, radius: Double): Boolean {
         if (bounds().distanceTo(Pt(cx, cy)) > radius) return false // cheap AABB reject
         if (isFill) return fillMeets(cx, cy, radius)
@@ -480,17 +380,14 @@ class ShapeItem(
         return hits(toLocal(Pt(cx, cy)), radius + strokeWidth / 2.0)
     }
 
-    /** True when page point [p] lands on the outline itself, within [tolerance] (or half its width, if wider); never its fill or label. */
     fun onOutline(p: Pt, tolerance: Double): Boolean =
         Outline.hits(localPaths(), toLocal(p), max(strokeWidth / 2.0, tolerance), filled = false)
 
-    /** The rings the shape's own fill covers, on the page, curves flattened to [tolerance]; none for an open kind. */
     fun fillRings(tolerance: Double): List<List<Pt>> = paths()
         .filter { it.role == PathRole.OUTLINE || it.role == PathRole.FILL_ONLY }
         .flatMap { path -> path.contours.map { PathFlattener.flatten(it, tolerance) } }
         .filter { it.size >= 3 }
 
-    /** True when page point [p] lies inside the outline, filled or not: where a label would go. */
     fun encloses(p: Pt): Boolean {
         val q = toLocal(p)
         return localGeometry().paths.any { path ->
@@ -499,19 +396,8 @@ class ShapeItem(
         }
     }
 
-    /** Does [p] (unturned frame) land within [tol] of a stroked edge, or inside the fill? */
     private fun hits(p: Pt, tol: Double): Boolean = Outline.hits(localPaths(), p, tol, fillRgba != null)
 
-    /**
-     * AREA-erase: what survives an eraser circle (page-local [cx], [cy], [radius]), with the same
-     * contract as [Stroke.erasedBy]: `null` when untouched, an empty list to remove the whole
-     * shape, else the stroked lines left outside the circle, cut cleanly at its edge, as ordinary ink.
-     * A cut shape stops being a shape: its pieces are pen strokes in its colour and width, dashed
-     * where it was dashed (a solid's hidden edges too) and neon where it glowed. A fill cannot
-     * survive a cut, so it goes; an eraser that only crosses the fill leaves the shape alone here,
-     * and takes just the fill instead (see [EraseRule]). A filled head keeps its outline. A
-     * dropped colour's fill and drawn text go whole.
-     */
     fun erasedBy(cx: Double, cy: Double, radius: Double): List<CanvasItem>? {
         val c = Pt(cx, cy)
         if (bounds().distanceTo(c) > radius) return null
@@ -521,13 +407,11 @@ class ShapeItem(
         return if (hit) ink else null
     }
 
-    /** True when an eraser circle at ([cx], [cy]) with [radius] touches the outline itself; never the fill or label. */
     fun outlineMeets(cx: Double, cy: Double, radius: Double): Boolean {
         if (bounds().distanceTo(Pt(cx, cy)) > radius) return false
         return Outline.hits(localPaths(), toLocal(Pt(cx, cy)), radius + strokeWidth / 2.0, filled = false)
     }
 
-    /** True when an eraser circle at ([cx], [cy]) with [radius] touches the shape's fill at all, even its edge; false without one. */
     fun fillMeets(cx: Double, cy: Double, radius: Double): Boolean {
         if (fillRgba == null) return false
         val c = Pt(cx, cy)
@@ -563,14 +447,6 @@ class ShapeItem(
         flip = snap.flip
     }
 
-    /**
-     * Bake a transform into the shape, keeping its kind wherever the result is still that kind. A
-     * line/arrow moves its two endpoints. A box kind whose axes stay square to each other (any
-     * scale along them, any turn, any mirror) gets a new box, [rotation] and [flip]; an ellipse
-     * sheared by a stretch across its axes is still an ellipse, refound from the map's singular
-     * values; any other sheared kind becomes a free outline of its own curves. Free outlines map
-     * exactly. The outline keeps its width: a shape is redrawn, not magnified.
-     */
     override fun applyTransform(t: Affine) {
         if (shape.isEndpointShape) {
             start = t.apply(start)
@@ -619,13 +495,11 @@ class ShapeItem(
         if (shape == ShapeKind.CIRCLE && abs(box.w - box.h) > 1e-9 * max(box.w, box.h)) shape = ShapeKind.ELLIPSE
     }
 
-    /** The turn of a frame whose width axis lands on [ux]; a [mirrored] outline takes whichever way along it is nearer upright. */
     private fun uprightTurn(ux: Pt, mirrored: Boolean): Double {
         val a = atan2(ux.y, ux.x)
         return if (mirrored && abs(normalizeTurn(a)) > PI / 2.0 + TURN_SNAP) a - PI else a
     }
 
-    /** Make the unturned box [w] x [h] about [centre], turned by [turn], snapping a quarter turn upright. */
     private fun setFrame(centre: Pt, w: Double, h: Double, turn: Double) {
         var ww = w
         var hh = h
@@ -646,7 +520,6 @@ class ShapeItem(
         rotation = a
     }
 
-    /** Re-derive the box and the normalized [path] from page-space [contours], in a frame turned by [turn]; they are as drawn, so nothing is mirrored. */
     private fun refit(contours: List<VectorContour>, turn: Double) {
         if (contours.isEmpty()) return
         flip = Flip.NONE
@@ -665,11 +538,6 @@ class ShapeItem(
         path = FreePath.normalize(unturned, lb)
     }
 
-    /**
-     * What a reader that predates turned, curved or newer kinds should draw instead: null when
-     * the shape is plain enough for it as is, else the page outline its [legacyId] stands in with.
-     * The codecs write that stand-in and then the real shape for current readers.
-     */
     fun legacyOutline(): List<Pt>? {
         if (shape.isEndpointShape) return null
         val plain = shape.isLegacy && rotation == 0.0 && flip == Flip.NONE && hasDefaultParams() &&
@@ -683,18 +551,12 @@ class ShapeItem(
         return pts.map(::toPage)
     }
 
-    /** The legacy kind id a file writes for this shape: its own, or the polygon/polyline of its stand-in. */
     fun legacyId(): String = when {
         legacyOutline() == null || isFree -> shape.id
         shape.isClosed -> ShapeKind.POLYGON.id
         else -> ShapeKind.POLYLINE.id
     }
 
-    /**
-     * Turn a stand-in read from a file back into the shape it stands for: its real [kind] (null
-     * keeps this one), its unturned [frame], the [turn] about the frame's centre and, for a free
-     * kind, its outline normalized to the frame ([freePath], else the stand-in's own vertices).
-     */
     fun restoreFrame(kind: ShapeKind?, frame: Rect, turn: Double, freePath: List<VectorContour>? = null) {
         val target = kind ?: shape
         val finite = frame.x.isFinite() && frame.y.isFinite() && frame.w.isFinite() && frame.h.isFinite()
@@ -718,10 +580,6 @@ class ShapeItem(
         }
     }
 
-    /**
-     * Earlier versions baked a turned rectangle into a 4-point polygon and a turned ellipse into a
-     * 48-point one. Spot either, exact to rounding, and make it the turned shape it was.
-     */
     fun unbake() {
         if (shape != ShapeKind.POLYGON || rotation != 0.0) return
         if (path?.let(FreePath::isVertexList) != true) return
@@ -778,33 +636,24 @@ class ShapeItem(
         const val KIND = "shape"
         const val HIT_TOLERANCE = 6.0
 
-        /** A turn this close to a whole number of quarters counts as one, so upright stays upright. */
         private const val TURN_SNAP = 1e-9
 
-        /** Points in the polygon a turned ellipse is stored as, for readers that predate turning. */
         private const val LEGACY_ELLIPSE_POINTS = 64
 
-        /** Points earlier versions baked a turned ellipse into. */
         private const val BAKED_ELLIPSE_POINTS = 48
 
-        /** Content px a curve may stray when flattened for bounds and stand-ins. */
         private const val BOUNDS_FLATTEN = 0.05
 
-        /** The gap an open shape's line leaves round its label, in lines of the label's height. */
         private const val LABEL_GAP_LINES = 0.2
 
-        /** Room past a label's longest line, so rounding never wraps it, in content px. */
         private const val LABEL_SLACK = 2.0
 
-        /** The kind a file gives drawn text, which readers that predate it skip rather than misdraw. */
         const val GLYPHS_KIND = "glyphs"
 
-        /** The kind a file gives a dropped colour's area, which readers that predate it skip. */
         const val FILL_KIND = "fill"
 
         private const val LEGACY_FLATTEN = 0.25
 
-        /** [a] folded into (-PI, PI]. */
         private fun normalizeTurn(a: Double): Double {
             var r = a % (2.0 * PI)
             if (r <= -PI) r += 2.0 * PI
@@ -812,7 +661,6 @@ class ShapeItem(
             return r
         }
 
-        /** Build a polygon/polyline from absolute [vertices], stored normalized to their box. */
         fun poly(
             shape: ShapeKind,
             vertices: List<Pt>,
@@ -833,7 +681,6 @@ class ShapeItem(
             )
         }
 
-        /** A dropped colour's area: the page-space [rings], holes by parity, filled solid in [color] and never stroked. */
         fun fill(rings: List<List<Pt>>, color: Rgba): ShapeItem {
             val contours = rings.filter { it.size >= 3 }.map { FreePath.lines(it, closed = true) }
             val box = FreePath.bounds(contours) ?: Rect(0.0, 0.0, 0.0, 0.0)
@@ -843,7 +690,6 @@ class ShapeItem(
             )
         }
 
-        /** A free shape whose outline is the page-space [contours], boxed tight around what they draw. */
         fun free(shape: ShapeKind, contours: List<VectorContour>, strokeRgba: Rgba, strokeWidth: Double = 3.0): ShapeItem {
             val box = FreePath.bounds(contours) ?: Rect(0.0, 0.0, 0.0, 0.0)
             return ShapeItem(
@@ -854,7 +700,6 @@ class ShapeItem(
     }
 }
 
-/** Snapshot of a shape's transformable geometry (kind can change when a box shape is sheared). */
 private class ShapeSnapshot(
     val shape: ShapeKind,
     val start: Pt,

@@ -20,8 +20,6 @@ class BundleHeaderManifestLimitTest : BundleTestFiles() {
                 };z.addIdentity(identity);z.addMarker(AnchorMetadata(identity.documentId))
             }
             var checks=0
-            // The declared size is already known. A bounded scan must reject before inflating it;
-            // the guard stops an old unbounded implementation without expanding the whole bomb.
             assertFailsWith<IllegalArgumentException> {BundleHeader.read(source,cancelled={++checks>30})}
             val bytes=source.fileBytes();var at=0;var found=false
             while(at<bytes.size-46) {
@@ -32,7 +30,6 @@ class BundleHeaderManifestLimitTest : BundleTestFiles() {
                 at++
             }
             assertTrue(found);source.setBytes(bytes)
-            // A lying central size must not bypass the actual decompressed byte limit either.
             assertEquals(identity, BundleHeader.read(source).identity)
             bundleDirectory(source).use { directory ->
                 assertFailsWith<IllegalArgumentException> {

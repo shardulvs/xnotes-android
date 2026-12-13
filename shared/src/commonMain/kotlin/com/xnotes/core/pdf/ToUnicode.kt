@@ -1,20 +1,9 @@
 package com.xnotes.core.pdf
 
-/**
- * The ToUnicode CMap of a one-byte font: what each glyph code reads as when a viewer copies,
- * searches or speaks the text. A code may stand for several characters, which is how a ligature
- * or a whole shaped word keeps its real spelling.
- */
 object ToUnicode {
 
-    /** A bfchar block may hold at most this many entries (PDF 32000-1, 9.10.3). */
     private const val BLOCK = 100
 
-    /**
-     * The CMap for [entries] (code, text). A code outside 0..255 or with no usable text is left
-     * out. PDF/UA forbids mapping to U+0000, U+FEFF or U+FFFE, so those characters are dropped,
-     * and text left empty by that reads as a zero-width space instead.
-     */
     fun cmap(entries: List<Pair<Int, String>>): String {
         val usable = entries.filter { it.first in 0..255 }.map { it.first to clean(it.second) }
         val sb = StringBuilder(128 + usable.size * 16)

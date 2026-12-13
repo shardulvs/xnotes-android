@@ -17,8 +17,6 @@ class BackgroundPatternTest {
             scrollY = sy
         }
 
-    // --- level selection ---
-
     @Test fun theChosenPeriodAlwaysLandsInItsBand() {
         for (spacing in listOf(16.0, 32.0, 64.0, 120.0, 200.0)) {
             val target = BackgroundPattern.targetPeriodPx(spacing)
@@ -39,14 +37,12 @@ class BackgroundPatternTest {
     }
 
     @Test fun atFullZoomTheRulingIsExactlyTheConfiguredSpacing() {
-        // The whole point of anchoring on the spacing: 100% zoom shows the grid that was asked for.
         for (spacing in listOf(32.0, 64.0, 100.0, 200.0)) {
             assertEquals(1.0, BackgroundPattern.levelMultiplier(spacing, 1.0), 1e-12)
         }
     }
 
     @Test fun aSpacingUnderTheFloorIsPulledUpRatherThanDrawnUnreadable() {
-        // 16 content px at 100% zoom would be a 16 px grid; the floor coarsens it to 32.
         val k = BackgroundPattern.levelMultiplier(16.0, 1.0)
         assertEquals(2.0, k, 1e-12)
         assertTrue(16.0 * k >= BackgroundPattern.MIN_PERIOD_PX)
@@ -99,8 +95,6 @@ class BackgroundPatternTest {
         assertTrue(BackgroundPattern.levelMultiplier(64.0, 1e30) > 0.0)
     }
 
-    // --- phase ---
-
     @Test fun phaseStaysInsideThePeriod() {
         for (scroll in listOf(0.0, 7.0, 64.0, -3.0, -1_000_000.5, 987_654_321.25)) {
             val p = BackgroundPattern.phase(scroll, 64.0)
@@ -109,7 +103,6 @@ class BackgroundPatternTest {
     }
 
     @Test fun phaseIsExactAtAMillionPixelsOut() {
-        // The whole reason phase is computed in double: a float scroll would have lost this.
         assertEquals(0.0, BackgroundPattern.phase(64.0 * 15625.0, 64.0), 1e-12)
         assertEquals(0.25, BackgroundPattern.phase(64.0 * 15625.0 + 0.25, 64.0), 1e-12)
     }
@@ -124,8 +117,6 @@ class BackgroundPatternTest {
         assertEquals(0.0, BackgroundPattern.phase(Double.NaN, 64.0), 0.0)
     }
 
-    // --- subdivision fade ---
-
     @Test fun theSubdivisionFadesInAcrossTheBand() {
         val target = 64.0
         assertEquals(0.0, BackgroundPattern.subdivisionAlpha(target, target), 1e-12)
@@ -135,7 +126,6 @@ class BackgroundPatternTest {
     }
 
     @Test fun theSubdivisionIsFullExactlyWhereTheLevelFlips() {
-        // At the flip the subdivision becomes the new base level; anything short of full would pop.
         val spacing = 64.0
         val target = BackgroundPattern.targetPeriodPx(spacing)
         var zoom = 0.02
@@ -156,8 +146,6 @@ class BackgroundPatternTest {
         }
     }
 
-    // --- resolve ---
-
     @Test fun resolveGivesTheShaderOnlySmallNumbers() {
         val bg = CanvasBackground(PagePattern.GRID, Rgba(0, 0, 0, 64), 64.0)
         val r = BackgroundPattern.resolve(bg, viewport(3.0, 12_345_678.9, -9_876_543.2))
@@ -171,7 +159,6 @@ class BackgroundPatternTest {
     @Test fun resolveHonoursTheSpacingClamp() {
         val tooTight = CanvasBackground(PagePattern.GRID, Rgba(0, 0, 0, 64), spacing = 1.0)
         val r = BackgroundPattern.resolve(tooTight, viewport(1.0))
-        // A 1 px spacing clamps up to the model minimum, then the ruling floor coarsens it again.
         assertTrue(r.periodPx >= BackgroundPattern.MIN_PERIOD_PX)
         assertEquals(16.0, tooTight.clampedSpacing, 1e-9)
     }
@@ -182,15 +169,12 @@ class BackgroundPatternTest {
         assertEquals(BackgroundPattern.resolve(bg, v), BackgroundPattern.resolve(bg, 2.5, 111.0, 222.0))
     }
 
-    // --- the distance function the shader mirrors ---
-
     @Test fun aLineSitsWhereTheContentCoordinateIsAWholeMultiple() {
         val spacing = 64.0
         val zoom = 2.0
         val scroll = 100.0
         val r = BackgroundPattern.resolve(CanvasBackground(spacing = spacing), viewport(zoom, scroll, scroll))
         val period = spacing * BackgroundPattern.levelMultiplier(spacing, zoom)
-        // Device x of the first grid line at or past the viewport's left edge.
         val firstLine = (kotlin.math.ceil(scroll / period) * period - scroll) * zoom
         assertEquals(0.0, BackgroundPattern.distanceToLine(firstLine, r.periodPx, r.phaseXPx), 1e-6)
         val halfway = firstLine + r.periodPx / 2.0

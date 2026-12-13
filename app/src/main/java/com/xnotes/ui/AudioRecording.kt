@@ -21,53 +21,35 @@ import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.sqrt
 
-/** What a recording needs from the editor it was started in. */
 interface RecordOwner {
-    /** Exact current adoption for work that may finish after the document is replaced. */
     fun recordingRecoveryTarget(): RecordingRecoveryTarget? = null
-    /** A recording id nothing in this editor's document uses yet. */
     fun freshRecordingId(): Int
 
-    /** Place the finished recording where the view is now, as recording [rid], selected; null when nothing can take it. */
     fun placeRecording(audio: AudioData, name: String, rid: Int): AudioItem?
 
-    /** A placed recording's .m4a is ready: [item] plays from [audio] from now on, and the note keeps it. */
     fun recordingMoved(item: AudioItem, audio: AudioData)
 
-    /** Show [text], with [action] as a button on it. */
     fun recordingMessage(text: String, action: Pair<String, () -> Unit>? = null)
 
-    /** Where a placed recording's files live, beside the document's other assets. */
     val recordingDir: File
 
-    /** The note's name, which the notification shows. */
     val recordingTitle: String
 
-    /** What a recording started here is found again by after a crash: the document it belongs to. */
     val recordingKey: String
 }
 
-/** An editor that plays and records: both canvases are. */
 interface AudioHost : AudioOwner, RecordOwner
 
-/**
- * The one recording in the app, for one editor. Recorded time counts only while it runs, so a
- * pause leaves no gap in the moments ink is given. It carries on with xnotes off screen, under
- * [RecordingService]. Stop, or closing the note, places it; only Discard throws it away, and
- * even that can be undone for a few seconds.
- */
 object AudioRecording {
 
     class Session(val owner: RecordOwner, val rid: Int, val name: String, val file: File) {
         internal val target=owner.recordingRecoveryTarget()
         internal var recoveryId:String?=null
-        /** Recorded seconds, for the chip; it changes once a second. */
         var seconds by mutableIntStateOf(0)
             internal set
         var paused by mutableStateOf(false)
             internal set
 
-        /** How loud the microphone is now, 0 to 1, for the menu's meter. */
         var level by mutableFloatStateOf(0f)
             internal set
 
@@ -76,7 +58,6 @@ object AudioRecording {
         internal var levels = FloatArray(1024)
         internal var levelCount = 0
 
-        /** Recorded time so far, in ms, pauses left out. */
         fun elapsedMs(): Long = accumulated + if (paused) 0L else SystemClock.elapsedRealtime() - runningSince
 
         internal fun addLevel(l: Float) {
@@ -90,10 +71,8 @@ object AudioRecording {
 
     private const val TICK_MS = 50L
 
-    /** Below this much free space a recording stops and is placed. */
     private const val MIN_FREE_BYTES = 100L shl 20
 
-    /** How long a discarded recording can still be had back. */
     private const val UNDO_MS = 15_000L
 
     private var app: Context? = null
@@ -132,7 +111,6 @@ object AudioRecording {
         AudioRecovery.init(context)
     }
 
-    /** Where recordings in progress are written; nothing else lives there. */
     fun dir(context: Context): File = File(context.filesDir, "recordings").apply { mkdirs() }
     internal fun newRecordingFile(context:Context,now:Long):File=File.createTempFile("rec-$now-",".aac",dir(context))
     internal fun recoveryFileProtected(file:File):Boolean {
@@ -140,7 +118,6 @@ object AudioRecording {
         return session?.file?.canonicalPath==key || discarded?.file?.canonicalPath==key
     }
 
-    /** Start recording for [owner]. False, with a message, when the microphone cannot be had. */
     fun start(owner: RecordOwner): Boolean {
         if (session != null) return false
         val ctx = app ?: return false
@@ -203,18 +180,15 @@ object AudioRecording {
         if (session?.paused == true) resume() else pause()
     }
 
-    /** Stop and place the recording where its editor's view is now. */
     fun stop() {
         val s = end() ?: return
         place(s)
     }
 
-    /** Stop and place it if it is [owner]'s, as when that editor's note closes. */
     fun stopFor(owner: RecordOwner) {
         if (session?.owner === owner) stop()
     }
 
-    /** Throw the recording away, though Undo on the message brings it back, paused, for a few seconds. */
     fun discard() {
         val s = end() ?: return
         dropDiscarded()
@@ -226,26 +200,22 @@ object AudioRecording {
         s.owner.recordingMessage(ctx.getString(R.string.recording_discarded), ctx.getString(R.string.undo) to { restore() })
     }
 
-    /** The app is being closed under the recording: close the file as it stands, for the next open of its note. */
     fun abandon() {
         end()
     }
 
-    /** The moment an item [owner] adds now is given: while it records there and is not paused. */
     fun markFor(owner: RecordOwner): com.xnotes.core.model.SyncMark? {
         val s = session ?: return null
         if (s.owner !== owner || s.paused || s.target?.isCurrent()!=true) return null
         return com.xnotes.core.model.SyncMark(s.rid, s.elapsedMs().coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
     }
 
-    /** Give [items], just added by [owner], the moment of the recording running there; a pill never syncs. */
     fun stamp(owner: RecordOwner, items: List<com.xnotes.core.model.CanvasItem>) {
         if (items.isEmpty()) return
         val mark = markFor(owner) ?: return
         for (item in items) if (item !is AudioItem && item.sync == null) item.sync = mark
     }
 
-    /** What the notification shows, or null with nothing recording. */
     fun notice(): RecordingService.Notice? {
         val s = session ?: return null
         return RecordingService.Notice(s.owner.recordingTitle, s.elapsedMs(), s.paused)
@@ -272,7 +242,6 @@ object AudioRecording {
         RecordingService.start(ctx)
     }
 
-    /** Close the recorder and the session, leaving the file whole. */
     private fun end(): Session? {
         val s = session ?: return null
         main.removeCallbacks(tick)
@@ -300,7 +269,6 @@ object AudioRecording {
         toM4a(target,item,adts,record.id)
     }
 
-    /** Keep the original name until durable body acknowledgement; a hard link avoids copying on Stop. */
     private fun copyOut(file: File, dir: File): File? {
         val adts = runCatching { File.createTempFile("aud", ".aac", dir) }.getOrNull() ?: return null
         val copied=runCatching {
@@ -314,7 +282,6 @@ object AudioRecording {
         return adts
     }
 
-    /** Copy [adts] into an .m4a off the main thread, and hand it to [item] if it still plays from [adts]. */
     private fun toM4a(target:RecordingRecoveryTarget,item:AudioItem,adts:File,recordId:String,lineage:MutableSet<File> = mutableSetOf(adts)) {
         recoveryExecutor.execute {
             val m4a = runCatching {File.createTempFile("aud", null, adts.parentFile)}.getOrNull() ?: return@execute
@@ -332,11 +299,6 @@ object AudioRecording {
         }
     }
 
-    /**
-     * Place what a crash or a swipe left unplaced for the document [owner] now shows, as if Stop had
-     * been pressed when it ended: where the view is, with the ink written during it still tied to it.
-     * [keys] are the names that document goes by; a recording still going is never touched.
-     */
     fun recover(owner:RecordOwner,keys:List<String>) {owner.recordingRecoveryTarget()?.let {recover(it.withKeys(keys.toSet()))}}
 
     fun recover(target:RecordingRecoveryTarget) {
@@ -399,7 +361,6 @@ object AudioRecording {
             ctx.getString(R.string.recording_recovery_title) to {AudioRecovery.open(target.owner)})
     }
 
-    /** What finds the recording again if the app dies under it: its note, its id, its name. */
     private fun writeSidecar(s: Session,key:String):Boolean {
         val target=s.target
         val record=AudioRecovery.store?.create(s.file,key,s.name,s.rid,target?.kind,target?.documentId) ?: return false

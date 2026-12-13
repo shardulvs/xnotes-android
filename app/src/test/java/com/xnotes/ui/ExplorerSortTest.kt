@@ -4,7 +4,6 @@ import com.xnotes.settings.ExplorerSortKey
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** Verifies the explorer grid order: folders first, then the chosen field/direction within each group. */
 class ExplorerSortTest {
 
     private fun entry(name: String, isDir: Boolean, created: Long = 0, modified: Long = 0, size: Long = 0) =
@@ -15,7 +14,6 @@ class ExplorerSortTest {
 
     @Test
     fun foldersAlwaysComeBeforeFiles() {
-        // Even the most recently edited folder sorts ahead of every file, whatever the key.
         assertEquals(
             listOf("folder", "note"),
             order(
@@ -77,7 +75,6 @@ class ExplorerSortTest {
 
     @Test
     fun tiesFallBackToNameAscending() {
-        // Same modified and creation time: name breaks the tie, ascending, whatever the direction.
         assertEquals(
             listOf("a", "b", "c"),
             order(

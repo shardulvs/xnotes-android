@@ -8,18 +8,12 @@ import com.xnotes.core.model.Rgba
 import com.xnotes.core.util.NameTemplate
 import org.json.JSONObject
 
-/**
- * Global, document-independent preferences (spec 09 §4). Forgiving load: every
- * field falls back to its default if missing or malformed.
- */
 data class Preferences(
     val uiAppearance: String = "system", // "system" (follows OS dark/light) | "dark" | "light"
     val materialMode: MaterialColourMode = MaterialColourMode.CUSTOM,
     val materialAccent: Rgba = DEFAULT_MATERIAL_ACCENT,
     val materialStyle: MaterialStyle = MaterialStyle.TONAL_SPOT,
-    /** Material contrast level, -1 (reduced) .. 0 (standard) .. 1 (high). */
     val materialContrast: Double = 0.0,
-    /** The surface seed; null takes the surfaces from the accent. */
     val materialSurface: Rgba? = DEFAULT_MATERIAL_SURFACE,
     val cornerStyle: CornerStyle = CornerStyle.ROUNDED,
     val toolbarLook: ToolbarLook = ToolbarLook(),
@@ -28,106 +22,60 @@ data class Preferences(
     val pageTemplatePdf: String? = null,
     val defaultTemplate: String = "color", // "color" | "pdf"
     val defaultPageSize: PageSize = PageSize.A4,
-    /** Filename template for new notes; see [com.xnotes.core.util.NameTemplate]. */
     val newNoteNameTemplate: String = NameTemplate.DEFAULT,
     val defaultPageOrientation: Orientation = Orientation.PORTRAIT,
-    /** Width of a [PageSize.CUSTOM] page, in millimetres. Ignored by every named size. */
     val customPageWidthMm: Double = 210.0,
-    /** Height of a [PageSize.CUSTOM] page, in millimetres. Ignored by every named size. */
     val customPageHeightMm: Double = 297.0,
-    /** Whether a finger draws (true) or pans (false, default). The stylus always draws. */
     val fingerDraws: Boolean = false,
-    /** Panning allowed while zoom is locked: "single" (default) | "double" | "none". */
     val zoomLockPan: String = "single",
     val newSplitPosition: String = "right", // new home: left | right | top | bottom
-    /** Whether holding a freehand ink stroke still snaps it to a recognized shape. */
     val detectShapes: Boolean = true,
-    /** Tool the stylus side button activates while held; "none" disables it. */
     val penButtonTool: String = "none",
     val penShortcuts: List<com.xnotes.pen.PenShortcut> = emptyList(),
-    /** Longest gap (ms) between the two presses of a recorded button's double press. */
     val penDoublePressMs: Int = com.xnotes.pen.PenBinding.DEFAULT_DOUBLE_PRESS_MS,
-    /** Whether the side-button tool also activates during hover (no contact needed); eraser/pan only. */
     val penButtonHover: Boolean = false,
-    /** Action mapped to a clean two-finger tap; "none" (default) disables it. */
     val twoFingerTap: String = "none",
-    /** Action mapped to a clean three-finger tap; "none" (default) disables it. */
     val threeFingerTap: String = "none",
-    /** Action mapped to a clean four-finger tap; the debug menu unless changed. */
     val fourFingerTap: String = "debug",
-    /** Whether the volume keys turn pages in a note (up for the previous page, down for the next). */
     val volumeKeysTurnPages: Boolean = false,
-    /** Horizontal margin (px) on each side of the page column; 0 ⇒ fit-width fills the screen. */
     val sideMargin: Double = 16.0,
-    /** Whether the hairline outline around every page is left undrawn. */
     val hidePageBorders: Boolean = false,
-    /** Whether page indicators, thumbnails, outline and search show body page labels instead of absolute page numbers when a document has a body offset. */
     val showBodyPageNumbers: Boolean = false,
-    /** User zoom floor: when enabled, no zoom path goes below [minZoomPercent]%. */
     val minZoomEnabled: Boolean = false,
     val minZoomPercent: Int = 50,
-    /** User zoom ceiling: when enabled, no zoom path goes above [maxZoomPercent]%. */
     val maxZoomEnabled: Boolean = false,
     val maxZoomPercent: Int = 400,
-    /** Infinite canvas zoom range, as percentages. Far wider than a page's, since a canvas is
-     *  read at both a wall's scale and a hair's. */
     val canvasMinZoomPercent: Int = 2,
     val canvasMaxZoomPercent: Int = 6400,
-    /** Memory (MB) the page caches may hold, or 0 to size it to the device ([com.xnotes.canvas.CacheBudget]). */
     val cacheMemoryMb: Int = 0,
-    /** Whether wet ink keeps off the front buffer, so every stroke takes the ordinary canvas path. */
     val disableFrontBuffering: Boolean = false,
-    /** Open in fullscreen; null ⇒ auto (on unless the display has a camera cutout). */
     val startFullscreen: Boolean? = null,
-    /** Open every file in a tab of its own; off unless turned on. */
     val openInTabs: Boolean = false,
-    /** Hold the screen awake while a note or canvas is open. */
     val keepScreenOn: Boolean = false,
-    /** A flick keeps the page gliding after the finger lifts. */
     val scrollMomentum: Boolean = true,
-    /** An imported Helix code theme's file path, or null for the built-in colours. */
     val codeThemePath: String? = null,
-    /** The imported code theme's original file name, shown in preferences. */
     val codeThemeName: String? = null,
-    /** Language "Paste as Code" assigns to pasted blocks; "plain" pastes unhighlighted. */
     val defaultCodeLanguage: String = "cpp",
-    /** Language the format bar's code toggle last applied; "" until a language is picked. */
     val lastCodeLanguage: String = "",
-    /** Whether typed markdown markers (# - ** `) convert the text as you write. */
     val markdownInput: Boolean = true,
-    /** Whether typing "/" at a word start opens the command menu. */
     val slashCommands: Boolean = true,
-    /** Layouts the explorer header's switcher offers, in switcher order. */
     val switcherLayouts: List<ExplorerLayout> = ExplorerLayout.entries,
     val sidebarRecent: Boolean = true,
     val sidebarPinned: Boolean = true,
     val sidebarColours: Boolean = true,
     val sidebarTrash: Boolean = true,
-    /** Where Home opens: "top" (the notes folder), "last" (the folder last shown) or "shelves" (the notes folder under Recent and Pinned). */
     val homeOpensTo: String = "top",
-    /** How the explorer writes dates: "relative" (2 days ago), "day" (Wed 17:30) or "date" (16 Sep 2026). */
     val dateStyle: String = "day",
-    /** Tapping a file previews it instead of opening it. */
     val tapPreviews: Boolean = false,
-    /** Days a deleted item waits in Trash: 0 deletes at once, [TRASH_FOREVER] keeps it until Trash is emptied. */
     val trashDays: Int = 30,
-    /** Each folder keeps its own view instead of every folder sharing one. */
     val perFolderViews: Boolean = false,
     val showFolderCounts: Boolean = true,
     val showExtensions: Boolean = false,
-    /** Whether an exported PDF gets a bookmark for each heading of the note's text. */
     val pdfHeadingBookmarks: Boolean = true,
-    /** The View menu's autoscroll speed in tenths of a paper millimetre per second; autoscroll itself always starts off. */
     val autoScrollSpeed: Int = AUTOSCROLL_DEFAULT,
 ) {
-    /**
-     * A new note's page size in document pixels. A named size is laid out under
-     * [defaultPageOrientation]; a custom one is taken as typed, since the two fields already say
-     * which way round the page goes.
-     */
     fun newPagePixels(dpi: Int = PageSize.DEFAULT_DPI): Pair<Double, Double> = defaultPageChoice.pixels(dpi)
 
-    /** The default page size, orientation and custom sides as one choice. */
     val defaultPageChoice: PageSizeChoice
         get() = PageSizeChoice(defaultPageSize, defaultPageOrientation, customPageWidthMm, customPageHeightMm)
 
@@ -209,28 +157,21 @@ data class Preferences(
         .put("autoscroll_speed", autoScrollSpeed)
 
     companion object {
-        /** The accent a two-tone setting saved without a seed of its own has always loaded as. */
         val LEGACY_ACCENT = Rgba(0, 230, 118, 255)
-        /** Bubblegum, the default theme: the launcher icon's pink over its violet. */
         val DEFAULT_MATERIAL_ACCENT = Rgba(255, 107, 154, 255)
         val DEFAULT_MATERIAL_SURFACE = Rgba(122, 92, 255, 255)
 
-        /** The accent a single-tone setting saved without a seed of its own loads as. */
         private val SINGLE_TONE_ACCENT = Rgba(244, 67, 54, 255)
 
-        /** Morning, the default two-tone theme before Bubblegum. */
         private val MORNING_ACCENT = Rgba(154, 124, 66, 255)
         private val MORNING_SURFACE = Rgba(61, 117, 230, 255)
 
-        /** [trashDays] for keeping deleted items until Trash is emptied by hand. */
         const val TRASH_FOREVER = -1
 
-        /** [autoScrollSpeed] bounds and default, in tenths of a mm per second. */
         const val AUTOSCROLL_MIN = 1
         const val AUTOSCROLL_MAX = 100
         const val AUTOSCROLL_DEFAULT = 20
 
-        /** Settable range of the min/max zoom limits, in percent (within the hard zoom bounds). */
         const val ZOOM_LIMIT_MIN_PCT = 20
         const val ZOOM_LIMIT_MAX_PCT = 1600
 

@@ -50,7 +50,6 @@ import com.xnotes.iosapp.ui.theme.MinTouchTarget
 import com.xnotes.iosapp.ui.theme.Space
 import com.xnotes.iosapp.ui.theme.TextSize
 
-/** The home palette for everything under the home screen. */
 internal val LocalHome = staticCompositionLocalOf { HomePalette.forTheme(false) }
 
 @Composable
@@ -62,7 +61,6 @@ internal fun Label(text: String, color: Color, size: TextUnit, modifier: Modifie
     BasicText(text, modifier, style = TextStyle(color = color, fontSize = size, fontWeight = weight, textAlign = align ?: TextAlign.Unspecified),
         maxLines = lines, overflow = TextOverflow.Ellipsis)
 
-/** A plain icon button in the explorer's header and bars, 40 points round. */
 @Composable
 internal fun HomeIconButton(icon: ImageVector, desc: String, tint: Color? = null, enabled: Boolean = true, onClick: () -> Unit) {
     val p = LocalHome.current
@@ -73,7 +71,6 @@ internal fun HomeIconButton(icon: ImageVector, desc: String, tint: Color? = null
     ) { Icon(icon, (tint ?: p.text).copy(alpha = if (enabled) 1f else 0.35f), HomeSize.navIcon) }
 }
 
-/** A toggle or menu chip in the explorer's chip row; [on] fills it with the foreground. */
 @Composable
 internal fun HomeChip(label: String, on: Boolean, icon: ImageVector? = null, trailing: ImageVector? = null, onClick: () -> Unit) {
     val p = LocalHome.current
@@ -95,7 +92,6 @@ internal fun HomeChip(label: String, on: Boolean, icon: ImageVector? = null, tra
     }
 }
 
-/** Opens under its anchor, kept clear of the window's edges; above it when there is no room below. */
 private class AnchorBelow(private val edge: Int, private val above: Boolean) : PopupPositionProvider {
     override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
         val x = anchorBounds.left.coerceAtMost(windowSize.width - popupContentSize.width - edge).coerceAtLeast(edge)
@@ -105,7 +101,6 @@ private class AnchorBelow(private val edge: Int, private val above: Boolean) : P
     }
 }
 
-/** Android's menu: a rounded sheet of inset rows under (or over) the control that opened it. */
 @Composable
 internal fun HomeMenu(onDismiss: () -> Unit, above: Boolean = false, width: Dp = HomeSize.menuWidth, content: @Composable ColumnScope.() -> Unit) {
     val p = LocalHome.current
@@ -133,10 +128,6 @@ internal fun MenuRow(label: String, icon: ImageVector? = null, chosen: Boolean =
     }
 }
 
-/**
- * Android's name sheet: a title, one field already holding [initial] (selected), and Cancel / [confirm].
- * A blank name is refused unless [allowEmpty]; [error] shows under the field.
- */
 @Composable
 internal fun NameDialog(title: String, initial: String, confirm: String, placeholder: String?, allowEmpty: Boolean, error: String?, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
     val p = LocalHome.current
@@ -182,7 +173,6 @@ internal fun DialogButton(label: String, primary: Boolean, enabled: Boolean, onC
     ) { Label(label, if (!enabled) p.textDim else if (primary) p.selectionForeground else p.text, TextSize.bodyLarge, weight = FontWeight.Medium) }
 }
 
-/** A line glyph over a label in a bordered box that fills while pressed, as Android's empty-folder actions. */
 @Composable
 internal fun PrimaryButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     val p = LocalHome.current
@@ -202,7 +192,6 @@ internal fun PrimaryButton(icon: ImageVector, label: String, onClick: () -> Unit
     }
 }
 
-/** An empty body: a picture, what is (not) here, and ways to fill it. */
 @Composable
 internal fun EmptyPane(message: String, art: EmptyArt?, actions: (@Composable RowScope.() -> Unit)? = null) {
     val p = LocalHome.current

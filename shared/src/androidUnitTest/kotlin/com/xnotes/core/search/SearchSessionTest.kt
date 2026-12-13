@@ -9,7 +9,6 @@ import java.util.concurrent.Executor
 
 class SearchSessionTest {
 
-    /** The main thread, run by hand: [advance] moves the clock and runs what is due. */
     private class FakeUi : UiThread {
         private var now = 0L
         private val queue = ArrayDeque<Runnable>()

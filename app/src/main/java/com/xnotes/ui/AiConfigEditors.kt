@@ -39,7 +39,6 @@ import kotlinx.coroutines.withContext
 
 internal const val MAX_CONFIG_FILE_BYTES = 2 * 1024 * 1024
 
-/** Reads UTF-8 text from [stream] up to [maxBytes], returning null as soon as the cap is exceeded. */
 internal fun readBoundedUtf8(stream: InputStream, maxBytes: Int = MAX_CONFIG_FILE_BYTES): String? {
     val out = ByteArrayOutputStream()
     val buf = ByteArray(8192)
@@ -54,10 +53,6 @@ internal fun readBoundedUtf8(stream: InputStream, maxBytes: Int = MAX_CONFIG_FIL
     return out.toString(Charsets.UTF_8.name())
 }
 
-/**
- * Applies an imported config file onto the current settings. When merging while the JSON editor has
- * unsaved edits, those edits are parsed onto [config] first so they are never silently discarded.
- */
 internal fun applyAiConfigImport(
     rawImportJson: String,
     jsonText: String,
@@ -72,7 +67,6 @@ internal fun applyAiConfigImport(
     return AiConfigFile.parseAndApply(rawImportJson, base, defaultInstructions, mode)
 }
 
-/** Validates one thinking-level name & JSON object payload, refusing silent duplicate overwrites. */
 internal fun validateThinkingLevelEntry(
     rawName: String,
     payload: String,
@@ -90,7 +84,6 @@ internal fun validateThinkingLevelEntry(
     return runCatching { cleanName to AiThinking.validatePayload(cleanName, payload).toString() }
 }
 
-/** Display name for a thinking level: built-in keys localize, custom keys show verbatim. */
 @Composable
 internal fun effortLabel(level: String): String = when (level) {
     "" -> stringResource(R.string.ai_effort_default)
@@ -104,10 +97,6 @@ internal fun effortLabel(level: String): String = when (level) {
     else -> level
 }
 
-/**
- * Full-config JSON editor inside AI Settings: keys stay redacted by default with an explicit
- * reveal switch, plus Import (Merge / Replace), Export (Redacted / With keys), and Copy.
- */
 @Composable
 internal fun AiJsonConfigPane(
     config: AiConfig,
@@ -290,10 +279,6 @@ internal fun AiJsonConfigPane(
     }
 }
 
-/**
- * Visual GUI editor for a provider's or model's `thinkingLevels` map: shows each level and its
- * merged request JSON fields, with add / edit / remove / reset-to-defaults actions.
- */
 @Composable
 internal fun AiThinkingLevelsEditor(
     levels: Map<String, String>?,
@@ -470,10 +455,6 @@ private fun AiThinkingLevelDialog(
     )
 }
 
-/**
- * Per-model visual override dialog (OpenCode-style): lets the user pick `tokenField` and override
- * the thinking levels / request JSON fields for one model without leaving the GUI.
- */
 @Composable
 internal fun AiModelOverrideDialog(
     modelName: String,

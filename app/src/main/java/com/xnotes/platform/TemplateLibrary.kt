@@ -29,22 +29,10 @@ import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 import okio.Path.Companion.toOkioPath
 
-/**
- * The page templates the app knows: the three built-in rulings, the bundled examples, and the
- * user's imports. Built-ins go by their ruling id (`lines`); every other template goes by a key
- * hashed from its bytes, so the copy a note carries in its bundle and the one in the library are
- * the same template exactly when their bytes are. A template with pictures is a package (a ZIP),
- * always held as a file so its pictures never sit in the heap. Imports live in the notes folder's
- * `.xnote/templates/` through a [Store], so they sync with the notes; ones made before that stay
- * readable in `filesDir/templates`. Also paints a page's template, shared by the canvas caches,
- * thumbnails and PDF export.
- */
 object TemplateLibrary {
 
-    /** One file in the [Store]: [handle] names it for [Store.delete]. */
     class StoredFile(val handle: String, val name: String, val open: () -> InputStream?)
 
-    /** The notes folder's `.xnote/templates/`. Every call is IO; a store creates its folder only when first written. */
     interface Store {
         fun list(): List<StoredFile>
         fun write(name: String, from: File): String?
@@ -63,7 +51,6 @@ object TemplateLibrary {
     private var cacheDir: File? = null
     @Volatile
     private var assets: AssetManager? = null
-    /** When the installed APK last changed, so bundled packages are copied out once per install. */
     @Volatile
     private var apkStamp = 0L
     @Volatile
@@ -79,7 +66,6 @@ object TemplateLibrary {
     @Volatile
     private var catalog = TemplateCatalog(emptyList())
     private val parsed = ConcurrentHashMap<String, Template>()
-    /** Package files seen for a key, the notes' own included, so their pictures can be found again. */
     private val packageFiles = ConcurrentHashMap<String, File>()
     private val pictures = ConcurrentHashMap<String, ImageData>()
     private val missingPictures = ConcurrentHashMap.newKeySet<String>()
@@ -90,7 +76,6 @@ object TemplateLibrary {
 
     fun init(context: Context) = synchronized(lock) {initialize(context.applicationContext)}
 
-    /** Do not reload imports or replace an active Store when a second renderer appears. */
     fun ensureInitialized(context:Context) = synchronized(lock) {
         if(assets==null) initialize(context.applicationContext)
     }
@@ -105,17 +90,12 @@ object TemplateLibrary {
         readImports(null)
     }
 
-    /** Every template to offer, built-ins first, then the bundled examples, then imports. */
     fun all(): List<Entry> = catalog.all()
     fun entry(key: String): Entry? = catalog.entry(key)
 
     fun keyOf(text: String): String = TemplateCatalog.keyOf(text)
     fun keyOf(file: File): String = TemplateCatalog.keyOf(file.toOkioPath())
 
-    /**
-     * The template [key] names for [doc]: the note's own embedded copy first, so a note keeps
-     * drawing what it was drawn with, then the library.
-     */
     fun template(doc: Document, key: String): Template? {
         if (key == PageTemplates.NONE) return null
         if (!PageTemplates.isBuiltIn(key)) {
@@ -125,16 +105,10 @@ object TemplateLibrary {
         return entry(key)?.template
     }
 
-    /**
-     * Carry [key] in [doc] when it is a library template the note does not have yet. A package is
-     * copied into [dir], the note's own asset folder, so removing it from the library never takes
-     * it from the note.
-     */
     fun embed(doc: Document, key: String?, dir: File?) {
         runCatching { catalog.embed(doc, key, dir?.toOkioPath()) }
     }
 
-    /** Read the bundled packages once, then the store's and the legacy folder's templates as the imports. IO; call off the main thread. */
     fun reload(newStore: Store?) {
         loadBundledPackages()
         readImports(newStore)
@@ -166,10 +140,6 @@ object TemplateLibrary {
         }
     }
 
-    /**
-     * Adopt the template in [file], plain or packaged, saving a copy in the store under [name];
-     * throws [TemplateFormatException] when it is not one, or when it cannot be saved. IO.
-     */
     fun import(file: File, name: String?): Entry {
         val e = entryOf(file, Source.IMPORTED, move = false)
         entry(e.key)?.let { return it }
@@ -193,7 +163,6 @@ object TemplateLibrary {
         return e
     }
 
-    /** Adopt plain template [text]; see [import]. IO. */
     fun importText(text: String): Entry {
         val tmp = File.createTempFile("imp", EXT, cacheDir ?: throw TemplateFormatException("template storage is unavailable"))
         try {
@@ -219,11 +188,6 @@ object TemplateLibrary {
         }
     }
 
-    /**
-     * Write a one-picture package of [kind] from [image], the picture filling the page (`fit:
-     * "cover"`). PNG, JPEG and WebP are kept as they are; anything else, a picture turned by its
-     * EXIF data, or one longer than the spec's 8192 px is decoded and saved again upright. IO.
-     */
     fun packageFromImage(image: File, kind: TemplateKind, name: String): File {
         val dir = cacheDir ?: throw TemplateFormatException("template storage is unavailable")
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -282,7 +246,6 @@ object TemplateLibrary {
         return out
     }
 
-    /** [file] read as a template entry; a package is kept, or [move]d, into the cache under its key. */
     private fun entryOf(file: File, source: Source, move: Boolean): Entry {
         val entry = TemplateCatalog.read(file.toOkioPath(), source)
         if (entry.file == null) return entry
@@ -292,7 +255,6 @@ object TemplateLibrary {
         return entry.copy(file = kept)
     }
 
-    /** A stored file copied into the cache, up to the package limit; null when unreadable or too big. */
     private fun copyToCache(open: () -> InputStream?): File? {
         val dir = cacheDir ?: return null
         val tmp = File.createTempFile("lib", EXT, dir)
@@ -316,7 +278,6 @@ object TemplateLibrary {
         return tmp.takeIf { ok }
     }
 
-    /** A file name for [name] in the store: no path separators, with the template extension. */
     private fun fileName(name: String): String {
         val clean = name.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001f]"), " ").trim().take(80).ifEmpty { "Template" }
         return clean + EXT
@@ -330,10 +291,8 @@ object TemplateLibrary {
         return parsed[key] ?: runCatching { TemplateReader.read(TemplatePackage.readJson(file)) }.getOrNull()?.also { parsed[key] = it }
     }
 
-    /** Template [key]'s pictures by `src`: [doc]'s copy first, then the library's. */
     fun pictures(doc: Document?, key: String): (String) -> ImageData? = { src -> picture(doc, key, src) }
 
-    /** One picture, copied out of its package into the cache the first time; IO then, instant after. */
     private fun picture(doc: Document?, key: String, src: String): ImageData? {
         val id = "$key/$src"
         pictures[id]?.let { if (it.file.exists()) return it }
@@ -361,7 +320,6 @@ object TemplateLibrary {
         return ImageData(out, o.outWidth, o.outHeight).also { pictures[id] = it }
     }
 
-    /** The built-ins and the plain bundled examples; packages wait for [loadBundledPackages]. */
     private fun loadBundled(am: AssetManager): List<Entry> {
         fun read(path: String) = runCatching { am.open(path).use { String(it.readBytes(), Charsets.UTF_8) } }.getOrNull()
         val out = ArrayList<Entry>()
@@ -376,7 +334,6 @@ object TemplateLibrary {
         return out
     }
 
-    /** Add the bundled examples that are packages, the first time only. IO. */
     private fun loadBundledPackages() {
         synchronized(lock) {
             if (packagesLoaded) return
@@ -390,7 +347,6 @@ object TemplateLibrary {
         }
     }
 
-    /** Bundled package [name] as a file, copied out of the APK once per install; a marker keeps its key so later launches never hash it. */
     private fun bundledPackage(am: AssetManager, dir: File, name: String): Entry {
         val marker = File(dir, "bundled-$name.key")
         val known = runCatching { marker.readLines() }.getOrNull()
@@ -400,7 +356,6 @@ object TemplateLibrary {
         return TemplateCatalog.packaged(file.toOkioPath(), Source.BUNDLED, key)
     }
 
-    /** Copy bundled package [name] into [dir] under its key, returning the key. */
     private fun copyOut(am: AssetManager, dir: File, name: String): String {
         val tmp = File.createTempFile("bnd", EXT, dir)
         try {
@@ -429,8 +384,6 @@ object TemplateLibrary {
             TemplatePackage.isPackage(head.copyOf(n))
         }
     }.getOrDefault(false)
-
-    // --- painting ---
 
     fun paint(r: Renderer, doc: Document, page: Page, cover: Rect, region: Rect, minLine: Double = 0.0) {
         val key = page.resolvedTemplate(doc)

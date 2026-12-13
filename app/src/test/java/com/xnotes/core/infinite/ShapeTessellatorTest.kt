@@ -73,8 +73,6 @@ class ShapeTessellatorTest {
         return sum
     }
 
-    // --- parts ---
-
     @Test fun anUnfilledShapeIsJustItsOutline() {
         val parts = ShapeTessellator.tessellate(shape(ShapeKind.RECTANGLE))
         assertEquals(1, parts.size)
@@ -90,7 +88,6 @@ class ShapeTessellatorTest {
     }
 
     @Test fun everyPartTakesTheDirectPass() {
-        // A fill is a simple polygon and an outline is opaque, so neither needs masking.
         val parts = ShapeTessellator.tessellate(shape(ShapeKind.ELLIPSE, fill = Rgba(1, 2, 3, 64)))
         assertTrue(parts.all { it.pass == InkPass.OPAQUE })
     }
@@ -108,8 +105,6 @@ class ShapeTessellatorTest {
             assertTrue("$kind produced nothing", parts.isNotEmpty() && !parts[0].mesh.isEmpty)
         }
     }
-
-    // --- fills ---
 
     @Test fun aRectangleFillCoversItsInterior() {
         val mesh = ShapeTessellator.fillMesh(shape(ShapeKind.RECTANGLE), 0.01)
@@ -146,7 +141,6 @@ class ShapeTessellatorTest {
     }
 
     @Test fun aConcavePolygonDoesNotFillItsNotch() {
-        // An arrowhead-shaped polygon: the notch between the barbs must stay empty.
         val verts = listOf(Pt(0.0, 0.0), Pt(100.0, 50.0), Pt(0.0, 100.0), Pt(30.0, 50.0))
         val poly = ShapeItem.poly(ShapeKind.POLYGON, verts, Rgba(1, 1, 1, 255), 2.0, Rgba(5, 5, 5, 80), false, 0.6, false, 10.0, 8.0)
         val mesh = ShapeTessellator.fillMesh(poly, 0.01)
@@ -154,8 +148,6 @@ class ShapeTessellatorTest {
         assertTrue("inside the body", covers(mesh, 40.0, 50.0))
         assertTrue("inside the notch", !covers(mesh, 10.0, 50.0))
     }
-
-    // --- outlines ---
 
     @Test fun anOutlineRunsAlongTheEdgeAndNotThroughTheMiddle() {
         val mesh = ShapeTessellator.outlineMesh(shape(ShapeKind.RECTANGLE), 0.01)
@@ -214,8 +206,6 @@ class ShapeTessellatorTest {
             }
         }
     }
-
-    // --- paths ---
 
     private val ink = Rgba(1, 1, 1, 255)
     private val pen = Pen(ink, 4.0, cosmetic = false)
@@ -288,8 +278,6 @@ class ShapeTessellatorTest {
         assertEquals(area(pen), area(dashed), 1e-6)
     }
 
-    // --- dash runs ---
-
     @Test fun dashRunsAlternateAlongThePath() {
         val runs = MeshBuilder.dashRuns(listOf(Pt(0.0, 0.0), Pt(100.0, 0.0)), 10.0, 10.0, closed = false)
         assertEquals(5, runs.size)
@@ -302,7 +290,6 @@ class ShapeTessellatorTest {
         val square = listOf(Pt(0.0, 0.0), Pt(40.0, 0.0), Pt(40.0, 40.0), Pt(0.0, 40.0))
         val runs = MeshBuilder.dashRuns(square, 10.0, 10.0, closed = true)
         assertTrue(runs.isNotEmpty())
-        // 160 px of perimeter at a 20 px period is eight dashes.
         assertEquals(8, runs.size)
     }
 

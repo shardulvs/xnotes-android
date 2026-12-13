@@ -76,7 +76,6 @@ class PdfExportTest {
         assertContains(pageText(1), "Notebook")
     }
 
-    /** Two distinct pages, one with a nonzero crop origin and a native rotation. */
     private fun originalPdf() = MiniPdf.Writer().run {
         put("%PDF-1.4\n")
         obj(1, "<< /Type /Catalog /Pages 2 0 R >>")

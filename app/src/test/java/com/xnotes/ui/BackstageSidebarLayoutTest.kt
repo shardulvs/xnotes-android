@@ -33,13 +33,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/**
- * Guards the wide-screen floating sidebar and collapsed rail geometry so the sheet's inner content
- * width stays aligned with the sheet (slot width minus the 8 dp leading margin):
- * - Collapsed rail icons and pills sit dead-centre inside the floating sheet.
- * - Expanded selection pills (commands and folder rows) have equal left/right inset inside the sheet.
- * - The collapse arrow button stays inside the sheet, aligned with the rows' right inset.
- */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class BackstageSidebarLayoutTest {
@@ -209,9 +202,6 @@ class BackstageSidebarLayoutTest {
                 .firstOrNull { it.config.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick) }
             assertNotNull("Collapse IconButton should exist", collapseButton)
 
-            // Material 3 IconButton draws a 40 dp visual circle centered inside its 48 dp touch target
-            // (4 dp inset on each side), so with end = 8 dp the visual circle ends at slot - 12 dp and
-            // the 48 dp touch target ends flush with the 8 dp row inset.
             assertNearDp("Collapse button visual right edge", sidebarSlotDp - rowInsetDp - 4f, collapseButton!!.boundsInRoot.right, density)
             val titleLeftInsetDp = title!!.boundsInRoot.left / density - sheetMarginDp
             val arrowRightInsetDp = sidebarSlotDp - collapseIcon.boundsInRoot.right / density

@@ -5,41 +5,15 @@ import com.xnotes.core.geometry.Pt
 import com.xnotes.core.geometry.Rect
 import com.xnotes.core.model.Rgba
 
-/**
- * The chrome drawn over the content: the selection box and its handles, the band a drag sweeps out,
- * the lasso loop.
- *
- * All of it is built as ordinary triangles and pushed through the same transient buffer the wet
- * stroke uses, rather than through a shader of its own. That keeps one path for everything the
- * canvas draws, and the two are never needed at once: you cannot be inking and selecting.
- *
- * Widths arrive in device pixels and are divided by the zoom here, so the outline stays one
- * thickness however far in or out the canvas is. That means the overlay has to be rebuilt when the
- * view changes, which is cheap: it is a few dozen triangles.
- */
 object OverlayTessellator {
 
-    /**
-     * Width of the contrasting edge laid under every mark, per side, in device pixels.
-     *
-     * The canvas mixes black night paper with imported white PDFs and images in one view, so no
-     * single chrome colour reads everywhere: a white marquee vanishes on a white PDF, a black one
-     * on black paper. Every mark is drawn over a slightly wider copy of itself in the opposite
-     * tone, so it keeps an edge whatever it crosses.
-     */
     const val HALO_PX = 1.0
 
-    /**
-     * The edge under [accent]: black under a light accent, white under a dark one. The black is
-     * (1, 1, 1), not pure black: night mode's ink shader repaints exactly (0, 0, 0) as white so
-     * black strokes show on black paper, and that would turn this edge white as well.
-     */
     fun haloFor(accent: Rgba): Rgba =
         if (accent.luminance() > 0.5) Rgba(NEAR_BLACK, NEAR_BLACK, NEAR_BLACK, accent.a) else Rgba(255, 255, 255, accent.a)
 
     private const val NEAR_BLACK = 1
 
-    /** A mark and its halo, built side by side and emitted halo first. */
     private class Haloed(private val grow: Double) {
         val main = MeshBuilder()
         private val halo = MeshBuilder()
@@ -67,61 +41,38 @@ object OverlayTessellator {
         }
     }
 
-    /** Selection outline thickness, in device pixels. */
     const val OUTLINE_PX = 1.6
 
-    /** Handle square edge, in device pixels. */
     const val HANDLE_PX = 11.0
 
-    /** Rotate grip diameter, in device pixels. */
     const val GRIP_PX = 13.0
 
-    /** How far the rotate grip sits past the box's top edge, in device pixels. */
     const val GRIP_ARM_PX = 34.0
 
-    /** Band and lasso outline thickness, in device pixels. */
     const val MARQUEE_PX = 1.4
 
-    /** How far a lone shape's chrome sits outside its outline, in device pixels. */
     const val FRAME_MARGIN_PX = 14.0
 
-    /** Vertex dot diameter and the light core inside it, in device pixels. */
     const val VERTEX_DOT_PX = 12.0
     const val VERTEX_CORE_PX = 6.0
 
-    /** Edge midpoint dot diameter, in device pixels. */
     const val EDGE_DOT_PX = 9.0
 
-    /** An edge shorter than this on screen shows no midpoint dot, in device pixels. */
     const val EDGE_DOT_MIN_PX = 48.0
 
-    /** How close a press has to land to a dot to grab it, in device pixels. */
     const val DOT_TOUCH_PX = 20.0
 
-    /** A knob diamond's diagonal and its edge, in device pixels: big enough to stand out among the dots. */
     const val KNOB_PX = 22.0
     const val KNOB_EDGE_PX = 1.5
 
-    /** Knobs are amber, PowerPoint's colour for them, so they never read as a handle or a vertex. */
     val KNOB_FILL = Rgba(255, 196, 0, 255)
     val KNOB_EDGE = Rgba(110, 72, 0, 255)
 
-    /** A knob diamond centred on [c] with half-diagonal [r]. */
     fun knobDiamond(c: Pt, r: Double): List<Pt> = listOf(Pt(c.x, c.y - r), Pt(c.x + r, c.y), Pt(c.x, c.y + r), Pt(c.x - r, c.y))
 
-    /**
-     * Dash on/off runs for every marquee, in dp, so chrome reads the same on any screen. Both
-     * canvases draw from these, which is what keeps a band, a lasso and a selection box looking
-     * like each other and like themselves on the other canvas.
-     */
     const val DASH_ON_DP = 8.0
     const val DASH_GAP_DP = 5.0
 
-    /**
-     * The selection box, its handles (all eight unless [handles] names fewer), the rotate grip and
-     * its stem unless [grip] is off, and over a lone shape the dots that edit its points: faint ones
-     * halfway along each edge, solid ones on the vertices.
-     */
     fun selection(
         box: Obb,
         zoom: Double,
@@ -188,18 +139,12 @@ object OverlayTessellator {
         return parts
     }
 
-    /** A connection point's cross, end to end, and its line, in device pixels. */
     const val MARK_PX = 9.0
     const val MARK_LINE_PX = 1.4
 
-    /** The ring round the connection point a pen is over, in device pixels. */
     const val HOT_PX = 15.0
     const val HOT_CORE_PX = 7.0
 
-    /**
-     * Where a connector can glue, while one is armed: a small cross on every point in [points], and
-     * a solid ring on each of [hot], the points under the pen and the one a connector set off from.
-     */
     fun connectionMarks(points: List<Pt>, hot: List<Pt>, zoom: Double, accent: Rgba, tolerance: Double): List<MeshPart> {
         if (zoom <= 0.0) return emptyList()
         val grow = HALO_PX / zoom
@@ -227,15 +172,9 @@ object OverlayTessellator {
         return parts
     }
 
-    /** A lone connector's end dot, and the light core that marks a loose end, in device pixels. */
     const val END_PX = 14.0
     const val END_CORE_PX = 7.0
 
-    /**
-     * A lone selected connector's chrome, standing in for a box: a dot on each end (solid when
-     * glued, hollow when loose), a square on each middle segment it can slide, and on a straight
-     * one a dot on each waypoint and a faint one halfway along each stretch, where a drag adds one.
-     */
     fun connectorChrome(
         ends: List<Pair<Pt, Boolean>>,
         segments: List<Pt>,
@@ -274,7 +213,6 @@ object OverlayTessellator {
         return parts
     }
 
-    /** The rectangle a band-select drag has swept out so far, dashed like every other marquee. */
     fun band(
         rect: Rect,
         zoom: Double,
@@ -294,13 +232,6 @@ object OverlayTessellator {
         return ArrayList<MeshPart>(2).also { b.addTo(it, accent) }
     }
 
-    /**
-     * The lasso as drawn so far: a dashed, open line that stays where the pen put it.
-     *
-     * Open because the loop is the pen's, not a shape: drawing a chord back to the start would
-     * claim an edge the hand never made. What the lasso *encloses* is worked out at pen up, and is
-     * not what this shows.
-     */
     fun lasso(
         points: List<Pt>,
         zoom: Double,
@@ -309,15 +240,6 @@ object OverlayTessellator {
         devicePxPerDp: Double = 1.0,
     ): List<MeshPart> = lassoRun(points, 0, points.size, zoom, accent, tolerance, 0.0, devicePxPerDp)
 
-    /**
-     * A stretch of the lasso: [count] points from [from], dashed and open, picking the pattern up
-     * [phase] content units in.
-     *
-     * A lasso only ever grows at its end, and every vertex carries a disc of its own, so building
-     * it whole on each touch sample costs the whole line again. A settled stretch is uploaded once
-     * and never rewritten, exactly as a settled run of wet ink is, and [phase] is the arc the runs
-     * before it spent so the dashes land where an unbroken line would have put them.
-     */
     fun lassoRun(
         points: List<Pt>,
         from: Int,
@@ -336,7 +258,6 @@ object OverlayTessellator {
         return ArrayList<MeshPart>(2).also { b.addTo(it, accent) }
     }
 
-    /** The moving end of the lasso, from [from] to the last point it has. */
     fun lassoTail(
         points: List<Pt>,
         from: Int,
@@ -350,10 +271,6 @@ object OverlayTessellator {
         return lassoRun(points, from, points.size - from, zoom, accent, tolerance, phase, devicePxPerDp)
     }
 
-    /**
-     * [points] as a dashed ribbon into [b]. The dash is an on-screen length, so it comes back out
-     * of the zoom into content px; [phase] lets a line split into runs keep one rhythm.
-     */
     private fun dashInto(
         b: Haloed,
         points: List<Pt>,
@@ -371,19 +288,11 @@ object OverlayTessellator {
         }
     }
 
-    /** Mind map node outline thickness and its gap outside the node, in device pixels. */
     const val MAP_OUTLINE_PX = 2.5
     const val MAP_OUTLINE_GAP_PX = 5.0
 
-    /** A mind map "+" handle's drawn diameter, in device pixels; its touch target is larger. */
     const val MAP_HANDLE_PX = 22.0
 
-    /**
-     * Mind map chrome: the ring round the selected node ([outline], drawn outside it so the node
-     * keeps its own colours), its "+" handles and resize grip, the node a drop or a relation line would land on
-     * (dashed), a relation line being drawn (dashed), and the selected relation line (a band along
-     * it). Everything in content coordinates.
-     */
     fun mapChrome(
         outline: Rect?,
         handles: List<Pt>,
@@ -394,7 +303,6 @@ object OverlayTessellator {
         accent: Rgba,
         tolerance: Double,
         devicePxPerDp: Double = 1.0,
-        /** The selected node's resize grip: a square like a selection's corner handle. */
         resize: Pt? = null,
     ): List<MeshPart> {
         if (zoom <= 0.0) return emptyList()
@@ -435,14 +343,10 @@ object OverlayTessellator {
         return parts
     }
 
-    /** Content-space bounds of an oriented box grown by its handles and grip, for the cover quad. */
-    /** Edge dots read as a hint beside the solid vertex dots. */
     private const val EDGE_DOT_ALPHA = 140
 
-    /** The light core that makes a vertex dot read as a point rather than a handle. */
     val DOT_CORE = Rgba(255, 255, 255, 255)
 
-    /** The core inside an [accent] dot: white in a dark dot, black in a white one (night accent). */
     fun coreFor(accent: Rgba): Rgba = haloFor(accent).let { Rgba(it.r, it.g, it.b, 255) }
 
     fun selectionBounds(box: Obb, zoom: Double): Rect {

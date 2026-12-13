@@ -2,7 +2,6 @@ package com.xnotes.format
 
 import okio.*
 
-/** PDFs written by hand for the tests, laid out the way PdfBox lays out what it saves. */
 internal object MiniPdf {
 
     class Bytes {
@@ -30,7 +29,6 @@ internal object MiniPdf {
             put("\r\nendstream\nendobj\n")
         }
 
-        /** A table of objects 0 until [size], PdfBox's way: one subsection, entries ending in CR LF. */
         fun table(size: Int): Int {
             val xref = out.size()
             put("xref\n0 $size\n0000000000 65535 f\r\n")
@@ -43,7 +41,6 @@ internal object MiniPdf {
 
     private const val OPEN_MARKER = "/XNotes <<\n/V 1\n/Obj 7 0 R\n/Len (0000000000000)\n>>\n"
 
-    /** A page and the attachment, as far as the last object. */
     fun body(note: ByteArray, extraObjects: Int = 0): Writer = Writer().apply {
         put("%PDF-1.4\n%öäüß\n")
         obj(1, "<<\n/Type /Catalog\n/Pages 2 0 R\n/Names 4 0 R\n>>")
@@ -56,7 +53,6 @@ internal object MiniPdf {
         repeat(extraObjects) { obj(8 + it, "<<\n/Filler $it\n>>") }
     }
 
-    /** An export as PdfBox saves one: a table, and the marker in the trailer still to be stamped. */
     fun exported(note: ByteArray, marker: Boolean = true, extraObjects: Int = 0, encrypt: Boolean = false): ByteArray {
         val w = body(note, extraObjects)
         val size = 8 + extraObjects
@@ -69,7 +65,6 @@ internal object MiniPdf {
         return w.out.toByteArray()
     }
 
-    /** A PDF that ends in a cross-reference stream with its rows deflated, as PdfBox leaves one it loaded that way. */
     fun endingInAStream(note: ByteArray): ByteArray {
         val w = body(note)
         val rows = Bytes()

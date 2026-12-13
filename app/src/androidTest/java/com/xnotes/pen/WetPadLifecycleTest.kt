@@ -42,7 +42,6 @@ class WetPadLifecycleTest {
                     assertSame("reattach must not start a concurrent EGL writer", worker, threadField.get(pad))
                     assertNull(handlerField.get(pad))
                     assertFalse(pad.ready)
-                    // Detach again before retirement finishes. The scheduled retry is now stale.
                     pad.surfaceDestroyed(pad.holder)
                 } catch (t: Throwable) { failure = t }
             }

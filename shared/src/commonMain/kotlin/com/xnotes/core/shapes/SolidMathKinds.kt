@@ -18,7 +18,6 @@ import kotlin.math.sin
 // the hidden edges dashed, and when filled the faces turned up or aside tinted lighter or darker.
 // A knob sets the depth the view shows.
 
-/** The depth a solid's knob sets, as a share of the box's shorter side. */
 private fun depthOf(kind: ShapeKind, box: Rect, adj: DoubleArray) = kind.adjOf(adj, 0).coerceIn(0.05, 0.6) * min(box.w, box.h)
 
 private fun poly(points: List<Pt>, role: PathRole) = ShapePath.polygon(points, role)
@@ -31,7 +30,6 @@ private fun arc(c: Pt, rx: Double, ry: Double, startDeg: Double, sweepDeg: Doubl
 private fun onEllipse(c: Pt, rx: Double, ry: Double, deg: Double) =
     Pt(c.x + rx * cos(radians(deg)), c.y + ry * sin(radians(deg)))
 
-/** A solid: its paths for a depth, where its depth knob sits, and how a drag sets the depth. */
 internal class SolidKind(
     id: String,
     override val iconAspect: Double,
@@ -61,7 +59,6 @@ internal class SolidKind(
     }
 }
 
-/** A notation drawing: lines, ticks and its own arrowheads, never filled unless it is a grid. */
 internal class NotationKind(
     id: String,
     override val iconAspect: Double,
@@ -314,9 +311,6 @@ internal object SolidMathKinds {
         text = { b, d -> ShapeKind.inset(Rect(b.left + b.w * 0.2, b.top + b.h * 0.3, b.w * 0.6, b.h * 0.7 - d)) },
     )
 
-    // --- notation ---
-
-    /** [count] ticks across the line [from]-[to], the first on [from] and the last on [to]. */
     private fun ticksEndToEnd(from: Pt, to: Pt, count: Int, half: Double): List<VectorContour> {
         if (count <= 0) return emptyList()
         val d = to - from
@@ -329,7 +323,6 @@ internal object SolidMathKinds {
         }
     }
 
-    /** [count] ticks spread evenly between [from] and [to], neither end ticked. */
     private fun ticks(from: Pt, to: Pt, count: Int, half: Double): List<VectorContour> {
         if (count <= 0) return emptyList()
         val d = to - from
@@ -469,14 +462,12 @@ internal object SolidMathKinds {
         listOf(ShapePath(listOf(VectorContour(Pt(b.right, b.top), arcSegments(Pt(b.right, b.centerY), b.w, b.h / 2.0, -PI / 2.0, -PI), false)), PathRole.STROKE_ONLY))
     }
 
-    /** Where an angle of [deg] puts its vertex: the bottom left, slid right just enough for an obtuse ray to fit. */
     private fun vertex(b: Rect, deg: Double): Pt {
         val d = ray(deg)
         val slide = if (d.x < 0.0) (b.h * -d.x / -d.y).coerceAtMost(b.w * 0.8) else 0.0
         return Pt(b.left + slide, b.bottom)
     }
 
-    /** The unit direction of a ray [deg] degrees anticlockwise from the right, on screen. */
     private fun ray(deg: Double) = Pt(cos(radians(deg)), -sin(radians(deg)))
 
     val all: List<ShapeKind> = listOf(

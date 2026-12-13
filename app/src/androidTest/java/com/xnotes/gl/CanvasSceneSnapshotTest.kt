@@ -31,7 +31,6 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.PI
 
-/** Real EGL scene/queue tests; these do not exercise a window, front-buffer handoff, or target GPU compatibility. */
 class CanvasSceneSnapshotTest {
     @Test fun sharedRasterSourceSurvivesGeometryAndSameBindingRebuildUntilLastRemoval() = withPbuffer {
         val files = mutableListOf<File>()
@@ -81,7 +80,7 @@ class CanvasSceneSnapshotTest {
                 val image = ImageItem(quadrantImage(files, 0), Rect(8.0, 8.0, 40.0, 40.0))
                 scene.batch { scene.reset(Any()); scene.upsertImage(image, image.paintBounds()) }
                 drawScene(scene)
-                decodes.finishPending() // A's bitmap is ready, but has never been uploaded.
+                decodes.finishPending()
                 scene.batch { scene.reset(Any()); scene.upsertImage(image, image.paintBounds()) }
                 drawScene(scene)
                 assertEquals("A's result cannot satisfy B", 0, scene.textures.textureCount)
@@ -112,8 +111,6 @@ class CanvasSceneSnapshotTest {
                 repeat(20) { cache.textureFor(image, 128) { work.addLast(it) } }
                 assertTrue(work.isEmpty())
                 assertEquals(2, decoded)
-                // No GPU name exists here. This tests the recovery notification, not physical
-                // context destruction (the separate halo fixture exercises actual recreation).
                 cache.onContextCreated(2)
                 cache.textureFor(image, 128) { work.addLast(it) }
                 assertEquals(1, work.size)
@@ -150,7 +147,7 @@ class CanvasSceneSnapshotTest {
                 try {
                     check(finish.await(5, TimeUnit.SECONDS))
                 } catch (error: Throwable) {
-                    failure.set(error) // TextureCache handles decoder exceptions; keep fixture failures visible.
+                    failure.set(error)
                     bitmap.recycle()
                     throw error
                 }
@@ -217,8 +214,6 @@ class CanvasSceneSnapshotTest {
                 val work = ArrayDeque<Runnable>()
                 cache.textureFor(image, 128) { work.addLast(it) }
                 if (completeFirst) work.removeFirst().run()
-                // There are no GPU entries to abandon: exercise CPU ownership across the context
-                // callback while using this pbuffer solely for the eventual real GL upload.
                 cache.onContextCreated(2)
                 if (!completeFirst) work.removeFirst().run()
                 assertFalse(checkNotNull(bitmap.get()).isRecycled)
@@ -243,7 +238,6 @@ class CanvasSceneSnapshotTest {
             val bytes = cache.residentBytes
             cache.textureFor(image, 512) { work.addLast(it) }
             work.removeFirst().run()
-            // Inject a GL error, forcing the upload validation path to reject its new name.
             GLES30.glBindTexture(-1, 0)
             cache.uploadPending()
             assertEquals(GLES30.GL_NO_ERROR, GLES30.glGetError())
@@ -279,8 +273,6 @@ class CanvasSceneSnapshotTest {
         val cache = TextureCache(decode = decode)
         try {
             cache.onContextCreated(1)
-            // The injected decoder does not read/create this file; image dimensions permit the
-            // fixture's two distinct quality requests without allocating large Android bitmaps.
             val image = ImageData(File(PenTestRunner.instance.targetContext.cacheDir, "unused-decode-source"), 1024, 1024)
             cache.retainSources(Any(), listOf(image))
             block(cache, image)
@@ -304,7 +296,6 @@ class CanvasSceneSnapshotTest {
                 val item = ImageItem(original, Rect(8.0, 8.0, 40.0, 40.0))
                 scene.fade = InkFade(RECORDING_ID, PLAYHEAD_MS)
                 scene.upsertImage(item, item.paintBounds())
-                // Change one image field after enqueue, before even the first scene drain/decode.
                 mutate(item)
                 item.sync = FUTURE_MARK
                 drawReady(scene, decodes)
@@ -312,8 +303,6 @@ class CanvasSceneSnapshotTest {
                 for (i in before.indices) assertGray("$field: queued image at probe $i", i * 64, before[i])
                 assertEquals("$field: original source decoded once", 1, decodes.completed)
 
-                // An explicit upsert must adopt that field. Freeze null sync again so a missing
-                // image-field update cannot pass merely because the playback alpha changed.
                 item.sync = null
                 scene.upsertImage(item, item.paintBounds())
                 item.sync = FUTURE_MARK
@@ -332,8 +321,6 @@ class CanvasSceneSnapshotTest {
             val mesh = checkNotNull(ItemMesher.mesh(stroke))
             scene.fade = InkFade(RECORDING_ID, PLAYHEAD_MS)
             scene.upsert(stroke, mesh.parts, mesh.bounds)
-            // Recording stamps ink after its initial model-add/upsert. Without a message, the
-            // already queued null mark must keep full opacity even though the live model changed.
             stroke.sync = FUTURE_MARK
             drawReady(scene, decodes)
             assertGray("upsert froze null sync", 0, grayAt(32, 32))
@@ -346,8 +333,6 @@ class CanvasSceneSnapshotTest {
             assertGray("syncChanged froze the future mark", FADED_BLACK, grayAt(32, 32))
             assertSameGeometry(geometry, scene.describe(GlStats()))
 
-            // Deliberately withhold a geometry notification: a metadata-only message must leave
-            // the stored mesh/bounds at y=32 instead of rebuilding from this moved model.
             stroke.translate(0.0, -20.0)
             scene.syncChanged(listOf(stroke))
             stroke.sync = FUTURE_MARK
@@ -373,8 +358,6 @@ class CanvasSceneSnapshotTest {
             scene.remove(removed)
             removed.sync = FUTURE_MARK
             notYetCommitted.sync = FUTURE_MARK
-            // Hidden/removed and held items can both lack a scene record. This checks that queue
-            // boundary only; it does not simulate the editor's layer or front-buffer lifecycle.
             scene.syncChanged(listOf(removed, notYetCommitted))
             drawReady(scene, decodes)
             assertEquals(0, scene.itemCount)
@@ -382,7 +365,6 @@ class CanvasSceneSnapshotTest {
             assertGray("removed record stayed absent", 255, grayAt(32, 20))
             assertGray("uncommitted record stayed absent", 255, grayAt(32, 44))
 
-            // A later real upsert is still accepted and captures the latest metadata.
             scene.fade = InkFade(RECORDING_ID, PLAYHEAD_MS)
             scene.upsert(notYetCommitted, heldMesh.parts, heldMesh.bounds)
             notYetCommitted.sync = null
@@ -419,7 +401,6 @@ class CanvasSceneSnapshotTest {
                         } catch (caught: IllegalArgumentException) {
                             assertSame(failure, caught)
                         }
-                        // Returning normally cannot commit a batch poisoned by its nested work.
                     } else {
                         scene.upsert(next, nextMesh.parts, nextMesh.bounds)
                         scene.setOrder(listOf(next))
@@ -459,7 +440,6 @@ class CanvasSceneSnapshotTest {
                     PartsEntry.SETTLED -> scene.appendWetRun(callerParts, mesh.bounds)
                     PartsEntry.TAIL -> scene.setWetTail(callerParts, mesh.bounds)
                 }
-                // Copying only when the outer batch commits would already be too late.
                 callerParts.clear()
             }
             drawReady(scene, decodes)
@@ -512,7 +492,6 @@ class CanvasSceneSnapshotTest {
 
     private enum class PartsEntry { UPSERT, WHOLE, SETTLED, TAIL }
 
-    /** Repeated opaque quads give an exact vertex load without involving stroke simplification. */
     private fun densePartsAt(y: Double): List<MeshPart> {
         val builder = MeshBuilder(DENSE_VERTICES, DENSE_VERTICES / 4 * 6)
         repeat(DENSE_VERTICES / 4) { builder.rect(8.0, y - 4.0, 48.0, 8.0) }
@@ -575,7 +554,6 @@ class CanvasSceneSnapshotTest {
         assertTrue("$label: expected $expected, got $actual", abs(expected - actual) <= COLOR_TOLERANCE)
     }
 
-    /** Decode work runs only when the test advances it; no executor or timing race is involved. */
     private class Decodes {
         val pending = ArrayDeque<Runnable>()
         var completed = 0
@@ -631,17 +609,13 @@ class CanvasSceneSnapshotTest {
             scene.onContextCreated(1)
             block(scene, decodes)
         } finally {
-            decodes.pending.clear() // Unstarted tasks own no decoded bitmap.
-            // Final release also recycles any unreceived bitmap left by a failed draw/assertion.
+            decodes.pending.clear()
             scene.textures.release()
-            // A later context notification cannot reopen the closed cache.
             scene.textures.onContextCreated(2)
             store.release()
-            // The enclosing EGL context owns the scene's other programs and transient buffers.
         }
     }
 
-    /** Same ES3/RGBA8/stencil pbuffer requirements as NightInkRenderTest, with partial-setup cleanup. */
     private fun withPbuffer(block: () -> Unit) {
         check(EGL14.eglGetCurrentContext() == EGL14.EGL_NO_CONTEXT) { "Test thread already has an EGL context" }
         val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)

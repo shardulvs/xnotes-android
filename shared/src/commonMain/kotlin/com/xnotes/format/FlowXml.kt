@@ -19,25 +19,8 @@ import com.xnotes.core.text.TextFlow
 import com.xnotes.core.text.normalizeTables
 import kotlin.math.roundToInt
 
-/**
- * Reads/writes the flow as `flow.xml` inside the `.xnote` bundle, speaking the
- * ODF text vocabulary (text:p / text:span / text:list, fo:* style properties in
- * automatic styles) so the dialect is interchange-friendly; xnotes-specific
- * facts an ODF reader has no slot for (list kind, checkbox state, code language,
- * indent level, flow margins/defaults) ride `xnotes:*` foreign attributes, which
- * conformant readers ignore. Writing is a hand-rolled deterministic serializer;
- * reading is DOM-based and forgiving (unknown elements/attributes are skipped,
- * malformed XML loads as an empty flow). Colours serialize as #rrggbb (the flow
- * only holds opaque colours). Spaces and tabs are ODF-encoded (text:s /
- * text:tab) so code indentation survives whitespace-collapsing readers.
- * Tables are ODF tables (table:table-column widths as rel-column-width
- * styles, a table:table-header-rows row when the header is on, text:p cells);
- * their look rides xnotes:* attributes on table:table.
- */
 object FlowXml {
     const val ENTRY_NAME = "flow.xml"
-
-    // --- write ---
 
     fun write(flow: TextFlow): ByteArray = buildString {
         val charStyles = LinkedHashMap<CharStyle, String>()
@@ -139,7 +122,6 @@ object FlowXml {
         append("/>\n  </style:style>\n")
     }
 
-    /** Each quoted paragraph's container, numbered from 1 in order, a container being a run sharing one. */
     private fun quoteIds(paras: List<Paragraph>): Map<Paragraph, Int> {
         val ids = com.xnotes.core.util.identityMap<Paragraph, Int>()
         var n = 0
@@ -151,7 +133,6 @@ object FlowXml {
         return ids
     }
 
-    /** What a paragraph's automatic style holds. */
     private data class ParaProps(val align: ParaAlign, val indent: Int, val breakBefore: Boolean) {
         companion object {
             val PLAIN = ParaProps(ParaAlign.LEFT, 0, false)
@@ -268,16 +249,11 @@ object FlowXml {
         append("</text:p>\n")
     }
 
-    /**
-     * The text style written for [style]: a heading's text sizes from its level, spelled out so
-     * older readers still size it, and a link is no style at all but the text:a around it.
-     */
     private fun writtenStyle(flow: TextFlow, para: Paragraph, style: CharStyle): CharStyle {
         val s = if (style.link != null) style.copy(link = null) else style
         return if (para.headingLevel > 0 && s.sizePt == null) s.copy(sizePt = para.textSizePt(flow)) else s
     }
 
-    /** Escape markup and ODF-encode whitespace (lone interior spaces stay literal). */
     private fun StringBuilder.appendEncodedText(text: String) {
         var i = 0
         while (i < text.length) {
@@ -307,9 +283,6 @@ object FlowXml {
 
     private fun hex(c: Rgba): String = rgbHex(c)
 
-    // --- read ---
-
-    /** Populate [flow] from [bytes]; malformed XML leaves it untouched (loads empty). */
     fun readInto(flow:TextFlow,bytes:ByteArray) {readObservedInto(flow,bytes)}
     internal fun readObservedInto(flow:TextFlow,bytes:ByteArray):Boolean {
         val root = parseXml(bytes) ?: return false
@@ -354,7 +327,6 @@ object FlowXml {
         flow.touch();return true
     }
 
-    /** Neighbouring paragraphs with one quote number share one container, of the kind the first names. */
     private fun joinQuotes(paras: List<Paragraph>, refs: Map<Paragraph, Pair<String, CalloutKind?>>) {
         var id: String? = null
         var quote: FlowQuote? = null
@@ -382,7 +354,6 @@ object FlowXml {
         val rowHeights = HashMap<String, Double>()
     }
 
-    /** Paragraphs in document order (nested ones after their parent, as ever); tables become grids. */
     private fun readBlocks(parent: Element, styles: Styles, out: MutableList<Paragraph>) {
         var child = parent.firstChild
         while (child != null) {
@@ -472,13 +443,11 @@ object FlowXml {
         }
     }
 
-    /** A cell's paragraphs, a nested table's text flattened in; never empty. */
     private fun cellParagraphs(cell: Element, styles: Styles): List<Paragraph> {
         val out = descendants(cell, "p").map { parseParagraph(it, styles.chars, styles.paras) }
         return out.ifEmpty { listOf(Paragraph()) }
     }
 
-    /** An ODF length ("12pt", "4.2mm", "0.5in", "1cm") in points, or null. */
     private fun parseLengthPt(s: String?): Double? {
         if (s == null) return null
         val unit = s.takeLastWhile { it.isLetter() }
@@ -601,8 +570,6 @@ object FlowXml {
         }
     }
 
-    // --- forgiving DOM helpers (match by local name, any namespace/prefix) ---
-
     private fun descendants(parent: Element, local: String): List<Element> {
         val out = mutableListOf<Element>()
         fun walk(n: Node) {
@@ -637,19 +604,14 @@ object FlowXml {
         return Rgba((v shr 16) and 0xFF, (v shr 8) and 0xFF, v and 0xFF, 255)
     }
 
-    /** Indent level to fo:margin-left millimetres, for ODF readers only. */
     private const val INDENT_MM_PER_LEVEL = 10.0
 
-    /** A table's own width as an ODF percentage of the text column, to two decimals. */
     private fun relWidth(width: Double): Double = (width * 100.0 * 100.0).roundToInt() / 100.0
 
-    /** An ODF percentage ("80%") as a fraction, or null. */
     private fun parsePercent(s: String?): Double? =
         s?.trim()?.removeSuffix("%")?.toDoubleOrNull()?.let { it / 100.0 }
 
-    /** Relative column widths are written as integer shares of this. */
     private const val REL_WIDTH_SCALE = 10000.0
 
-    /** Repeated rows/columns in a foreign file are expanded at most this many times. */
     private const val MAX_REPEAT = 64
 }

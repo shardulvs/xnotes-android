@@ -7,32 +7,22 @@ import com.xnotes.core.vector.PathFlattener
 import com.xnotes.core.vector.VectorContour
 import com.xnotes.core.vector.VectorSeg
 
-/**
- * The stored outline of a free shape (polygon, polyline, curve): contours of lines and cubics kept
- * normalized to the shape's box, so resizing the box reshapes the outline for free and an affine
- * map of the box maps every curve exactly.
- */
 object FreePath {
 
-    /** A contour of straight edges through [points]. */
     fun lines(points: List<Pt>, closed: Boolean): VectorContour = ShapePath.lines(points, closed)
 
-    /** [contours] moved by [f], control points included. */
     fun map(contours: List<VectorContour>, f: (Pt) -> Pt): List<VectorContour> =
         ShapePath(contours).mapped(f).contours
 
-    /** Page-space [contours] as fractions of [box]. A box with no width or height keeps that axis as is. */
     fun normalize(contours: List<VectorContour>, box: Rect): List<VectorContour> {
         val w = if (box.w > 1e-9) box.w else 1.0
         val h = if (box.h > 1e-9) box.h else 1.0
         return map(contours) { Pt((it.x - box.left) / w, (it.y - box.top) / h) }
     }
 
-    /** Normalized [contours] placed in [box]. */
     fun place(contours: List<VectorContour>, box: Rect): List<VectorContour> =
         map(contours) { Pt(box.left + it.x * box.w, box.top + it.y * box.h) }
 
-    /** The points the contour passes through: its start and every segment's end, a closing repeat dropped. */
     fun vertices(c: VectorContour): List<Pt> {
         val out = ArrayList<Pt>(c.segments.size + 1)
         out.add(c.start)
@@ -41,11 +31,9 @@ object FreePath {
         return out
     }
 
-    /** True for one contour of straight edges: what the plain vertex list of older files can hold. */
     fun isVertexList(contours: List<VectorContour>): Boolean =
         contours.size == 1 && contours[0].segments.all { it is VectorSeg.Line }
 
-    /** The exact bounds of what [contours] draw: a curve counts by its extremes, never its handles. */
     fun bounds(contours: List<VectorContour>): Rect? {
         val pts = ArrayList<Pt>()
         for (c in contours) {
@@ -60,7 +48,6 @@ object FreePath {
         return if (pts.isEmpty()) null else Rect.bounding(pts)
     }
 
-    /** Add the points where a cubic turns back in x or in y: the roots of its derivative in (0, 1). */
     private fun extremes(p0: Pt, p1: Pt, p2: Pt, p3: Pt, out: MutableList<Pt>) {
         fun roots(a0: Double, a1: Double, a2: Double, a3: Double): List<Double> {
             val d0 = a1 - a0
@@ -81,7 +68,6 @@ object FreePath {
         }
     }
 
-    /** [contours] as SVG path data (absolute M, L, C and Z), the form files store a free outline in. */
     fun toSvg(contours: List<VectorContour>): String {
         val sb = StringBuilder()
         for (c in contours) {
@@ -100,7 +86,6 @@ object FreePath {
         return sb.toString()
     }
 
-    /** SVG path data written by [toSvg] read back; null when it holds nothing usable. */
     fun fromSvg(data: String?): List<VectorContour>? {
         if (data.isNullOrBlank()) return null
         val tokens = TOKEN.findAll(data).map { it.value }.toList()
@@ -141,7 +126,6 @@ object FreePath {
         return out.takeIf { it.isNotEmpty() }
     }
 
-    /** Six places is a millionth of the box: far finer than a pixel on any box that fits a screen. */
     private fun num(v: Double): String {
         val r = nearestLong(v * 1e6) / 1e6
         return if (r == kotlin.math.round(r) && kotlin.math.abs(r) < 1e15) r.toLong().toString() else r.toString()

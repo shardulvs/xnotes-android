@@ -2,15 +2,6 @@ package com.xnotes.gl
 
 import android.opengl.GLES30
 
-/**
- * A placed image: one textured quad, its corners computed on the CPU in doubles and handed over in
- * clip space.
- *
- * Images take this path rather than the geometry store's because they carry a texture rather than a
- * colour, and because an image is always four corners of an axis-aligned rectangle. Working the
- * corners out in double precision and passing clip-space coordinates sidesteps the chunk-and-offset
- * scheme entirely, and is exact however far from the origin the image sits.
- */
 class ImageShader(contextGen: Int) {
 
     private val program = GlProgram.build(VERTEX_SRC, FRAGMENT_SRC, contextGen)
@@ -19,12 +10,6 @@ class ImageShader(contextGen: Int) {
 
     fun release() = program.release()
 
-    /**
-     * Draw [texture] over the clip-space quad given by its four corners, in the order top-left,
-     * top-right, bottom-left, bottom-right. [rotationSteps] turns the texture a quarter turn at a
-     * time, so an image's orientation costs nothing but a different set of texture coordinates, and
-     * [part] narrows them to the share of the image a sliced picture shows.
-     */
     fun draw(corners: FloatArray, texture: Int, rotationSteps: Int, alpha: Double = 1.0, part: com.xnotes.core.geometry.Rect? = null) {
         if (texture == 0) return
         program.use()

@@ -21,13 +21,11 @@ class ResizeMathTest {
 
     @Test fun imageResizeIsAspectLocked() {
         val r = ResizeMath.resizeImage(Rect(0.0, 0.0, 100.0, 50.0), HandleId.BR, Pt(200.0, 60.0))
-        // scale = max(200/100, 60/50) = 2 -> 200x100, anchored at TL
         assertEquals(Rect(0.0, 0.0, 200.0, 100.0), r)
     }
 
     @Test fun imageResizeAnchorsOppositeCorner() {
         val r = ResizeMath.resizeImage(Rect(10.0, 10.0, 100.0, 50.0), HandleId.TL, Pt(-90.0, -40.0))
-        // anchor = BR (110,60); rawW=200,rawH=100 -> scale 2 -> 200x100 from BR
         assertEquals(110.0, r.right, 1e-9)
         assertEquals(60.0, r.bottom, 1e-9)
         assertEquals(200.0, r.w, 1e-9)
@@ -41,7 +39,7 @@ class ResizeMathTest {
     @Test fun closedShapeResizesFreely() {
         val (s, e) = ResizeMath.resizeClosedShape(Pt(0.0, 0.0), Pt(100.0, 50.0), HandleId.BR, Pt(200.0, 60.0))
         assertEquals(Pt(0.0, 0.0), s)
-        assertEquals(Pt(200.0, 60.0), e) // not aspect-locked
+        assertEquals(Pt(200.0, 60.0), e)
     }
 
     @Test fun openShapeDragsGrabbedEndpoint() {
@@ -61,7 +59,6 @@ class ResizeMathTest {
     @Test fun textHandlesAreCornersAndSides() {
         val t = TextItem(Pt(0.0, 0.0), width = 100.0, text = "x", measurer = FakeTextMeasurer())
         val handles = ResizeMath.handles(t, Pt(0.0, 0.0))
-        // Height follows the text, so there is no top or bottom to drag.
         assertEquals(setOf(HandleId.TL, HandleId.TR, HandleId.R, HandleId.BR, HandleId.BL, HandleId.L), handles.map { it.id }.toSet())
         assertEquals(6, handles.size)
     }
@@ -75,31 +72,29 @@ class ResizeMathTest {
 
     @Test fun cornerScaleIsUniformFromOppositeCorner() {
         val sc = ResizeMath.scaleForHandle(Rect(0.0, 0.0, 100.0, 50.0), HandleId.BR, Pt(150.0, 75.0))
-        assertEquals(Pt(0.0, 0.0), sc.anchor) // anchored at the opposite (TL) corner
+        assertEquals(Pt(0.0, 0.0), sc.anchor)
         assertEquals(1.5, sc.sx, 1e-9)
-        assertEquals(1.5, sc.sy, 1e-9) // aspect-locked
+        assertEquals(1.5, sc.sy, 1e-9)
     }
 
     @Test fun edgeScaleIsSingleAxis() {
         val sc = ResizeMath.scaleForHandle(Rect(0.0, 0.0, 100.0, 50.0), HandleId.R, Pt(150.0, 999.0))
-        assertEquals(0.0, sc.anchor.x, 1e-9) // anchored at the left edge
+        assertEquals(0.0, sc.anchor.x, 1e-9)
         assertEquals(1.5, sc.sx, 1e-9)
-        assertEquals(1.0, sc.sy, 1e-9) // the other axis is untouched
+        assertEquals(1.0, sc.sy, 1e-9)
     }
 
     @Test fun scaleClampsAwayFromCollapse() {
         val sc = ResizeMath.scaleForHandle(Rect(0.0, 0.0, 100.0, 50.0), HandleId.R, Pt(1.0, 0.0))
-        assertEquals(ResizeMath.MIN_SCALE, sc.sx, 1e-9) // floored so the box can't collapse or flip
+        assertEquals(ResizeMath.MIN_SCALE, sc.sx, 1e-9)
     }
 
     @Test fun thinSelectionEdgeScaleDoesNotExplode() {
-        // A 4px-tall selection (e.g. a horizontal stroke) must not force a huge minimum scale.
         val sc = ResizeMath.scaleForHandle(Rect(0.0, 0.0, 100.0, 4.0), HandleId.B, Pt(50.0, 6.0))
         assertEquals(1.5, sc.sy, 1e-9)
     }
 
     @Test fun cornerShrinksWhenDraggedInward() {
-        // Diagonal projection lets a corner shrink, not only grow.
         val sc = ResizeMath.scaleForHandle(Rect(0.0, 0.0, 100.0, 50.0), HandleId.BR, Pt(50.0, 25.0))
         assertEquals(0.5, sc.sx, 1e-9)
         assertEquals(0.5, sc.sy, 1e-9)
@@ -114,7 +109,6 @@ class ResizeMathTest {
 
     @Test fun obbCornerResizeAnchorsOppositeCorner() {
         val res = ResizeMath.obbResize(Obb.fromAabb(Rect(0.0, 0.0, 100.0, 50.0)), HandleId.BR, Pt(150.0, 75.0))
-        // BR dragged 1.5x about the TL corner: box spans (0,0)..(150,75).
         assertEquals(75.0, res.obb.halfW, 1e-9)
         assertEquals(37.5, res.obb.halfH, 1e-9)
         assertEquals(Pt(0.0, 0.0), res.obb.corners()[0])
@@ -122,10 +116,8 @@ class ResizeMathTest {
     }
 
     @Test fun obbResizeTransformReproducesNewBox() {
-        // The baked transform applied to the old corners must reproduce the new box's corners,
-        // even when the box is tilted (so the chrome and the items never disagree).
         val obb = Obb(Pt(50.0, 30.0), 50.0, 30.0, 0.4)
-        val pointer = obb.localToWorld(Pt(80.0, 50.0)) // drag the BR corner outward in the local frame
+        val pointer = obb.localToWorld(Pt(80.0, 50.0))
         val res = ResizeMath.obbResize(obb, HandleId.BR, pointer)
         obb.corners().zip(res.obb.corners()).forEach { (oldC, newC) ->
             val t = res.transform.apply(oldC)

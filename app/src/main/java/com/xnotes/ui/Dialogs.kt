@@ -70,35 +70,20 @@ import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
 
-/*
- * The pieces of a dialog: the settings panel's sheet and cards, with buttons across the foot, so a
- * dialog reads as the panels and the tool menus do.
- */
-
-/** How wide a dialog is unless it asks for more. */
 private val SHEET_WIDTH = 320.dp
 
-/** How a dialog's button reads: the one that goes ahead is filled, and one that destroys is red. */
 internal enum class ButtonKind {
     PLAIN,
 
-    /** The one way ahead. */
     CONFIRM,
 
-    /** One of two ways ahead, neither the default. */
     CHOICE,
 
-    /** The way ahead when it destroys something. */
     DESTROY,
 
-    /** A destroying way out beside the way ahead. */
     DISCARD,
 }
 
-/**
- * The app's dialog: its [title] over an optional [text], with [action] at the title's end. The
- * cards of [content] scroll when the window is short; the buttons of [foot] stay put.
- */
 @Composable
 internal fun SheetDialog(
     title: String,
@@ -151,7 +136,6 @@ internal fun SheetDialog(
     }
 }
 
-/** A dialog's frame: the panel's sheet, [width] across unless the window is narrower. */
 @Composable
 private fun DialogSheet(width: Dp, gap: Dp, content: @Composable ColumnScope.() -> Unit) {
     val shape = MaterialTheme.shapes.large
@@ -170,7 +154,6 @@ private fun DialogSheet(width: Dp, gap: Dp, content: @Composable ColumnScope.() 
     }
 }
 
-/** A button of a dialog's foot. */
 @Composable
 internal fun SheetButton(
     label: String,
@@ -202,19 +185,16 @@ internal fun SheetButton(
     }
 }
 
-/** A row of a dialog's buttons, each as wide as the others. */
 @Composable
 internal fun DialogButtons(content: @Composable RowScope.() -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s8), content = content)
 }
 
-/** One button of [DialogButtons]. */
 @Composable
 internal fun RowScope.DialogButton(label: String, kind: ButtonKind = ButtonKind.PLAIN, enabled: Boolean = true, onClick: () -> Unit) {
     SheetButton(label, Modifier.weight(1f), kind, enabled, onClick)
 }
 
-/** The usual foot: Cancel beside the button that goes ahead. */
 @Composable
 internal fun ConfirmButtons(
     confirm: String,
@@ -229,10 +209,6 @@ internal fun ConfirmButtons(
     }
 }
 
-/**
- * A dialog's text field: a card under an optional [label], outlined in the accent while it is
- * typed in and in the danger colour over its [error]. More than one of [lines] makes it a box.
- */
 @Composable
 internal fun DialogField(
     value: TextFieldValue,
@@ -305,7 +281,6 @@ internal fun DialogField(
     }
 }
 
-/** [DialogField] over plain text, the caret kept at its end when the text changes from outside. */
 @Composable
 internal fun DialogField(
     value: String,
@@ -335,7 +310,6 @@ internal fun DialogField(
     )
 }
 
-/** One answer of a dialog that asks which: what it does over what that costs, on a card that takes the tap. */
 @Composable
 internal fun DialogChoice(title: String, detail: String, onClick: () -> Unit) {
     val palette = LocalPalette.current
@@ -357,10 +331,6 @@ internal fun DialogChoice(title: String, detail: String, onClick: () -> Unit) {
     }
 }
 
-/**
- * Work under way: a ring, turning until there is a [fraction] to fill it to, around [inRing], over
- * what is being done and how far along it is. Without [onCancel] there is no way out of it.
- */
 @Composable
 internal fun ProgressDialog(
     title: String,
@@ -416,10 +386,6 @@ internal fun ProgressDialog(
     }
 }
 
-/**
- * Material's alert dialog on the menu's colour with a hairline border, for the dialogs that ask a
- * question with buttons alone. Shadows material3's composable for every same-package caller.
- */
 @Composable
 internal fun AlertDialog(
     onDismissRequest: () -> Unit,

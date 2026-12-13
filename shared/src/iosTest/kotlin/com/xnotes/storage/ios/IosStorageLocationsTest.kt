@@ -11,10 +11,6 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
-/**
- * iPadOS storage locations contract: where the iPad app keeps
- * what. Notes the user owns go in Documents (shown in the Files app); everything private to the app stays out of it.
- */
 class IosStorageLocationsTest {
 
     private val fs = KFiles.system
@@ -46,7 +42,6 @@ class IosStorageLocationsTest {
 
     @Test
     fun stagingForAtomicPublishSitsOnTheSameVolumeAsDocuments() {
-        // An atomic rename only works within one file system, so staged notes must share the documents volume.
         val staged = IosStorageLocations.stagingFor(IosStorageLocations.documents)
         fs.createDirectories(staged)
         val probe = staged / "probe-${com.xnotes.kio.Uuids.random()}"

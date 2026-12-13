@@ -12,11 +12,6 @@ import com.xnotes.core.testkit.assertEquals
 import com.xnotes.core.testkit.assertTrue
 import kotlin.test.Test
 
-/**
- * Text layout, against a stand-in outliner: every character is a box one half-em wide and one em
- * tall sitting on the baseline. Fixed metrics are the point, since what is being checked is where
- * the runs land rather than what a font does with them.
- */
 class SvgTextTest {
 
     private object BoxGlyphs : GlyphOutliner {
@@ -125,7 +120,6 @@ class SvgTextTest {
     @Test
     fun `whitespace collapses the way the default asks for`() {
         val scene = read("""<text x="0" y="40" font-size="20">  a   b  </text>""")
-        // "a b" is three characters at half an em each.
         assertEquals(30.0, span(scene).second, 1e-9)
     }
 

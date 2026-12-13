@@ -6,7 +6,6 @@ import com.xnotes.core.model.TextMarkup
 
 // Markup edits are built before the edit and applied with redo(), then pushed. None touches an item.
 
-/** Put [markups] on top of [page]'s. */
 class AddMarkups(private val page: Page, private val markups: List<TextMarkup>) : Command {
     override fun redo() {
         val now = page.markups
@@ -23,7 +22,6 @@ class AddMarkups(private val page: Page, private val markups: List<TextMarkup>) 
     override fun touchedMarkups() = markups.map { page to it }
 }
 
-/** Take [markup] off [page]; undo puts it back where it was in the stack. */
 class RemoveMarkup(private val page: Page, private val markup: TextMarkup) : Command {
     private val index = page.markups.indexOfFirst { it === markup }
 
@@ -42,7 +40,6 @@ class RemoveMarkup(private val page: Page, private val markup: TextMarkup) : Com
     override fun touchedMarkups() = listOf(page to markup)
 }
 
-/** Put [after] in [before]'s place on [page]: a restyle or a note. */
 class ReplaceMarkup(private val page: Page, private val before: TextMarkup, private val after: TextMarkup) : Command {
     override fun redo() = swap(before, after)
 

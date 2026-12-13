@@ -5,10 +5,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The gesture table agreed for selecting PDF text (who may long-press it under which tool). */
 class FreePointerTest {
 
-    /** What a finger drives under [armed]: it pans when the tool leaves it to, unless it draws. */
     private fun finger(armed: Tool, fingerDraws: Boolean): Tool =
         if (!fingerDraws && armed.fingerPansWhenOff) Tool.PAN else armed
 

@@ -8,7 +8,6 @@ class ModelTypesTest {
 
     @Test fun a4PortraitPixelsAt150Dpi() {
         val (w, h) = PageSize.A4.pixels(Orientation.PORTRAIT, 150)
-        // spec 02 §1: A4 portrait @150 DPI ~ 1240 x 1754
         assertEquals(1240.157, w, 0.01)
         assertEquals(1753.937, h, 0.01)
     }
@@ -35,7 +34,7 @@ class ModelTypesTest {
 
     @Test fun rgbaAlphaScaleForHighlighter() {
         val green = Rgba(0, 230, 118, 255)
-        assertEquals(89, green.scaleAlpha(0.35).a) // 255 * 0.35 = 89.25 -> 89
+        assertEquals(89, green.scaleAlpha(0.35).a)
     }
 
     @Test fun rgbaArgbPacking() {

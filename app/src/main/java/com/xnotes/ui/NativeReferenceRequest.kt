@@ -19,7 +19,6 @@ internal sealed interface NativeReferenceResult {
     data class Opened(val pane:Editor,val region:ReferenceRegionReveal):NativeReferenceResult
     data class Failed(val issue:NativeReferenceIssue):NativeReferenceResult
 }
-/** A single navigation choice. No file holder, model writer or replaceable source target. */
 internal class NativeReferenceRequest private constructor(private val issuer:Any,internal val workspace:Editor,
     val target:NativeReferenceTarget,val kind:DocumentKind,val region:Rect?,val uri:String?,internal val displayName:String?,val keptOwner:Editor?,
     guardOwners:List<Editor>,internal val model:Document?,internal val page:Page?,internal val canvasModel:InfiniteDocument?,

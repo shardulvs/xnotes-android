@@ -4,7 +4,6 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import com.xnotes.core.tools.Tool
 
-/** Shared by the paged and infinite editors. Never consumes or rewrites ink samples. */
 class ProPenInput(
     private val bindings: () -> List<PenShortcut>,
     private val currentTool: () -> Tool,
@@ -12,7 +11,6 @@ class ProPenInput(
     private val command: (String) -> Unit,
     private val selectionChanged: (Tool) -> Unit = {},
     private val doublePressMs: () -> Long = { PenBinding.DEFAULT_DOUBLE_PRESS_MS.toLong() },
-    /** Runs a block after a delay on the input thread; a single press waiting for a second press ends this way. */
     private val schedule: (delayMs: Long, block: () -> Unit) -> Unit = { delay, block ->
         android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(block, delay)
     },
@@ -50,7 +48,6 @@ class ProPenInput(
         apply(buttons.reset(releasedButtons = keySlots, observedButtons = observed))
     }
 
-    /** Host reparenting hides hover, but is not a physical button release or a window focus loss. */
     fun surfaceDetached() {
         if (contact) reset() else apply(buttons.suspend())
     }
@@ -61,7 +58,6 @@ class ProPenInput(
         return PenInputSnapshot(signals.heldSignals, buttons.activeHoldButtons.mapNotNull { bySlot[it] }, device)
     }
 
-    /** Adopt identity and effective holds; never replay a command or a SELECT on focus change. */
     fun inherit(snapshot: PenInputSnapshot) {
         check(!contact)
         deferred.clear()
@@ -169,7 +165,6 @@ class ProPenInput(
         schedule((deadline - now()).coerceAtLeast(0L) + 1L) { expire() }
     }
 
-    /** A single press that no second press followed; mid-stroke it waits for pen-up instead. */
     private fun expire() {
         if (contact) return
         val before = buttons.selectedTool

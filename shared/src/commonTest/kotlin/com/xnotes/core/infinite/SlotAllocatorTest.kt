@@ -40,7 +40,6 @@ class SlotAllocatorTest {
     @Test fun growthCountsFromTheEndRatherThanFromWhatIsLive() {
         val a = SlotAllocator(100)
         val slots = List(10) { a.allocate(10)!! }
-        // Half of it free, but as five separate holes of ten.
         for (i in 0 until 10 step 2) a.free(slots[i], 10)
         assertEquals(50, a.used)
         assertEquals(100, a.end)
@@ -94,7 +93,6 @@ class SlotAllocatorTest {
         val second = a.allocate(20)!!
         a.free(second, 20)
         assertEquals(10, a.used)
-        // The rewind means the next allocation reuses exactly the space just given back.
         assertEquals(10, a.allocate(20))
     }
 
@@ -116,7 +114,6 @@ class SlotAllocatorTest {
         a.free(hole, 20)
         assertEquals(hole, a.allocate(8))
         assertEquals(hole + 8, a.allocate(12))
-        // The hole is used up, so the next one comes off the end.
         assertEquals(35, a.allocate(1))
     }
 
@@ -124,10 +121,9 @@ class SlotAllocatorTest {
         val a = SlotAllocator(100)
         val first = a.allocate(10)!!
         val second = a.allocate(10)!!
-        a.allocate(5) // keeps the two holes away from the bump pointer
+        a.allocate(5)
         a.free(first, 10)
         a.free(second, 10)
-        // Only a coalesced 20-slot hole can serve this.
         assertEquals(first, a.allocate(20))
     }
 
@@ -148,10 +144,9 @@ class SlotAllocatorTest {
         a.allocate(10)
         val tail = a.allocate(20)!!
         val last = a.allocate(5)!!
-        a.free(tail, 20)     // a hole, not at the end
-        a.free(last, 5)      // now the hole reaches the bump pointer
+        a.free(tail, 20)
+        a.free(last, 5)
         assertEquals(10, a.used)
-        // Everything past 10 is one contiguous free run again, so a large request fits.
         assertEquals(10, a.allocate(90))
     }
 
@@ -174,7 +169,6 @@ class SlotAllocatorTest {
     }
 
     @Test fun aLongEditSessionDoesNotLeakCapacity() {
-        // Alternating allocate and free, the pattern a canvas drawn on for hours produces.
         val a = SlotAllocator(1000)
         val live = ArrayList<Pair<Int, Int>>()
         var seed = 12345

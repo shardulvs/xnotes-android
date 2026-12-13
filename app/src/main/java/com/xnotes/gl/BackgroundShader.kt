@@ -6,19 +6,6 @@ import com.xnotes.core.infinite.CanvasBackground
 import com.xnotes.core.model.PagePattern
 import com.xnotes.core.model.Rgba
 
-/**
- * The canvas ruling, drawn procedurally over the whole viewport in one fragment shader. Nothing
- * about it is cached or rasterized, so it is exactly as sharp at 64x as at 0.02x, and a pinch
- * changes only two uniforms.
- *
- * The shader never sees a content coordinate. [BackgroundPattern] resolves the ruling to a period
- * and a phase already in device pixels, both small numbers, which is what keeps the pattern exact
- * on a canvas panned a long way from the origin: float32 would have lost a world coordinate, but
- * `scroll mod period` survives it.
- *
- * Two levels draw each frame, the base one solid and the half-period one fading in as you zoom, so
- * the grid subdivides continuously instead of popping between scales.
- */
 class BackgroundShader(contextGen: Int) {
 
     private val program = GlProgram.build(VERTEX_SRC, FRAGMENT_SRC, contextGen)
@@ -26,10 +13,6 @@ class BackgroundShader(contextGen: Int) {
 
     fun release() = program.release()
 
-    /**
-     * Draw the paper and its ruling over the full viewport. Assumes the framebuffer is already
-     * bound and the viewport set; leaves blending enabled with the standard alpha function.
-     */
     fun draw(
         background: CanvasBackground,
         resolved: BackgroundPattern.Resolved,

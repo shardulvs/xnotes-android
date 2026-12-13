@@ -23,7 +23,7 @@ class PageReferenceCopyTest {
         val doc=note();val p=doc.pages.first();val oldContainer=p.referenceIdentity
         val samples=listOf(Sample(-3.0,4.0,.2,13.0),Sample(7.0,8.0,.9,21.0))
         val ink=Stroke(Tool.PEN,ToolConfig(),samples).also {p.items.add(it)}
-        val stored=ink.samples.toList() // Native packed storage rounds pressure to float before this operation.
+        val stored=ink.samples.toList()
         p.pdfPage=7;p.pdfTurn=1;p.cover=true
         doc.identity=doc.identity.copy(pdfResource="a".repeat(64),externalPdf=true)
         doc.pdfFile=File("shared-source.pdf");doc.dirty=true
@@ -140,7 +140,6 @@ class PageReferenceCopyTest {
     @Test fun sourceTargetIntersectionAndMalformedFrozenInputAreRejectedWithoutMutation() {
         val doc=note();val first=doc.pages.first();val copy=PageReferenceCopy.prepare(doc,target)
         val frozen=doc.snapshot();val derived=copy.project(frozen).pages.first().referenceIdentity.id!!
-        // Page 2's source ID is deliberately the computed target ID of page 1.
         val collision=Page(1.0,1.0).also {
             it.referenceBinding=PageReferenceBinding(ReferenceIdentity().also {id->id.restore(derived)},first.referenceBinding.scope)
         }

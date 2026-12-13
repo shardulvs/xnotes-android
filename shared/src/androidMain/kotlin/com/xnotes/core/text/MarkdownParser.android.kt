@@ -60,21 +60,10 @@ import org.commonmark.parser.delimiter.DelimiterProcessor
 import org.commonmark.parser.delimiter.DelimiterRun
 import org.commonmark.node.Paragraph as MdParagraph
 
-/**
- * The "Paste as Markdown" reader: CommonMark with GitHub's tables, strikethrough
- * and task lists (commonmark-java), plus `==highlight==` and maths written as
- * `$`, `$$`, `\(...\)` and `\[...\]`. Its tree flattens into flow paragraphs: wrapped lines join, a
- * gap of blank lines leaves one empty paragraph, nested lists indent a level
- * each, quotes and GitHub's alerts become quotes and callouts, code blocks become code paragraphs (one per line, language from
- * the fence info), links and written-out addresses open what they name, images
- * keep their alt text and `:shortcodes:` become their emoji. Raw HTML and
- * footnotes stay as the text they were written as; front matter is dropped.
- */
 actual object MarkdownParser : MarkdownSyntax() {
 
     private val FENCE_LANG = Regex("^[A-Za-z0-9+#-]*")
 
-    /** LaTeX's page breaks, which is how markdown headed for print writes one. */
     private val PAGE_BREAK = Regex("\\s*\\\\(pagebreak|newpage)\\s*")
 
     private val parser: Parser by lazy {
@@ -98,10 +87,6 @@ actual object MarkdownParser : MarkdownSyntax() {
             .build()
     }
 
-    /**
-     * Parse [text] into flow paragraphs; pipe tables take [tableStyle] (with its header row on),
-     * and ==marked== text [highlight].
-     */
     fun parse(
         text: String,
         tableStyle: TableStyle = TableStyle(),
@@ -112,13 +97,10 @@ actual object MarkdownParser : MarkdownSyntax() {
     private class Emitter(private val tableStyle: TableStyle, private val highlight: Rgba) {
         private val paras = mutableListOf<Paragraph>()
 
-        /** Set by a `\pagebreak` or `\newpage` line: the next paragraph starts a page. */
         private var pendingBreak = false
 
-        /** The quote or callout being read, which what is emitted goes into where it may. */
         private var quote: FlowQuote? = null
 
-        /** Everything emitted; a break with nothing after it still breaks, on an empty line. */
         fun finish(): List<Paragraph> {
             if (pendingBreak) emit(Paragraph())
             return paras
@@ -138,7 +120,6 @@ actual object MarkdownParser : MarkdownSyntax() {
             paras += p
         }
 
-        /** [node]'s blocks inside one new quote, or callout of [kind]; one inside another joins it. */
         private fun quoted(node: Node, kind: CalloutKind?, indent: Int) {
             val outer = quote
             if (outer == null || kind != null) quote = FlowQuote(kind ?: outer?.kind)
@@ -146,7 +127,6 @@ actual object MarkdownParser : MarkdownSyntax() {
             quote = outer?.let { if (kind != null) FlowQuote(it.kind) else quote }
         }
 
-        /** Every block child of [parent]; with [gaps], blank source lines between two leave an empty paragraph. */
         fun blocks(parent: Node, indent: Int, gaps: Boolean) {
             var prev: Node? = null
             var child = parent.firstChild
@@ -203,14 +183,12 @@ actual object MarkdownParser : MarkdownSyntax() {
             }
         }
 
-        /** [node]'s text with no styling, for recognising a line by what it says. */
         private fun plain(node: Node): String {
             val lines = mutableListOf(mutableListOf<Run>())
             inlines(node, CharStyle.DEFAULT, lines)
             return lines.joinToString("\n") { l -> l.joinToString("") { it.text } }
         }
 
-        /** A paragraph of prose; a display equation alone in it is set as one. */
         private fun prose(runs: MutableList<Run>, indent: Int): Paragraph =
             if (runs.size == 1 && runs[0].style.mathDisplay) {
                 displayParagraph(runs[0].text, indent)
@@ -218,7 +196,6 @@ actual object MarkdownParser : MarkdownSyntax() {
                 Paragraph(runs, indent = indent)
             }
 
-        /** [node]'s inline content, one paragraph per hard-broken line, each made by [make]. */
         private fun lines(node: Node, base: CharStyle, make: (MutableList<Run>, Int) -> Paragraph) {
             val lines = mutableListOf(mutableListOf<Run>())
             inlines(node, base, lines)
@@ -233,10 +210,6 @@ actual object MarkdownParser : MarkdownSyntax() {
         private fun lang(info: String?): String =
             normalizeLang(FENCE_LANG.find(info.orEmpty().trim())?.value.orEmpty().lowercase())
 
-        /**
-         * Each item's first paragraph takes the marker; the item's later blocks
-         * continue it a level in, and a list nested in it sits a level deeper.
-         */
         private fun list(node: ListBlock, indent: Int) {
             val kind = if (node is OrderedList) ListKind.ORDERED else ListKind.BULLET
             var start = (node as? OrderedList)?.markerStartNumber?.takeIf { it != 1 }
@@ -302,7 +275,6 @@ actual object MarkdownParser : MarkdownSyntax() {
         private fun taskMarker(item: ListItem): TaskListItemMarker? =
             item.firstChild as? TaskListItemMarker ?: item.firstChild?.firstChild as? TaskListItemMarker
 
-        /** A footnote's definition, kept as the text it was written as. */
         private fun footnote(node: FootnoteDefinition, indent: Int) {
             val at = paras.size
             blocks(node, indent, gaps = false)
@@ -352,7 +324,6 @@ actual object MarkdownParser : MarkdownSyntax() {
             }
         }
 
-        /** Inline content of [parent] in [style], appended to the last of [lines]; a hard break opens another. */
         private fun inlines(parent: Node, style: CharStyle, lines: MutableList<MutableList<Run>>) {
             var node = parent.firstChild
             while (node != null) {
@@ -379,11 +350,6 @@ actual object MarkdownParser : MarkdownSyntax() {
         }
     }
 
-    /**
-     * One display equation on a line of its own. The layout centres such a line
-     * itself, so the paragraph keeps the default alignment rather than carrying
-     * one the reader would have to undo.
-     */
     private fun displayParagraph(latex: String, indent: Int): Paragraph =
         if (latex.isEmpty()) {
             Paragraph(indent = indent)
@@ -400,13 +366,11 @@ actual object MarkdownParser : MarkdownSyntax() {
         if (last != null && last.style == style) last.text += text else out.add(Run(text, style))
     }
 
-    /** [runs] as typing would have left them: shortcodes turned into emoji, written-out addresses linked. */
     private fun asTyped(runs: MutableList<Run>): MutableList<Run> {
         for (run in runs) if (!run.style.code && !run.style.math) run.text = EmojiShortcodes.replaceAll(run.text)
         return linkBareUrls(runs)
     }
 
-    /** [runs] with the addresses written out in their prose made links, as typing would. */
     private fun linkBareUrls(runs: MutableList<Run>): MutableList<Run> {
         val text = runs.joinToString("") { it.text }
         val found = LinkFinder.find(text)
@@ -439,11 +403,8 @@ actual object MarkdownParser : MarkdownSyntax() {
         runs.addAll(merged)
     }
 
-    // --- ==highlight== ---
-
     private class Marked : CustomNode()
 
-    /** `==text==`, Obsidian's and many editors' highlight, as a delimiter run like `~~`. */
     private class MarkDelimiters : DelimiterProcessor {
         override fun getOpeningCharacter(): Char = '='
 
@@ -461,12 +422,8 @@ actual object MarkdownParser : MarkdownSyntax() {
         }
     }
 
-    // --- maths ---
-
-    /** A formula met inline: its LaTeX, and whether it was written in display form. */
     private class MathInline(val latex: String, val display: Boolean) : CustomNode()
 
-    /** A display equation written as a block: `$$` or `\[` on a line of its own, closed the same way. */
     private class MathBlock : CustomBlock() {
         var latex = ""
     }
@@ -518,13 +475,6 @@ actual object MarkdownParser : MarkdownSyntax() {
         }
     }
 
-    /**
-     * `$...$` and `$$...$$`, read the way typing converts them, so pasting and
-     * typing land the same paragraph. The span closes at the first marker after
-     * it opens, and only counts when padded the same on both sides, or not padded
-     * at all: "$x$" and "$ x $" are maths, while "$5 and $10" pads only where it
-     * closes and is money.
-     */
     private class DollarMathFactory : InlineContentParserFactory {
         override fun getTriggerCharacters(): Set<Char> = setOf('$')
 
@@ -557,7 +507,6 @@ actual object MarkdownParser : MarkdownSyntax() {
         }
     }
 
-    /** `\(...\)` inline and `\[...\]` display, LaTeX's own delimiters. */
     private class BracketMathFactory : InlineContentParserFactory {
         override fun getTriggerCharacters(): Set<Char> = setOf('\\')
 

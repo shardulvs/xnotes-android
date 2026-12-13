@@ -7,7 +7,6 @@ internal class ToolbarPalette private constructor(
     val selectionForeground: Color,
     val secondary: Color,
     val disabled: Color,
-    /** Floating menus and popups: their face, hairline edge, text and slider track. */
     val menu: Color,
     val border: Color,
     val text: Color,

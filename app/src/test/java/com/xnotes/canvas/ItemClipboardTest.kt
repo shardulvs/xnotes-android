@@ -28,7 +28,6 @@ class ItemClipboardTest {
         val copy = ItemClipboard.copiesFor(clip, 300, home = false, measurer = measurer).single() as Stroke
         assertEquals(20.0, copy.sampleAt(0).x, 1e-3)
         assertEquals(60.0, copy.sampleAt(1).x, 1e-3)
-        // The clip's own items stay as they were, for the next paste.
         assertEquals(10.0, (clip.items.single() as Stroke).sampleAt(0).x, 1e-3)
     }
 

@@ -32,8 +32,8 @@ class ObbTest {
     }
 
     @Test fun containsRespectsRotation() {
-        val o = Obb(Pt(0.0, 0.0), 50.0, 10.0, PI / 2) // a 100x20 box turned 90 degrees
-        assertTrue(o.contains(Pt(0.0, 40.0))) // along the rotated long axis
-        assertFalse(o.contains(Pt(40.0, 0.0))) // along the rotated short axis
+        val o = Obb(Pt(0.0, 0.0), 50.0, 10.0, PI / 2)
+        assertTrue(o.contains(Pt(0.0, 40.0)))
+        assertFalse(o.contains(Pt(40.0, 0.0)))
     }
 }

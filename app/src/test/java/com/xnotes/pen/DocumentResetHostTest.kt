@@ -25,7 +25,6 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.time.Duration
 
-/** Controller events only; no APK, GL surface or physical pen. */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35])
 class DocumentResetHostTest : DocumentResetContract() {

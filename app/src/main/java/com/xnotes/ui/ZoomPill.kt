@@ -34,14 +34,11 @@ import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
 import kotlinx.coroutines.delay
 
-/** What the zoom pill reads and does; both editors implement it, so a note and a canvas show the same pill. */
 interface ZoomPillHost {
-    /** Bumped when two fingers start a pinch; the pill shows on each bump. */
     val zoomPillShown: Int
 
     val zoomPercent: Int
 
-    /** The fit magnet the view sits on, as a short label, or null for none. */
     val zoomFit: Int?
 
     val zoomLocked: Boolean
@@ -49,14 +46,8 @@ interface ZoomPillHost {
     fun toggleZoomLock()
 }
 
-/** How long the pill stays after the zoom last changed, so the lock can be reached once the fingers lift. */
 private const val LINGER_MS = 1500L
 
-/**
- * The live zoom during a pinch, and a lock to keep it. It shows on any pinch, locked too, so a
- * locked zoom can be unlocked where it is felt, and lingers after the fingers lift. Tapping it
- * locks or unlocks the zoom.
- */
 @Composable
 fun BoxScope.ZoomPill(host: ZoomPillHost) {
     val palette = LocalPalette.current

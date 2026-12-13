@@ -2,13 +2,6 @@ package com.xnotes.core.text
 
 import com.xnotes.core.history.Command
 
-/**
- * GitHub's emoji shortcodes, gemoji's aliases: `:name:` written in the text stands
- * for the emoji it names. The shared table is loaded once on first
- * use, in gemoji's order, which is how names that match equally well are offered.
- * A shortcode only counts standing apart from the words around it, so a clock time
- * like "10:30:00" is never read as one.
- */
 object EmojiShortcodes {
 
     private val table: List<Pair<String, String>> by lazy { load() }
@@ -18,13 +11,10 @@ object EmojiShortcodes {
     private val TYPED = Regex("(?<![A-Za-z0-9]):([a-z0-9_+-]+):$")
     private val NAME_CHARS = Regex("[a-z0-9_+-]+")
 
-    /** A completion needs this many letters after the colon before it opens. */
     const val MIN_QUERY = 2
 
-    /** The emoji [name] stands for, or null. */
     fun emoji(name: String): String? = byName[name]
 
-    /** Up to [limit] names starting with [prefix], with their emoji: exact first, then shorter, then table order. */
     fun complete(prefix: String, limit: Int = MAX_SUGGESTIONS): List<Pair<String, String>> {
         if (prefix.isEmpty()) return emptyList()
         return table.withIndex()
@@ -34,25 +24,18 @@ object EmojiShortcodes {
             .map { it.value }
     }
 
-    /** [text] with every shortcode in it that names an emoji turned into that emoji. */
     fun replaceAll(text: String): String =
         if (':' !in text) text else SHORTCODE.replace(text) { m -> byName[m.groupValues[1]] ?: m.value }
 
-    /** The shortcode [before] just closed with its colon: where it starts and its emoji, or null. */
     fun closedAt(before: String): Pair<Int, String>? {
         val m = TYPED.find(before) ?: return null
         return m.range.first to (byName[m.groupValues[1]] ?: return null)
     }
 
-    /** An open completion: the colon at [colon] in paragraph [para], and the name typed after it. */
     class Query(val para: Int, val colon: Int, val text: String) {
         val range: FlowRange get() = FlowRange(FlowPos(para, colon), FlowPos(para, colon + 1 + text.length))
     }
 
-    /**
-     * The completion the caret at [pos] is typing, or null: a colon starting a word, then at
-     * least [MIN_QUERY] name characters that still match something. Never in code or maths.
-     */
     fun queryAt(flow: TextFlow, pos: FlowPos): Query? {
         val para = flow.paragraphs.getOrNull(pos.para) ?: return null
         if (para.codeLang != null) return null
@@ -68,7 +51,6 @@ object EmojiShortcodes {
         return Query(pos.para, colon, typed).takeIf { complete(typed, 1).isNotEmpty() }
     }
 
-    /** Replace [q]'s typed shortcode with [emoji] as one edit. */
     fun replace(flow: TextFlow, q: Query, emoji: String): Pair<Command?, FlowPos> =
         FlowEditor(flow).replaceRange(q.range, emoji, null)
 

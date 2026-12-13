@@ -14,7 +14,6 @@ import com.xnotes.core.testkit.assertSame
 import com.xnotes.core.testkit.assertTrue
 import kotlin.test.Test
 
-/** A locked item is out of reach of every way of selecting one, and stays locked across a copy. */
 class LockedItemTest {
 
     private fun dot(x: Double, y: Double): Stroke =

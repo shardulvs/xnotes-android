@@ -6,10 +6,6 @@ import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
-/**
- * A rectangle of whole device pixels. Mutable, because a present unions into it rather than
- * allocating a new one under the pen.
- */
 class PixelRect(
     var left: Int = 0,
     var top: Int = 0,
@@ -31,7 +27,6 @@ class PixelRect(
 
     fun set(o: PixelRect) = set(o.left, o.top, o.right, o.bottom)
 
-    /** Grow to hold [o] as well. An empty rectangle contributes nothing. */
     fun union(o: PixelRect) {
         if (o.isEmpty) return
         if (isEmpty) {
@@ -44,10 +39,8 @@ class PixelRect(
         bottom = max(bottom, o.bottom)
     }
 
-    /** Cut down to a surface [w] by [h], which can leave it empty. */
     fun clampTo(w: Int, h: Int) = clampTo(0, 0, w, h)
 
-    /** Cut down to a box, which can leave it empty. */
     fun clampTo(l: Int, t: Int, r: Int, b: Int) {
         left = left.coerceIn(l, r)
         right = right.coerceIn(l, r)
@@ -55,7 +48,6 @@ class PixelRect(
         bottom = bottom.coerceIn(t, b)
     }
 
-    /** Whether this and [o] share a pixel. An empty rectangle meets nothing. */
     fun intersects(o: PixelRect): Boolean =
         !isEmpty && !o.isEmpty && left < o.right && o.left < right && top < o.bottom && o.top < bottom
 
@@ -65,23 +57,10 @@ class PixelRect(
     override fun toString(): String = "($left,$top..$right,$bottom)"
 }
 
-/**
- * Where a front-buffered present is allowed to write.
- *
- * The surface is the one the panel is scanning out, so a present may only touch pixels it is about
- * to put back correctly: clearing more than that shows as a flicker of missing ink. The region that
- * has to be restored is the tail's own box plus the box the tail occupied last time, since the tail
- * is rebuilt from scratch every time and can retract.
- *
- * Everything here rounds *outward*. A box a fraction of a pixel short leaves a rim of the old tail
- * behind, which reads as a smear following the nib, and the extra pixel costs nothing.
- */
 object WetDamage {
 
-    /** Pixels the box grows on every side, covering antialiasing on its own edge. */
     const val OUTSET = 1.0
 
-    /** [bounds] in content space through a scroll/zoom view, as the whole pixels it can touch. */
     fun map(
         bounds: Rect,
         scrollX: Double,

@@ -23,7 +23,6 @@ class CutEdgeTest {
     private fun stroke(vararg pts: Pt) =
         Stroke(Tool.PEN, ToolDefaults.configFor(Tool.PEN), pts.map { Sample(it.x, it.y, 1.0) })
 
-    /** A vertical line from y 0 to 100 at x 50, cut to keep what lies above y 40. */
     private fun upperHalf(): Stroke =
         stroke(*Array(21) { Pt(50.0, it * 5.0) }).also { it.cuts = listOf(CutEdge.along(40.0, false, keepAfter = false, near = 50.0)) }
 

@@ -55,11 +55,6 @@ import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
 import kotlin.math.roundToInt
 
-/*
- * The canvas bar's gear and its panel, built like the note's: zoom, Fit all and the toggles on the
- * front page, its background styles and its saved views a row away.
- */
-
 private enum class CanvasPage(val depth: Int) { HOME(0), STYLES(1), WAYPOINTS(1) }
 
 @Composable
@@ -138,7 +133,6 @@ private fun patternLabel(p: PagePattern) = when (p) {
     PagePattern.GRID -> R.string.pattern_grid
 }
 
-/** [p] over the whole canvas at a period of [step] px. */
 private fun DrawScope.pattern(p: PagePattern, ink: Color, step: Float) {
     val w = size.width
     val h = size.height
@@ -168,11 +162,6 @@ private fun DrawScope.pattern(p: PagePattern, ink: Color, step: Float) {
     }
 }
 
-/**
- * The canvas background: pattern, spacing, pattern colour and paper. A canvas has no page level
- * under it, so every control sets a real value; only "Default for new canvases" reaches further,
- * stamping the current background onto every canvas made from then on.
- */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CanvasStylesPage(editor: InfiniteEditor, onBack: () -> Unit) {
@@ -226,7 +215,6 @@ private fun CanvasStylesPage(editor: InfiniteEditor, onBack: () -> Unit) {
     }
 }
 
-/** A pattern drawn on the canvas's paper, filled while chosen. */
 @Composable
 private fun PatternCard(p: PagePattern, bg: CanvasBackground, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val palette = LocalPalette.current
@@ -261,10 +249,6 @@ private fun PatternCard(p: PagePattern, bg: CanvasBackground, selected: Boolean,
     }
 }
 
-/**
- * Saved views. An infinite canvas has no pages to navigate by, so a named viewport is what stands
- * in for a bookmark: save where you are, jump back to it later.
- */
 @Composable
 private fun WaypointsPage(editor: InfiniteEditor, onJumped: () -> Unit, onBack: () -> Unit) {
     val palette = LocalPalette.current

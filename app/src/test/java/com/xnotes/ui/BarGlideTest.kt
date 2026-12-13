@@ -15,7 +15,6 @@ class BarGlideTest {
         assertEquals(1f, BarGlide().next(false).progress.value)
     }
 
-    /** Switching back and forth, a button the last bar lacked fades in every time, not only the first. */
     @Test fun onlyTheLastBarIsRemembered() {
         val glide = BarGlide()
         glide.next(false).stand("pen" to 10f, "space" to 50f)
@@ -26,7 +25,6 @@ class BarGlideTest {
         assertEquals(0f, note.progress.value)
     }
 
-    /** Cut short, a glide is taken up from where the button is seen. */
     @Test fun aSwitchMidwayStartsFromWhereTheButtonIs() {
         val glide = BarGlide()
         glide.next(false).stand("pen" to 10f)

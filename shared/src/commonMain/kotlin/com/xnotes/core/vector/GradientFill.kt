@@ -5,21 +5,8 @@ import com.xnotes.core.infinite.MeshData
 import com.xnotes.core.model.Rgba
 import kotlin.math.abs
 
-/**
- * Turns a triangulated fill into a gradient, by subdividing until interpolating the ramp between
- * the corners is indistinguishable from evaluating it.
- *
- * This is the whole of gradient support, and it needs no shader. The vertex format already carries
- * RGBA and the rasterizer already interpolates it across a triangle, so once the mesh is fine
- * enough the ramp draws in the same batched call as a flat fill and costs nothing per frame.
- *
- * Subdivision is adaptive against the ramp rather than uniform. A two-stop linear gradient is exact
- * on the original triangles and is not split at all; a radial one or a ramp with tight stops splits
- * only where the error actually is.
- */
 internal object GradientFill {
 
-    /** [mesh] subdivided against [ramp], with a colour per vertex. */
     fun refine(mesh: Triangulator.Mesh, ramp: GradientRamp): MeshData {
         val sink = Sink(mesh.indices.size)
         var i = 0
@@ -33,7 +20,6 @@ internal object GradientFill {
         return sink.build()
     }
 
-    /** [data]'s existing vertices coloured from [ramp], with no subdivision. */
     fun color(data: MeshData, ramp: GradientRamp): MeshData {
         val colors = IntArray(data.vertexCount)
         for (i in colors.indices) {
@@ -83,11 +69,6 @@ internal object GradientFill {
 
     private fun mid(a: Pt, b: Pt) = Pt((a.x + b.x) / 2.0, (a.y + b.y) / 2.0)
 
-    /**
-     * Collects the refined triangles. Vertices are not shared between them: a shared one would have
-     * to agree with every triangle that touches it, and neighbours refined to different depths do
-     * not. Their positions still line up exactly, so there is no crack, only a few more vertices.
-     */
     private class Sink(hint: Int) {
         private var xs = DoubleArray(maxOf(48, hint * 2))
         private var cols = IntArray(maxOf(24, hint))
@@ -125,12 +106,9 @@ internal object GradientFill {
         )
     }
 
-    /** Channel steps of error allowed before a triangle is split; one step is invisible. */
     private const val TOLERANCE = 3
 
-    /** Deepest one triangle is split: 4^5 pieces is far past what any ramp needs. */
     private const val MAX_DEPTH = 5
 
-    /** Total ceiling per fill, so a ramp on a complex outline cannot run away. */
     private const val MAX_TRIANGLES = 24000
 }

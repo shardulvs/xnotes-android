@@ -4,7 +4,6 @@ import com.xnotes.core.geometry.Rect
 
 enum class LayerPreviewMode { NONE, CONTENT, PAGE }
 
-/** Hidden layers keep their preview. Display mode never changes document contents or history. */
 class LayerPreview(items: List<CanvasItem>, private val pageFrame: Rect? = null) {
     private val byLayer = items.groupBy { it.layerId ?: DrawingLayers.DEFAULT }
     val modes = if (pageFrame != null) LayerPreviewMode.entries.toList()

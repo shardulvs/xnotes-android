@@ -1,16 +1,7 @@
 package com.xnotes.core.pdf
 
-/**
- * Finds the character under a point of a page, in points as displayed. A plain scan: a dense page
- * holds a few thousand characters, which take well under a millisecond to look through.
- */
 object TextHit {
 
-    /**
-     * The character whose box holds ([x], [y]), the one whose middle is nearest when boxes overlap;
-     * failing that, the nearest within [reach] of its line heights or [slop] points, whichever is
-     * more. -1 for none. Characters PDFium inferred have no box and are never hit.
-     */
     fun charAt(text: PageText, x: Float, y: Float, slop: Float = 0f, reach: Float = 1.5f): Int {
         var best = -1
         var bestDist = Float.MAX_VALUE
@@ -38,11 +29,6 @@ object TextHit {
         return best
     }
 
-    /**
-     * The boundary between characters nearest ([x], [y]): before the character [charAt] finds, or
-     * after it when the point lies past its middle along its line. Characters sharing one glyph,
-     * like the letters of a ligature, are never split. -1 for none.
-     */
     fun offsetAt(text: PageText, x: Float, y: Float, slop: Float = 0f, reach: Float = 1.5f): Int {
         val i = charAt(text, x, y, slop, reach)
         if (i < 0) return -1

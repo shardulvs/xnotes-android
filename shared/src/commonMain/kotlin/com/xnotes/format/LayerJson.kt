@@ -3,7 +3,6 @@ package com.xnotes.format
 import com.xnotes.core.model.DrawingLayer
 import com.xnotes.core.model.DrawingLayers
 
-/** Additive metadata: legacy files with no entry retain the default layer. */
 object LayerJson {
     fun write(j: JsonWrite, layers: DrawingLayers) {
         if (layers.entries == listOf(DrawingLayer(DrawingLayers.DEFAULT)) && layers.activeId == DrawingLayers.DEFAULT) return

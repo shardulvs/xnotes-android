@@ -11,11 +11,8 @@ import com.xnotes.core.model.Stroke
 import com.xnotes.core.model.TapeItem
 import com.xnotes.core.pal.Renderer
 
-/** Leading fills can cross the flow text when a lower layer is hidden or reordered.
- * Keep their bands separate so the remaining ink always has the same pixels. */
 internal data class InkPart(val layerId: String, val leadingFills: Boolean = false)
 
-/** UI-thread snapshot of visible order. Item geometry and lifted state are read at paint/build time. */
 internal class UserLayerInk(page: Page) {
     val visible: List<CanvasItem> = page.visibleItems
     val under: Int = PageLayers.underText(visible)
@@ -46,7 +43,6 @@ internal class UserLayerInk(page: Page) {
     }
 }
 
-/** Paint in the model's coordinates, including the two translated slices of a live insert-space drag. */
 internal fun drawThroughRoom(r: Renderer, room: RoomView?, seen: Rect, draw: (Rect) -> Unit) {
     if (room?.live != true) return draw(seen)
     room.drawCut(r, seen, draw)
@@ -67,7 +63,6 @@ internal fun RoomView.drawCut(r: Renderer, seen: Rect, draw: (Rect) -> Unit) {
     }
 }
 
-/** Blit an opaque ribbon against the composed page, cutting out any covering tape later in visible order. */
 internal fun CanvasState.drawHighlighter(
     r: Renderer, page: Page, items: List<CanvasItem>, index: Int, seen: Rect,
     clipOut: (List<List<Pt>>) -> Unit,

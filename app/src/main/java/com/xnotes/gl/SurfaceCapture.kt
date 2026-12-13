@@ -5,11 +5,6 @@ import android.os.Handler
 import android.os.Looper
 import android.view.PixelCopy
 
-/**
- * Explicit diagnostic copy of the real Surface, without requesting a new frame or redrawing the
- * model. One instance is retained by each view; even a timed-out native copy keeps its budget.
- * No images are persisted or uploaded here. All operations and callbacks use the main looper.
- */
 class SurfaceCapture internal constructor(
     private val readState: () -> State,
     private val copy: (Bitmap, (Int) -> Unit) -> Unit,
@@ -44,14 +39,8 @@ class SurfaceCapture internal constructor(
         SUCCESS, UNAVAILABLE, BUSY, TOO_LARGE, BUDGET_EXHAUSTED, ALLOCATION_FAILED, SUBMIT_FAILED,
         TIMED_OUT, PLATFORM_ERROR, CHANGED, CLOSED,
     }
-    /**
-     * SUCCESS copies the most recently queued buffer, not a proven frame ID or presentation.
-     * Missing observed frames or stable size mismatches are retained as diagnostic evidence;
-     * callers must inspect the samples before comparing this image with a window screenshot.
-     */
     data class Result(
         val status: Status,
-        /** Non-null only on SUCCESS. Ownership is transferred to the caller, who must recycle it. */
         val bitmap: Bitmap?,
         val before: Sample,
         val after: Sample,
@@ -66,7 +55,6 @@ class SurfaceCapture internal constructor(
     private var pending: Pending? = null
     private var closed = false
 
-    /** Shared across replaced hosts: a lost native callback cannot enable unbounded allocation. */
     internal class Budget(private val maxPixels: Long = 16_777_216, private val maxRequests: Int = 2) {
         private var pixels = 0L
         private var requests = 0
@@ -126,7 +114,6 @@ class SurfaceCapture internal constructor(
         }
     }
 
-    /** A final owner shutdown. A late native callback still owns cleanup of its destination. */
     fun close() {
         checkMainThread()
         closed = true

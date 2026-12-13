@@ -3,17 +3,8 @@ package com.xnotes.format
 import com.xnotes.core.model.Rgba
 import kotlin.math.roundToInt
 
-/**
- * CSS colour syntax, as SVG uses it: hex in three, four, six or eight digits, the `rgb()`/`rgba()`
- * functions with numbers or percentages, and the named palette.
- *
- * The names are here because machine-written SVG mostly uses hex but hand-written and
- * tool-generated diagram output reaches for `steelblue` and `lightgrey` constantly, and a file that
- * loses every named colour to black is worse than useless.
- */
 object SvgColors {
 
-    /** [text] as a colour, or null when it is `none`, a paint reference, or nonsense. */
     fun parse(text: String?): Rgba? {
         val s = text?.trim()?.lowercase() ?: return null
         if (s.isEmpty() || s == "none" || s == "transparent") return null

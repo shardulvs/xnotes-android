@@ -19,7 +19,6 @@ class ConnectorPathsTest {
         near(Pt(80.0, 0.0), c.segments[0].end)
         val arc = c.segments[1] as VectorSeg.Cubic
         near(Pt(100.0, 20.0), arc.end)
-        // A quarter arc's handles run along the two sides, a kappa of its radius long.
         near(Pt(80.0 + 20.0 * ShapePath.KAPPA, 0.0), arc.c1)
         near(Pt(100.0, 20.0 - 20.0 * ShapePath.KAPPA), arc.c2)
         near(Pt(100.0, 100.0), c.segments[2].end)
@@ -58,7 +57,6 @@ class ConnectorPathsTest {
         assertEquals(2, pieces.size)
         assertEquals(40.0, pieces[0].segments.last().end.x, 1e-6)
         assertEquals(60.0, pieces[1].start.x, 1e-6)
-        // The kept pieces still lie on the curve, and never inside the box.
         for (p in pieces.flatMap { PathFlattener.flatten(it, 0.05) }) {
             assertTrue(p.x <= 40.0 + 1e-6 || p.x >= 60.0 - 1e-6)
         }

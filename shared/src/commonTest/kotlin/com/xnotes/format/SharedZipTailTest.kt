@@ -22,11 +22,6 @@ import com.xnotes.core.testkit.assertNull
 import com.xnotes.core.testkit.assertTrue
 import kotlin.test.Test
 
-/**
- * The in-place save: a bundle's manifest is replaced without the assets ahead of it being read or
- * written. These drive exactly the sequence the editor drives, against a real file on disk, because
- * the failure this code can produce is a note that no longer opens.
- */
 class SharedZipTailTest : BundleTestFiles() {
 
     private val codec = DocumentCodec(FakeImageCodec(), FakeTextMeasurer())
@@ -34,7 +29,6 @@ class SharedZipTailTest : BundleTestFiles() {
     private fun imageFile(bytes: ByteArray): AssetFile =
         testFile("img", null).apply { setBytes(bytes) }
 
-    /** A note carrying one big image, so there is a real asset prefix to preserve. */
     private fun docWith(strokes: Int, image: AssetFile): Document {
         val doc = Document.blank(count = 1)
         doc.pages[0].items.add(ImageItem(ImageData(image, 8, 8), Rect(0.0, 0.0, 8.0, 8.0)))
@@ -54,7 +48,6 @@ class SharedZipTailTest : BundleTestFiles() {
         to.fileSink().use { codec.write(doc, it) }
     }
 
-    /** The editor's in-place path, verbatim enough to be worth testing. */
     private fun splice(file: AssetFile, doc: Document): Long {
         val assets = codec.imageAssets(doc)
         val keepCount = assets.size + if (doc.pdfFile != null) 1 else 0
@@ -105,9 +98,9 @@ class SharedZipTailTest : BundleTestFiles() {
 
         val back = readBack(file)
         assertEquals(listOf("assets/image-000.png", BundleIdentity.ENTRY, "manifest.json"), entriesOf(file))
-        assertEquals(10, back.pages[0].items.size) // the image plus nine strokes
+        assertEquals(10, back.pages[0].items.size)
         assertArrayEquals(bytes, (back.pages[0].items[0] as ImageItem).image.file.fileBytes())
-        assertEquals(11.5, (back.pages[0].items[9] as Stroke).samples[1].x, 1e-9) // stroke i=8
+        assertEquals(11.5, (back.pages[0].items[9] as Stroke).samples[1].x, 1e-9)
     }
 
     @Test fun aShorterManifestLeavesNoTrailingRubbish() {
@@ -119,7 +112,7 @@ class SharedZipTailTest : BundleTestFiles() {
         val length = splice(file, docWith(strokes = 1, image = image))
 
         assertTrue("the file should have shrunk", length < long)
-        assertEquals(length, KFiles.system.metadata(file.assetPath()).size!!) // truncated to exactly what was written
+        assertEquals(length, KFiles.system.metadata(file.assetPath()).size!!)
         assertEquals(2, readBack(file).pages[0].items.size)
     }
 
@@ -166,7 +159,6 @@ class SharedZipTailTest : BundleTestFiles() {
 
     @Test fun readRefusesWhatItDidNotWrite() {
         val file = testFile("odd", ".zip")
-        // A zip carrying a comment: never something this wrote, so never something to patch blind.
         file.fileSink().use { out ->
             bundleWriter(out,comment="hello").use { zos ->
                 zos.putDeflated("a.txt",byteArrayOf(1, 2, 3))
@@ -178,12 +170,9 @@ class SharedZipTailTest : BundleTestFiles() {
         assertNull(openRead(empty.assetPath()).use { ZipTail.read(it) })
     }
 
-    // --- telling one save from another, which is what decides whether autosave forks ---
-
     private fun directoryOf(file: AssetFile): ZipTail.Directory =
         openRead(file.assetPath()).use { ZipTail.read(it) }!!
 
-    /** A one-entry zip holding [text], its entry stamped as written at [time]. */
     private fun zipOf(text: String, time: Long): AssetFile {
         val file = testFile("save", ".zip")
         file.fileSink().use { out ->
@@ -203,7 +192,7 @@ class SharedZipTailTest : BundleTestFiles() {
         splice(file, docWith(strokes = 9, image = image))
         val spliced = directoryOf(file)
         assertFalse(known.sameAs(spliced))
-        assertTrue(spliced.sameAs(directoryOf(file))) // reading it again is still that save
+        assertTrue(spliced.sameAs(directoryOf(file)))
 
         write(docWith(strokes = 4, image = image), file)
         assertFalse(spliced.sameAs(directoryOf(file)))
@@ -214,7 +203,7 @@ class SharedZipTailTest : BundleTestFiles() {
         val one = zipOf("ink a", at)
         val other = zipOf("ink b", at)
 
-        assertEquals(KFiles.system.metadata(one.assetPath()).size!!, KFiles.system.metadata(other.assetPath()).size!!) // nothing but the checksum tells them apart
+        assertEquals(KFiles.system.metadata(one.assetPath()).size!!, KFiles.system.metadata(other.assetPath()).size!!)
         assertFalse(directoryOf(one).sameAs(directoryOf(other)))
     }
 

@@ -16,7 +16,6 @@ import com.xnotes.pen.*
 import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.*
 
-/** Recorded stylus buttons as one outlined list: a row per mapping, recording and naming at its foot. */
 @Composable
 fun PenShortcutSettings(shortcuts: List<PenShortcut>, doublePressMs: Int, onDoublePressMs: (Int) -> Unit, onChange: (List<PenShortcut>) -> Boolean) {
     var recording by remember { mutableStateOf(false) }
@@ -127,10 +126,6 @@ fun PenShortcutSettings(shortcuts: List<PenShortcut>, doublePressMs: Int, onDoub
     }
 }
 
-/**
- * What a press does (held or picked for a tool; once for a command), then an optional double-press
- * action on its own line. A double press picks a tool or runs a command; it never holds.
- */
 @Composable
 private fun BindingFields(actions: List<Pair<String, String>>, binding: PenBinding, onChange: (PenBinding) -> Unit) {
     val dim = LocalPalette.current.textDim.toComposeColor()

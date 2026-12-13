@@ -68,10 +68,8 @@ import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
 import kotlinx.coroutines.delay
 
-/** A cell fills the strip down to its hairline, as a tab does. */
 private val CELL_H = STRIP_H - 1.dp
 
-/** A cell holding only its icon. */
 private val ICON_CELL = 36.dp
 
 private val DIGITS = TextStyle(fontSize = TextSize.body, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")
@@ -80,13 +78,11 @@ private val READOUT = TextStyle(fontSize = TextSize.readout, fontWeight = FontWe
 
 private val POPOVER_W = 300.dp
 
-/** The toolbar is put away: asked for in the tray, and only while the bar is up to bring it back. */
 internal fun toolbarAway(editor: Editor): Boolean {
     val tray = editor.tray
     return tray.toolbarHidden && tray.has(TrayItem.HIDE_TOOLBAR) && stripShown(editor.tabs, tray)
 }
 
-/** The tray at the right of the top bar: the items ticked in its + menu, newest furthest from the +, then the +. */
 @Composable
 internal fun TrayCells(editor: Editor) {
     val tray = editor.tray
@@ -122,7 +118,6 @@ internal fun TrayCells(editor: Editor) {
     }
 }
 
-/** One cell: an icon alone, or an icon and what it reads; [lit] fills it as the current tab is. */
 @Composable
 private fun Cell(
     label: String,
@@ -155,7 +150,6 @@ private fun Cell(
     }
 }
 
-/** The strip's paler selection, as on a pair that is on screen. */
 @Composable
 private fun selDim(): Color {
     val palette = LocalPalette.current
@@ -173,7 +167,6 @@ private fun CellIcon(icon: ImageVector, lit: Boolean = false, small: Boolean = f
     Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(if (small) 15.dp else 18.dp))
 }
 
-/** What a counting cell reads: bright while it runs, dim while paused, accent and blinking once it has run out. */
 @Composable
 private fun CellTime(text: String, run: Run, blinking: Boolean) {
     val palette = LocalPalette.current
@@ -308,7 +301,6 @@ private fun ClockCell(tray: Tray, open: Boolean, onOpen: () -> Unit, onDismiss: 
     }
 }
 
-/** The battery's charge, read again every half minute. */
 @Composable
 private fun batteryLevel(): Int? {
     val context = LocalContext.current
@@ -332,7 +324,6 @@ private fun BatteryGlyph(level: Int, color: Color) {
     }
 }
 
-/** The +: a check per item, ticked to put it in the tray. It stays open so several can be ticked in a row. */
 @Composable
 private fun PlusCell(tray: Tray, open: Boolean, onToggle: () -> Unit, onDismiss: () -> Unit) {
     val palette = LocalPalette.current
@@ -374,8 +365,6 @@ private fun trayIcon(item: TrayItem): ImageVector = when (item) {
     TrayItem.PREFERENCES -> XnotesIcons.tune
 }
 
-// --- the popovers under the cells ---
-
 @Composable
 private fun Popover(open: Boolean, onDismiss: () -> Unit, width: androidx.compose.ui.unit.Dp? = POPOVER_W, content: @Composable () -> Unit) {
     DropdownMenu(expanded = open, onDismissRequest = onDismiss) {
@@ -400,7 +389,6 @@ private fun Readout(text: String, modifier: Modifier = Modifier) {
     Text(text, style = READOUT, color = LocalPalette.current.text.toComposeColor(), textAlign = TextAlign.Center, maxLines = 1, modifier = modifier)
 }
 
-/** A tall button: the main action, filled as a selection is, or a plain one on the card colour. */
 @Composable
 private fun TallButton(label: String, modifier: Modifier = Modifier, main: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
     val palette = LocalPalette.current

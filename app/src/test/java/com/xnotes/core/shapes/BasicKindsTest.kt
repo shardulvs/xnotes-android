@@ -72,7 +72,6 @@ class BasicKindsTest {
     @Test fun aFivePointStarIsTheClassicOneUntilItsKnobMoves() {
         val square = Rect(0.0, 0.0, 100.0, 100.0)
         val star = ShapeKind.STAR.build(square, ShapeParams(ShapeKind.STAR.defaultAdj, 5))
-        // Fitted to the square both ways, so compare in the unit star's own ratio along the stretch.
         val c = Pt(50.0, 50.0 + 50.0 * (1.0 - kotlin.math.cos(PI / 5.0)) / (1.0 + kotlin.math.cos(PI / 5.0)))
         val outer = star.corners[0].distanceTo(c)
         val inner = star.corners[1].distanceTo(c)

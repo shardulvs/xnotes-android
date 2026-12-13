@@ -13,7 +13,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/** The touch-down check answers from the clip description, never the clip's contents. */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35])
 class SystemClipboardTest {
@@ -24,7 +23,6 @@ class SystemClipboardTest {
         clipboard.setPrimaryClip(ClipData(ClipDescription("shot", arrayOf("image/png")),
             ClipData.Item(Uri.parse("content://test/shot.png"))))
         assertTrue(SystemClipboard.hasImage(context))
-        // A bare uri says nothing of its type without asking the app behind it, which a touch must not.
         clipboard.setPrimaryClip(ClipData(ClipDescription("link", arrayOf(ClipDescription.MIMETYPE_TEXT_URILIST)),
             ClipData.Item(Uri.parse("content://test/unknown"))))
         assertFalse(SystemClipboard.hasImage(context))
@@ -33,7 +31,6 @@ class SystemClipboardTest {
     @Test fun textIsNotCountedEvenWhenItIsSvgSource() {
         clipboard.setPrimaryClip(ClipData.newPlainText("note", "hello"))
         assertFalse(SystemClipboard.hasImage(context))
-        // Telling SVG source from other text means reading it, which the touch-down path must not.
         clipboard.setPrimaryClip(ClipData.newPlainText("svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>"))
         assertFalse(SystemClipboard.hasImage(context))
     }

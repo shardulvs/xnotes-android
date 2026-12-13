@@ -115,7 +115,6 @@ class NativeColdRestoreCoordinatorTest {
         val prepared=requireNotNull(NativeColdRestoreCoordinator(host).prepare(pair()) {true})
         val failure=try {prepared.close();null} catch(error:Exception) {error}
         assertEquals(1,host.first.closes);assertEquals(1,host.second.closes)
-        // Coroutine stack recovery may copy an exception; preserve its meaning and original evidence.
         assertEquals(firstFailure.javaClass,requireNotNull(failure).javaClass)
         assertEquals(firstFailure.message,failure.message)
         assertTrue(firstFailure.suppressed.contains(secondFailure))

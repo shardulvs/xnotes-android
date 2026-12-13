@@ -36,7 +36,6 @@ class ToolsTest {
         assertEquals(1.0, ToolConversions.intensityToHighlighterAlpha(100.0), 1e-9)
         assertEquals(24.0, ToolDefaults.configFor(Tool.ERASER).baseWidth, 1e-9)
         assertEquals(2.0, ToolDefaults.configFor(Tool.LASSO).baseWidth, 1e-9)
-        // A tool without an entry uses ToolConfig() = (3.0, on, 0.35, 0.0).
         assertEquals(ToolConfig().copy(rgba = ToolDefaults.configFor(Tool.PAN).rgba), ToolDefaults.configFor(Tool.PAN))
     }
 
@@ -44,7 +43,6 @@ class ToolsTest {
         assertEquals(1.0, ToolConversions.sensitivityToMinFactor(0.0), 1e-9)
         assertEquals(0.1, ToolConversions.sensitivityToMinFactor(100.0), 1e-9)
         assertEquals(0.55, ToolConversions.sensitivityToMinFactor(50.0), 1e-9)
-        // inverse
         assertEquals(50.0, ToolConversions.minFactorToSensitivity(0.55), 1e-9)
         assertEquals(0.0, ToolConversions.minFactorToSensitivity(1.0), 1e-9)
     }
@@ -77,10 +75,8 @@ class ToolsTest {
     }
 
     @Test fun multiplierRoundTrip() {
-        // M = 4.0  <->  ds = 0.60 (calligraphy default)
         assertEquals(0.60, ToolConversions.multiplierToDirectionStrength(4.0), 1e-9)
         assertEquals(4.0, ToolConversions.directionStrengthToMultiplier(0.60), 1e-9)
-        // clamp at 0.95
         assertEquals(0.95, ToolConversions.multiplierToDirectionStrength(1000.0), 1e-9)
         assertEquals(0.0, ToolConversions.multiplierToDirectionStrength(1.0), 1e-9)
     }
@@ -91,13 +87,11 @@ class ToolsTest {
     }
 
     @Test fun widthSnapsToWholePixels() {
-        // The label shows the width drawn, so two strokes labelled alike are alike.
         assertEquals(2.0, ToolConversions.snapWidth(Tool.PEN, 2.2), 0.0)
         assertEquals(2.0, ToolConversions.snapWidth(Tool.PEN, 2.4), 0.0)
         assertEquals(3.0, ToolConversions.snapWidth(Tool.PEN, 2.6), 0.0)
         assertEquals(3.0, ToolConversions.snapWidth(Tool.PEN, 2.8), 0.0)
         assertEquals(2.0, ToolConversions.snapWidth(Tool.PEN, 2.0), 0.0)
-        // and stays inside the tool's own range
         assertEquals(20.0, ToolConversions.snapWidth(Tool.PEN, 20.7), 0.0)
         assertEquals(1.0, ToolConversions.snapWidth(Tool.PEN, 0.2), 0.0)
         assertEquals(4.0, ToolConversions.snapWidth(Tool.HIGHLIGHTER, 1.0), 0.0)

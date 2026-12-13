@@ -10,63 +10,35 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/**
- * Scribble to erase: tells a scribble-out from ink, and finds what it covers.
- *
- * A scribble is a run of passes back and forth with a sharp turn between each. Handwriting has
- * passes too (an m, a w, a cursive l), but its turns alternate sharp and round: a cusp then an arch,
- * a loop's top then the curve into the next letter. Requiring nearly every turn to be sharp is what
- * keeps writing out, and requiring more passes than an M or a W has keeps capitals out.
- *
- * Being a scribble is not enough to erase. Most of its passes have to cross something in their
- * middle, away from the turns, so hatching inside an outline (which only meets the outline where it
- * turns back) stays ink.
- *
- * Every length is judged in dp, so a scribble reads the same at any zoom.
- */
 object Scribble {
-    /** Spacing of the resampled path, in dp. */
     private const val STEP_DP = 1.0
 
-    /** A pass ends once the pen has come back this share of it toward where the pass began. */
     private const val RETREAT_FRAC = 0.3
 
-    /** But never on a smaller wobble than this, in dp. */
     private const val RETREAT_MIN_DP = 4.0
 
-    /** How nearly along a pass the pen has to keep heading to carry its far end on (cos 25°). */
     private const val AHEAD_COS = 0.9
 
-    /** Passes it takes to be a scribble: an M or a W has four. */
     private const val MIN_PASSES = 5
 
-    /** Median pass, in dp, below which it is a jitter rather than a scribble. */
     private const val MIN_PASS_DP = 8.0
 
-    /** A turn is sharp when the passes either side of it are this close together, in degrees. */
     private const val SHARP_DEG = 75.0
 
-    /** How far from a turn its opening is measured, as a share of the shorter pass. */
     private const val OPENING_AT = 0.3
 
-    /** Share of the turns that have to be sharp. */
     private const val SHARP_SHARE = 0.75
 
-    /** The share of each pass, at either end, that belongs to its turns rather than its middle. */
     private const val TURN_FRAC = 0.2
 
-    /** Share of the passes that have to cross something in their middle. */
     private const val CROSSING_SHARE = 0.5
 
-    /** Reach past the scribble's own ink within which it counts as touching, in dp. */
     const val TOUCH_DP = 2.0
 
-    /** A scribble's path resampled every [step] content units, and the indices its passes turn at. */
     class Passes(val points: List<Pt>, val step: Double, val turns: IntArray) {
         val count: Int get() = turns.size - 1
     }
 
-    /** The passes of [path] (content space) when it reads as a scribble, else null. */
     fun passes(path: List<Pt>, dpPerUnit: Double): Passes? {
         if (path.size < 2 || dpPerUnit <= 0.0) return null
         val step = STEP_DP / dpPerUnit
@@ -83,10 +55,6 @@ object Scribble {
         return Passes(q, step, turns)
     }
 
-    /**
-     * The [candidates] a scribble takes: every one [touches] finds within [radius] of its path, or
-     * none when too few of its passes cross anything in their middle.
-     */
     fun <T> taken(passes: Passes, radius: Double, candidates: List<T>, touches: (T, Double, Double, Double) -> Boolean): List<T> {
         if (candidates.isEmpty()) return emptyList()
         val q = passes.points
@@ -118,7 +86,6 @@ object Scribble {
         return if (crossed.count { it } >= ceil(passes.count * CROSSING_SHARE)) out else emptyList()
     }
 
-    /** [path] walked at even [step]s, its ends kept. */
     private fun resample(path: List<Pt>, step: Double): List<Pt> {
         val out = ArrayList<Pt>()
         out.add(path[0])
@@ -145,10 +112,6 @@ object Scribble {
         return out
     }
 
-    /**
-     * Where [q] turns back: the far end of each pass, plus its two ends. Coming back is measured
-     * along the pass, not toward where it began, so a zigzag that travels as it goes still turns.
-     */
     private fun turnsOf(q: List<Pt>, dpPerUnit: Double): IntArray {
         val turns = ArrayList<Int>()
         turns.add(0)
@@ -183,7 +146,6 @@ object Scribble {
         return turns.toIntArray()
     }
 
-    /** The angle, in degrees, the passes either side of the turn at [at] open to, a little way out. */
     private fun opening(q: List<Pt>, from: Int, at: Int, to: Int): Double {
         val off = max(1, (min(at - from, to - at) * OPENING_AT).roundToInt())
         val o = q[at]

@@ -19,11 +19,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Locks the sharp-viewport edit replay: a stroke committed (or erased) while the
- * sharp render is still in flight is replayed onto the freshly published frame,
- * so it doesn't vanish (or reappear) once the sharp layer settles.
- */
 class SharpViewportEditReplayTest {
 
     private class RecordingSurface(override val width: Int, override val height: Int) : RasterSurface {
@@ -48,11 +43,11 @@ class SharpViewportEditReplayTest {
     private fun state(page: Page): CanvasState {
         val doc = Document(mutableListOf(page))
         return CanvasState(doc, factory, Palette.DEFAULT).apply {
-            viewportW = 100 // a 200px page is past the cap already at zoom 1
+            viewportW = 100
             viewportH = 1000
             relayout()
             runAsync = { queued.add(it) }
-            cacheFor(document.pages[0]) // soft cache in place, like the live draw loop keeps it
+            cacheFor(document.pages[0])
         }
     }
 
@@ -62,30 +57,28 @@ class SharpViewportEditReplayTest {
         work.forEach { it() }
     }
 
-    /** Indices of ink-primitive ops (a dot paints circles/polygons) in a recorded op list. */
     private fun List<String>.inkOps(): List<Int> =
         withIndex().filter { it.value == "fillCircle" || it.value == "fillPolygon" }.map { it.index }
 
     private fun List<String>.lastClear(): Int = lastIndexOf("clear")
 
-    /** The sharp ink layer is the last surface the async build created. */
     private fun sharpInkOps(): List<String> = factory.surfaces.last().recorder.ops
 
     @Test
     fun strokeCommittedDuringSharpBuildIsReplayedOntoTheFreshFrame() {
         val page = Page(200.0, 200.0, mutableListOf(dot(50.0, 50.0)))
         val st = state(page)
-        st.requestSharpViewport() // snapshots the single existing stroke
+        st.requestSharpViewport()
         val late = dot(150.0, 150.0)
         page.items.add(late)
-        st.appendToCache(page, late) // commits while the build is still in flight
-        runPending() // build + publish + replay
+        st.appendToCache(page, late)
+        runPending()
         val ops = sharpInkOps()
         val clear = ops.lastClear()
-        assertTrue(clear >= 0) // the replay repaired the late stroke's region
+        assertTrue(clear >= 0)
         val before = ops.inkOps().filter { it < clear }
         val after = ops.inkOps().filter { it > clear }
-        assertEquals(before.size, after.size) // one dot from the snapshot, one replayed
+        assertEquals(before.size, after.size)
         assertTrue(after.isNotEmpty())
         assertNotNull(st.sharpViewportBlit())
     }
@@ -95,14 +88,14 @@ class SharpViewportEditReplayTest {
         val victim = dot(50.0, 50.0)
         val page = Page(200.0, 200.0, mutableListOf(victim))
         val st = state(page)
-        st.requestSharpViewport() // snapshot still contains the victim
+        st.requestSharpViewport()
         page.items.remove(victim)
         assertTrue(st.repairRegion(page, victim.paintBounds().outset(2.0)))
         runPending()
         val ops = sharpInkOps()
         val clear = ops.lastClear()
         assertTrue(clear >= 0)
-        assertTrue(ops.inkOps().all { it < clear }) // nothing repainted after the replay clear
+        assertTrue(ops.inkOps().all { it < clear })
     }
 
     @Test
@@ -113,12 +106,12 @@ class SharpViewportEditReplayTest {
         val late = dot(150.0, 150.0)
         page.items.add(late)
         st.appendToCache(page, late)
-        st.setZoomAnchored(Pt(0.0, 0.0), 2.0) // view moved: the in-flight frame is discarded
+        st.setZoomAnchored(Pt(0.0, 0.0), 2.0)
         runPending()
         assertNull(st.sharpViewportBlit())
-        st.requestSharpViewport() // fresh snapshot already contains both strokes
+        st.requestSharpViewport()
         runPending()
-        assertEquals(-1, sharpInkOps().lastClear()) // no stale replay over the fresh render
+        assertEquals(-1, sharpInkOps().lastClear())
         assertNotNull(st.sharpViewportBlit())
     }
 }

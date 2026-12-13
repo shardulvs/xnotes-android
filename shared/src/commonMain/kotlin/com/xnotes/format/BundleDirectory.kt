@@ -47,7 +47,6 @@ internal fun Source.cancellable(cancelled: () -> Boolean): Source = object : For
 internal fun ByteArray.u16(at: Int): Int = (this[at].toInt() and 255) or ((this[at + 1].toInt() and 255) shl 8)
 internal fun ByteArray.u32(at: Int): Long = u16(at).toLong() or (u16(at + 2).toLong() shl 16)
 
-/** Borrows the directory. Closing the current entry never drains the rest of its payload. */
 internal fun BundleDirectory.reader(): BundleReader = object : BundleReader {
     init { require(entries.map { it.name }.toSet().size == entries.size) { "Duplicate ZIP entries" } }
     private val iterator = entries.iterator()

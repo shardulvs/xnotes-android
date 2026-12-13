@@ -5,9 +5,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/**
- * RIGHT tree with 100 × 40 boxes: r (0, 0); a (148, −28); c (148, 28); a1 (296, −28) under a.
- */
 class MapHitTest {
 
     private val b = StateBuilder()
@@ -45,12 +42,10 @@ class MapHitTest {
     }
 
     @Test fun edgeBandsInsertBeforeOrAfterOnTheParentsAxis() {
-        // c spans y 28..68: the first quarter is 28..38, the last 58..68
         assertEquals(DropAction.Reparent(r, 1), drop(a, Pt(198.0, 66.0)))
     }
 
     @Test fun droppingBackInPlaceIsNone() {
-        // just before c is exactly where a already is
         assertEquals(DropAction.None, drop(a, Pt(198.0, 30.0)))
     }
 
@@ -79,7 +74,6 @@ class MapHitTest {
         val so = bo.build()
         val lo = MapLayout.compute(so, emptySet(), FixedMeasure())
         val yr = lo.rectOf(y)!!
-        // y's left quarter → before y; its right quarter → after y; its middle → child of y
         assertEquals(DropAction.Reparent(ro, 1), MapHit.drop(so, lo, z, Pt(yr.left + 5.0, yr.centerY), Vec(1.0, 1.0)))
         assertEquals(DropAction.Reparent(ro, 2), MapHit.drop(so, lo, z, Pt(yr.right - 5.0, yr.centerY), Vec(1.0, 1.0)))
         assertEquals(DropAction.Reparent(y, 0), MapHit.drop(so, lo, z, Pt(yr.centerX, yr.top + 2.0), Vec(1.0, 1.0)))

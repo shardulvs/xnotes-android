@@ -17,11 +17,9 @@ import kotlin.math.sin
 // pointing right in a canonical box and turned or mirrored onto the real one, so each direction is
 // its own kind (and a label inside stays upright) without a second copy of the drawing.
 
-/** Which way a canonical, right-pointing drawing is laid onto its box. */
 internal enum class Orient {
     RIGHT, LEFT, UP, DOWN;
 
-    /** The canonical box's width and height for a real box [b]: turned ones swap them. */
     fun canonical(b: Rect): Pair<Double, Double> = if (this == UP || this == DOWN) b.h to b.w else b.w to b.h
 
     fun map(p: Pt, b: Rect): Pt = when (this) {
@@ -46,7 +44,6 @@ internal enum class Orient {
     }
 }
 
-/** A drawing made in the canonical box (0, 0)-([w], [h]), pointing right, and its knobs there. */
 internal interface Canonical {
     val closed: Boolean get() = true
     val defaultAdj: DoubleArray
@@ -54,13 +51,11 @@ internal interface Canonical {
     val iconAspect: Double get() = 1.5
     val perfectAspect: Double get() = 1.0
 
-    /** The flips that change the drawing, in its own right-pointing frame. */
     val flips: Flip get() = Flip.XY
     val dragFlips: Flip get() = flips
     fun build(w: Double, h: Double, adj: (Int) -> Double): ShapeGeometry
 }
 
-/** A [Canonical] drawing laid onto its box by [orient]. */
 internal class OrientedKind(id: String, private val orient: Orient, private val drawing: Canonical) : ShapeKind(id) {
     override val isClosed get() = drawing.closed
     override val defaultAdj = drawing.defaultAdj
@@ -69,7 +64,6 @@ internal class OrientedKind(id: String, private val orient: Orient, private val 
     override val flips get() = laid(drawing.flips)
     override val dragFlips get() = laid(drawing.dragFlips)
 
-    /** A flip of the canonical drawing as it lands on the box: a turned one swaps its axes. */
     private fun laid(f: Flip) = if (orient == Orient.UP || orient == Orient.DOWN) Flip.of(f.y, f.x) else f
 
     override val knobs: List<KnobDef> = drawing.knobs.map { k ->
@@ -104,7 +98,6 @@ internal class OrientedKind(id: String, private val orient: Orient, private val 
     }
 }
 
-/** A kind drawn straight into its box, for the arrows with no direction and for the callouts. */
 internal class BoxedKind(
     id: String,
     private val drawing: Canonical,
@@ -138,20 +131,11 @@ internal class BoxedKind(
     }
 }
 
-// --- the one knob every arrow has, in the canonical frame ---
-
 // Every head is twice as wide as its shaft is thick, and as long as the shaft is thick, so the
 // thickness knob sizes the head with the shaft and nothing can change the one against the other.
 
-/** The least a shaft spanning arrow's box may be, in content px. */
 private const val LEAST_SPAN = 2.0
 
-/**
- * The knob of an arrow whose head spans its box, which makes the shaft half the box's height: on
- * the middle of the head's top edge, level with the shaft's, it deepens or flattens the box about
- * the centre line, the head included, up to [deepest] for a box that long. [head] is the head's
- * length in a box.
- */
 private fun spanKnob(head: (w: Double, h: Double) -> Double, deepest: (w: Double) -> Double) = KnobDef(
     position = { b, _, _ -> Pt(b.w - head(b.w, b.h) / 2.0, b.h / 4.0) },
     drag = { _, _, adj, _ -> adj },
@@ -161,14 +145,9 @@ private fun spanKnob(head: (w: Double, h: Double) -> Double, deepest: (w: Double
     },
 )
 
-/** A shaft's thickness from its stored [share] of the shorter side, held to [range]. */
 private fun thickness(share: Double, w: Double, h: Double, range: ClosedFloatingPointRange<Double>) =
     share.coerceIn(range) * min(w, h)
 
-/**
- * The knob of an arrow whose arms reach its box at any thickness, stored as a share of the shorter
- * side within [range]: [at] places it for a thickness, [reach] reads the thickness a drag asks for.
- */
 private fun thicknessKnob(
     default: Double,
     range: ClosedFloatingPointRange<Double>,
@@ -182,7 +161,6 @@ private fun thicknessKnob(
     },
 )
 
-/** One head on the right of a straight shaft. Notched: a V cut into the tail. */
 internal class SingleArrow(private val notched: Boolean = false) : Canonical {
     override val defaultAdj = DoubleArray(0)
     override val flips get() = Flip.X
@@ -210,7 +188,6 @@ internal class SingleArrow(private val notched: Boolean = false) : Canonical {
     }
 }
 
-/** Heads at both ends of a straight shaft. */
 internal class DoubleArrow : Canonical {
     override val defaultAdj = DoubleArray(0)
     override val flips get() = Flip.NONE
@@ -240,7 +217,6 @@ internal class DoubleArrow : Canonical {
     }
 }
 
-/** Four heads, one on each side, their shafts crossing in the middle. */
 internal class QuadArrow : Canonical {
     override val defaultAdj = doubleArrayOf(0.22)
     override val iconAspect get() = 1.0
@@ -273,7 +249,6 @@ internal class QuadArrow : Canonical {
     }
 }
 
-/** A chevron (notched both ends) or a pentagon arrow (square tail), the knob setting how far the point reaches back. */
 internal class PointedBand(private val notchedTail: Boolean) : Canonical {
     override val defaultAdj = doubleArrayOf(0.5)
     override val flips get() = Flip.X
@@ -295,7 +270,6 @@ internal class PointedBand(private val notchedTail: Boolean) : Canonical {
     }
 }
 
-/** An L: a shaft up the left side turning right along the top into a head. Bent-up: along the bottom, turning up at the right. */
 internal class BentArrow(private val up: Boolean) : Canonical {
     override val defaultAdj = doubleArrayOf(0.25)
     override val iconAspect get() = 1.2
@@ -336,7 +310,6 @@ internal class BentArrow(private val up: Boolean) : Canonical {
     }
 }
 
-/** Two heads joined by an L: one pointing left at the bottom, one pointing up at the right. */
 internal class LeftUpArrow : Canonical {
     override val defaultAdj = doubleArrayOf(0.2)
     override val iconAspect get() = 1.0
@@ -366,7 +339,6 @@ internal class LeftUpArrow : Canonical {
     }
 }
 
-/** A U: up the left, over the top in a half circle, down the right into a head pointing down. */
 internal class UTurnArrow : Canonical {
     override val defaultAdj = doubleArrayOf(0.25)
     override val iconAspect get() = 1.0
@@ -409,7 +381,6 @@ internal class UTurnArrow : Canonical {
     }
 }
 
-/** A band sweeping up from the bottom left in a quarter curve into a head pointing right at the top. */
 internal class CurvedArrow : Canonical {
     override val defaultAdj = doubleArrayOf(0.25)
     override val iconAspect get() = 1.0
@@ -442,10 +413,6 @@ internal class CurvedArrow : Canonical {
     }
 }
 
-/**
- * Three quarters of a ring, clockwise from the bottom left, ending in a head. Radii are shares of
- * the box's half size, and the ring sits a thickness in from the rim so the head just reaches it.
- */
 internal class CircularArrow : Canonical {
     override val defaultAdj = doubleArrayOf(0.25)
     override val iconAspect get() = 1.0
@@ -488,7 +455,6 @@ internal class CircularArrow : Canonical {
     }
 }
 
-/** A right arrow whose tail is broken into two stripes. */
 internal class StripedArrow : Canonical {
     override val defaultAdj = DoubleArray(0)
     override val flips get() = Flip.X
@@ -512,9 +478,6 @@ internal class StripedArrow : Canonical {
     }
 }
 
-// --- callouts: a body and a tail whose tip is a knob, free to sit outside the box ---
-
-/** The tail's tip as fractions of the box from its top left: below the left quarter by default. */
 private val TAIL_ADJ = doubleArrayOf(0.25, 1.35)
 
 private fun tailKnob() = KnobDef(
@@ -527,7 +490,6 @@ private fun tailKnob() = KnobDef(
     },
 )
 
-/** A rectangle (rounded or not) with a wedge out of the side that faces its tip. */
 internal class BoxCallout(private val rounded: Boolean) : Canonical {
     override val defaultAdj = TAIL_ADJ
     override val knobs = listOf(tailKnob())
@@ -569,7 +531,6 @@ internal class BoxCallout(private val rounded: Boolean) : Canonical {
     }
 }
 
-/** An ellipse with a wedge out toward its tip. */
 internal class OvalCallout : Canonical {
     override val defaultAdj = TAIL_ADJ
     override val knobs = listOf(tailKnob())
@@ -588,7 +549,6 @@ internal class OvalCallout : Canonical {
     }
 }
 
-/** A cloud with three bubbles shrinking away toward its tip. */
 internal class ThoughtCallout : Canonical {
     override val defaultAdj = TAIL_ADJ
     override val knobs = listOf(tailKnob())
@@ -609,7 +569,6 @@ internal class ThoughtCallout : Canonical {
     }
 }
 
-/** A plain box with a leader line from its nearest side out to the tip. */
 internal class LineCallout : Canonical {
     override val defaultAdj = TAIL_ADJ
     override val knobs = listOf(tailKnob())
@@ -628,7 +587,6 @@ internal class LineCallout : Canonical {
     }
 }
 
-/** An explosion: a jagged star of uneven spikes. */
 internal class Burst : Canonical {
     override val defaultAdj = DoubleArray(0)
     override val iconAspect get() = 1.2

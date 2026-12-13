@@ -5,12 +5,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * Contract for turning Apple Pencil touches into stroke samples
- * (docs/movinkpad/process/ipados-pencil-input-contract-2026-11-23.md). Pure logic: the iOS host converts
- * each UITouch (coalesced, predicted, estimated-property update) into a [PencilSample] in content
- * coordinates and feeds it here.
- */
 class PencilStrokeAssemblerTest {
 
     private fun s(
@@ -66,7 +60,6 @@ class PencilStrokeAssemblerTest {
         assertEquals(listOf(0.0, 1.0), a.committed.xs())
         assertEquals(listOf(5.0, 6.0), a.predicted.xs())
 
-        // Each move replaces the previous prediction rather than appending to it.
         a.move(listOf(s(2.0, 0.0, 0.02)), predicted = listOf(s(3.0, 0.0, 0.03)))
         assertEquals(listOf(0.0, 1.0, 2.0), a.committed.xs())
         assertEquals(listOf(3.0), a.predicted.xs())
@@ -99,7 +92,6 @@ class PencilStrokeAssemblerTest {
         assertEquals(-1, a.updateEstimated(index = 1, force = 4.0, maxForce = 4.0), "sample was not awaiting an update")
         assertEquals(-1, a.updateEstimated(index = 99, force = 4.0, maxForce = 4.0))
         assertEquals(0.5, a.committed[0].pressure, 1e-9)
-        // A sample is patched once; a second update for the same index is ignored.
         a.move(listOf(s(1.0, 0.0, 0.01, index = 2, forcePending = true)), emptyList())
         assertEquals(1, a.updateEstimated(2, 4.0, 4.0))
         assertEquals(-1, a.updateEstimated(2, 0.0, 4.0))

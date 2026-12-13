@@ -74,11 +74,6 @@ import com.xnotes.ui.theme.toComposeColor
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/**
- * The side panel's search, opened from the toolbar: the query and its toggles, where the current
- * match stands with prev/next, then every match grouped by page, each in a line of its context.
- * The search session lives exactly as long as it is on screen.
- */
 @Composable
 internal fun SearchTab(editor: Editor) {
     DisposableEffect(editor) {
@@ -190,7 +185,6 @@ private fun QueryBar(editor: Editor, results: SearchResults?) {
     }
 }
 
-/** "3 / 27" for the current match, "– / 27" before one is picked, "10000+" once a scan hit its cap. */
 @Composable
 private fun position(editor: Editor, results: SearchResults?): String {
     if (results == null || editor.searchQuery.isBlank()) return ""
@@ -234,7 +228,6 @@ private fun StepButton(icon: ImageVector, description: String, enabled: Boolean,
     }
 }
 
-/** How far a scan has read the PDF; the room stays when there is nothing to show, so the list never jumps. */
 @Composable
 private fun Progress(results: SearchResults?) {
     val palette = LocalPalette.current

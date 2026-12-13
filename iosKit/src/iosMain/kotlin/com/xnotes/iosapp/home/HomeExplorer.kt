@@ -43,11 +43,6 @@ import com.xnotes.storage.ios.IosDocumentEntry
 import kotlinx.datetime.TimeZone
 import kotlin.math.roundToInt
 
-/** A folder's contents as the explorer lays them out: folders on their own row, files under headings. */
-/**
- * A folder's listing as drawn: its folders, its files in groups, and the top folder's [pinned] notes on a shelf of
- * their own above them. A pinned note is listed in its group as well, as on Android, so counts leave the shelf out.
- */
 internal class Arranged(val folders: List<IosDocumentEntry>, val groups: List<EntryGroup<IosDocumentEntry>>,
                         val pinned: List<IosDocumentEntry> = emptyList()) {
     val all: List<IosDocumentEntry> get() = folders + groups.flatMap { it.items }
@@ -55,14 +50,12 @@ internal class Arranged(val folders: List<IosDocumentEntry>, val groups: List<En
     val isEmpty: Boolean get() = folders.isEmpty() && files == 0
     val bytes: Long get() = groups.sumOf { g -> g.items.sumOf { it.size } }
 
-    /** The groups drawn, the pinned shelf first; [EntryGroup.key] keeps a note on the shelf apart from itself in its group. */
     fun shown(pinnedLabel: String): List<EntryGroup<IosDocumentEntry>> =
         if (pinned.isEmpty()) groups else listOf(EntryGroup(PINNED, pinnedLabel, pinned)) + groups
 
     companion object { const val PINNED = "pinned" }
 }
 
-/** A file's key in the lazy lists: the same note can be both on the pinned shelf and in its own group. */
 internal fun entryKey(group: EntryGroup<IosDocumentEntry>, e: IosDocumentEntry): String = "${group.key}/${e.path}"
 
 internal fun arrange(entries: List<IosDocumentEntry>, view: ExplorerView, filter: EntryKind?, kind: (IosDocumentEntry) -> EntryKind, now: Long,
@@ -73,14 +66,11 @@ internal fun arrange(entries: List<IosDocumentEntry>, view: ExplorerView, filter
         groupEntries(HomeWords, files, view.groupBy, view.sortKey, view.descending, kind, colorName, now, TimeZone.currentSystemDefault()))
 }
 
-/** What the explorer needs to draw one entry. */
 internal class EntryLook(val view: ExplorerView, val now: Long, val dark: Boolean, private val clock24: Boolean,
                          private val opened: Map<okio.Path, Long>? = null, private val root: okio.Path? = null, private val flat: Boolean = false) {
-    /** Recent shows when each was opened instead of its date. */
     fun whenText(e: IosDocumentEntry): String = opened?.get(e.path)?.let { openedLabel(HomeWords, it, now) } ?: formatWhen(HomeWords, if (view.sortKey == ExplorerSortKey.CREATED) e.created else e.modified,
         now, "day", view.showTime, clock24, TimeZone.currentSystemDefault())
 
-    /** The folder an item is in, where items come from many folders (Recent, search, a colour); null elsewhere. */
     fun where(e: IosDocumentEntry): String? = if (!flat) null else e.path.parent?.let { if (it == root) text("app_name") else it.name }
 
     fun folderMeta(e: IosDocumentEntry): String = e.childCount?.let { itemsLabel(HomeWords, it) } ?: whenText(e)
@@ -124,10 +114,8 @@ private fun groupLabel(g: GroupBy): String = text(when (g) {
     GroupBy.COLOUR -> "colour"
 })
 
-/** Grid columns for a screen [width] wide, as Android picks them for medium tiles. */
 internal fun gridColumns(width: Dp): Int = (width.value / HomeSize.TILE_WIDTH).roundToInt().coerceIn(1, 10)
 
-/** The chips over the files: sort (in the grid), grouping and the kind filter, and on the right what the folder holds. */
 @Composable
 internal fun ChipRow(state: HomeState, arranged: Arranged?) {
     val p = LocalHome.current
@@ -193,7 +181,6 @@ private fun GroupHeader(label: String, count: Int, modifier: Modifier = Modifier
     }
 }
 
-/** A document's preview, loading it the first time it shows. */
 @Composable
 private fun rememberPreview(e: IosDocumentEntry, dark: Boolean): DocPreview? {
     val cached = HomeThumbs.cached(e, dark)
@@ -201,7 +188,6 @@ private fun rememberPreview(e: IosDocumentEntry, dark: Boolean): DocPreview? {
     return cached
 }
 
-/** A thumbnail on the page colour, cropped to the top of the first page; a file icon until it loads. */
 @Composable
 private fun Thumb(preview: DocPreview?, modifier: Modifier) {
     val p = LocalHome.current
@@ -223,7 +209,6 @@ private fun TileBadge(icon: ImageVector, label: String, modifier: Modifier) {
     }
 }
 
-/** Tap opens (or, in select mode, picks); a long press starts select mode with this item; cut items fade. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Modifier.pick(e: IosDocumentEntry, open: () -> Unit): Modifier {
@@ -399,7 +384,6 @@ internal fun ListBody(arranged: Arranged, look: EntryLook, state: HomeState, wid
     }
 }
 
-/** The explorer's top bar: the way back to the top folder, the folders on the way here, and the layout switcher. */
 @Composable
 internal fun HomeHeader(state: HomeState) {
     val p = LocalHome.current
@@ -449,7 +433,6 @@ private fun RowScope.Crumbs(state: HomeState) {
     }
 }
 
-/** The search box over the crumbs: it searches the folder shown and every folder in it, by name. */
 @Composable
 private fun RowScope.SearchField(state: HomeState) {
     val p = LocalHome.current

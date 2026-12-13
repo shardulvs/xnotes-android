@@ -11,7 +11,6 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-/** Spec-style checks for the single cubic Bézier fitter. */
 class CubicFitTest {
 
     private fun nearestDist(p: Pt, curve: List<Pt>): Double {
@@ -24,7 +23,6 @@ class CubicFitTest {
     }
 
     @Test fun followsACArc() {
-        // A ~150° arc is well within one cubic's reach.
         val cx = 400.0
         val cy = 400.0
         val r = 250.0
@@ -35,7 +33,6 @@ class CubicFitTest {
         val curve = CubicFit.fitSampled(arc, 0.09 * (2 * r), 32)
         assertNotNull(curve)
         for (p in arc) assertTrue("strayed from the arc", nearestDist(p, curve!!) <= 14.0)
-        // Endpoints are pinned to the stroke.
         assertTrue(curve!!.first().distanceTo(arc.first()) < 1.0)
         assertTrue(curve.last().distanceTo(arc.last()) < 1.0)
     }
@@ -51,7 +48,6 @@ class CubicFitTest {
     }
 
     @Test fun leavesTooWideArcAsInk() {
-        // A ~290° arc is beyond a single cubic, so it must be left as ink (null).
         val arc = (0..70).map { i ->
             val a = (1.6 * PI) * i / 70
             Pt(400.0 + 250.0 * cos(a), 400.0 + 250.0 * sin(a))

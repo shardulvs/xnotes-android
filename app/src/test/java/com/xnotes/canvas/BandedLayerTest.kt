@@ -18,10 +18,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * A page layer is cached as bands, not one bitmap: a long page is never a single huge surface, an
- * edit touches only the bands it lands on, and a frame asks only for the bands it shows.
- */
 class BandedLayerTest {
 
     private val band = CanvasState.INK_BAND_PX
@@ -29,7 +25,6 @@ class BandedLayerTest {
     private fun ink(x: Double, y: Double): Stroke =
         Stroke(Tool.PEN, ToolDefaults.configFor(Tool.PEN), listOf(Sample(x, y, 1.0), Sample(x + 10, y + 4, 1.0)))
 
-    /** One page 300 wide and [height] tall, shown one page px to a pixel. */
     private fun state(height: Double, vararg items: Stroke): CanvasState =
         CanvasState(Document(mutableListOf(Page(300.0, height, items.toMutableList()))), FakeSurfaceFactory(), Palette.DEFAULT).apply {
             viewportW = 800
@@ -39,7 +34,6 @@ class BandedLayerTest {
 
     private fun Band.ribbons() = (surface as FakeRasterSurface).painter.ribbonRuns.size
 
-    /** Where rasters were drawn, as left, top, width, height (a footprint's left edge is minus zero). */
     private fun FakeRenderer.drawn() = rasterDests.map { listOf(it.left + 0.0, it.top + 0.0, it.w, it.h) }
 
     @Test fun aTallPageIsCutIntoBandsOfBoundedSize() {
@@ -141,7 +135,7 @@ class BandedLayerTest {
         val jobs = ArrayDeque<() -> Unit>()
         st.runAsync = { jobs.addLast(it) }
         st.drawInk(FakeRenderer(), page, Rect(0.0, 0.0, 300.0, 400.0))
-        st.invalidatePage(page) // an edit the build in flight knows nothing of
+        st.invalidatePage(page)
         jobs.removeFirst()()
         assertTrue("the surface it painted is never shown", factory.created.single().recycled)
         assertEquals(0, st.inkLayer(page)?.built() ?: 0)
@@ -166,7 +160,7 @@ class BandedLayerTest {
         val page = st.document.pages[0]
         val jobs = ArrayDeque<() -> Unit>()
         st.runAsync = { jobs.addLast(it) }
-        st.drawInk(FakeRenderer(), page, Rect(0.0, 0.0, 300.0, 400.0)) // the build reads an empty page
+        st.drawInk(FakeRenderer(), page, Rect(0.0, 0.0, 300.0, 400.0))
 
         val stroke = ink(20.0, 100.0).also { page.items.add(it) }
         st.appendToCache(page, stroke)

@@ -9,10 +9,6 @@ import kotlinx.coroutines.*
 import org.junit.Assert.*
 import org.junit.Test
 
-/**
- * Full raw error diagnostics: failed turns keep a concise one-line error summary while storing
- * a masked, bounded raw response + request summary that expands on tap and persists across reloads.
- */
 class AiRawErrorTest {
     private val user = listOf(AiMessage("user", "解释这段"))
     private val apiKey = "sk-live-secret-key-0123456789"

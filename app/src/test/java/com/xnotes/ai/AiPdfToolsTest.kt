@@ -50,8 +50,6 @@ class AiPdfToolsTest {
         } finally { dir.deleteRecursively() }
     }
 
-    // --- native tools ---
-
     private fun call(name: String, args: String, id: String = "c1") = AiToolCall(id, name, args)
     private fun Round(calls: List<AiToolCall>, access: Access = Access(), reader: AiPdfTools.Reader = AiPdfTools.Reader(mapOf(pdf.id to pdf), access)) =
         runBlocking { reader.run(calls) {} }
@@ -79,7 +77,6 @@ class AiPdfToolsTest {
         assertTrue(access.pages.isEmpty())
         assertEquals(listOf("a", "b", "c", "d"), round.messages.map { it.getString("tool_call_id") })
         assertTrue(round.messages.all { it.getString("content").startsWith("工具调用失败") })
-        // The model is told which attachments exist, so it can correct the ID.
         assertTrue(round.messages[0].getString("content").contains(pdf.id))
     }
     @Test fun pageImagesFollowTheToolResultsAndAreCappedPerAnswer() {

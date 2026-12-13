@@ -15,13 +15,11 @@ import org.robolectric.shadows.ShadowBitmapFactory
 import java.io.File
 import java.util.concurrent.RejectedExecutionException
 
-/** Real TextureCache dispatch/terminal paths, with no EGL context or successful bitmap upload. */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.LEGACY)
 class TextureCacheDispatchTest {
     @Before fun rejectInvalidImageBytes() {
-        // Legacy Robolectric otherwise fabricates a 100x100 image for malformed input.
         ShadowBitmapFactory.setAllowInvalidImageData(false)
     }
 
@@ -55,7 +53,6 @@ class TextureCacheDispatchTest {
         assertTrue(f.work.isEmpty())
         assertEquals(0, f.cache.pendingCount)
 
-        // A context change is an explicit recovery boundary, not an automatic per-frame retry.
         f.cache.onContextCreated(2)
         f.request()
         assertEquals(3, f.submissions)
@@ -122,7 +119,7 @@ class TextureCacheDispatchTest {
         }
 
         fun close() {
-            work.clear() // No executor/thread has started these remaining tasks.
+            work.clear()
             try { cache.release() } finally { file.delete() }
         }
     }

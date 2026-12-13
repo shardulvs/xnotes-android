@@ -66,12 +66,6 @@ private const val LICENSE_URL = "$REPO_URL/blob/master/LICENSE"
 private const val UPSTREAM_URL = "https://github.com/shardulvs/xnotes-android"
 private const val MIN_FILL_MS = 120L
 
-/**
- * The About backstage pane: app identity + the one place that points users back at the
- * project. Since the app ships with no accounts or telemetry, these links are the only
- * feedback channel. The bug/feature links open GitHub's new-issue form with the body
- * pre-filled (app version + device + OS for bug reports). Back from here returns to Home.
- */
 @Composable
 fun AboutPane() {
     val palette = LocalPalette.current
@@ -160,7 +154,6 @@ fun AboutPane() {
     if (picking) IconPicker(icon, onPick = { AppIcons.apply(ctx, it); icon = it }, onDismiss = { picking = false })
 }
 
-/** A link button: line glyph above a label. Fills with the selection container while pressed. */
 @Composable
 private fun RowScope.AboutButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     val palette = LocalPalette.current
@@ -221,18 +214,15 @@ private fun copyVersion(ctx: Context, version: String) {
     }
 }
 
-/** GitHub new-issue link with a bug template and the reporter's version/device/OS pre-filled. */
 private fun bugReportUrl(version: String): String {
     val body = """
         **What happened?**
-
 
         **Steps to reproduce**
         1.
         2.
 
         **What did you expect instead?**
-
 
         ---
         xnotes ${version.ifEmpty { "(unknown)" }}
@@ -242,7 +232,6 @@ private fun bugReportUrl(version: String): String {
     return "$ISSUES_URL?title=${Uri.encode("[Bug] ")}&body=${Uri.encode(body)}"
 }
 
-/** GitHub new-issue link with a lightweight feature template. */
 private fun featureRequestUrl(): String {
     val body = """
         **What would you like xnotes to do?**

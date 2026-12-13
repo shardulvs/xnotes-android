@@ -10,7 +10,6 @@ import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Actual Android org.json contracts. Source compilation does not mean Android execution. */
 class LastPresentationCodecAndroidTest {
     private fun typedNativeWire():JSONObject=JSONObject().put("format","xnotes-last-presentation")
         .put("version",2).put("state","native")

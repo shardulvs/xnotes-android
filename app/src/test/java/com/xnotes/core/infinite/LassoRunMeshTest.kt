@@ -8,15 +8,6 @@ import org.junit.Test
 import kotlin.math.cos
 import kotlin.math.sin
 
-/**
- * The lasso is published as runs and a moving tail, like a wet stroke, so a sample costs the same
- * at the end of a long loop as at its start. It is dashed, and splitting a dashed line into pieces
- * restarts its rhythm at every seam unless each run is handed the arc the runs before it spent, so
- * what these check is that the pieces draw the same dashes an unbroken line would.
- *
- * Coverage is checked as a point-in-triangles test rather than by comparing meshes, since a run
- * puts round ends where the whole line would have had none.
- */
 class LassoRunMeshTest {
 
     private val accent = Rgba(80, 140, 255)
@@ -27,7 +18,6 @@ class LassoRunMeshTest {
         Pt(400.0 + cos(u) * 180.0 + sin(u * 2.7) * 14.0, 300.0 + sin(u) * 140.0)
     }
 
-    /** Whether [p] falls inside any triangle of [parts]. */
     private fun covers(parts: List<MeshPart>, p: Pt): Boolean {
         for (part in parts) {
             val pos = part.mesh.positions
@@ -55,7 +45,6 @@ class LassoRunMeshTest {
         return !(neg && pos)
     }
 
-    /** Points sampled evenly along the path, so two meshes can be compared where they matter. */
     private fun walk(points: List<Pt>): List<Pt> {
         val out = ArrayList<Pt>()
         for (i in 0 until points.size - 1) {
@@ -72,7 +61,6 @@ class LassoRunMeshTest {
         return out
     }
 
-    /** How many sampled points one mesh paints and the other does not, either way round. */
     private fun disagreements(a: List<MeshPart>, b: List<MeshPart>, at: List<Pt>): Int =
         at.count { covers(a, it) != covers(b, it) }
 
@@ -96,8 +84,6 @@ class LassoRunMeshTest {
         val at = walk(points)
         val whole = OverlayTessellator.lasso(points, 1.0, accent, tolerance)
         val joined = split(points, settled, arcThrough(points, 0, settled - 1))
-        // The tail starts with a round cap the unbroken line has no reason to draw, so the seam is
-        // allowed to differ by a little; a restarted rhythm differs by far more (below).
         assertTrue(
             "the dashes moved at the seam",
             disagreements(joined, whole, at) <= at.size / 25,
@@ -130,7 +116,6 @@ class LassoRunMeshTest {
     fun `the loop is left open`() {
         val points = loop(40)
         val whole = OverlayTessellator.lasso(points, 1.0, accent, tolerance)
-        // The chord back to the start is an edge the hand never drew, so nothing may be on it.
         val last = points[points.size - 1]
         val first = points[0]
         for (k in 1 until 8) {

@@ -14,28 +14,11 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 
-/**
- * Decodes an encoded image file downsampled to a target box, so a large photo is never fully decoded
- * into memory and its bytes are never slurped into the heap. Shared by [AndroidImageCodec], the
- * on-screen [AndroidRenderer] and PDF export: each asks only for the pixels its destination needs.
- * SVG files take the same route (probed and rasterized on demand via AndroidSVG), so a vector image
- * also lives on disk only and re-renders sharp at whatever resolution each draw asks for. Because a
- * complex SVG is expensive to parse and paint — and lifted (selected) items repaint every frame —
- * SVGs are served from two bounded LRUs: the parsed document, and rasterizations at power-of-two
- * size buckets (so a drag, a repeated sharpen, or a small zoom step is a plain bitmap blit).
- * On-screen draws go through [renderVectorSlice], which rasterizes only the region the caller can
- * actually show, so a deep zoom paints a viewport-sized bitmap instead of the whole document.
- * On-screen rasters share the rasterized-SVG cache through [cachedSampledFile], for the same reason.
- * Safe to call from any thread; every cache is thread-safe and memory-capped.
- */
 object ImageDecoder {
 
-    /** Native pixel size of the image at [path] (bounds-only decode, or the SVG's intrinsic
-     *  size / viewBox), or null if unreadable. */
     fun probeFile(path: String): ImageSize? =
         if (isVector(path)) cachedSvg(path)?.let { svgSize(it) } else probeRaster(path)
 
-    /** The clockwise quarter turn (0, 90, 180 or 270) a camera's EXIF data asks for the picture at [path]. */
     fun exifTurn(path: String): Int {
         if (isVector(path)) return 0
         return runCatching {
@@ -48,9 +31,6 @@ object ImageDecoder {
         }.getOrDefault(0)
     }
 
-    /** Decode the image at [path] for a [maxWidth]×[maxHeight] box (aspect kept), or null.
-     *  Rasters stay within the box and never upscale past their native pixels; an SVG returns the
-     *  cached power-of-two bucket covering the box (possibly larger — callers scale into place). */
     fun decodeSampledFile(path: String, maxWidth: Int, maxHeight: Int): Bitmap? {
         val mw = maxWidth.coerceAtLeast(1)
         val mh = maxHeight.coerceAtLeast(1)
@@ -80,7 +60,6 @@ object ImageDecoder {
         }
     }
 
-    /** [decodeSampledFile] from the cache, kept at its sample step (up to twice the box); never recycle it. */
     fun cachedSampledFile(path: String, maxWidth: Int, maxHeight: Int): Bitmap? {
         val mw = maxWidth.coerceAtLeast(1)
         val mh = maxHeight.coerceAtLeast(1)
@@ -109,22 +88,14 @@ object ImageDecoder {
         return scaled
     }
 
-    /** Drops the decoded and parsed images; they come back when next drawn. */
     fun trim() {
         bitmapCache.evictAll()
         svgCache.evictAll()
     }
 
-    /** True when [path] holds a vector (SVG) source with no native pixel resolution.
-     *  Memoized: the sniff opens the file, and a lifted image is re-drawn every frame. */
     fun isVector(path: String): Boolean =
         vectorFlags.get(path) ?: Svg.isSvgFile(File(path)).also { vectorFlags.put(path, it) }
 
-    /**
-     * A rasterized sub-region of a vector document. [bitmap] covers the fractional rect
-     * ([u0], [v0])–([u1], [v1]) of the document's intrinsic box, so the caller maps that
-     * fraction of its destination and blits.
-     */
     class VectorSlice(
         val bitmap: Bitmap,
         val u0: Double,
@@ -133,19 +104,6 @@ object ImageDecoder {
         val v1: Double,
     )
 
-    /**
-     * Rasterize only the requested fraction of the vector at [path], sized for a [devW]×[devH]
-     * on-screen box for the *whole* document. At deep zoom the caller passes the visible sliver,
-     * so the render is bounded by the viewport instead of by the document: no whole-document paint
-     * whose pixels are then thrown away, and no bitmap too big for its own cache.
-     *
-     * The returned slice may cover more than was asked for, and deliberately so. Slicing at all is
-     * only worth it once the whole document no longer fits the raster caps; below that the whole
-     * thing is rendered, because one rasterization then serves every position and a *lifted* image
-     * repaints on the UI thread every single frame. Past the caps the wanted region is padded, and
-     * the last slice is re-used for as long as it still covers what is asked for, so dragging or
-     * pinching a deeply zoomed image re-renders occasionally rather than continuously.
-     */
     fun renderVectorSlice(
         path: String,
         u0: Double,
@@ -206,7 +164,6 @@ object ImageDecoder {
     private fun fits(w: Int, h: Int): Boolean =
         w <= VECTOR_RENDER_CAP_PX && h <= VECTOR_RENDER_CAP_PX && w.toLong() * h.toLong() <= MAX_SLICE_PX
 
-    /** Where the last slice of a document landed, so a small move can re-use it whole. */
     private class Slice(
         val bucket: Int,
         val x0: Int,
@@ -219,11 +176,6 @@ object ImageDecoder {
 
     private val lastSlices = LruCache<String, Slice>(8)
 
-    /**
-     * The last slice of [path] when it still covers the wanted region at the same bucket and its
-     * bitmap is still cached. This is what makes a drag cheap: the region asked for slides with
-     * every frame, but the padded slice under it holds for a good while.
-     */
     private fun reusable(path: String, bucket: Int, wx0: Double, wy0: Double, wx1: Double, wy1: Double): VectorSlice? {
         val last = synchronized(lastSlices) { lastSlices.get(path) } ?: return null
         if (last.bucket != bucket) return null
@@ -237,7 +189,6 @@ object ImageDecoder {
         )
     }
 
-    /** A whole-document slice keys as [renderSvg]'s own entry, so the two share one bitmap. */
     private fun sliceKey(path: String, bucket: Int, x0: Int, y0: Int, w: Int, h: Int, docW: Int, docH: Int): String =
         if (x0 == 0 && y0 == 0 && w == docW && h == docH) {
             "$path#$bucket"
@@ -284,7 +235,6 @@ object ImageDecoder {
         synchronized(svg) { svg.renderToCanvas(c, RectF(0f, 0f, docW.toFloat(), docH.toFloat())) }
     }
 
-    /** Measured raster cost of one document, in milliseconds per megapixel, per backend. */
     private class RenderCost {
         @Volatile var software = -1.0
         @Volatile var hardware = -1.0
@@ -295,12 +245,6 @@ object ImageDecoder {
     private fun renderCost(path: String): RenderCost =
         synchronized(renderCosts) { renderCosts.get(path) ?: RenderCost().also { renderCosts.put(path, it) } }
 
-    /**
-     * Whether the GPU raster is worth its readback for this document. Software is timed first; a
-     * cheap paint stays on the CPU forever because the readback alone would cost more than it
-     * saves. Anything dearer than that tries the GPU once, and the two measurements pick the
-     * winner from then on. So the decision is measured per device and per file, never guessed.
-     */
     private fun preferHardware(cost: RenderCost): Boolean {
         if (!HardwareSvgRasterizer.supported) return false
         val sw = cost.software
@@ -361,7 +305,6 @@ object ImageDecoder {
         return svg
     }
 
-    /** An SVG's intrinsic pixel size: width/height attributes, else the viewBox, else a square. */
     private fun svgSize(svg: SVG): ImageSize {
         var w = runCatching { svg.documentWidth }.getOrDefault(-1f)
         var h = runCatching { svg.documentHeight }.getOrDefault(-1f)
@@ -432,7 +375,6 @@ object ImageDecoder {
     private const val HW_WORTH_MS_PER_MPX = 6.0
 }
 
-/** Largest power-of-two sample step that keeps the decode at or above the box; top level for JVM tests. */
 internal fun sampleSize(w: Int, h: Int, reqW: Int, reqH: Int): Int {
     var ss = 1
     while (w / (ss * 2) >= reqW && h / (ss * 2) >= reqH) ss *= 2

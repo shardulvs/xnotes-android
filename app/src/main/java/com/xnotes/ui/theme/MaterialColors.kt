@@ -72,7 +72,6 @@ data class MaterialColors(
     val onTertiaryFixed: Rgba,
     val onTertiaryFixedVariant: Rgba,
 ) {
-    /** Light surfaces carry no colour: every surface, outline and on-surface role turns grey at its own tone (system schemes). */
     fun withNeutralSurfaces(): MaterialColors {
         fun grey(c: Rgba) = Rgba.fromArgb(ColorUtils.argbFromLstar(ColorUtils.lstarFromArgb(c.copy(a = 255).toArgb())))
         return copy(
@@ -194,10 +193,8 @@ data class MaterialColors(
             return m.copy(primary = primary, onPrimary = Rgba(255, 255, 255, 255), surfaceTint = primary)
         }
 
-        /** The lightest tone a light accent may take: white on it still reads at 4.5:1. */
         private const val LIGHT_ACCENT_TONE = 48.0
 
-        /** How colourful [c] is in HCT; a grey's HCT hue is rounding noise, so it counts as none. */
         private fun seedChroma(c: Rgba): Double {
             val argb = c.copy(a = 255).toArgb()
             val lab = ColorUtils.labFromArgb(argb)

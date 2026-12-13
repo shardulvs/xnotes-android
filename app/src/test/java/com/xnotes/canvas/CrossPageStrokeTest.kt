@@ -9,11 +9,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * The mapping a stroke uses when the pen walks off one page and onto the next (see
- * `InteractionController.handOverStroke`): the crossing is detected in content space, and the last
- * point drawn is carried into the new page's space so the two segments read as one line.
- */
 class CrossPageStrokeTest {
 
     private fun state(): CanvasState =
@@ -34,12 +29,9 @@ class CrossPageStrokeTest {
 
     @Test fun theCarriedPointLandsAboveTheNextPage() {
         val st = state()
-        // The last sample drawn on page 0, at its very bottom edge.
         val last = Pt(30.0, st.document.pages[0].height)
         val bridge = st.toPageSpace(1, st.fromPageSpace(0, last))
         assertEquals(30.0, bridge.x, 1e-9)
-        // Above page 1's content box by the gap, so the ribbon reaches the paper's edge and is
-        // clipped there rather than starting inside it.
         assertTrue(bridge.y < 0.0)
         assertEquals(-st.pageGap, bridge.y, 1e-9)
     }
@@ -50,11 +42,9 @@ class CrossPageStrokeTest {
         val last = Pt(30.0, st.document.pages[0].height)
         val content = st.fromPageSpace(0, last)
         val bridge = st.toPageSpace(1, content)
-        // Whatever the rotation, the carried point is the same place on screen...
         val back = st.fromPageSpace(1, bridge)
         assertEquals(content.x, back.x, 1e-9)
         assertEquals(content.y, back.y, 1e-9)
-        // ...and it sits outside the new page's content box, so the join is clipped at the edge.
         assertTrue(bridge.x < 0.0 || bridge.y < 0.0 || bridge.x > page.width || bridge.y > page.height)
     }
 }

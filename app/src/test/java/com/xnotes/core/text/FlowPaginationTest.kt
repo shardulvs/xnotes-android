@@ -7,10 +7,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * Pagination against the fake measurer: at the 12pt default a char is 7.2 wide
- * and a line is 15.6 tall, so a margin-less 100x50 page holds 3 lines.
- */
 class FlowPaginationTest {
 
     private val layout = FlowLayout(FakeTextMeasurer())
@@ -47,7 +43,6 @@ class FlowPaginationTest {
 
     @Test
     fun overflowIsCountedInPagesOfTheAddedSize() {
-        // Added pages half as tall hold one line each, not three.
         val flow = flowOf(*Array(8) { "" })
         val frame = layout.layout(flow, pages(1), 150, addedPage = PageBox(100.0, 25.0))
         assertEquals(3, frame.pages[0].lines.size)
@@ -164,13 +159,6 @@ class FlowPaginationTest {
         assertEquals(7.2 + FlowFrame.NEWLINE_TAIL, rects[0].second.w, 1e-9)
         assertEquals(7.2, rects[1].second.w, 1e-9)
     }
-    // --- tall boxes: equations ---
-    //
-    // The fake typesetter sets a formula three times the text ascent, so at the
-    // 12pt default an inline one is 39.6 tall and a display one 57.6, against a
-    // 15.6 line and a 50-high page. That makes an inline formula taller than the
-    // space left under one line of text, and a display formula taller than the
-    // whole page, which are the two cases pagination has to survive.
 
     private val mathLayout = FlowLayout(FakeTextMeasurer(), FakeMathTypesetter())
 
@@ -185,7 +173,6 @@ class FlowPaginationTest {
 
     @Test
     fun aFormulaTallerThanTheSpaceLeftMovesToTheNextPage() {
-        // 15.6 + 39.6 = 55.2, past the 50 the page has.
         val flow = mathFlow("text" to plain, "x^2" to inlineMath)
         val frame = mathLayout.layout(flow, pages(2), 150)
         assertEquals(1, frame.pages[0].lines.size)
@@ -196,10 +183,6 @@ class FlowPaginationTest {
 
     @Test(timeout = 5_000)
     fun aFormulaTallerThanThePageIsPlacedWhereItIsRatherThanBumpedOn() {
-        // 57.6 against a 50-high page: no page can hold it, so bumping it to the
-        // next one only leaves a blank page behind and loses it off the end. It
-        // goes down where it stands and overflows instead. Deleting the
-        // "y > rect.top" half of the page-break test is what this catches.
         val flow = mathFlow("x^2" to displayMath)
         val frame = mathLayout.layout(flow, pages(2), 150)
         assertEquals(1, frame.pages[0].lines.size)
@@ -232,13 +215,11 @@ class FlowPaginationTest {
         val frame = mathLayout.layout(flow, pages(2), 150)
         assertEquals(1, frame.pages[0].lines.size)
         assertEquals(1, frame.pages[1].lines.size)
-        // Two more had nowhere to go, and the count of them has to stay finite.
         assertEquals(2, frame.extraPagesNeeded)
     }
 
     @Test(timeout = 5_000)
     fun aFormulaWiderThanThePageOverflowsRatherThanDisappearing() {
-        // Ten characters set 216 wide against a 100 page, and it cannot be split.
         val flow = mathFlow("abcdefghij" to inlineMath)
         val frame = mathLayout.layout(flow, pages(2), 150)
         val lines = frame.pages[0].lines
@@ -250,8 +231,6 @@ class FlowPaginationTest {
 
     @Test(timeout = 5_000)
     fun anOversizedFormulaAcrossNarrowingPagesStillTerminates() {
-        // Pages of different widths send a paragraph back to be re-broken. A
-        // formula cannot be re-broken, so this is where a rebreak loop would show.
         val flow = mathFlow("text" to plain, "abcdefghij" to inlineMath, "tail" to plain)
         val boxes = listOf(PageBox(100.0, 50.0), PageBox(60.0, 50.0), PageBox(100.0, 50.0))
         val frame = mathLayout.layout(flow, boxes, 150)
@@ -261,7 +240,6 @@ class FlowPaginationTest {
 
     @Test
     fun paginationIsUntouchedWhenNothingIsAFormula() {
-        // The same flow through the math-aware layout paginates exactly as before.
         val flow = flowOf(*Array(8) { "" })
         val frame = mathLayout.layout(flow, pages(3), 150)
         assertEquals(listOf(3, 3, 2), frame.pages.map { it.lines.size })
@@ -278,12 +256,9 @@ class FlowPaginationTest {
     @Test
     fun anEmptyFlowPastTheCoverFillsFromItsFirstPage() {
         val frame = layout.layout(TextFlow().apply { margins = FlowMargins(0.0, 0.0, 0.0, 0.0) }, pages(3), 150, firstPage = 1)
-        // A tap two lines down page 1 needs two lines before the caret's, none for the cover.
         assertEquals(3, frame.emptyLinesToReach(1, 2 * 15.6 + 1.0, 15.6))
         assertEquals(0, frame.emptyLinesToReach(0, 40.0, 15.6))
     }
-
-    // --- page breaks ---
 
     @Test
     fun aPageBreakStartsTheNextPage() {
@@ -345,8 +320,6 @@ class FlowPaginationTest {
         assertEquals(listOf(1, 1), layout.layout(flow, pages(2), 150).pages.map { it.lines.size })
     }
 
-    // --- list numbering ---
-
     private fun item(text: String, indent: Int = 0, kind: ListKind = ListKind.ORDERED, start: Int? = null) =
         Paragraph(mutableListOf(Run(text)), indent = indent, list = kind, listStart = start)
 
@@ -379,8 +352,6 @@ class FlowPaginationTest {
         val body = Paragraph(mutableListOf(Run("body")))
         assertEquals(listOf(1, null, 2, null, 1), ordinals(item("a"), more, item("b"), body, item("c")))
     }
-
-    // --- quotes and callouts ---
 
     @Test
     fun aQuoteStandsInAndACalloutTitleSitsAboveItsFirstLine() {

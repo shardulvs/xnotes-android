@@ -56,7 +56,6 @@ class MarkupCommandsTest {
         val page = Page(100.0, 100.0)
         val (a, b, c, d) = listOf(markup("a"), markup("b"), markup("c"), markup("d"))
         page.markups = listOf(a, b, c, d)
-        // As the eraser builds them: each made and applied before the next.
         val erased = listOf(c, a, d).map { RemoveMarkup(page, it).also { cmd -> cmd.redo() } }
         assertEquals(listOf(b), page.markups)
         val step = CompositeCommand(erased)

@@ -8,7 +8,6 @@ import com.xnotes.core.model.CanvasItem
 import com.xnotes.map.EditorFixture
 import com.xnotes.map.NodeId
 
-/** Records what the projection sends the scene. */
 class RecordingSink : MapSceneSink {
     val live = LinkedHashMap<CanvasItem, List<MeshPart>>()
     val upserts = ArrayList<CanvasItem>()
@@ -39,7 +38,6 @@ class FakeHost : MapController.Host {
     override fun mapChanged() { changes++ }
 }
 
-/** A map editor, projection and controller over an empty canvas, at zoom 1 with 48 px touch targets. */
 class ControllerFixture {
     val measurer = FakeTextMeasurer()
     val titles = MapTitles(measurer)
@@ -54,7 +52,6 @@ class ControllerFixture {
     fun rect(id: NodeId): Rect = checkNotNull(c.shown.rectOf(id)) { "$id not shown" }
     fun center(id: NodeId): Pt = rect(id).center
 
-    /** A press, the moves and the lift, with a finger under the pan tool unless told otherwise. */
     fun gesture(
         vararg points: Pt,
         finger: Boolean = true,

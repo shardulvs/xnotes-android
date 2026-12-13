@@ -5,7 +5,6 @@ import com.xnotes.format.withDocumentId
 import kotlin.uuid.Uuid
 import okio.Buffer
 
-/** Runtime lineage, shared by snapshots and retired pages. No object identity or geometry lives here. */
 class PageReferenceScope private constructor(
     val documentId:String,
     val parent:PageReferenceScope?,
@@ -28,7 +27,6 @@ class PageReferenceScope private constructor(
         return false
     }
 
-    /** Deterministic for an explicitly identified ancestor, never inferred from content or page order. */
     fun translate(id:String,from:PageReferenceScope):String {
         ReferenceIdentity.requireUuid(id)
         val steps=ArrayList<PageReferenceScope>()
@@ -51,7 +49,6 @@ class PageReferenceScope private constructor(
             ReferenceIdentity.requireUuid(documentId)
             return PageReferenceScope(documentId,null,0)
         }
-        /** RFC 9562 §5.5; independent implementation, checked against Appendix A.4's test vector. */
         internal fun uuidV5(namespace:Uuid,name:String):String {
             val bytes=Buffer().write(namespace.toByteArray()).writeUtf8(name).sha1().toByteArray()
             bytes[6]=((bytes[6].toInt() and 0x0f) or 0x50).toByte()
@@ -61,7 +58,6 @@ class PageReferenceScope private constructor(
     }
 }
 
-/** A single volatile publication keeps the reference container and its provenance together. */
 internal data class PageReferenceBinding(val identity:ReferenceIdentity,val scope:PageReferenceScope?)
 
 private data class ReferenceUpdate(val page:Page,val binding:PageReferenceBinding,val initialId:String?) {
@@ -71,7 +67,6 @@ private data class ReferenceUpdate(val page:Page,val binding:PageReferenceBindin
     }
 }
 
-/** Calculate the entire change before publishing any identity or binding. Called only by the model owner. */
 private fun referenceUpdates(
     pages:List<Page>,
     target:PageReferenceScope,
@@ -110,7 +105,6 @@ private fun referenceUpdates(
     return changes
 }
 
-/** Bind a fully validated read without minting IDs or changing an established identity container. */
 fun Document.bindLoadedReferenceScope() {
     check(hasReferenceAnchors)
     val scope=PageReferenceScope.root(identity.documentId)
@@ -119,7 +113,6 @@ fun Document.bindLoadedReferenceScope() {
     pageReferenceScope=scope
 }
 
-/** Prepare IDs on the owner before snapshot capture, including ancestor pages put back by undo. */
 internal fun Document.prepareScopedReferenceAnchors(scope:PageReferenceScope=pageReferenceScope ?: PageReferenceScope.root(identity.documentId)) {
     if(scope.parent!=null) check(identity.documentId==scope.documentId) {"Document identity differs from its copy scope"}
     val updates=referenceUpdates(pages,scope,true,if(scope.parent==null) scope else null)
@@ -127,11 +120,6 @@ internal fun Document.prepareScopedReferenceAnchors(scope:PageReferenceScope=pag
     pageReferenceScope=scope
 }
 
-/**
- * Two-phase model copy. [project] only consumes writer snapshots from this owner. Call [adopt]
- * on the owner thread only after the destination has been verified and durably published.
- * This API does not publish a file, switch a URI, change dirty state, or add a history command.
- */
 class PageReferenceCopy private constructor(
     private val owner:Document,
     private val source:PageReferenceScope,

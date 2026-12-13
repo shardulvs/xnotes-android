@@ -4,28 +4,10 @@ import com.xnotes.core.geometry.Geometry
 import com.xnotes.core.geometry.Pt
 import com.xnotes.core.pal.FillRule
 
-/**
- * Turns a filled path's rings into triangles, holes and all.
- *
- * Triangles are what makes a vector image free to draw: they go into the canvas's shared vertex
- * buffer alongside the ink and cost nothing per frame beyond their own vertices. The alternative,
- * stencilling each path and covering it, costs a pair of draw calls per path, which a
- * thousand-path diagram cannot afford. So this is the default and the stencil is the escape.
- *
- * Rings are classified by containment first, because an SVG path is one path whether it is a
- * letter O, two letter Os, or a map with islands in its lakes. Each ring's nesting depth decides
- * whether it is solid or a hole, then each solid ring is bridged to its own holes and ear-clipped.
- *
- * Returns null when it will not do a good job — too many vertices for the quadratic ear clip, or
- * an outline so tangled no ear is left. The caller falls back to stencil-and-cover, which is exact
- * for any outline at all.
- */
 object Triangulator {
 
-    /** One fill turned into triangles. [indices] are triples into [points]. */
     class Mesh(val points: List<Pt>, val indices: IntArray)
 
-    /** Past this an ear clip's quadratic inner loop stops being worth it. */
     const val MAX_RING_VERTICES = 2048
 
     fun triangulate(rings: List<List<Pt>>, rule: FillRule): Mesh? {
@@ -46,7 +28,6 @@ object Triangulator {
         return Mesh(points, indices.build())
     }
 
-    /** A ring with its shoelace area and box cached, since classification asks for them a lot. */
     private class Ring(val points: List<Pt>) {
         val area: Double = signedArea(points)
         val left = points.minOf { it.x }
@@ -57,14 +38,6 @@ object Triangulator {
 
     private class Group(val outer: List<Pt>, val holes: List<List<Pt>>)
 
-    /**
-     * Sort the rings into solids and their holes.
-     *
-     * Depth is how many other rings a ring sits inside. Under the even-odd rule that alone decides
-     * it: odd depth is a hole. Under non-zero a nested ring is only a hole when it runs the other
-     * way round, which is how every real drawing tool writes one, and a same-way ring at odd depth
-     * stays solid.
-     */
     private fun group(rings: List<Ring>, rule: FillRule): List<Group> {
         val n = rings.size
         val parent = IntArray(n) { -1 }
@@ -100,7 +73,6 @@ object Triangulator {
         return out
     }
 
-    /** Whether [outer] contains [inner], by bounding box first and then by a vertex of [inner]. */
     private fun encloses(outer: Ring, inner: Ring): Boolean {
         if (inner.left < outer.left || inner.right > outer.right) return false
         if (inner.top < outer.top || inner.bottom > outer.bottom) return false
@@ -110,14 +82,6 @@ object Triangulator {
     private fun wound(points: List<Pt>, positive: Boolean): List<Pt> =
         if ((signedArea(points) >= 0.0) == positive) points else points.asReversed().toList()
 
-    /**
-     * Splice every hole into the outer ring, so what comes out is one simple ring the ear clip can
-     * chew. Each hole is joined by a two-sided bridge from its rightmost vertex to a vertex of the
-     * outer ring that can see it, which is the standard construction.
-     *
-     * Holes are taken rightmost-first, so a bridge already laid is part of the ring the next hole
-     * searches, and two bridges cannot cross.
-     */
     private fun bridge(outer: List<Pt>, holes: List<List<Pt>>): List<Pt>? {
         if (holes.isEmpty()) return outer
         var merged = ArrayList(outer)
@@ -140,11 +104,6 @@ object Triangulator {
         return out
     }
 
-    /**
-     * A vertex of [outer] that the hole's rightmost point [h] can be joined to without the bridge
-     * crossing anything: cast a ray right from [h], take the edge it first hits, then keep the
-     * endpoint that can actually see [h] once the reflex vertices in the way are accounted for.
-     */
     private fun visibleOuterVertex(outer: List<Pt>, h: Pt): Int? {
         var hitX = Double.MAX_VALUE
         var edge = -1
@@ -194,11 +153,6 @@ object Triangulator {
         return best
     }
 
-    /**
-     * Classic ear clipping over a doubly linked ring. Only reflex vertices can sit inside a
-     * candidate ear, so the inner loop skips the convex ones, which is what keeps the quadratic
-     * worst case off a normal outline.
-     */
     private fun earClip(ring: List<Pt>, base: Int, out: IntBuilder): Boolean {
         val n = ring.size
         if (n < 3) return false
@@ -262,7 +216,6 @@ object Triangulator {
         return sum / 2.0
     }
 
-    /** Growable int triples, so a triangulation allocates once rather than per triangle. */
     private class IntBuilder {
         private var data = IntArray(96)
         private var count = 0

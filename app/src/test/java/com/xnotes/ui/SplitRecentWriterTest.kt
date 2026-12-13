@@ -92,7 +92,7 @@ class SplitRecentWriterTest {
         val first=writer.submit(writer.reserve(),firstValue)
         try {
             gate.awaitEntry()
-            first.cancel() // The accepted IO belongs to the writer, not to its awaiter.
+            first.cancel()
             val second=writer.submit(writer.reserve(),secondValue)
             assertFalse(second.isCompleted)
             ops.onReplace=null;gate.open()

@@ -12,7 +12,6 @@ import kotlin.math.sin
 
 class StabilizerTest {
 
-    /** A straight line at [speed] dp/s along x, sampled every [dt] ms for [ms] ms; the trail at the end, in dp. */
     private fun trailAt(
         speed: Double,
         trail: Double,
@@ -32,7 +31,6 @@ class StabilizerTest {
         return (v * t - s.x) * speedScale
     }
 
-    /** How far a 10 Hz tremor of 1 dp across a line at [speed] dp/s still moves the steadied point, in dp. */
     private fun tremorKept(speed: Double, trail: Double): Double {
         val s = Stabilizer(trail, Stabilizer.DEFAULT_CROSSOVER, 1.0)
         s.start(0.0, 0.0, 0.0)

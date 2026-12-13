@@ -11,29 +11,8 @@ import com.xnotes.core.model.EraseRule
 import com.xnotes.core.model.ShapeItem
 import com.xnotes.core.model.Stroke
 
-/**
- * One eraser drag, from pen down to pen up.
- *
- * Both modes reduce to the same shape: an item is swapped for whatever survives it, which is
- * nothing at all in whole-item mode and the surviving fragments in area mode. That gives one undo
- * command for both, and one argument for why it is correct.
- *
- * The work per step is bounded by what the eraser is over, not by the size of the canvas: the
- * spatial index narrows the document to the items under the circle, and the record keeps only the
- * ones actually cut. The paged canvas can afford to snapshot its whole page list per gesture; here
- * the page is the entire document, so it cannot.
- *
- * A fragment can be cut again later in the same drag, so entries are coalesced as it runs: each
- * holds the item as it was at pen down and the fragments left at pen up, never the states between.
- *
- * Pure Kotlin, so the whole of the eraser's behaviour is unit-testable without a canvas.
- */
 class EraseSession(private val doc: InfiniteDocument, private val also: Also? = null) {
 
-    /**
-     * Something else on the canvas the same drag erases, outside the item list: a mind map's node
-     * ink. It applies its cuts as the drag goes and hands back one command for them at pen up.
-     */
     interface Also {
         fun erase(cx: Double, cy: Double, radius: Double, area: Boolean): Rect?
         fun command(): Command?
@@ -41,28 +20,15 @@ class EraseSession(private val doc: InfiniteDocument, private val also: Also? = 
 
     private class Entry(val at: Int, val original: CanvasItem, val fragments: MutableList<CanvasItem>)
 
-    /** Cut items in the order they were first touched, which is the order undo has to reverse. */
     private val entries = ArrayList<Entry>()
     private val byOriginal = identityMap<CanvasItem, Entry>()
 
-    /** Which original each live fragment came from, so a re-cut updates the right entry. */
     private val originOf = identityMap<CanvasItem, CanvasItem>()
 
-    /** Filled shapes whose fill alone this drag took, with the fill each had. */
     private val unfilled = ArrayList<RefillShapes.Entry>()
 
-    /** Whether the drag has taken anything at all. */
     val isEmpty: Boolean get() = entries.isEmpty() && unfilled.isEmpty()
 
-    /**
-     * Pass the eraser over ([cx], [cy]) with [radius], in content space. Returns the region that
-     * changed, or null when nothing was under it.
-     *
-     * Images and text are left alone in both modes, matching the paged canvas: they are placed
-     * deliberately and are deleted through a selection instead. So is anything locked, which is
-     * what a lock is for. A fill it touches at all goes whole, in both modes; a filled shape it
-     * touches inside but not on its outline loses just its fill (see [EraseRule]).
-     */
     fun erase(cx: Double, cy: Double, radius: Double, area: Boolean): Rect? {
         val box = Rect(cx - radius, cy - radius, radius * 2, radius * 2)
         var dirty: Rect? = also?.erase(cx, cy, radius, area)
@@ -103,10 +69,6 @@ class EraseSession(private val doc: InfiniteDocument, private val also: Also? = 
         return dirty
     }
 
-    /**
-     * The single undoable edit for the whole drag, or null when it took nothing. A fill comes off
-     * before any cut, as it did in the drag, so undo puts it back on a shape that is on the canvas.
-     */
     fun buildCommand(): Command? {
         val parts = ArrayList<Command>(2)
         if (unfilled.isNotEmpty()) parts += OnCanvas(doc, RefillShapes(unfilled.toList()), unfilled.map { it.shape })
@@ -119,7 +81,6 @@ class EraseSession(private val doc: InfiniteDocument, private val also: Also? = 
         }
     }
 
-    /** Fold this cut into the entry for whichever item it ultimately came from. */
     private fun record(item: CanvasItem, at: Int, fragments: List<CanvasItem>) {
         val original = originOf[item]
         val entry = original?.let { byOriginal[it] }

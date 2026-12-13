@@ -28,7 +28,6 @@ class MapProjectionTest {
     private fun project(state: MapState = f.state, untitled: NodeId? = null, night: Boolean = false, layerFor: (String?) -> String? = { it }): Boolean =
         projection.update(state, MapLayout.compute(state, f.model.collapsed, f.metrics), sink, untitled, night, layerFor)
 
-    /** Root "r" with children "a" and "b", and a relation from a to b. */
     private fun tree(): Triple<NodeId, NodeId, NodeId> {
         val r = f.root("r")
         val a = f.child(r, "a")

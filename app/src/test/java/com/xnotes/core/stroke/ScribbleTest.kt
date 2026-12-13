@@ -12,14 +12,12 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Synthetic scribbles and handwriting exercising [Scribble]. */
 class ScribbleTest {
 
     private val rnd = Random(7)
 
     private fun jit(amp: Double) = (rnd.nextDouble() * 2.0 - 1.0) * amp
 
-    /** [corners] joined by straight runs sampled every [step], each point nudged by [noise]. */
     private fun polyline(corners: List<Pt>, step: Double = 1.5, noise: Double = 0.4): List<Pt> {
         val out = ArrayList<Pt>()
         for (k in 1 until corners.size) {
@@ -35,21 +33,17 @@ class ScribbleTest {
         return out
     }
 
-    /** A zigzag of [passes] strokes [h] tall, each one [advance] further along. */
     private fun zigzag(passes: Int, h: Double, advance: Double, x0: Double = 0.0, y0: Double = 0.0): List<Pt> =
         polyline((0..passes).map { Pt(x0 + it * advance, y0 + if (it % 2 == 0) h else 0.0) })
 
-    /** Back and forth along x across [w], drifting [drift] down each pass. */
     private fun scrub(passes: Int, w: Double, drift: Double): List<Pt> =
         polyline((0..passes).map { Pt(if (it % 2 == 0) 0.0 else w, it * drift) })
 
-    /** An arc about ([cx], [cy]) from [a0] to [a1] radians, sampled every [step]. */
     private fun arc(cx: Double, cy: Double, r: Double, a0: Double, a1: Double, step: Double = 1.5): List<Pt> {
         val n = (kotlin.math.abs(a1 - a0) * r / step).toInt().coerceAtLeast(2)
         return (0..n).map { val a = a0 + (a1 - a0) * it / n; Pt(cx + r * cos(a), cy + r * sin(a)) }
     }
 
-    /** Cursive m humps, y up: a stem, a round arch over the top, and a cusp back up at the bottom. */
     private fun cursiveHumps(humps: Int, h: Double, r: Double): List<Pt> {
         val out = ArrayList<Pt>()
         var x = 0.0
@@ -62,7 +56,6 @@ class ScribbleTest {
         return out
     }
 
-    /** Cursive l loops, y up: up the right of a narrow loop, over, down the left, then a curve into the next. */
     private fun cursiveLoops(loops: Int, h: Double, w: Double): List<Pt> {
         val out = ArrayList<Pt>()
         var x = 0.0
@@ -91,8 +84,6 @@ class ScribbleTest {
         assertNotNull(passes)
         return Scribble.taken(passes!!, radius, candidates) { c, x, y, r -> touches(c, x, y, r) }
     }
-
-    // --- what reads as a scribble ---
 
     @Test fun tightZigzagIsAScribble() {
         assertNotNull(Scribble.passes(zigzag(10, 40.0, 8.0), 1.0))
@@ -127,8 +118,6 @@ class ScribbleTest {
         assertNull(Scribble.passes(small, 0.05))
     }
 
-    // --- what stays ink ---
-
     @Test fun capitalWIsNot() {
         assertNull(Scribble.passes(zigzag(4, 40.0, 10.0), 1.0))
     }
@@ -157,8 +146,6 @@ class ScribbleTest {
     @Test fun jitterIsNot() {
         assertNull(Scribble.passes(zigzag(12, 3.0, 1.0), 1.0))
     }
-
-    // --- what a scribble takes ---
 
     @Test fun takesInkItCrosses() {
         val word = listOf(Pt(-5.0, 20.0), Pt(90.0, 20.0))

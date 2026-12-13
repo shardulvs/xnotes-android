@@ -106,22 +106,13 @@ import kotlinx.coroutines.launch
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/** How wide the side panel is, docked or floating: as wide as the layers sidebar it can hold. */
 internal val SIDE_PANEL_WIDTH = com.xnotes.ui.theme.LayerSidebarWidth
 
-/** The side panel's tabs; [SEARCH] is not a tab but the panel taken over by search, from the toolbar. */
 enum class SidePanelTab { PAGES, CONTENTS, BOOKMARKS, ANNOTATIONS, SEARCH, LAYERS }
 
-/** The tabs along the panel's top, in the order the glide behind the chosen one reads: Annotations only on a note with a PDF. */
 private fun shownTabs(editor: Editor): List<SidePanelTab> =
     listOfNotNull(SidePanelTab.PAGES, SidePanelTab.CONTENTS, SidePanelTab.BOOKMARKS, SidePanelTab.ANNOTATIONS.takeIf { editor.hasPdf }, SidePanelTab.LAYERS)
 
-/**
- * The side panel. The Pages tab shows page thumbnails with a per-page three-dot menu (add / copy /
- * cut / paste / delete / erase / share / save as) and supports multi-select (long-press, then tap
- * more pages) with a bottom action bar. Share/Save-as need the activity's SAF launchers, so they're
- * passed in as callbacks; everything else acts on [editor] directly.
- */
 @Composable
 fun SidePanel(
     editor: Editor,
@@ -181,7 +172,6 @@ fun SidePanel(
     }
 }
 
-/** Search's own head in place of the tabs: its name, and a close that gives the panel its tabs back. */
 @Composable
 private fun SearchHeader(editor: Editor) {
     val palette = LocalPalette.current
@@ -205,7 +195,6 @@ private fun SearchHeader(editor: Editor) {
     Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border.toComposeColor()))
 }
 
-/** The tabs along the panel's top; the chosen one sits in a pill that glides over to each new pick. */
 @Composable
 private fun PanelTabs(editor: Editor, current: SidePanelTab) {
     val palette = LocalPalette.current
@@ -241,7 +230,6 @@ private fun PanelTabs(editor: Editor, current: SidePanelTab) {
     Box(Modifier.fillMaxWidth().height(1.dp).background(palette.border.toComposeColor()))
 }
 
-/** The pill behind the chosen tab. */
 private val TAB_PILL_W = 52.dp
 private val TAB_PILL_H = 32.dp
 
@@ -447,20 +435,15 @@ private fun PagesTab(
     }
 }
 
-/** The list's inset in the panel, and the room between its rows. */
 private val LIST_PAD = 8.dp
 private val ROW_GAP = 10.dp
 
-/** A thumbnail's width in the panel. */
 private val THUMB_W = 150.dp
 
-/** How much of the list's foot the floating selection bar covers, its margins included. */
 private val SELECTION_BAR_ROOM = 60.dp
 
-/** Selected pages being carried; the one pressed lay at [from] in the panel and shows as [bitmap] at its [aspect]. */
 private class PageDrag(val pages: List<Page>, val from: Offset, val bitmap: ImageBitmap?, val aspect: Float)
 
-/** The accent line across the gap the carried pages would land in, while that gap is in view. */
 @Composable
 private fun BoxScope.DropLine(listState: LazyListState, gap: Int, pad: Float) {
     val density = LocalDensity.current
@@ -482,10 +465,6 @@ private fun BoxScope.DropLine(listState: LazyListState, gap: Int, pad: Float) {
 
 private val DROP_LINE = 3.dp
 
-/**
- * The carried pages lifted off the list: the pressed page small and beside the finger, so the drop
- * line under it stays in sight, with up to two more peeking out behind it and their count.
- */
 @Composable
 private fun DragStack(drag: PageDrag, finger: Offset, room: IntSize) {
     val palette = LocalPalette.current
@@ -531,7 +510,6 @@ private fun DragStack(drag: PageDrag, finger: Offset, room: IntSize) {
     }
 }
 
-/** How small the carried page shrinks once lifted, and how long the lift takes. */
 private const val STACK_SCALE = 0.6f
 private const val LIFT_MS = 150
 
@@ -542,9 +520,7 @@ private fun PageThumb(
     page: Page,
     selecting: Boolean,
     settled: Boolean,
-    /** Lifted in a drag: the row dims while the pages are carried. */
     carried: Boolean,
-    /** The note is read-only: a tap turns to the page and that is all. */
     reading: Boolean,
     rowModifier: Modifier,
     onSharePages: (List<Int>, Boolean) -> Unit,
@@ -631,7 +607,6 @@ private fun PageThumb(
     }
 }
 
-/** A page's corner mark while pages are being picked: a check on a picked page, an empty ring on the rest. */
 @Composable
 private fun SelectMark(checked: Boolean, modifier: Modifier) {
     val palette = LocalPalette.current
@@ -655,13 +630,11 @@ private fun SelectMark(checked: Boolean, modifier: Modifier) {
     }
 }
 
-/** Page sub-pages of the three-dot menu (main / share-format / save-format / rotate). */
 private const val MENU_MAIN = 0
 private const val MENU_SHARE = 1
 private const val MENU_SAVE = 2
 private const val MENU_ROTATE = 3
 
-/** The Rotate sub-page: its back row, then a quarter turn either way and a half turn; [onTurn] gets clockwise quarter turns. */
 @Composable
 private fun RotateRows(onBack: () -> Unit, onTurn: (Int) -> Unit) {
     val palette = LocalPalette.current
@@ -736,7 +709,6 @@ private fun PageContextMenu(
     }
 }
 
-/** Extract or Move to new note: the name the new note gets, the note's own with which pages suggested, then the pages go into it. */
 @Composable
 private fun ExtractDialog(editor: Editor, indices: List<Int>, move: Boolean, onDismiss: () -> Unit) {
     val suggested = remember(indices) { editor.extractName(indices) }
@@ -753,7 +725,6 @@ private fun ExtractDialog(editor: Editor, indices: List<Int>, move: Boolean, onD
     }
 }
 
-/** A Share or Save as sub-page: its back row, then Image (PNG) and PDF; [onPick] says which. */
 @Composable
 private fun PageFormatRows(share: Boolean, onBack: () -> Unit, onPick: (image: Boolean) -> Unit) {
     val palette = LocalPalette.current
@@ -762,11 +733,6 @@ private fun PageFormatRows(share: Boolean, onBack: () -> Unit, onPick: (image: B
     MenuItem("PDF", XnotesIcons.pdfFile, onClick = { onPick(false) })
 }
 
-/**
- * The bar floating over the panel's foot while pages are multi-selected: Select all, Copy and
- * Delete, and a three-dot menu with the rest. A tap anywhere but the pages and this bar lets the
- * selection go.
- */
 @Composable
 private fun PageSelectionBar(
     editor: Editor,
@@ -807,11 +773,9 @@ private fun PageSelectionBar(
     }
 }
 
-/** The current text style with figures of one width, so counts and page numbers line up. */
 @Composable
 private fun tabular(): TextStyle = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
 
-/** The selection bar's three-dot menu: everything else that can be done to the selected pages. */
 @Composable
 private fun PageSelectionMore(
     editor: Editor,
@@ -888,12 +852,6 @@ private class ScrollbarMetrics(
     val totalItems: Int,
 )
 
-/**
- * A draggable scrollbar for [listState], shown only while the list overflows. Square thumb
- * (no rounded corners) that turns the accent colour while pressed/dragged. Item extents are
- * approximated from the visible items (the thumbnails are near-uniform height), which is
- * accurate enough to position the thumb and map a drag back onto a scroll.
- */
 @Composable
 private fun VerticalScrollbar(listState: LazyListState, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
@@ -1009,10 +967,8 @@ private fun ContentsTab(editor: Editor) {
     }
 }
 
-/** An outline entry the Contents tab shows: its [index] among the entries, and whether entries nest under it. */
 private class TocRow(val index: Int, val entry: com.xnotes.platform.PdfOutlineEntry, val parent: Boolean)
 
-/** The entries not hidden under a folded one. */
 private fun shownToc(entries: List<com.xnotes.platform.PdfOutlineEntry>, folded: Set<Int>): List<TocRow> {
     val rows = ArrayList<TocRow>()
     var shut = Int.MAX_VALUE
@@ -1027,12 +983,10 @@ private fun shownToc(entries: List<com.xnotes.platform.PdfOutlineEntry>, folded:
     return rows
 }
 
-/** How far each level indents, the deepest one indented, and where the first level's guide runs. */
 private val TOC_STEP = 14.dp
 private const val TOC_MAX_DEPTH = 5
 private val TOC_GUIDE = 18.dp
 
-/** One outline row: a fold chevron when entries nest under it, the title, and the page it opens ([target], or -1 for none). */
 @Composable
 private fun TocLine(editor: Editor, row: TocRow, target: Int, marked: Boolean, folded: Boolean, first: Boolean) {
     val palette = LocalPalette.current
@@ -1167,7 +1121,6 @@ private fun BookmarksTab(editor: Editor) {
     }
 }
 
-/** Every text markup in the note, page by page: the marked text, its note when it has one, and its page. */
 @Composable
 private fun AnnotationsTab(editor: Editor) {
     val palette = LocalPalette.current
@@ -1187,7 +1140,6 @@ private fun AnnotationsTab(editor: Editor) {
     }
 }
 
-/** One markup: a bar in its colour, the text it marks, its note, and its page. */
 @Composable
 private fun AnnotationRow(mark: com.xnotes.core.model.TextMarkup, page: Int, here: Boolean, onClick: () -> Unit) {
     val palette = LocalPalette.current
@@ -1226,7 +1178,6 @@ private fun AnnotationRow(mark: com.xnotes.core.model.TextMarkup, page: Int, her
     }
 }
 
-/** One bookmark: its ribbon, filled when it marks the page in view, its label and page, and its menu. */
 @Composable
 private fun BookmarkRow(editor: Editor, mark: com.xnotes.core.model.Bookmark, here: Boolean, onRename: () -> Unit) {
     val palette = LocalPalette.current
@@ -1256,7 +1207,6 @@ private fun BookmarkRow(editor: Editor, mark: com.xnotes.core.model.Bookmark, he
     }
 }
 
-/** A bookmark row's three-dot menu: Rename and Delete. */
 @Composable
 private fun BookmarkMenu(editor: Editor, mark: com.xnotes.core.model.Bookmark, onRename: () -> Unit) {
     val palette = LocalPalette.current

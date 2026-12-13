@@ -35,7 +35,6 @@ class PageCargoTest {
         assertEquals(40.0, ruled.style.spacing)
         assertEquals(Rgba(1, 2, 3, 255), ruled.style.pageColor)
         assertEquals(PageMargins(left = 0.1), ruled.margins)
-        // A page that showed no ruling keeps showing none, and the note's spacing is not its own.
         assertEquals(PageTemplates.NONE, blank.style.template)
         assertNull(blank.style.spacing)
     }
@@ -60,7 +59,6 @@ class PageCargoTest {
         assertTrue(cargo.cover)
         assertEquals(listOf("two" to 1), cargo.bookmarks.map { it.label to it.page })
         assertFalse(PageCargo.pack(src, listOf(1, 2), measurer).cover)
-        // The copies themselves are ordinary pages; whoever lands them decides about a cover.
         assertFalse(cargo.unpack(note(), null, measurer).first().cover)
     }
 
@@ -81,7 +79,6 @@ class PageCargoTest {
         val src = note(Page(100.0, 100.0, items = mutableListOf(ink)), Page(100.0, 100.0, items = mutableListOf(pill(9))))
         src.style = PageStyle(template = "lines")
         val home = PageCargo.pack(src, listOf(0), measurer).unpackHome(src, measurer).single()
-        // Still following the note-wide style, and still tied to the recording on the other page.
         assertNull(home.style.template)
         assertEquals(9, home.items.single().sync?.rid)
     }
@@ -96,7 +93,6 @@ class PageCargoTest {
         val s = (landed.items.single() as Stroke).sampleAt(1)
         assertEquals(60.0, s.x, 1e-3)
         assertEquals(80.0, s.y, 1e-3)
-        // The source is untouched.
         assertEquals(30.0, ink.sampleAt(1).x, 1e-3)
     }
 

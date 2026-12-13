@@ -9,7 +9,6 @@ import com.xnotes.core.testkit.*
 import kotlin.test.Test
 
 class BundleMigrationTest : BundleTestFiles() {
-    /** Representative legacy payload deliberately includes fields this version's model does not understand. */
     private fun legacy(dir: AssetFile, canvas: Boolean = false, comment: Boolean = false): AssetFile = dir.child("legacy.zip").also { file ->
         val stroke = """{"kind":"stroke","tool":"pen","config":{"base_width":2.5000,"rgba":[1,2,3,255],"pressure_enabled":true},"samples":[[0.125,-10.5,0.25,17],[9.75,11.0,0.875,24]],"tilt":[[12,13],[14,15]],"transform":[1,0,0,1,3,4],"unknownFutureField":"preserve me"}"""
         val manifest = if (canvas) """{"format":"xcanvas","version":1,"items":[$stroke]}""" else """{"format":"xnote","version":1,"pages":[{"items":[$stroke]}]}"""

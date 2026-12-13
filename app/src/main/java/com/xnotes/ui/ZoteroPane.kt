@@ -92,16 +92,13 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 private const val KEYS_PAGE = "https://www.zotero.org/settings/keys/new"
 
-/** One config store and one link file per process, so every Zotero pane sees the same links. */
 private object ZoteroLocal {
     @Volatile private var links: ZoteroLinkStore? = null
     fun links(context: Context): ZoteroLinkStore = links ?: synchronized(this) {
         links ?: ZoteroLinkStore(java.io.File(context.applicationContext.noBackupFilesDir, "zotero-links.json")).also { links = it }
     }
     fun store(context: Context) = ZoteroConfigStore(context.applicationContext)
-    /** What the pane remembers between visits: the selected library or collection, open branches, a hidden tree. */
     fun ui(context: Context): android.content.SharedPreferences = context.applicationContext.getSharedPreferences("zotero-ui", Context.MODE_PRIVATE)
-    /** Each library's collections, fetched once per run; Refresh fetches them again. */
     val trees = java.util.concurrent.ConcurrentHashMap<String, List<ZoteroCollection>>()
     fun forget(context: Context) { ui(context).edit().clear().apply(); trees.clear() }
 }
@@ -121,11 +118,6 @@ private fun zoteroMessage(context: Context, error: Throwable, group: Boolean = f
     },
 )
 
-/**
- * The Zotero library inside xnotes: connect with an API key once, then browse libraries and
- * collections, search, and tap a paper to open its PDF as a note. A paper opened before goes
- * back to the same note, wherever it was moved; one sent to Trash or deleted is imported anew.
- */
 @Composable
 internal fun ZoteroPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () -> Unit, openFile: (String) -> Unit) {
     val palette = LocalPalette.current
@@ -167,7 +159,6 @@ internal fun ZoteroPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () 
     }
 }
 
-/** Connecting, or changing the connection: the API key, and WebDAV when the PDFs sync there. */
 @Composable
 private fun ZoteroSetup(initial: ZoteroConfig?, onSaved: () -> Unit, onCancel: (() -> Unit)?, onDisconnect: (() -> Unit)?) {
     val palette = LocalPalette.current
@@ -308,21 +299,17 @@ private fun creatorsLine(item: ZoteroItem): String {
 
 private class ItemList(val items: List<ZoteroItem>, val nextStart: Int?)
 
-/** What the list shows: a whole library ([collection] null) or one collection of it. */
 private data class Spot(val library: String, val collection: String?) {
-    /** `u1` or `u1/KEY`; also the key of the tree node it selects. */
     val id: String get() = if (collection == null) library else "$library/$collection"
     companion object {
         fun parse(id: String?): Spot? = id?.takeIf { it.isNotBlank() }?.split('/', limit = 2)?.let { Spot(it[0], it.getOrNull(1)) }
     }
 }
 
-/** One visible row of the collection tree: a library (collection null), a collection, or a branch still loading. */
 private data class TreeRow(val library: ZoteroLibrary, val collection: ZoteroCollection?, val depth: Int, val hasChildren: Boolean, val open: Boolean, val loading: Boolean = false) {
     val node: String get() = if (collection == null) library.key else "${library.key}/${collection.key}"
 }
 
-/** Width of the pane at which the collection tree sits beside the papers rather than in a drawer. */
 private val TREE_BESIDE_WIDTH = 720.dp
 private val TREE_WIDTH = 248.dp
 private val TREE_DRAWER_WIDTH = 300.dp
@@ -368,7 +355,6 @@ private fun ZoteroLibraryView(editor: Editor, config: ZoteroConfig, openFile: (S
     }
     fun saveExpanded() = prefs.edit().putStringSet("expanded", expanded.filterValues { it }.keys.toSet()).apply()
 
-    /** [lib]'s collections, fetched when not yet known this run. */
     suspend fun treeOf(lib: ZoteroLibrary): List<ZoteroCollection> {
         trees[lib.key]?.let { return it }
         val fetched = io { client.collections(lib) }
@@ -432,7 +418,6 @@ private fun ZoteroLibraryView(editor: Editor, config: ZoteroConfig, openFile: (S
         }
     }
 
-    /** Opens [attachment]'s note, importing it into the folder of collection [openedFrom] (or of the item's own) first. */
     fun openAttachment(lib: ZoteroLibrary, item: ZoteroItem, attachment: ZoteroAttachment, openedFrom: String?) {
         val root = editor.browseRoot ?: run { editor.message = context.getString(R.string.zotero_need_folder); return }
         opening = item
@@ -695,7 +680,6 @@ private fun ZoteroLibraryView(editor: Editor, config: ZoteroConfig, openFile: (S
 @Composable
 private fun libraryName(lib: ZoteroLibrary): String = if (lib.group) lib.name else stringResource(R.string.zotero_my_library)
 
-/** A tree row: the arrow opens or closes the branch, the name selects it; the selected row is a filled pill. */
 @Composable
 private fun ZoteroTreeRow(row: TreeRow, selected: Boolean, onToggle: () -> Unit, onSelect: () -> Unit) {
     val palette = LocalPalette.current

@@ -12,10 +12,6 @@ import com.xnotes.pen.pencil.PencilPreferredAction.SWITCH_PREVIOUS
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/**
- * Contract for Apple Pencil double-tap and squeeze (docs/movinkpad/process/ipados-pencil-input-contract-2026-11-23.md).
- * The host calls [PencilGestures.onGesture] once per double tap and once per squeeze that reached `.ended`.
- */
 class PencilGesturesTest {
 
     private val follow = PencilBinding.FollowSystem
@@ -66,7 +62,6 @@ class PencilGesturesTest {
         assertEquals(PencilOutcome("lasso"), g.onGesture(SQUEEZE, SWITCH_ERASER, PencilBinding.Tool("lasso"), false))
         assertEquals(PencilOutcome("lasso", listOf("undo")), g.onGesture(DOUBLE_TAP, SWITCH_ERASER, PencilBinding.Command("undo"), false))
         assertEquals(PencilOutcome("lasso"), g.onGesture(DOUBLE_TAP, SWITCH_ERASER, PencilBinding.None, false))
-        // Binding a tool makes it the formal selection, so "previous" now returns to the pen.
         assertEquals(PencilOutcome("pen"), g.onGesture(DOUBLE_TAP, SWITCH_PREVIOUS, follow, false))
     }
 

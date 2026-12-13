@@ -2,10 +2,6 @@ package com.xnotes.core.shapes
 
 import com.xnotes.core.model.Routing
 
-/**
- * A chip in the connector picker: how it routes and the heads it ends in. A UML chip also says
- * whether its line is dashed, since that is half of what it means; the others leave the dash alone.
- */
 class ConnectorPreset(
     val key: String,
     val routing: Routing,
@@ -14,10 +10,8 @@ class ConnectorPreset(
     val dashed: Boolean? = null,
 )
 
-/** One page of the connector picker: a caption key and up to [ConnectorPresets.ROWS] rows of chips. */
 class ConnectorPage(val key: String, val presets: List<ConnectorPreset>)
 
-/** The chips the connector picker offers, page by page. */
 object ConnectorPresets {
 
     const val ROWS = 2
@@ -54,6 +48,5 @@ object ConnectorPresets {
 
     fun byKey(key: String?): ConnectorPreset? = key?.let { byKey[it] }
 
-    /** The page [preset] sits on. */
     fun pageOf(preset: ConnectorPreset): Int = pages.indexOfFirst { preset in it.presets }.coerceAtLeast(0)
 }

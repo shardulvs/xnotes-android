@@ -12,7 +12,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
-/** A runtime adoption is fixed before a delayed or background audio request begins. */
 class RecordingRecoveryTarget internal constructor(
     internal val owner:RecordOwner,
     internal val model:Any,
@@ -29,7 +28,6 @@ class RecordingRecoveryTarget internal constructor(
     internal fun withKeys(keys:Set<String>)=RecordingRecoveryTarget(owner,model,ownerToken,kind,documentId,keys,directory,title,isCurrent,recordings,holds)
 }
 
-/** Audio-only recovery; it grants no source-file write or model adoption permission. */
 internal object AudioRecovery {
     internal var store:RecordingRecoveryStore?=null
         private set

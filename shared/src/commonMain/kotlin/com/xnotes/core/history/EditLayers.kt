@@ -4,13 +4,8 @@ import com.xnotes.core.model.CanvasItem
 import com.xnotes.core.model.DrawingLayers
 import com.xnotes.core.model.Page
 
-/**
- * Complete structural snapshots: deletion and cross-layer moves restore membership and z order.
- * [page] is the page whose layers changed, so a paged view rebuilds just that page; null on the infinite canvas.
- */
 class EditLayers private constructor(
     val page: Page?,
-    /** Only the layer list changed (visibility, lock, name, order, current layer, a new empty layer): no object moved or went. */
     val stackOnly: Boolean,
     private val before: () -> Unit,
     private val after: () -> Unit,
@@ -19,7 +14,6 @@ class EditLayers private constructor(
     override fun redo() = after()
 
     companion object {
-        /** A [change] to the layer list alone: undo restores the list and touches no object. */
         fun captureStack(layers: DrawingLayers, page: Page?, change: () -> Unit): EditLayers {
             fun snapshot(): () -> Unit {
                 val entries = layers.entries

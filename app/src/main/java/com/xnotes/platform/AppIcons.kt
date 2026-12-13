@@ -8,7 +8,6 @@ import androidx.annotation.StringRes
 import com.xnotes.R
 import java.util.concurrent.Executors
 
-/** A launcher icon xnotes ships, in the order the picker shows them: its activity alias and its adaptive icon. */
 enum class AppIcon(val alias: String, @param:DrawableRes val icon: Int, @param:StringRes val label: Int) {
     BUBBLEGUM("com.xnotes.MainActivity", R.mipmap.ic_launcher, R.string.icon_bubblegum),
     CREAM_ROSE("com.xnotes.IconCreamRose", R.mipmap.ic_launcher_cream_rose, R.string.icon_cream_rose),
@@ -20,7 +19,6 @@ enum class AppIcon(val alias: String, @param:DrawableRes val icon: Int, @param:S
     CLASSIC("com.xnotes.IconClassic", R.mipmap.ic_launcher_classic, R.string.icon_classic),
 }
 
-/** Which launcher icon shows. Exactly one alias is enabled; the system keeps that across updates. */
 object AppIcons {
     // One at a time, so quick taps cannot interleave and leave every alias off.
     private val worker = Executors.newSingleThreadExecutor()
@@ -37,10 +35,8 @@ object AppIcons {
             ?: retired.entries.firstOrNull { isOn(context, it.key) }?.value
             ?: AppIcon.BUBBLEGUM
 
-    /** Whether [icon] is the one on the launcher. */
     fun shows(context: Context, icon: AppIcon): Boolean = isOn(context, icon.alias)
 
-    /** Show [icon], off the main thread: its alias goes on before the others go off, so the launcher always has one. */
     fun apply(context: Context, icon: AppIcon) {
         val app = context.applicationContext
         worker.execute {

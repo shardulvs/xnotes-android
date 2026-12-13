@@ -1,17 +1,5 @@
 package com.xnotes.ai
 
-/**
- * Reads the maths delimiters models write the way chat renderers do (remark-math / Pandoc
- * `tex_math_dollars`, as DeepSeek Harness's client does) before an answer reaches the note parser,
- * which reads `$` the way typing converts it and so would set prices as formulas:
- *
- * - a single `$` opens inline maths only when the next character is not a space, and closes on the
- *   same line at a `$` that follows a non-space, is not half of `$$` and is not followed by a digit,
- *   so `$5 and $10`, `$5-$10` and `$5，$10` stay prose;
- * - `5 and 10` between two dollars is an amount, not a formula;
- * - every other single `$` becomes a literal `\$`; `$$`, `\(…\)` and `\[…\]` pass through, and
- *   nothing inside code fences or code spans is touched.
- */
 internal object AiMath {
 
     fun normalize(source: String): String {
@@ -33,16 +21,11 @@ internal object AiMath {
         return out.toString()
     }
 
-    /**
-     * Whether the trimmed answer leaves a display formula open at its end: while it streams in, the
-     * half-written formula is shown as source rather than set.
-     */
     fun endsInsideDisplay(source: String): Boolean {
         val tail = source.trimEnd()
         return !(tail.endsWith("$$") || tail.endsWith("\\]"))
     }
 
-    /** The backtick or tilde run opening a fence on [line], after any quote markers and indent. */
     private fun fenceMarker(line: String): String? {
         val s = line.trimStart(' ', '>', '\t')
         val c = s.firstOrNull() ?: return null
@@ -76,7 +59,6 @@ internal object AiMath {
         }
     }
 
-    /** Past the code span opening at [open], or past its backticks alone when none closes it. */
     private fun codeSpanEnd(line: String, open: Int): Int {
         var n = open
         while (n < line.length && line[n] == '`') n++
@@ -92,7 +74,6 @@ internal object AiMath {
         return n
     }
 
-    /** Where the inline formula the `$` at [open] starts closes, or -1 when that `$` is prose. */
     internal fun inlineCloser(line: String, open: Int): Int {
         val first = line.getOrNull(open + 1) ?: return -1
         if (first == '$' || first.isWhitespace()) return -1
@@ -111,7 +92,6 @@ internal object AiMath {
         return if (readsAsAmount(line.substring(open + 1, k))) -1 else k
     }
 
-    /** `5 and 10`: a number, then words, and nothing a formula would hold. */
     private fun readsAsAmount(body: String): Boolean =
         body.first().isDigit() && body.any { it.isWhitespace() } && body.none { it in "\\^_{}=+<>" }
 }

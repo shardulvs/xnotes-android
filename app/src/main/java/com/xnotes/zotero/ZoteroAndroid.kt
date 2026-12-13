@@ -13,7 +13,6 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** [ZoteroHttp] over HttpURLConnection: GET, `instanceFollowRedirects = false`, 20 s connect / 60 s read timeouts; IOException → [ZoteroFailure.NETWORK]. */
 class UrlConnectionZoteroHttp : ZoteroHttp {
     override fun get(url: String, headers: Map<String, String>): ZoteroResponse {
         try {
@@ -43,7 +42,6 @@ class UrlConnectionZoteroHttp : ZoteroHttp {
     }
 }
 
-/** [ZoteroConfig] encrypted with an AndroidKeyStore AES/GCM key (alias `zotero`) in `noBackupFilesDir/zotero.config`, written atomically, like `AiConfigStore`. */
 class ZoteroConfigStore(context: android.content.Context) {
     private val file = AtomicFile(File(context.noBackupFilesDir, "zotero.config"))
 
@@ -56,7 +54,6 @@ class ZoteroConfigStore(context: android.content.Context) {
         return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply { init(spec) }.generateKey()
     }
 
-    /** Null when nothing is saved or the file cannot be decrypted or decoded (that file is left in place). */
     fun load(): ZoteroConfig? = try {
         val bytes = file.readFully()
         require(bytes.size > 12)

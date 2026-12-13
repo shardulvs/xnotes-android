@@ -19,10 +19,8 @@ class AiProvidersTest {
         assertEquals(AiConfigStore.LEGACY_PROVIDER, only.id)
         assertEquals(listOf("vision", "other"), only.modelChoices)
         assertEquals(AiThinking.QWEN, only.thinkingFormat)
-        // The decoded config is already routed through the default provider.
         assertEquals(Triple("https://example.com/v1", "k", "vision"), Triple(config.url, config.key, config.model))
         assertEquals(AiConfigStore.LEGACY_PROVIDER, config.provider)
-        // Decoding twice gives the same ID, so chats that saved it keep resolving.
         assertEquals(only.id, AiConfigStore.decode(legacy, "默认").providers.single().id)
     }
 
@@ -34,7 +32,6 @@ class AiProvidersTest {
 
     @Test fun encodeDecodeKeepsProvidersAndWritesTheDefaultForOlderBuilds() {
         val json = AiConfigStore.encode(setup.route("or", "vision"))
-        // An older build reads only the top-level fields: they must be the default provider's.
         assertEquals("https://openrouter.ai/api/v1", json.getString("url"))
         assertEquals("or-key", json.getString("key"))
         assertEquals("vision", json.getString("model"))
@@ -70,9 +67,7 @@ class AiProvidersTest {
 
     @Test fun chatFromBeforeProvidersFindsTheProviderListingItsModel() {
         assertEquals("or", AiChat(model = "vision").settings(setup).provider)
-        // A model no provider lists still goes through the default.
         assertEquals("ds", AiChat(model = "unlisted").settings(setup).provider)
-        // The default provider wins when two list the same model.
         val shared = setup.copy(providers = listOf(deepseek, router.copy(models = listOf("deepseek-chat"))))
         assertEquals("ds", AiChat(model = "deepseek-chat").settings(shared).provider)
     }
@@ -84,7 +79,6 @@ class AiProvidersTest {
         assertFalse(chat.routable(withoutRouter))
         val route = chat.settings(withoutRouter)
         assertEquals("", route.url); assertEquals("", route.key)
-        // No providers at all (a bare route) is never blocked here.
         assertTrue(chat.routable(AiConfig("https://example.com/v1", "m", "k")))
     }
 
@@ -105,7 +99,6 @@ class AiProvidersTest {
         assertTrue(message, message.contains("OpenRouter") && message.contains(AiMsg.ENDPOINT_INVALID.zh))
         assertThrows(IllegalArgumentException::class.java) { AiConfigStore.validate(setup.copy(providers = listOf(deepseek, router.copy(models = emptyList())))) }
         assertThrows(IllegalArgumentException::class.java) { AiConfigStore.validate(setup.copy(providers = listOf(deepseek, router.copy(key = "")))) }
-        // The default model has to be one the default provider lists.
         assertThrows(IllegalArgumentException::class.java) { AiConfigStore.validate(setup.copy(model = "vision")) }
         assertThrows(IllegalArgumentException::class.java) { AiConfigStore.validate(setup.copy(providers = listOf(deepseek, deepseek.copy(name = "again")))) }
         val many = (0..AiConfigStore.MAX_PROVIDERS).map { router.copy(id = "p$it") }
@@ -126,7 +119,6 @@ class AiProvidersTest {
             val chat = AiChat(model = "vision", provider = "or")
             store.write(chat)
             assertEquals("or", store.readAll().first.single().provider)
-            // A record from before providers reads with a blank provider.
             val file = dir.listFiles()!!.single()
             file.writeText(JSONObject(file.readText()).apply { remove("provider") }.toString())
             assertEquals("", store.readAll().first.single().provider)

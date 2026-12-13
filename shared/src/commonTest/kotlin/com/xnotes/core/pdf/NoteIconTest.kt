@@ -24,7 +24,6 @@ class NoteIconTest {
     fun theTailEndsAtTheTip() {
         val outline = NoteIcon.outline(tip, 2.0)
         assertTrue(tip in outline)
-        // Everything else is the bubble, a tail's length above.
         assertTrue(outline.filter { it != tip }.all { it.y <= tip.y - 5.0 * 2.0 + 1e-9 })
         val b = NoteIcon.bounds(tip, 2.0)
         assertTrue(outline.all { b.outset(1e-9).contains(it) })

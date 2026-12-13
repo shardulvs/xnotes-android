@@ -7,13 +7,6 @@ import com.xnotes.core.vector.GlyphOutliner
 import com.xnotes.core.vector.GlyphRun
 import com.xnotes.core.vector.GlyphStyle
 
-/**
- * Glyph outlines through `Paint.getTextPath`, so a placed SVG's text is geometry rather than
- * pixels and stays sharp at every zoom. [GlyphPaths] reads the platform path back.
- *
- * Font matching is the platform's, which is the same matching the raster path already had. A file
- * naming a family the device lacks sets in a substitute either way.
- */
 class AndroidGlyphOutliner : GlyphOutliner {
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)

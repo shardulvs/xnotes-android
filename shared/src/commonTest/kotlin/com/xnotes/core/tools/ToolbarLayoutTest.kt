@@ -76,8 +76,6 @@ class ToolbarLayoutTest {
     }
 
     @Test fun missingTextBoxSlotsInAfterText() {
-        // A layout stored before the text box tool existed: it must appear right after
-        // the inline text item, not at the end of the bar.
         val raw = ToolbarLayout.DEFAULT.toRaw()
             .map { s -> s.filterNot { it.first == ToolbarItem.TEXT_BOX.id } }
         val back = ToolbarLayout.fromRaw(raw)
@@ -87,7 +85,6 @@ class ToolbarLayoutTest {
     }
 
     @Test fun missingMarkupSlotsInAfterTextBox() {
-        // A layout stored before the text markup tool existed gains it beside the text box.
         val raw = ToolbarLayout.DEFAULT.toRaw()
             .map { s -> s.filterNot { it.first == ToolbarItem.MARKUP.id } }
         val back = ToolbarLayout.fromRaw(raw)
@@ -98,13 +95,11 @@ class ToolbarLayoutTest {
     }
 
     @Test fun aStoredBarLosesThePageAndViewItems() {
-        // A bar stored before the gear: everything that moved behind it is dropped, nothing else.
         val old = listOf("page_nav", "styles", "margins", "view", "zoom", "fit", "zoom_lock", "fullscreen")
         val raw = ToolbarLayout.DEFAULT.toRaw() + listOf(old.map { it to true })
         val back = ToolbarLayout.fromRaw(raw)
         assertEquals(ToolbarLayout.NOTE_ITEMS, back.items().toSet())
         assertTrue(back.items().none { it.id in old })
-        // The three sections that held only these go too.
         assertEquals(ToolbarLayout.DEFAULT.sections.size, back.sections.size)
     }
 
@@ -120,7 +115,6 @@ class ToolbarLayoutTest {
         val back = ToolbarLayout.fromRaw(raw)
         assertEquals(ToolbarLayout.NOTE_ITEMS, back.items().toSet())
         val last = back.sections.last().entries.map { it.item }
-        // TEXT lands at the end first (enum order), then TEXT_BOX slots in after it.
         assertEquals(last.indexOf(ToolbarItem.TEXT) + 1, last.indexOf(ToolbarItem.TEXT_BOX))
     }
 
@@ -194,15 +188,12 @@ class ToolbarLayoutTest {
         assertEquals(2, l.visibleSections.size)
     }
 
-    // --- the canvas bar, which is its own layout with its own items ---
-
     @Test fun canvasDefaultHoldsEveryCanvasItemOnce() {
         val items = ToolbarLayout.CANVAS_DEFAULT.items()
         assertEquals(ToolbarLayout.CANVAS_ITEMS, items.toSet())
         assertEquals(ToolbarLayout.CANVAS_ITEMS.size, items.size)
     }
 
-    /** The two bars keep one order: with each bar's own items set aside and the layers button standing for the side panel's, they read the same. */
     @Test fun canvasMatchesNoteOrder() {
         fun common(l: ToolbarLayout, own: Set<ToolbarItem>) = l.sections
             .map { s -> s.entries.map { if (it.item == ToolbarItem.LAYERS) ToolbarItem.SIDEBAR else it.item }.filter { it !in own } }
@@ -254,7 +245,6 @@ class ToolbarLayoutTest {
         )
     }
 
-    /** A stored paged layout handed to the canvas must not put page tools on it. */
     @Test fun aCanvasLayoutDropsWhatBelongsToTheOtherBar() {
         val back = ToolbarLayout.fromRaw(
             ToolbarLayout.DEFAULT.toRaw(),
@@ -280,7 +270,6 @@ class ToolbarLayoutTest {
     }
 
     @Test fun missingTapeSlotsInRightAfterTheWandOnBothBars() {
-        // A layout stored before tape existed, with the wand moved and hidden: tape follows it.
         val note = ToolbarLayout.fromRaw(listOf(listOf("pen" to true, "wand" to false, "shape" to true)))
         val noteItems = note.items()
         assertEquals(noteItems.indexOf(ToolbarItem.WAND) + 1, noteItems.indexOf(ToolbarItem.TAPE))

@@ -67,7 +67,6 @@ internal class LibraryTrash(
         return SidecarJson.trash(json, fallback)
     }
 
-    /** Re-read the wrapper, including its original folder, rather than trusting UI-provided paths. */
     private fun current(item: TrashItem): TrashItem {
         val wrapper = item.path.parent ?: refuse(LibraryFailure.INVALID_NAME)
         if (wrapper.parent != trash || !wrapperName.matches(wrapper.name)) refuse(LibraryFailure.INVALID_NAME)
@@ -108,7 +107,7 @@ internal class LibraryTrash(
     private fun finishDelete(retired: Path) {
         try {
             if (files.checked(retired, hidden = true)?.isDirectory == true) unlinkTree(retired)
-        } catch (_: Exception) { /* The next trash listing retries committed deletions. */ }
+        } catch (_: Exception) { }
     }
 
     private fun unlinkTree(path: Path) {

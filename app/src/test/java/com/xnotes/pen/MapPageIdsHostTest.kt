@@ -18,7 +18,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-// New notes have page ids, so open an actual legacy bundle to exercise unanchored notes.
 internal suspend fun EditorPageCopyFixture.openLegacyNote(asUnsaved: Boolean = false): Document {
     val original = Document(MutableList(4) { Page(600.0, 1200.0) })
     val before = withContext(Dispatchers.IO) {
@@ -33,7 +32,6 @@ internal suspend fun EditorPageCopyFixture.openLegacyNote(asUnsaved: Boolean = f
         assertFalse(doc.hasReferenceAnchors)
         assertTrue(doc.pages.all { it.referenceIdentity.id == null })
         assertArrayEquals(before, target.readBytes())
-        // The unsaved-source cases exercise the chooser before the note has a destination.
         if (asUnsaved) doc.path = null
         doc
     }

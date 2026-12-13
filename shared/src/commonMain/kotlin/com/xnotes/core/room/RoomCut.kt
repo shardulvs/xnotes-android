@@ -25,37 +25,23 @@ import com.xnotes.core.model.Rooms
 import com.xnotes.core.model.Stroke
 import com.xnotes.core.model.insets
 
-/**
- * What opening and closing room does to a page (Insert space). Room opens down the page at a cut:
- * what lies wholly past it moves on by the room, ink and upright pictures it crosses are cut in two
- * along it and each piece goes with its side, and anything else it crosses (shapes, tape, text,
- * recordings, a picture at a free angle, a group whatever it holds) stays where it is, the far band
- * sliding away from under it. Closing takes a strip of a room out: what lies wholly in the strip
- * goes, ink and pictures across its edges are cut there and lose what lay inside, what cannot be cut
- * stays, and the far band comes back. Typed text is the flow's, and the flow never moves.
- */
 object RoomCut {
 
-    /** Past an edge by less than this, in content px, is not past it. */
     private const val EPS = 0.05
 
-    /** The page height a PDF can take: 200 in. */
     private const val MAX_POINTS = 14_400.0
 
-    /** How much room [page] of [doc] can still take before it outgrows a PDF page. */
     fun maxOpen(page: Page, doc: Document): Double {
         val ins = page.insets(doc)
         val most = MAX_POINTS * doc.dpi / 72.0 - ins.top - ins.bottom
         return (most - page.height).coerceAtLeast(0.0)
     }
 
-    /** Open [size] of room down [page] at [at] (page space, from its top), new room in [color], as one done edit; null when nothing opens. */
     fun open(page: Page, at: Double, size: Double, color: Rgba? = null): Command? {
         if (size <= Rooms.EPS) return null
         return apply(page, false, at, at, size, Rooms.opened(page.rooms, at, size, color = color))
     }
 
-    /** Close the strip [from] to [to] of [room] on [page], clamped to it, as one done edit; null when nothing closes. */
     fun close(page: Page, room: Room, from: Double, to: Double): Command? {
         val a = maxOf(minOf(from, to), room.at)
         val b = minOf(maxOf(from, to), room.end)
@@ -63,14 +49,8 @@ object RoomCut {
         return apply(page, room.sideways, a, b, a - b, Rooms.closed(page.rooms, room, a, b))
     }
 
-    /** What happens to one item, or one group whose members go together. */
     enum class Fate { STAYS, MOVES, CUT, GOES }
 
-    /**
-     * Each of [page]'s items' fate when room opens at [a] (with [b] the same) or the strip [a] to
-     * [b] closes, along its axis ([sideways] for across the page). The preview asks this every
-     * frame, so it reads the items and changes nothing.
-     */
     fun fates(page: Page, sideways: Boolean, a: Double, b: Double): Map<CanvasItem, Fate> {
         val out = identityMap<CanvasItem, Fate>(page.items.size * 2)
         for (unit in units(page.items)) {
@@ -87,7 +67,6 @@ object RoomCut {
         return out
     }
 
-    /** The items that stay put though the cut runs across them: what [fates] keeps that lies past [a]. */
     fun anchored(page: Page, sideways: Boolean, a: Double, b: Double): List<CanvasItem> {
         val fates = fates(page, sideways, a, b)
         return page.items.filter { fates[it] == Fate.STAYS && extent(listOf(it), sideways).second > a + EPS }
@@ -146,7 +125,6 @@ object RoomCut {
         return CompositeCommand(commands)
     }
 
-    /** What a cut left of an item: the item itself, changed, if any of it still shows, and a new piece on the far side, moved on. */
     private class Kept(val self: CanvasItem?, val piece: CanvasItem?)
 
     private fun cutStroke(s: Stroke, sideways: Boolean, a: Double, b: Double, dx: Double, dy: Double): Kept {
@@ -202,7 +180,6 @@ object RoomCut {
         return Kept(p, far)
     }
 
-    /** Items that go together: each group whose members share a page, and every other item alone. */
     private fun units(items: List<CanvasItem>): List<List<CanvasItem>> {
         val counts = HashMap<Int, Int>()
         for (item in items) item.group?.let { counts[it] = (counts[it] ?: 0) + 1 }
@@ -220,14 +197,12 @@ object RoomCut {
         return out
     }
 
-    /** Whether a cut across an item can split it: ink, and a picture standing at a quarter turn, which a straight cut follows. */
     private fun cuttable(item: CanvasItem, sideways: Boolean): Boolean = when (item) {
         is Stroke -> true
         is ImageItem -> ImageCrop.split(item, item.rect.center, if (sideways) Pt(1.0, 0.0) else Pt(0.0, 1.0)) != null
         else -> false
     }
 
-    /** How far along its axis what [unit] shows reaches, from where to where. */
     private fun extent(unit: List<CanvasItem>, sideways: Boolean): Pair<Double, Double> {
         var lo = Double.POSITIVE_INFINITY
         var hi = Double.NEGATIVE_INFINITY
@@ -240,7 +215,6 @@ object RoomCut {
         return lo to hi
     }
 
-    /** How far the ink [s] shows reaches along the axis: its discs that show through its cuts, each to its own edge. */
     private fun inkExtent(s: Stroke, sideways: Boolean): Pair<Double, Double> {
         val g = s.geometry()
         var lo = Double.POSITIVE_INFINITY

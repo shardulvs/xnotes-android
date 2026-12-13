@@ -160,14 +160,12 @@ class FlowEditorTest {
             )
         }
         val editor = FlowEditor(flow)
-        // A selection starting at 'c' reports the 20pt run, not the 10pt char before it.
         assertEquals(20.0, editor.styleAtRangeStart(FlowRange(FlowPos(0, 2), FlowPos(0, 4))).sizePt)
         assertEquals(10.0, editor.charStyleAt(FlowPos(0, 2)).sizePt)
     }
 
     @Test
     fun anEmptyHeadingTypesAsAHeadingWithNothingArmed() {
-        // A caret placed back on an empty heading has no pending style left to type with.
         val flow = TextFlow().apply { paragraphs.add(para("").apply { headingLevel = 2 }) }
         val editor = FlowEditor(flow)
         assertEquals(Paragraph.HEADING_STYLE, editor.charStyleAt(FlowPos.START))
@@ -176,9 +174,6 @@ class FlowEditorTest {
         assertEquals(Paragraph.HEADING_STYLE, flow.paragraphs[0].runs.single().style)
     }
 
-    // --- a heading holds no text sized by hand ---
-
-    /** An h1 over a 12pt base, so its text measures 24pt. */
     private fun headingFlow(vararg after: Paragraph) = TextFlow().apply {
         defaultSizePt = 12.0
         paragraphs.add(para("Title", Paragraph.HEADING_STYLE).apply { headingLevel = 1 })

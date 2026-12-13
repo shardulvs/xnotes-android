@@ -23,7 +23,6 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.util.Base64
 
-/** Real producer/queue/record tests. No GL context, texture decoding or pixel rendering is involved. */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [35])
 class CanvasSceneQueuedImageTest {
@@ -88,7 +87,6 @@ class CanvasSceneQueuedImageTest {
         val secondBounds = item.paintBounds()
         f.scene.upsertImage(item, secondBounds)
 
-        // Mutate again before the second drain. Both records must retain their own publication.
         item.image = first.source
         item.rect = Rect(-30.0, -40.0, 12.0, 16.0)
         item.orientation = 180
@@ -173,7 +171,6 @@ class CanvasSceneQueuedImageTest {
         assertEquals(vertices, store.usedVertices)
         assertEquals(indices, store.usedIndices)
 
-        // A null mark is also a frozen update, not permission to read a later live-model mark.
         f.scene.syncChanged(listOf(stroke))
         stroke.sync = mark
         f.drain()
@@ -203,7 +200,6 @@ class CanvasSceneQueuedImageTest {
         assertEquals(0, store.usedVertices)
         assertEquals(0, store.usedIndices)
 
-        // An earlier message for an absent item cannot replace the later upsert's own snapshot.
         notYetCommitted.sync = SyncMark(7, 200)
         f.scene.syncChanged(listOf(notYetCommitted))
         val upsertMark = SyncMark(7, 300)
@@ -248,8 +244,6 @@ class CanvasSceneQueuedImageTest {
         val part: Rect?,
     )
 
-    // The old consumer stores ImageItem; the fixed consumer stores immutable drawing values.
-    // Reading their common fields keeps the baseline compilable and fails on content, not API shape.
     private fun values(drawing: Any) = Values(
         if (drawing is ImageItem) drawing.image else field(drawing, "source"),
         field(drawing, "rect"), field(drawing, "orientation"), field(drawing, "angle"),
@@ -275,7 +269,6 @@ class CanvasSceneQueuedImageTest {
         fun image(): ImageData {
             val file = File.createTempFile("queued-image-", ".png", RuntimeEnvironment.getApplication().cacheDir)
             files += file
-            // A real one-pixel PNG belongs only to this fixture; the queue does not read its bytes.
             file.writeBytes(Base64.getDecoder().decode(
                 "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=",
             ))
@@ -292,7 +285,6 @@ class CanvasSceneQueuedImageTest {
 
         fun close() {
             try {
-                // GeometryStore allocates these CPU mirrors even though no GL work was requested.
                 for (name in listOf("store", "wetStore", "tailStore")) {
                     val store = field<GeometryStore>(scene, name)
                     val mapped = field<MutableSet<ByteBuffer>>(store, "mapped")

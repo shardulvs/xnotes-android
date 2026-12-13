@@ -57,7 +57,6 @@ class LiteSession internal constructor(
         Unit
     }
 
-    /** Capture the model on its owning thread. The returned work is single-use. */
     private fun <T> capture(write: (LiteBody, Long) -> T): (() -> T)? = lock.locked {
         check(!closed && !writing)
         if (!refreshDirty()) return@locked null

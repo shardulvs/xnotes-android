@@ -24,7 +24,6 @@ import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Real Editor bookkeeping around a backend cancellation; no GPU/pen acceptance is implied. */
 class EditorSaveCancellationTest {
     @Test fun explicitSaveCancellationRestoresDirtySpinnerAndFailureCallback() = scenario(0)
     @Test fun noteAutosaveCancellationRestoresDirtyAndFailureCallback() = scenario(1)
@@ -97,7 +96,7 @@ class EditorSaveCancellationTest {
                     assertFalse(e.infinite.document.dirty);assertTrue(activeJob.isActive)
                     Editor::class.java.getDeclaredField("canvasAutosaveUri").apply {isAccessible=true}.set(e,uri)
                     e.goHome()
-                    assertTrue(e.canvasOpen) // dirty=false is an in-flight snapshot, not a successful save.
+                    assertTrue(e.canvasOpen)
                 }
                 release.countDown()
             }

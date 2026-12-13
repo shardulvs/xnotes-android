@@ -17,24 +17,10 @@ import com.xnotes.core.pdf.PageFrame
 import java.util.Calendar
 import java.util.TimeZone
 
-/**
- * Writes a page's text markups into an export as text markup annotations, which other viewers
- * list, open and edit. Each draws through its own appearance stream ([MarkupAnnotation]), so it
- * looks as it does in xnotes; a note goes in /Contents, with no popup and no author.
- */
 internal object PdfMarkups {
 
-    /**
-     * One tile of a page room was inserted into, in user space: the page as it was shows through
-     * [clip] moved by [shift], the clip itself where it was before the move.
-     */
     class Tile(val clip: com.xnotes.core.geometry.Rect, val shift: com.xnotes.core.geometry.Pt)
 
-    /**
-     * Put [markups] on [pd], bottom first, where [frame] puts its page as displayed. On a page room
-     * was inserted into, [shown] gives each markup as it shows there and [tiles] the bands it is drawn
-     * through, so it is cut exactly as the PDF under it is.
-     */
     fun write(
         ctx: PdfExportContext,
         pd: PDPage,
@@ -66,10 +52,6 @@ internal object PdfMarkups {
         pd.annotations = annots
     }
 
-    /**
-     * [m] on a page with room: the quads it shows at ([shown]) for viewers to read, and an appearance
-     * that draws it on the page as it was through each tile, so its lines land where the app shows them.
-     */
     private fun banded(m: TextMarkup, shown: TextMarkup, frame: PageFrame, tiles: List<Tile>): MarkupAnnotation? {
         val whole = MarkupAnnotation.of(m, frame::pointToUser) ?: return null
         val quads = MarkupAnnotation.of(shown, frame::pointToUser) ?: return null
@@ -92,7 +74,6 @@ internal object PdfMarkups {
         return MarkupAnnotation(quads.quadPoints, rect ?: return null, sb.toString())
     }
 
-    /** [a]'s appearance stream, in user space over [rect]. */
     private fun appearance(ctx: PdfExportContext, m: TextMarkup, a: MarkupAnnotation, rect: PDRectangle): PDAppearanceStream {
         val ap = PDAppearanceStream(ctx.doc)
         ap.bBox = rect

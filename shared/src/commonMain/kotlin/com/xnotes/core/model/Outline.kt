@@ -16,13 +16,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
-/**
- * What shapes and connectors share as drawn lines: hit tests against their paths, the neon tube,
- * and the area eraser's cut, which leaves what survives of them as ordinary ink.
- */
 internal object Outline {
 
-    /** Does [p] land within [tol] of a stroked path, or inside a filled head, or in a fill when [filled]? */
     fun hits(paths: List<ShapePath>, p: Pt, tol: Double, filled: Boolean): Boolean {
         for (path in paths) {
             val rings = path.contours.map { PathFlattener.flatten(it, HIT_FLATTEN) }
@@ -34,7 +29,6 @@ internal object Outline {
         return false
     }
 
-    /** Inside an odd number of [rings]: in their fill, holes left out. */
     fun inRings(rings: List<List<Pt>>, p: Pt): Boolean {
         var inside = false
         for (ring in rings) if (ring.size >= 3 && Geometry.pointInPolygon(ring, p)) inside = !inside
@@ -51,15 +45,9 @@ internal object Outline {
         return false
     }
 
-    /** Halo blur = width x (MIN + SPAN x strength), floored in page px. */
     fun glowRadius(width: Double, strength: Double): Double =
         (width * (GLOW_FACTOR_MIN + GLOW_FACTOR_SPAN * strength.coerceIn(0.0, 1.0))).coerceAtLeast(GLOW_MIN)
 
-    /**
-     * Neon: the lines as a glowing glass tube. A blurred halo in the line's colour (composited once
-     * at a glow alpha so corners don't blow out), the opaque body, then a thinner white-hot core
-     * down the middle so the colour reads at the tube's edges. [strength] scales the halo only.
-     */
     fun paintNeon(r: Renderer, paths: List<ShapePath>, fill: Rgba?, pen: Pen, strength: Double, bounds: Rect) {
         val s = strength.coerceIn(0.0, 1.0)
         ShapePainter.fill(r, paths, fill, pen.color)
@@ -70,11 +58,6 @@ internal object Outline {
         ShapePainter.stroke(r, paths, pen.copy(color = Rgba(255, 255, 255, 255), width = (pen.width * CORE_WIDTH_FRAC).coerceAtLeast(CORE_WIDTH_MIN)))
     }
 
-    /**
-     * The area eraser's circle at [c] with [radius] cutting the stroked [paths]: whether it touched
-     * any, and the runs left outside it, cut cleanly at its edge, as pen strokes in [pen]'s colour
-     * and width, dashed where the path was and neon when [neon]. Null when nothing is stroked.
-     */
     fun cut(paths: List<ShapePath>, pen: Pen, neon: Boolean, neonStrength: Double, c: Pt, radius: Double): Pair<Boolean, List<CanvasItem>>? {
         val outlines = paths
             .filter { it.role.strokes }
@@ -94,7 +77,6 @@ internal object Outline {
         return touched to ink
     }
 
-    /** A run of a drawn line as a pen stroke: its colour and width, held constant, never smoothed. */
     private fun inkOf(run: List<Pt>, pen: Pen, dashes: Pen?, neon: Boolean, neonStrength: Double): Stroke {
         val tool = if (dashes != null) Tool.DASHED else Tool.PEN
         val config = ToolDefaults.configFor(tool).copy(
@@ -125,7 +107,6 @@ internal object Outline {
         return Stroke(tool, config, samples, smoothScale = 0.0)
     }
 
-    /** One line cut by the eraser circle: whether it was touched, and the runs left outside it. */
     private fun cutRun(verts: List<Pt>, closed: Boolean, c: Pt, radius: Double): Pair<Boolean, List<List<Pt>>> {
         val pts = if (closed) verts + verts.first() else verts
         var touched = false
@@ -175,7 +156,6 @@ internal object Outline {
         return touched to runs
     }
 
-    /** Sub-intervals of the segment [a]->[b] (as fractions) lying outside the circle at [c]. */
     private fun outsideSpans(a: Pt, b: Pt, c: Pt, r: Double): List<Pair<Double, Double>> {
         val dx = b.x - a.x
         val dy = b.y - a.y
@@ -205,22 +185,18 @@ internal object Outline {
         return len
     }
 
-    /** Content px a curve may stray when flattened for hit tests and for erasing. */
     const val HIT_FLATTEN = 0.5
     private const val ERASE_FLATTEN = 0.25
 
-    /** How far apart cut ink is sampled, in content px: a pen's own density. */
     private const val INK_SPACING = 1.5
 
     private const val GLOW_FACTOR_MIN = 1.2
     private const val GLOW_FACTOR_SPAN = 2.6
     private const val GLOW_MIN = 4.0
 
-    /** Halo opacity = MIN + SPAN x strength. */
     private const val GLOW_ALPHA_MIN = 0.25
     private const val GLOW_ALPHA_SPAN = 0.55
 
-    /** White-hot core width as a fraction of the line's, with a page-px floor. */
     private const val CORE_WIDTH_FRAC = 0.4
     private const val CORE_WIDTH_MIN = 1.0
 }

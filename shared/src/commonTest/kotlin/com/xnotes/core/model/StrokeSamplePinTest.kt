@@ -8,13 +8,6 @@ import com.xnotes.core.tools.ToolConfig
 import com.xnotes.core.testkit.assertEquals
 import kotlin.test.Test
 
-/**
- * A stroke's samples are published as one immutable tuple, so a reader that took the sample view
- * (the autosave writer, off the main thread) keeps reading the stroke as it was when it started,
- * whatever the pen does to it meanwhile. Every one of these edits used to mutate the arrays the
- * reader was walking. That guarantee is what lets the autosave share the live items instead of
- * deep-copying the document.
- */
 class StrokeSamplePinTest {
 
     private fun stroke(vararg pts: Pair<Double, Double>, straight: Boolean = false) = Stroke(
@@ -34,7 +27,6 @@ class StrokeSamplePinTest {
         assertEquals(3, s.samples.size)
     }
 
-    /** The doubling path: enough appends to reallocate the arrays under the pinned view. */
     @Test fun growingPastTheArraysDoesNotDisturbAViewAlreadyTaken() {
         val s = stroke(0.0 to 0.0)
         val pinned = s.samples

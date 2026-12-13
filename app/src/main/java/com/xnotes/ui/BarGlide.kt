@@ -25,31 +25,21 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.zIndex
 import com.xnotes.core.tools.ToolbarItem
 
-/**
- * Remembers one bar across its being rebuilt: switching between a note and a canvas swaps the whole
- * toolbar, and a button both bars have glides from its old place to its new one, one only the new
- * bar has fades in, and one only the old bar had fades out where it stood.
- */
 internal class BarGlide {
     private var bar: BarTurn? = null
 
-    /** The bar that takes over from the last one; a bar turned the other way starts afresh. */
     fun next(vertical: Boolean): BarTurn {
         val old = bar?.takeIf { it.vertical == vertical }
         return BarTurn(vertical, old?.standing().orEmpty()).also { bar = it }
     }
 }
 
-/** One piece as the bar before left it: where it was seen, and how to draw it again while it fades. */
 internal class BarPiece(val at: Offset, val content: @Composable () -> Unit)
 
-/** One bar's time on screen, from taking over from the pieces [before] it until the next takes over. */
 internal class BarTurn(val vertical: Boolean, before: Map<String, BarPiece>) {
-    /** What the last bar left; let go once the change is over. */
     var before: Map<String, BarPiece> = before
         private set
 
-    /** 0 while the last bar still stands, 1 once this one does. One clock, so every button keeps step. */
     val progress = Animatable(if (before.isEmpty()) 1f else 0f)
 
     private val places = HashMap<String, Offset>()
@@ -71,11 +61,9 @@ internal class BarTurn(val vertical: Boolean, before: Map<String, BarPiece>) {
         places[key] = at
     }
 
-    /** How far from [at] the piece is drawn at [t]. */
     fun shift(key: String, at: Offset, t: Float): Offset =
         before[key]?.let { (it.at - at) * (1f - GLIDE_EASING.transform(t)) } ?: Offset.Zero
 
-    /** Pieces where they are seen now, mid-glide included. One taken off a bar that stayed is not among them. */
     fun standing(): Map<String, BarPiece> {
         val whole = gone.containsAll(contents.keys)
         return contents.filterKeys { it in places && (whole || it !in gone) }.mapValues { (key, content) ->
@@ -92,7 +80,6 @@ internal class BarTurn(val vertical: Boolean, before: Map<String, BarPiece>) {
     }
 }
 
-/** The glide memory of the bar being drawn; none, and buttons just stand where they are placed. */
 internal val LocalBarGlide = staticCompositionLocalOf<BarGlide?> { null }
 
 private val LocalBarTurn = staticCompositionLocalOf<BarTurn?> { null }
@@ -101,23 +88,16 @@ private const val GLIDE_MS = 280
 private val GLIDE_EASING = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 private const val FADED_SCALE = 0.8f
 
-/** Old buttons are gone by here and new ones come from here on, so the two hardly show through each other. */
 private const val OUT_BY = 0.6f
 private const val IN_FROM = 0.2f
 
 internal fun barFadeOut(t: Float): Float = (1f - t / OUT_BY).coerceIn(0f, 1f)
 internal fun barFadeIn(t: Float): Float = ((t - IN_FROM) / (1f - IN_FROM)).coerceIn(0f, 1f)
 
-/** A frame this soon after the last counts as the screen running smoothly again. */
 private const val STEADY_GAP_NS = 24_000_000L
 private const val STEADY_FRAMES = 2
 private const val SETTLE_MAX_NS = 400_000_000L
 
-/**
- * Returns once frames come steadily again. A tab switched to builds its document in the same
- * moment as its bar, and a glide started then loses its first part to those slow frames; held at
- * the old places until they pass, the buttons glide the whole way.
- */
 private suspend fun steadyFrames() {
     var last = withFrameNanos { it }
     var steady = 0
@@ -131,7 +111,6 @@ private suspend fun steadyFrames() {
     }
 }
 
-/** Runs the change of bars over [content], the pieces of a bar laid out in the caller's row or column. */
 @Composable
 internal fun BarGlideHost(vertical: Boolean, content: @Composable () -> Unit) {
     val glide = LocalBarGlide.current
@@ -150,7 +129,6 @@ internal fun BarGlideHost(vertical: Boolean, content: @Composable () -> Unit) {
     }
 }
 
-/** The last bar's pieces this one lacks, fading where they stood. Takes no room, touch or semantics. */
 @Composable
 private fun LeavingPieces(turn: BarTurn) {
     val leaving = remember(turn) { turn.before.filterKeys { !turn.has(it) }.toList() }
@@ -178,13 +156,11 @@ private fun androidx.compose.ui.graphics.GraphicsLayerScope.fade(shown: Float) {
     scaleY = scaleX
 }
 
-/** One toolbar item, gliding as a unit; the colours glide swatch by swatch, so they place themselves. */
 @Composable
 internal fun GlideSlot(item: ToolbarItem, content: @Composable () -> Unit) {
     if (item == ToolbarItem.COLORS) content() else GlidePiece(item.id, content)
 }
 
-/** A piece of the bar, known by [key] from one bar to the next. */
 @Composable
 internal fun GlidePiece(key: String, content: @Composable () -> Unit) {
     val turn = LocalBarTurn.current

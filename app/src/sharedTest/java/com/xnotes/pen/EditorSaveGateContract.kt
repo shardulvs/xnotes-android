@@ -34,7 +34,6 @@ import kotlinx.coroutines.yield
 import org.junit.Assert.*
 import org.junit.Test
 
-/** Actual Editor save preparation; the host executes its real Main dispatcher without replacing it. */
 abstract class EditorSaveGateContract {
     protected abstract fun runEditorScenario(block: suspend (Editor) -> Unit)
     private var time = 10L
@@ -49,8 +48,6 @@ abstract class EditorSaveGateContract {
 
     private suspend fun letMainCaptureCheckRun() {
         delay(1L)
-        // The posted boundary resumes through Main too. Yield once more so that continuation
-        // reaches its busy check before this test can send the completing input event.
         yield()
     }
 

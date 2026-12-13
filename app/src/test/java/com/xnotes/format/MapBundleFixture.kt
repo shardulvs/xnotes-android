@@ -10,7 +10,6 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
 
-/** Noncanonical whitespace, numeric literals and an additive field expose any decode/re-encode. */
 internal object MapBundleFixture {
     val raw = """ { "nodes":[{"title":"Ink tree","layout":"right","origin":[1.0e1,-2.500],"id":"r","future":[17]}],
         "roots":["r"], "version":1, "format":"xnotes-map" } """.toByteArray()
@@ -29,7 +28,6 @@ internal object MapBundleFixture {
                 zip.write(bytes)
                 zip.closeEntry()
             }
-            // Allocated by a decode before it reaches map.json, including on a failed read.
             entry("assets/image-000.png", byteArrayOf(1, 2))
             identity?.write(zip)
             entry(MapJson.ENTRY, map)

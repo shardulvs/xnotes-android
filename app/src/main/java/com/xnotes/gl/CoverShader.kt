@@ -3,17 +3,6 @@ package com.xnotes.gl
 import android.opengl.GLES30
 import com.xnotes.core.model.Rgba
 
-/**
- * A flat-coloured quad in clip space, used as the cover half of stencil-then-cover.
- *
- * A translucent stroke cannot simply be drawn: its ribbon quads and its round ends overlap, and
- * each overlap would blend a second time and leave the crossing darker. The paged canvas avoids
- * that by accumulating the whole stroke opaquely in a layer and compositing it once. This is the
- * same idea with no layer: the stroke's geometry is written to the stencil, then one quad over its
- * bounds paints the colour through that mask exactly once. Because the stencil is multisampled the
- * cover inherits the geometry's antialiasing, and because the cover zeroes the stencil as it goes
- * there is no clear between strokes.
- */
 class CoverShader(contextGen: Int) {
 
     private val program = GlProgram.build(VERTEX_SRC, FRAGMENT_SRC, contextGen)
@@ -22,7 +11,6 @@ class CoverShader(contextGen: Int) {
 
     fun release() = program.release()
 
-    /** Draw [color] over the clip-space rectangle spanning [x0]..[x1] and [y0]..[y1]. */
     fun draw(x0: Float, y0: Float, x1: Float, y1: Float, color: Rgba, alpha: Double) {
         program.use()
         program.set("uRect", x0, y0, x1, y1)

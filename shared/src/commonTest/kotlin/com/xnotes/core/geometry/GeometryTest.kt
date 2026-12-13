@@ -28,7 +28,6 @@ class GeometryTest {
     }
 
     @Test fun evenOddConcaveHole() {
-        // A C-shape where the ray crosses an even number of edges in the notch.
         val poly = listOf(
             Pt(0.0, 0.0), Pt(10.0, 0.0), Pt(10.0, 10.0), Pt(0.0, 10.0),
             Pt(0.0, 7.0), Pt(8.0, 7.0), Pt(8.0, 3.0), Pt(0.0, 3.0),
@@ -39,7 +38,6 @@ class GeometryTest {
 
     @Test fun distancePointToSegment() {
         assertEquals(5.0, Geometry.distancePointToSegment(Pt(0.0, 5.0), Pt(0.0, 0.0), Pt(10.0, 0.0)), 1e-9)
-        // Beyond the endpoint clamps to the endpoint distance.
         assertEquals(5.0, Geometry.distancePointToSegment(Pt(-5.0, 0.0), Pt(0.0, 0.0), Pt(10.0, 0.0)), 1e-9)
     }
 
@@ -51,19 +49,15 @@ class GeometryTest {
     @Test fun projectPointOntoLine() {
         val a = Pt(0.0, 0.0)
         val b = Pt(10.0, 0.0)
-        // Drops to the foot on the horizontal line.
         val foot = Geometry.projectPointOntoLine(Pt(5.0, 7.0), a, b)
         assertEquals(5.0, foot.x, 1e-9)
         assertEquals(0.0, foot.y, 1e-9)
-        // Unclamped: a point beyond b projects past b (segment-clamp would stop at b).
         val far = Geometry.projectPointOntoLine(Pt(20.0, 3.0), a, b)
         assertEquals(20.0, far.x, 1e-9)
         assertEquals(0.0, far.y, 1e-9)
-        // Works on a diagonal line through the origin.
         val diag = Geometry.projectPointOntoLine(Pt(0.0, 2.0), Pt(0.0, 0.0), Pt(2.0, 2.0))
         assertEquals(1.0, diag.x, 1e-9)
         assertEquals(1.0, diag.y, 1e-9)
-        // Degenerate a == b returns a.
         assertEquals(a, Geometry.projectPointOntoLine(Pt(4.0, 4.0), a, a))
     }
 
@@ -86,15 +80,13 @@ class GeometryTest {
         assertEquals(7.0, Pt(0.0, 0.0).manhattanTo(Pt(3.0, 4.0)), 1e-9)
         val n = Pt(2.0, 0.0).normalized()
         assertEquals(1.0, n.x, 1e-9)
-        val perp = Pt(1.0, 0.0).perp() // (-y, x) = (0, 1)
+        val perp = Pt(1.0, 0.0).perp()
         assertEquals(0.0, perp.x, 1e-9)
         assertEquals(1.0, perp.y, 1e-9)
     }
 
-    // --- Hull of two brush discs ---
     private val tangents = DoubleArray(4)
 
-    // x0, y0, r0, x1, y1, r1: growing, shrinking backwards, equal and vertical, from a point
     private val capsules = listOf(
         doubleArrayOf(0.0, 0.0, 3.0, 10.0, 0.0, 5.0),
         doubleArrayOf(2.0, 1.0, 6.0, -7.0, 4.0, 2.0),
@@ -104,7 +96,6 @@ class GeometryTest {
 
     private fun capsule(c: DoubleArray) = Geometry.capsule(c[0], c[1], c[2], c[3], c[4], c[5], tangents)
 
-    /** The hull's outline as the renderer traces it: the far rim from the left tangent, then the near rim from the right one. */
     private fun capsuleOutline(c: DoubleArray): List<Pt> {
         val front = capsule(c)
         val out = mutableListOf<Pt>()

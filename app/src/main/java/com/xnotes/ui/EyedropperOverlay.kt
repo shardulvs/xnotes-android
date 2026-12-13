@@ -47,13 +47,10 @@ import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
 import kotlin.math.roundToInt
 
-/** The armed eyedropper; [finger] (window px) and [sampled] feed the overlay's loupe. */
 object Eyedropper {
-    /** Where a picked colour goes; null while the eyedropper is not armed. */
     var target by mutableStateOf<((Rgba) -> Unit)?>(null)
         private set
 
-    /** Bumped whenever the eyedropper ends, so the menus it hid close rather than reopen. */
     var ended by mutableIntStateOf(0)
         private set
     internal var finger by mutableStateOf<Offset?>(null)
@@ -65,7 +62,6 @@ object Eyedropper {
         target = onPick
     }
 
-    /** Disarms, handing [picked] to the target when there is one. */
     fun end(picked: Rgba? = null) {
         val t = target ?: return
         target = null
@@ -75,10 +71,8 @@ object Eyedropper {
     }
 }
 
-/** False where a picker sits in a window over the activity's (the New note screen), out of the overlay's reach. */
 internal val LocalEyedropper = staticCompositionLocalOf { true }
 
-/** Draws the armed eyedropper: a hint until a finger lands, then the colour under it; Back cancels. */
 @Composable
 fun EyedropperOverlay() {
     if (Eyedropper.target == null) return
@@ -123,7 +117,6 @@ fun EyedropperOverlay() {
     }
 }
 
-/** The activity's touches: while armed one pointer picks, and two fingers go through to pan and zoom. */
 class EyedropperTouch(window: Window) {
     private enum class Mode { PASS, PICK, SPENT }
 
@@ -170,7 +163,6 @@ class EyedropperTouch(window: Window) {
     private fun twoFingers(ev: MotionEvent) = ev.pointerCount == 2 &&
         ev.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER && ev.getToolType(1) == MotionEvent.TOOL_TYPE_FINGER
 
-    /** The canvas never saw the first finger, so it gets a down for it before the second. */
     private fun handOver(ev: MotionEvent, pass: (MotionEvent) -> Boolean) {
         mode = Mode.PASS
         Eyedropper.finger = null
@@ -190,7 +182,6 @@ class EyedropperTouch(window: Window) {
     }
 }
 
-/** Reads single screen pixels: the window's, and the GL canvas surface's wherever the window shows through to it. */
 private class PixelSampler(private val window: Window) {
     private val handler = Handler(Looper.getMainLooper())
     private var busy = false
@@ -218,14 +209,12 @@ private class PixelSampler(private val window: Window) {
         }
     }
 
-    /** The window pixel [top] over the surface pixel [under], so translucent chrome over the canvas reads as seen. */
     private fun blend(top: Int, under: Int?): Rgba {
         val a = (top ushr 24) / 255f
         fun channel(shift: Int) = (((top shr shift) and 0xFF) * a + (((under ?: top) shr shift) and 0xFF) * (1 - a)).roundToInt()
         return Rgba(channel(16), channel(8), channel(0), 255)
     }
 
-    /** The shown GL surface (the infinite canvas) covering window point ([x], [y]), if any. */
     private fun glSurfaceAt(v: View, x: Int, y: Int): GLSurfaceView? {
         if (!v.isShown) return null
         if (v is GLSurfaceView) {

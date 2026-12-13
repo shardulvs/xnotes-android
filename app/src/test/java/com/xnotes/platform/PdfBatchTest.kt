@@ -27,7 +27,6 @@ class PdfBatchTest {
         scratchDir.deleteRecursively()
     }
 
-    /** The picked file, in memory: what was written, and whether it was thrown away. */
     private class Sink(private val failAfter: Int = Int.MAX_VALUE) : PdfBatch.Destination {
         val bytes = ByteArrayOutputStream()
         var opened = 0
@@ -65,7 +64,7 @@ class PdfBatchTest {
         ZipInputStream(ByteArrayInputStream(zip)).use { z ->
             while (true) {
                 val e = z.nextEntry ?: break
-                out.add(e to z.readBytes()) // reading a stored entry to its end checks its CRC
+                out.add(e to z.readBytes())
             }
         }
         return out
@@ -100,7 +99,7 @@ class PdfBatchTest {
         val render: (String, OutputStream, (Int, Int) -> Unit, () -> Boolean) -> Unit = { source, out, p, c ->
             when (source) {
                 "a" -> throw OutOfMemoryError("too big")
-                "c" -> Unit // a document that could not be read writes nothing
+                "c" -> Unit
                 else -> renderAll(source, out, p, c)
             }
         }
@@ -118,7 +117,7 @@ class PdfBatchTest {
             if (source == "b") {
                 out.write(body(source))
                 cancel.set(true)
-                out.write(body(source)) // the cancelled stream throws here
+                out.write(body(source))
             }
             renderAll(source, out, p, c)
         }

@@ -6,31 +6,13 @@ import com.xnotes.core.history.FlowEditParagraph
 import com.xnotes.core.history.FlowSplice
 import com.xnotes.core.history.ParaSnapshot
 
-/**
- * The single mutation gateway for a [TextFlow] (spec: push-after-apply). Every
- * op applies its edit and returns the [Command] describing it (null when the
- * edit was a no-op), which the caller pushes onto the history. Runs are kept
- * normalized (no empty runs, adjacent equal styles merged, no hand-set size in a
- * heading) after every op.
- */
 class FlowEditor(private val flow: TextFlow) {
 
-    /** Insert [text] at [pos]; '\n' splits paragraphs. Returns the command and the caret after it. */
     fun insertText(pos: FlowPos, text: String, style: CharStyle? = null): Pair<Command?, FlowPos> =
         replaceRange(FlowRange.caret(pos), text, style)
 
-    /** Delete [range]; a cross-paragraph range merges the remnants into one paragraph. */
     fun deleteRange(range: FlowRange): Pair<Command?, FlowPos> = replaceRange(range, "")
 
-    /**
-     * Replace [range] with [text] in one undo step. New text takes [style] when
-     * given, else the style at the range start (what a caret there would type).
-     * New paragraphs from '\n' splits inherit the first paragraph's properties,
-     * with [Paragraph.checked] cleared and [Paragraph.headingLevel] dropped on
-     * continuations that start empty (Enter at the end of a heading leaves it). [adoptEndProps] makes a
-     * cross-paragraph merge keep the END paragraph's properties instead (the
-     * forward-delete-into-a-block rule).
-     */
     fun replaceRange(
         range: FlowRange,
         text: String,
@@ -101,7 +83,6 @@ class FlowEditor(private val flow: TextFlow) {
         return cmd to FlowPos(start.para + lines.lastIndex, caretOff)
     }
 
-    /** Rewrite character styles over [range] via [mutate]; null when nothing changed. */
     fun setCharStyle(range: FlowRange, mutate: (CharStyle) -> CharStyle): Command? {
         val r = range.normalized()
         if (r.collapsed || flow.paragraphs.isEmpty()) return null
@@ -119,7 +100,6 @@ class FlowEditor(private val flow: TextFlow) {
         return combined(cmds)
     }
 
-    /** Rewrite paragraph properties over [range] via [mutate]; null when nothing changed. */
     fun setParaStyle(range: FlowRange, mutate: (Paragraph) -> Unit): Command? {
         val r = range.normalized()
         if (flow.paragraphs.isEmpty()) return null
@@ -153,7 +133,6 @@ class FlowEditor(private val flow: TextFlow) {
         return combined(cmds)
     }
 
-    /** Flip a checkbox item's checked state; null for non-check paragraphs. */
     fun toggleChecked(paraIndex: Int): Command? {
         val para = flow.paragraphs.getOrNull(paraIndex) ?: return null
         if (para.list != ListKind.CHECK) return null
@@ -163,12 +142,10 @@ class FlowEditor(private val flow: TextFlow) {
         return FlowEditParagraph(para, before, ParaSnapshot.of(para))
     }
 
-    /** Splice ready-made paragraphs in at [at] (markdown paste). */
     fun insertParagraphs(at: Int, paras: List<Paragraph>): Command =
         FlowSplice(flow, at.coerceIn(0, flow.paragraphs.size), emptyList(), paras.toList())
             .also { it.redo() }
 
-    /** Replace [removeCount] paragraphs at [at] with [paras] (paste over an empty line). */
     fun replaceParagraphs(at: Int, removeCount: Int, paras: List<Paragraph>): Command {
         val start = at.coerceIn(0, flow.paragraphs.size)
         val n = removeCount.coerceIn(0, flow.paragraphs.size - start)
@@ -176,28 +153,23 @@ class FlowEditor(private val flow: TextFlow) {
         return FlowSplice(flow, start, removed, paras.toList()).also { it.redo() }
     }
 
-    /** Append [count] empty default paragraphs (the tap-below-the-text fill). */
     fun appendEmptyLines(count: Int): Pair<Command, FlowPos> {
         val paras = List(count.coerceAtLeast(1)) { Paragraph() }
         val cmd = FlowSplice(flow, flow.paragraphs.size, emptyList(), paras).also { it.redo() }
         return cmd to FlowPos(flow.paragraphs.size - 1, 0)
     }
 
-    /** The style a caret at [pos] would type with: the char before it, else at it. */
     fun charStyleAt(pos: FlowPos): CharStyle {
         val para = flow.paragraphs.getOrNull(pos.para) ?: return CharStyle.DEFAULT
         return styleForInsert(para, pos.offset.coerceIn(0, para.length))
     }
 
-    /** The style of the first character inside [range] (what a format bar reports for selections). */
     fun styleAtRangeStart(range: FlowRange): CharStyle {
         val r = range.normalized()
         val para = flow.paragraphs.getOrNull(r.start.para) ?: return CharStyle.DEFAULT
         if (para.length == 0) return styleForInsert(para, 0)
         return styleOfCharAt(para, r.start.offset.coerceIn(0, para.length - 1)) ?: CharStyle.DEFAULT
     }
-
-    // --- internals ---
 
     fun combined(cmds: List<Command>): Command? = when {
         cmds.isEmpty() -> null
@@ -213,16 +185,6 @@ class FlowEditor(private val flow: TextFlow) {
     private fun runsOf(text: String, style: CharStyle): MutableList<Run> =
         if (text.isEmpty()) mutableListOf() else mutableListOf(Run(text, style))
 
-    /**
-     * The style new text takes at [offset]: whatever the character before it has,
-     * except that a formula carries over only from strictly within it, which is
-     * the same reach over which the caret shows its source. Its closing edge
-     * belongs to whatever comes next, so typing on past an equation writes beside
-     * it; that boundary has to match the one reveal uses, or text would land
-     * inside a formula that is not showing what it is doing with it. A link
-     * likewise only grows from inside it, never at either end. An empty
-     * heading has nothing to copy, so it types as a heading's own text.
-     */
     private fun styleForInsert(para: Paragraph, offset: Int): CharStyle {
         var base = styleOfCharAt(para, if (offset > 0) offset - 1 else 0)
             ?: if (para.headingLevel > 0) Paragraph.HEADING_STYLE else CharStyle.DEFAULT
@@ -295,11 +257,6 @@ class FlowEditor(private val flow: TextFlow) {
         normalize(para)
     }
 
-    /**
-     * Merge adjacent equal-style runs and drop empties (an empty paragraph keeps zero runs).
-     * A heading's level sizes its text, so text sized by hand makes it body text, the
-     * rest of it keeping the size it showed.
-     */
     internal fun normalize(para: Paragraph) {
         para.runs.removeAll { it.text.isEmpty() }
         if (para.headingLevel > 0 && para.runs.any { it.style.sizePt != null }) {
@@ -320,7 +277,6 @@ class FlowEditor(private val flow: TextFlow) {
         }
     }
 
-    /** Ensure a run boundary exists at [offset] (no-op at run edges / paragraph ends). */
     private fun splitAt(para: Paragraph, offset: Int) {
         var seen = 0
         for ((i, run) in para.runs.withIndex()) {

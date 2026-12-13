@@ -25,11 +25,6 @@ import com.xnotes.core.shapes.ShapePreset
 import com.xnotes.core.vector.PathFlattener
 import com.xnotes.core.vector.VectorSeg
 
-/**
- * Picker glyphs drawn from each kind's own geometry, so a chip always shows exactly what the kind
- * draws. They match the line-icon set: a 24 dp square, a 2 dp round stroke, no fill. The geometry
- * is built on a 48 unit grid so an arrowhead or a corner keeps its proportion at icon size.
- */
 object ShapeIcons {
 
     private val cache = HashMap<String, ImageVector>()
@@ -37,7 +32,6 @@ object ShapeIcons {
     fun of(kind: ShapeKind, n: Int = kind.defaultN, adj: DoubleArray = kind.defaultAdj): ImageVector =
         cache.getOrPut("${kind.id}/$n/${adj.joinToString(",")}") { glyph(kind, n, adj, null) }
 
-    /** A chip's glyph, a free kind's drawn from the outline the chip carries for it. */
     fun of(preset: ShapePreset): ImageVector =
         if (preset.iconPath == null) of(preset.kind, preset.n, preset.adj)
         else cache.getOrPut("preset/${preset.key}") { glyph(preset.kind, preset.n, preset.adj, preset.iconPath) }
@@ -49,7 +43,6 @@ object ShapeIcons {
         return build("shape-${kind.id}", ShapeItem(kind, start, end, Rgba(255, 255, 255), STROKE, path = path, adj = adj.copyOf(), n = n))
     }
 
-    /** A head picker's glyph: a short line ending in [head], at its left end for a start picker. */
     fun head(head: Head, atStart: Boolean): ImageVector =
         cache.getOrPut("head/${head.id}/$atStart") {
             val line = ShapeItem(
@@ -59,7 +52,6 @@ object ShapeIcons {
             build("head-${head.id}", line)
         }
 
-    /** A connector chip's glyph: its routing from the bottom left to the top right, heads and dashes drawn. */
     fun connector(preset: ConnectorPreset): ImageVector =
         cache.getOrPut("connector/${preset.key}") {
             val c = ConnectorItem(
@@ -115,7 +107,6 @@ object ShapeIcons {
         }
     }.nodes
 
-    /** Where a kind sits on the grid: centred, as big as its aspect allows inside 38 by 34. */
     private fun boxFor(kind: ShapeKind): Rect {
         if (kind.isEndpointShape) return Rect(10.0, 10.0, 28.0, 28.0)
         val aspect = kind.iconAspect.coerceIn(0.3, 3.0)

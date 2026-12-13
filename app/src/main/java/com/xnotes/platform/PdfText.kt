@@ -31,24 +31,10 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
-/**
- * Real, selectable text for PDF export, set in Type 3 fonts built from the very outlines Android
- * draws on screen. The fonts, weights, fallback, shaping and fake bold/italic therefore match the
- * screen exactly, and because every glyph's ToUnicode entry is written from our own strings, a
- * viewer copies back exactly what was typed in any script. Android's own PDF writer instead guesses
- * characters back from glyphs, which loses ligatures, CJK and Indic text.
- *
- * Each distinct cluster of a style is captured once, at a reference size, and shared by every
- * occurrence. A word whose shaping differs from its clusters drawn apart (a ligature, a code font's
- * arrows, Indic conjuncts, right-to-left text) becomes one glyph of its own that reads as the word.
- * Colour emoji have no outline and go in as small images.
- */
 internal class PdfText(private val doc: PDDocument) {
 
-    /** One glyph in one of the export's fonts: its code there and its advance in glyph units. */
     class Glyph(val font: Type3Font, val code: Int, val width: Double)
 
-    /** A run set as glyphs, each at its px offset from the run's origin. */
     class Run(val glyphs: List<Glyph>, val offsets: DoubleArray)
 
     private val faces = HashMap<String, Face>()
@@ -58,7 +44,6 @@ internal class PdfText(private val doc: PDDocument) {
     private val refPaints = HashMap<String, TextPaint>()
     private val clusters = BreakIterator.getCharacterInstance()
 
-    /** Set [text] in [font]: the glyphs to show and where each sits, in content px from the start. */
     fun shape(text: String, font: FontSpec): Run {
         val paint = paintFor(font)
         val adv = FloatArray(text.length)
@@ -85,22 +70,11 @@ internal class PdfText(private val doc: PDDocument) {
         return Run(out, offsets.toDoubleArray())
     }
 
-    /**
-     * A glyph drawing [body] (glyph space, 1000 units per em, no colour of its own) that reads
-     * as [text]: a list bullet or checkbox, which the screen paints as shapes. [key] names its
-     * geometry, so every bullet of one size shares a glyph.
-     */
     fun markGlyph(key: String, text: String, width: Double, bbox: DoubleArray, body: () -> String): Glyph {
         val face = faces.getOrPut(MARKS) { Face(MARKS, "Marks", MARK_ASCENT, MARK_DESCENT) }
         return glyph(face, "m", key) { GlyphDef(text, width, bbox, body(), image = null) }
     }
 
-    /**
-     * A formula as one glyph that reads as its LaTeX, `$…$` (display `$$…$$`), so copying an
-     * equation pastes back into a note as one. Its drawing is the LaTeX library's own, captured as
-     * outlines; when the capture cannot take all of it, the formula's bitmap stands in. Null when
-     * the LaTeX does not set.
-     */
     fun formulaGlyph(latex: String, sizePt: Double, color: Rgba, display: Boolean): Glyph? {
         val box = MathRendering.measure(latex, sizePt, display) ?: return null
         val sizePx = sizePt * AndroidText.POINTS_TO_PX
@@ -165,12 +139,9 @@ internal class PdfText(private val doc: PDDocument) {
         return GlyphDef(text, box.width * k, null, body.toString(), image)
     }
 
-    /** Write every font's glyph programs, widths and character map. Call once, before saving. */
     fun finish() {
         for (face in faces.values) for (font in face.fonts) font.finish(doc)
     }
-
-    // --- words and clusters ---
 
     private fun setWord(
         font: FontSpec,
@@ -220,7 +191,6 @@ internal class PdfText(private val doc: PDDocument) {
         }
     }
 
-    /** Boundaries of [word]'s grapheme clusters, 0 and its length included. */
     private fun clusterBounds(word: String): IntArray {
         clusters.setText(word)
         val out = ArrayList<Int>(word.length + 1)
@@ -232,11 +202,6 @@ internal class PdfText(private val doc: PDDocument) {
         return out.toIntArray()
     }
 
-    /**
-     * Whether [word] draws exactly as its clusters drawn one by one at their advances: the same
-     * outlines in the same places. A ligature, a contextual alternate or Indic shaping changes the
-     * outline, so comparing the two paths catches all of them without knowing any font's tables.
-     */
     private fun splitsCleanly(font: FontSpec, paint: TextPaint, word: String, bounds: IntArray, adv: FloatArray, from: Int): Boolean =
         splits.getOrPut(styleKey(font) + '\u0000' + word) {
             val whole = Path()
@@ -263,8 +228,6 @@ internal class PdfText(private val doc: PDDocument) {
         return true
     }
 
-    // --- glyph capture ---
-
     private fun clusterGlyph(font: FontSpec, face: Face, cluster: String): Glyph =
         glyph(face, "c", cluster) {
             val ref = refPaint(font)
@@ -284,12 +247,6 @@ internal class PdfText(private val doc: PDDocument) {
         }
     }
 
-    /**
-     * What a right-to-left [word] must read as in the file. PDF text is stored in visual order
-     * and readers reverse right-to-left runs back into typing order, so a word made of right-to-
-     * left letters is written reversed. Anything with digits or left-to-right letters in it keeps
-     * its order, since a reader would not reverse those parts.
-     */
     private fun visualOrder(word: String): String {
         var rtl = false
         var i = 0
@@ -313,10 +270,6 @@ internal class PdfText(private val doc: PDDocument) {
     private inline fun glyph(face: Face, kind: String, text: String, make: () -> GlyphDef): Glyph =
         glyphs.getOrPut(face.key + '\u0000' + kind + '\u0000' + text) { face.add(make()) }
 
-    /**
-     * [text]'s outline in glyph space (1000 units per em, y up), captured from [paint] whose
-     * text size is [sizePx]. Null when there is no outline to take (a bitmap glyph).
-     */
     private fun outlineGlyph(paint: Paint, text: String, sizePx: Float, advancePx: Double): GlyphDef? {
         val path = Path()
         paint.getTextPath(text, 0, text.length, 0f, 0f, path)
@@ -331,7 +284,6 @@ internal class PdfText(private val doc: PDDocument) {
         return GlyphDef(text, advancePx * k, bbox, body.toString(), image = null)
     }
 
-    /** A colour glyph: [text] rendered into an image, placed on the baseline like the glyph it is. */
     private fun imageGlyph(ref: Paint, text: String): GlyphDef {
         val p = Paint(ref).apply {
             textSize = IMAGE_PX
@@ -357,11 +309,8 @@ internal class PdfText(private val doc: PDDocument) {
         return GlyphDef(text, advance * k, null, body.toString(), image)
     }
 
-    /** A glyph that draws nothing but still reads as [text] and keeps its width: a space. */
     private fun blankGlyph(ref: Paint, text: String, advancePx: Double = ref.measureText(text).toDouble()): GlyphDef =
         GlyphDef(text, advancePx * 1000.0 / ref.textSize, doubleArrayOf(0.0, 0.0, 0.0, 0.0), "", image = null)
-
-    // --- fonts and faces ---
 
     private fun styleKey(font: FontSpec): String = "${font.face.id}\u0000${font.bold}\u0000${font.italic}"
 
@@ -383,7 +332,6 @@ internal class PdfText(private val doc: PDDocument) {
         Face(styleKey(font), "$family-$style", -fm.ascent.toDouble(), fm.descent.toDouble())
     }
 
-    /** One style's glyphs, spread over as many 255-glyph fonts as it needs. */
     private class Face(val key: String, private val name: String, private val ascent: Double, private val descent: Double) {
         val fonts = mutableListOf<Type3Font>()
 
@@ -398,18 +346,14 @@ internal class PdfText(private val doc: PDDocument) {
     }
 
     companion object {
-        /** Clusters are captured at this text size, where 1 px is one glyph-space unit. */
         const val REF_PX = 1000f
 
-        /** Colour glyphs are rendered at this text size, about the resolution of the emoji strike. */
         private const val IMAGE_PX = 136f
 
-        /** Curve flattening tolerance where no curve iterator exists, as a fraction of the em. */
         private const val TOLERANCE_EM = 0.0005f
 
         const val IMAGE_NAME = "Im"
 
-        /** The faces list markers and formulas live in; no font id can collide with them. */
         private const val MARKS = "\u0000marks"
         private const val MATHS = "\u0000maths"
 
@@ -419,7 +363,6 @@ internal class PdfText(private val doc: PDDocument) {
 
         private fun isBlank(c: Char): Boolean = c == ' ' || c == '\t' || c == ' ' || Character.isWhitespace(c)
 
-        /** Whether [cluster] is set as a colour emoji rather than an outline. */
         fun isColour(cluster: String): Boolean {
             var i = 0
             while (i < cluster.length) {
@@ -440,11 +383,6 @@ internal class PdfText(private val doc: PDDocument) {
     }
 }
 
-/**
- * What one glyph is before its font is written: the text it reads as, its advance and box in
- * glyph units, and the drawing after its `d0`/`d1` line. A [colored] glyph sets its own colours
- * (an image, a formula in several colours); any other takes the colour the text is shown in.
- */
 internal class GlyphDef(
     val text: String,
     val width: Double,
@@ -454,11 +392,6 @@ internal class GlyphDef(
     val colored: Boolean = image != null,
 )
 
-/**
- * One Type 3 font of the export: up to 255 glyphs under codes 1..255, glyph space at 1000 units
- * per em. The dictionary exists from the start so pages can name it in their resources; its glyph
- * programs, widths and character map are filled in by [finish], just before the file is saved.
- */
 internal class Type3Font(private val name: String, private val ascent: Double, private val descent: Double) {
     private val dict = COSDictionary()
     private val differences = COSArray()
@@ -484,7 +417,6 @@ internal class Type3Font(private val name: String, private val ascent: Double, p
 
     val isFull: Boolean get() = defs.size >= MAX_GLYPHS
 
-    /** Add [def] and return its code. */
     fun add(def: GlyphDef): Int {
         defs += def
         return defs.size
@@ -568,19 +500,12 @@ internal class Type3Font(private val name: String, private val ascent: Double, p
     companion object {
         const val MAX_GLYPHS = 255
 
-        /** FontDescriptor flag: the glyphs fall outside the standard Latin set (true of a custom encoding). */
         private const val SYMBOLIC = 4
     }
 }
 
-/** Android [Path]s as PDF path operators, scaled into glyph space with y turned up. */
 internal object PathOps {
 
-    /**
-     * Append [path] scaled by [k] with y negated. Curves come through exactly where Android can
-     * iterate them (API 34+); earlier it only offers a flattened outline, taken within [tolerance]
-     * px, which is still far below anything a reader could see. False when nothing was written.
-     */
     fun append(sb: StringBuilder, path: Path, k: Double, tolerance: Float): Boolean =
         if (Build.VERSION.SDK_INT >= 34) iterate(sb, path, k) else flatten(sb, path, k, tolerance)
 

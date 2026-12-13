@@ -10,7 +10,6 @@ import org.json.JSONObject
 
 internal data class NativeSplitOpenRequest(val first:NativeSplitSource,val second:NativeSplitSource,val layout:NativeSplitOpenLayout)
 
-/** The saved arrangement is read once into a bounded, immutable request; document IO comes later. */
 internal object NativeSplitOpenParser {
     const val MAX_BYTES=1024*1024
     fun read(input:InputStream,allowLegacyFormat:Boolean=false):NativeSplitOpenRequest? = try {

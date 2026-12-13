@@ -4,9 +4,7 @@ import com.xnotes.core.geometry.Rect
 import com.xnotes.core.model.*
 import com.xnotes.core.pal.Renderer
 
-/** Draw a page's template with its resolved document settings, leaving original PDF areas clear. */
 object PageTemplatePainter {
-    /** [page]'s parameter values from its style chain, lengths converted to template mm. */
     private fun values(t: Template, doc: Document, page: Page): TemplateValues {
         val numbers = HashMap(page.resolvedParams(doc))
         val spacing = t.spacingParam
@@ -14,12 +12,6 @@ object PageTemplatePainter {
         return TemplateValues(numbers, page.resolvedColors(doc))
     }
 
-    /**
-     * Paint [page]'s template into [r] in page-local content px. [cover] is the page's whole paper,
-     * margins included; [region] is the part being painted. A page showing an imported PDF gets its
-     * template in the margins and the room inserted into it only, so the PDF itself is never drawn
-     * over. [minLine] is the thinnest line in content px, so a thumbnail's ruling stays visible.
-     */
     fun paint(r: Renderer, doc: Document, page: Page, t: Template, cover: Rect, region: Rect,
               layouts: TemplateLayoutCache, minLine: Double = 0.0, picture: (String) -> ImageData?) {
         val mm = doc.dpi / 25.4

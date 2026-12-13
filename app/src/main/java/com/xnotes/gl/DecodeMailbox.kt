@@ -2,12 +2,6 @@ package com.xnotes.gl
 
 import java.util.IdentityHashMap
 
-/**
- * One consumer owns source membership; workers only start/complete their exact requests.
- * Values are exclusively owned: completion transfers to this mailbox, receive transfers to its
- * caller, and invalidation disposes only values which have not been received. No disposal runs
- * under the lock. CPU work is independent of the GPU context that will eventually upload it.
- */
 internal class DecodeMailbox<K : Any, V : Any>(
     private val dispose: (V) -> Unit,
     private val maxFailures: Int = 2,
@@ -18,7 +12,6 @@ internal class DecodeMailbox<K : Any, V : Any>(
         val failures = HashMap<Int, Failure>()
     }
 
-    /** Failed decodes of one target size, and when the latest one settled. */
     internal class Failure(val count: Int, val at: Long)
 
     internal class Request<K : Any, V : Any>(val source: Source<K, V>, val target: Int) {
@@ -40,7 +33,6 @@ internal class DecodeMailbox<K : Any, V : Any>(
 
     val pendingCount: Int get() = synchronized(lock) { sources.values.count { it.request != null } }
 
-    /** Same-binding rebuilds retain shared sources; a new binding revokes even identical keys. */
     fun retainSources(nextBinding: Any, keys: Collection<K>) {
         val discarded = ArrayList<V>()
         try {
@@ -90,14 +82,12 @@ internal class DecodeMailbox<K : Any, V : Any>(
         return request
     }
 
-    /** Also makes an executor which accidentally runs the same Runnable twice harmless. */
     fun start(request: Request<K, V>): Boolean = synchronized(lock) {
         if (!owns(request) || request.started || request.completed) return@synchronized false
         request.started = true
         true
     }
 
-    /** A rejected submission cannot cancel work which the executor already started. */
     fun reject(request: Request<K, V>) {
         synchronized(lock) {
             if (!owns(request) || request.started || request.completed) return
@@ -106,7 +96,6 @@ internal class DecodeMailbox<K : Any, V : Any>(
         }
     }
 
-    /** Null is a failed decode and still completes the pending request. */
     fun complete(request: Request<K, V>, value: V?) {
         var discarded = value
         try {
@@ -131,7 +120,6 @@ internal class DecodeMailbox<K : Any, V : Any>(
         completion
     }
 
-    /** Linearizes acceptance, or settles a failure, without touching another pending request. */
     fun finish(request: Request<K, V>, success: Boolean): Boolean = synchronized(lock) {
         if (!owns(request) || !request.receiving) return@synchronized false
         if (success) request.source.failures.remove(request.target)
@@ -141,10 +129,8 @@ internal class DecodeMailbox<K : Any, V : Any>(
         true
     }
 
-    /** An explicit recovery boundary, e.g. a new context; never called on every frame. */
     fun retryFailures() = synchronized(lock) { sources.values.forEach { it.failures.clear() } }
 
-    /** Revokes CPU delivery on any thread. It does not delete GPU handles or stop a decoder. */
     fun close() {
         val discarded = ArrayList<V>()
         try {
@@ -160,10 +146,6 @@ internal class DecodeMailbox<K : Any, V : Any>(
         }
     }
 
-    /**
-     * A failure can be passing (memory pressure, a file still being written), so after the first
-     * [maxFailures] the size is retried with a doubling wait rather than given up on for good.
-     */
     private fun mayRetry(failure: Failure?): Boolean {
         if (failure == null || failure.count < maxFailures) return true
         val doublings = (failure.count - maxFailures).coerceAtMost(MAX_BACKOFF_DOUBLINGS)
@@ -174,7 +156,6 @@ internal class DecodeMailbox<K : Any, V : Any>(
     private fun owns(source: Source<K, V>): Boolean = !closed && sources[source.key] === source
     private fun owns(request: Request<K, V>): Boolean = owns(request.source) && request.source.request === request
 
-    /** Caller holds lock. Received values are already null and belong solely to the consumer. */
     private fun invalidate(source: Source<K, V>, discarded: MutableList<V>) {
         val request = source.request ?: return
         request.value?.let(discarded::add)
@@ -194,7 +175,6 @@ internal class DecodeMailbox<K : Any, V : Any>(
     }
 
     companion object {
-        /** First wait before retrying a size that failed [maxFailures] times. */
         const val RETRY_BACKOFF_NANOS = 2_000_000_000L
         const val MAX_RETRY_BACKOFF_NANOS = 60_000_000_000L
         private const val MAX_BACKOFF_DOUBLINGS = 5

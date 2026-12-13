@@ -9,7 +9,6 @@ import kotlinx.coroutines.CompletableDeferred
 
 internal enum class NativeActionStop {CANCELLED,FAILED,CHANGED}
 
-/** The actual native model bound to the existing Save as picker and its one terminal outcome. */
 internal class SavePickerRequest(val proof:Editor.OpenDiscard,private val afterSave:(()->Unit)?,
     private val onStopped:(NativeActionStop)->Unit,private val stillCurrent:()->Boolean) {
     val kind=if(proof.owner.canvasOpen) DocumentKind.CANVAS else DocumentKind.NOTE
@@ -35,7 +34,6 @@ internal class SavePickerRequest(val proof:Editor.OpenDiscard,private val afterS
     fun stop(reason:NativeActionStop) {if(!finished) {finished=true;onStopped(reason)}}
 }
 
-/** Capture before awaiting drafts so a later model can never inherit an earlier picker request. */
 internal class NativeSavePickerCapture(target:Editor) {
     private val owner=target.documentOwner
     private val initial=owner.discardForOpen()
@@ -58,10 +56,8 @@ internal fun requiresNativeClosePrompt(target:Editor):Boolean = when {
     else->target.requiresIndependentSave || if(target.canvasOpen) target.infinite.document.dirty else target.dirty
 }
 
-/** The name the unsaved-changes prompt shows: the document on screen, which for a canvas is not the paged buffer under it. */
 internal fun nativePromptTitle(target:Editor):String = if(target.canvasOpen) target.infinite.title else target.title
 
-/** Main's ordinary Save dispatch uses the writer for the actual displayed native model. */
 internal fun captureDisplayedNativeSave(target:Editor):()->Boolean {
     val owner=target.documentOwner
     val proof=owner.discardForOpen()
@@ -87,7 +83,6 @@ internal suspend fun saveDisplayedNative(target:Editor,stillCurrent:()->Boolean=
     return completed.await() && stillCurrent() && proof.sameModel()
 }
 
-/** One existing save/discard prompt, bound to its original native model. */
 internal class GuardRequest(val editor:Editor,private val action:()->Unit,val onDiscard:(Editor.OpenDiscard)->Unit,
     private val onStopped:(NativeActionStop)->Unit,val sourceNavigation:Any?,private val stillCurrent:()->Boolean) {
     val discard=editor.discardForOpen()
@@ -99,7 +94,6 @@ internal class GuardRequest(val editor:Editor,private val action:()->Unit,val on
     fun stop(reason:NativeActionStop) {if(!finished) {finished=true;onStopped(reason)}}
 }
 
-/** A callback belonging to a retired dialog cannot dismiss a newer pending prompt. */
 internal class NativeGuardState {
     private var pending by mutableStateOf<GuardRequest?>(null)
     var current:GuardRequest?

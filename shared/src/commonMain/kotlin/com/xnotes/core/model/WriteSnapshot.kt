@@ -6,8 +6,6 @@ import com.xnotes.core.text.FlowTable
 import com.xnotes.core.text.TextFlow
 import com.xnotes.core.vector.VectorContour
 
-/** Detached serializable fields, over the same immutable encoded assets and stroke sample prefixes.
- * Owner-thread only. These copies are writer views, never live editor or renderer objects. */
 internal fun List<CanvasItem>.fixedWriteCopies(allowText:Boolean):MutableList<CanvasItem> {
     val copies=identityMap<CanvasItem,CanvasItem>(size)
     val result=mapTo(ArrayList<CanvasItem>(size)) {item->

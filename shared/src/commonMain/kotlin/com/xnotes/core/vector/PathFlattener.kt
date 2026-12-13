@@ -3,20 +3,8 @@ package com.xnotes.core.vector
 import com.xnotes.core.geometry.Pt
 import kotlin.math.abs
 
-/**
- * Turns a contour's curves into a polyline within a stated tolerance.
- *
- * Geometry is uploaded once and drawn at every zoom, so the tolerance is fixed at mesh time rather
- * than chased as the view moves. The mesher passes the deviation that is invisible at the canvas's
- * maximum zoom, exactly as ink does, and the result stays sharp all the way in.
- *
- * Subdivision is adaptive: a nearly straight curve costs two points, a tight one costs as many as
- * it needs up to [MAX_DEPTH]. That cap is what stops a pathological control polygon from turning
- * one glyph into a hundred thousand vertices.
- */
 object PathFlattener {
 
-    /** [contour] as a polyline within [tolerance] of the true curve, in the contour's own space. */
     fun flatten(contour: VectorContour, tolerance: Double): List<Pt> {
         val out = ArrayList<Pt>(contour.segments.size + 1)
         out.add(contour.start)
@@ -38,14 +26,6 @@ object PathFlattener {
         return out
     }
 
-    /**
-     * [points] thinned to the fewest that still stay within [tolerance] of the original, by
-     * Ramer-Douglas-Peucker.
-     *
-     * Uniformly sampled geometry, which is all a platform path walker can hand back, spends most of
-     * its points on the straight parts. A capital H sampled every fraction of an em is a hundred
-     * points describing twelve corners; this puts it back to twelve.
-     */
     fun decimate(points: List<Pt>, tolerance: Double): List<Pt> {
         if (points.size < 3 || tolerance <= 0.0) return points
         val keep = BooleanArray(points.size)
@@ -85,11 +65,6 @@ object PathFlattener {
         return kotlin.math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy))
     }
 
-    /**
-     * Emit the interior of one cubic, exclusive of both ends. The flatness test is the standard
-     * one: the control points' distance from the chord, compared squared so no square root is
-     * taken per candidate.
-     */
     private fun cubic(out: MutableList<Pt>, p0: Pt, p1: Pt, p2: Pt, p3: Pt, tolSq: Double, depth: Int) {
         if (depth >= MAX_DEPTH) return
         val dx = p3.x - p0.x
@@ -135,6 +110,5 @@ object PathFlattener {
 
     private const val EPS = 1e-9
 
-    /** Deepest a single curve is ever split: 2^12 segments is far past any real outline. */
     private const val MAX_DEPTH = 12
 }

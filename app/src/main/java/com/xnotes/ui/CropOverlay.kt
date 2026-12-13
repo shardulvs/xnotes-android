@@ -43,26 +43,16 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** A picture being cropped as it shows on screen: its box's centre and sides in px, and how far it is turned. */
 class CropFrame(val centerX: Float, val centerY: Float, val width: Float, val height: Float, val angleDeg: Float)
 
-/** What the crop frame works on: a picture in crop mode, which either canvas can be in. */
 interface CropHost {
-    /** The picture being cropped, or null outside crop mode. */
     val cropFrame: CropFrame?
 
-    /** End crop mode, keeping the part [part] (fractions of the picture's box) for good, or nothing with null. */
     fun finishCrop(part: Rect?)
 }
 
-/** The smallest part a crop keeps, as a fraction of each side. */
 private const val MIN_PART = 0.05
 
-/**
- * Crop mode: the whole picture with what will be cut off dimmed, a frame to drag by its edges,
- * corners or middle, turned with the picture, and Done and Cancel under it. A tap off the picture
- * is Done; nothing beneath takes a touch until it ends.
- */
 @Composable
 fun CropOverlay(host: CropHost) {
     val frame = host.cropFrame ?: return
@@ -142,7 +132,6 @@ fun CropOverlay(host: CropHost) {
     }
 }
 
-/** A point on screen as it lies in the picture's unturned box, in px from that box's top left. */
 private fun CropFrame.toLocal(p: Offset): Offset {
     val rad = Math.toRadians(angleDeg.toDouble())
     val c = cos(rad).toFloat()
@@ -152,11 +141,6 @@ private fun CropFrame.toLocal(p: Offset): Offset {
     return Offset(dx * c + dy * s + width / 2f, -dx * s + dy * c + height / 2f)
 }
 
-/**
- * The sides of [part] a touch at [p] in a [w] by [h] picture takes (left, top, right, bottom), all
- * four to move it, or null. A side reaches [grab] outward but at most a third of the part inward,
- * so even a small part keeps a middle to move it by.
- */
 private fun grabbedSides(p: Offset, part: Rect, w: Float, h: Float, grab: Float): BooleanArray? {
     val l = (part.left * w).toFloat()
     val t = (part.top * h).toFloat()
@@ -176,7 +160,6 @@ private fun grabbedSides(p: Offset, part: Rect, w: Float, h: Float, grab: Float)
     return if (p.x in l..r && p.y in t..b) booleanArrayOf(true, true, true, true) else null
 }
 
-/** [part] with the [sides] a drag holds moved by [dx] and [dy] (fractions of the picture), kept on it and never under [MIN_PART]. */
 private fun dragged(part: Rect, sides: BooleanArray, dx: Double, dy: Double): Rect =
     if (sides.all { it }) {
         val mx = dx.coerceIn(-part.left, 1.0 - part.right)

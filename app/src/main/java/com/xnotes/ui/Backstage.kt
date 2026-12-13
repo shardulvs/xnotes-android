@@ -171,24 +171,15 @@ import kotlin.math.roundToInt
 import com.xnotes.ui.theme.Space
 import com.xnotes.ui.theme.TextSize
 
-/** Which pane the backstage shows on the right. */
 enum class BackstageView { AI, ZOTERO, HOME, SPLIT, PREFERENCES, ABOUT, TRASH }
 
-/** Whether the Home explorer is awaiting a new file/folder name. */
 private enum class CreateMode { NONE, FILE, CANVAS, FOLDER }
 
-/** Entries copied or cut in the explorer; each remembers the folder it was listed in. */
 private data class ClipItem(val entries: List<BrowseEntry>, val isCut: Boolean)
 
-/** The stem (no extension) offered for a fresh note in [entries], from the filename template. */
 private fun nextUntitled(editor: Editor, entries: List<BrowseEntry>?): String =
     editor.newNoteStem(entries.orEmpty().filter { !it.isDir }.map { it.name.lowercase() }.toSet())
 
-/**
- * The full-screen "File" area (the home screen): an in-app file explorer rooted at a folder the user
- * granted, beside a navigation sidebar. On wide screens the sidebar collapses into an icon rail; on
- * phones it is a slide-over drawer. Creating things lives in the explorer's create button.
- */
 private val LocalHomeBackEnabled = androidx.compose.runtime.compositionLocalOf { true }
 
 @Composable
@@ -207,20 +198,13 @@ fun Backstage(
     onShareFile: (String) -> Unit,
     onSaveCopyFile: (String) -> Unit,
     onExportFilePdf: (String) -> Unit,
-    /** Home is the app's root: back from here leaves the app rather than dropping into the editor. */
     onExitApp: () -> Unit,
-    /** Preferences asked to import a Helix code theme. */
     onImportCodeTheme: () -> Unit = {},
-    /** Preferences asked to import a font file. */
     onImportFont: () -> Unit = {},
-    /** Preferences asked to export the settings ([export]) or import them. */
     onBackup: (export: Boolean) -> Unit = {},
-    /** Two picked files are to be opened together, one per pane of a split view. */
     onOpenSplit: (String, String) -> Unit = { _, _ -> },
-    /** Captured entries keep selection order and routing hints fixed across asynchronous opens. */
     onOpenSplitEntries: (BrowseEntry, BrowseEntry) -> Unit = { first,second -> onOpenSplit(first.documentUri,second.documentUri) },
     allowSplits: Boolean = true,
-    /** Two notes selected here also replace the whole workspace, rather than nesting a split. */
     allowNativePairs: Boolean = allowSplits,
     initialDocument: String? = null,
     backEnabled: Boolean = true,
@@ -228,15 +212,10 @@ fun Backstage(
     onOpenSplitFile: (String) -> Unit = {},
     onRestoreSplit: () -> Unit = {},
     canRestoreSplit: Boolean = editor.hasSavedSplit || editor.inSplit,
-    /** Several files are to be shared at once, as they are. */
     onShareFiles: (List<String>) -> Unit = {},
-    /** Opens a file beside the note last open; null when there's no note to pair it with. */
     onOpenBeside: (String) -> (() -> Unit)? = { null },
-    /** Picked items are to be exported as PDFs, zipped under the given name; the callback runs once a destination is chosen. */
     onExportPdfs: (List<BrowseEntry>, String, () -> Unit) -> Unit = { _, _, _ -> },
-    /** The New note screen asked to import a template file. */
     onImportTemplate: () -> Unit = {},
-    /** The New note screen asked to make a cover or page template from a picture. */
     onTemplateFromImage: (com.xnotes.core.template.TemplateKind) -> Unit = {},
 ) {
     // Below this width the sidebar becomes a slide-over drawer instead of a persistent pane.
@@ -267,10 +246,8 @@ fun Backstage(
     }
 }
 
-/** Width at or above which the sidebar is a persistent pane rather than a drawer. */
 private const val COMPACT_WIDTH_DP = 600
 
-/** Open/close animation duration for the sidebar drawer/pane and its scrim. */
 private const val SIDEBAR_ANIM_MS = 150
 
 private val SIDEBAR_WIDTH = 264.dp
@@ -278,25 +255,14 @@ private val RAIL_WIDTH = 80.dp
 private val PANE_GUTTER = 16.dp
 private val DRAWER_WIDTH = 296.dp
 
-/** The sidebar's sheet floats this far off the screen's edges, as the floating toolbar does. */
 private val SHEET_MARGIN = 8.dp
 private val SIDEBAR_SHEET_WIDTH = SIDEBAR_WIDTH - SHEET_MARGIN
 private val RAIL_SHEET_WIDTH = RAIL_WIDTH - SHEET_MARGIN
 
-/** Sidebar rows sit this far inside the sheet, their corners curving about the sheet's. */
 private val ROW_INSET = 8.dp
 
-/**
- * Below this height (a short top/bottom split pane) the sidebar and rail scroll as a whole: their fixed
- * header and footer would otherwise squeeze the scrolling middle to nothing.
- */
 private val SIDEBAR_SCROLL_ALL_HEIGHT = 420.dp
 
-/**
- * The home-first layout: the explorer (or Preferences) fills the screen beside the sidebar. Wide
- * screens show either the full sidebar or its rail, remembered across launches; phones slide the
- * sidebar over the explorer from a hamburger.
- */
 @Composable
 private fun BackstageContent(
     editor: Editor,
@@ -483,7 +449,6 @@ private fun BackstageContent(
     }
 }
 
-/** The folder a pane's home opens on: the one holding [document], the document it replaced. */
 internal fun paneHomeFolder(root: String, document: String?): String? {
     if (document == null) return null
     val parent = runCatching {
@@ -493,14 +458,11 @@ internal fun paneHomeFolder(root: String, document: String?): String? {
     return android.provider.DocumentsContract.buildDocumentUriUsingTree(android.net.Uri.parse(root), parent).toString()
 }
 
-/** Whether the explorer starts on a folder it must look up first, and so shows nothing rather than the root meanwhile. */
 internal fun explorerOpensOnFolder(navFolder: String?, hasNav: Boolean, homeOpensTo: String, lastFolder: String?): Boolean =
     if (hasNav) navFolder != null else homeOpensTo == "last" && lastFolder != null
 
-/** A sidebar pick for the explorer: a pinned folder, a colour to filter the whole tree by, or neither for the root. */
 private class ExplorerNav(val folderUri: String?, val color: Rgba? = null, val recent: Boolean = false)
 
-/** The sidebar's line into the explorer: a pick to act on, and where the explorer reports what it shows. */
 private class ExplorerLink(
     val nav: ExplorerNav?,
     val onNavHandled: () -> Unit,
@@ -508,21 +470,16 @@ private class ExplorerLink(
     val onPlace: (folderDocId: String?, color: Rgba?, recent: Boolean) -> Unit,
 )
 
-/** What the sidebar and its rail show and do, shared so the two never drift apart. */
 internal class SidebarNav(
     val allowSplits: Boolean,
     val view: BackstageView,
     val homeSelected: Boolean,
-    /** Whether Recent is showing; null leaves Recent out of the sidebar. */
     val recent: Boolean?,
     val onRecent: () -> Unit,
-    /** Named colours only, by name; unnamed ones never reach the sidebar. */
     val colors: List<Pair<Rgba, String>>,
     val activeColor: Rgba?,
     val pins: List<PinnedFolder>,
-    /** Index into [pins] of the folder the explorer is showing, or -1. */
     val activePin: Int,
-    /** How many items wait in Trash, or -1 to leave Trash out of the sidebar. */
     val trashCount: Int,
     val onHome: () -> Unit,
     val onSelectView: (BackstageView) -> Unit,
@@ -533,11 +490,6 @@ internal class SidebarNav(
     val onUnpin: (PinnedFolder) -> Unit,
 )
 
-/**
- * The wide-screen floating sheet hosting the rail and expanded sidebar. Both stay composed so a fold
- * never pays to build one; only the current one is measured at the sheet's own inner width (slot
- * width minus [SHEET_MARGIN]) so icons, selection pills and the header button stay centred inside it.
- */
 @Composable
 internal fun BackstageFloatingSheet(
     railed: Boolean,
@@ -567,7 +519,6 @@ internal fun BackstageFloatingSheet(
     }
 }
 
-/** The full sidebar, drawn on the surface its caller gives it: a floating sheet on wide screens, a slide-over drawer on phones. */
 @Composable
 private fun BackstageSidebar(modifier: Modifier, nav: SidebarNav, folderTree: @Composable () -> Unit, onCollapse: () -> Unit) {
     val palette = LocalPalette.current
@@ -627,7 +578,6 @@ private fun BackstageSidebar(modifier: Modifier, nav: SidebarNav, folderTree: @C
     }
 }
 
-/** The sidebar collapsed to icons on wide screens, on the same floating sheet; its menu button expands it back. */
 @Composable
 private fun BackstageRail(modifier: Modifier, nav: SidebarNav, onExpand: () -> Unit) {
     val palette = LocalPalette.current
@@ -670,7 +620,6 @@ private fun BackstageRail(modifier: Modifier, nav: SidebarNav, onExpand: () -> U
     }
 }
 
-/** The main pane (the explorer, or Preferences); shows a hamburger when the sidebar is hidden. */
 @Composable
 private fun BackstageMain(
     modifier: Modifier,
@@ -773,9 +722,6 @@ private fun BackstageMain(
     }
 }
 
-// --- left rail ---
-
-/** A sidebar row's pill, inset in the sheet on the usual 48dp pitch and filled when [selected]; the caller adds its click and content padding. */
 @Composable
 internal fun Modifier.sidebarRow(selected: Boolean): Modifier {
     val shape = MaterialTheme.shapes.large.nested(ROW_INSET, LocalDensity.current)
@@ -786,7 +732,6 @@ internal fun Modifier.sidebarRow(selected: Boolean): Modifier {
         .then(if (selected) Modifier.background(LocalPalette.current.selectionBackground.toComposeColor()) else Modifier)
 }
 
-/** Content padding inside a sidebar row's pill, wider on the text side (see the menus' rows). */
 private val SIDEBAR_ROW_PADDING = PaddingValues(start = Space.s12, end = Space.s16)
 
 @Composable
@@ -812,7 +757,6 @@ private fun Command(icon: ImageVector, label: String, selected: Boolean = false,
     }
 }
 
-/** One rail destination: an icon in a pill that fills when selected. Only [labelled] ones show their name beneath; the rest name themselves in a tip. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun RailItem(icon: ImageVector, label: String, selected: Boolean = false, labelled: Boolean = false, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
@@ -857,7 +801,6 @@ private fun RailItem(icon: ImageVector, label: String, selected: Boolean = false
     if (labelled) item() else Tooltip(label, side = TipSide.RIGHT) { item() }
 }
 
-/** A small caption over a group of sidebar rows. */
 @Composable
 private fun SidebarLabel(text: String) {
     Text(
@@ -870,7 +813,6 @@ private fun SidebarLabel(text: String) {
     )
 }
 
-/** A named colour in the sidebar: shows everything carrying it; long-press to rename or forget the name. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ColorCommand(color: Rgba, name: String, selected: Boolean, onClick: () -> Unit, onRename: () -> Unit, onForget: () -> Unit) {
@@ -904,7 +846,6 @@ private fun ColorCommand(color: Rgba, name: String, selected: Boolean, onClick: 
     }
 }
 
-/** Names a colour for every folder; a blank name forgets it, which also drops it from the sidebar. */
 @Composable
 internal fun ColorNameDialog(editor: Editor, color: Rgba, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -922,7 +863,6 @@ internal fun ColorNameDialog(editor: Editor, color: Rgba, onDone: () -> Unit) {
     )
 }
 
-/** A pinned folder in the sidebar; long-press offers to unpin it. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PinnedCommand(label: String, selected: Boolean, onClick: () -> Unit, onUnpin: () -> Unit) {
@@ -958,7 +898,6 @@ private fun RailDivider() {
     HorizontalDivider(color = LocalPalette.current.border.toComposeColor(), modifier = Modifier.padding(horizontal = ROW_INSET, vertical = Space.s8))
 }
 
-/** One row of the explorer's "Sort by" menu: a check and direction arrow mark the active field. */
 @Composable
 private fun SortOption(
     label: String,
@@ -984,9 +923,6 @@ private fun SortOption(
     ) { fg -> Text(label, color = fg) }
 }
 
-// --- home pane: the folder explorer ---
-
-/** The things the explorer can add to the current folder; shared by the quick-create button and the ⋮ menu. */
 @Composable
 private fun NewItemMenuItems(
     onClose: () -> Unit,
@@ -1008,7 +944,6 @@ private fun NewItemMenuItems(
     item(XnotesIcons.newFolder, stringResource(R.string.new_folder_menu)) { onCreateMode(CreateMode.FOLDER) }
 }
 
-/** What the explorer hands back to the activity: opening, sharing and exporting files it can't do itself. */
 private class ExplorerCalls(
     val allowSplits: Boolean,
     val openFile: (String) -> Unit,
@@ -1024,9 +959,7 @@ private class ExplorerCalls(
     val openSplitFile: (String) -> Unit,
     val restoreSplit: () -> Unit,
     val canRestoreSplit: Boolean,
-    /** Opens a file beside the note last open, or null when there is none to pair it with. */
     val openBeside: (String) -> (() -> Unit)?,
-    /** Exports picked items as PDFs, zipped under the given name; the callback runs once a destination is chosen. */
     val exportPdfs: (List<BrowseEntry>, String, () -> Unit) -> Unit,
     val importTemplate: () -> Unit,
     val templateFromImage: (com.xnotes.core.template.TemplateKind) -> Unit,
@@ -1050,7 +983,6 @@ private fun HomePane(
     }
 }
 
-/** The explorer's quick-create button, the ⋮ menu's New block; while items are picked it stretches into an Export PDF pill. */
 @Composable
 private fun CreateButton(
     exporting: Boolean,
@@ -1082,8 +1014,6 @@ private fun CreateButton(
         }
     }
 }
-
-// --- explorer section ---
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
@@ -2166,9 +2096,6 @@ private fun ExplorerSection(
                         if (uri != null) {
                             onCreateMode(CreateMode.NONE)
                             listAgain()
-                            // Open straight away, like a new note: a canvas is for sketching on the spot.
-                            // In a split pane the open path refuses a canvas and says why; the new
-                            // file stays in the list to open on its own.
                             callsNow.value.openFile(uri)
                         } else fieldError = context.getString(R.string.err_create_canvas)
                     }
@@ -2268,15 +2195,8 @@ private fun ExplorerSection(
     }
 }
 
-/** Height of the search pill (also its rounded-end radius via CircleShape), and the idle icon's width. */
 private val SEARCH_HEIGHT = 40.dp
 
-/**
- * The explorer's recursive name filter. Idle it's a bare magnifier like the header's other icons; tapped,
- * it eases out into a rounded pill of [expandedWidth] holding the field and stops (no overshoot). Tapping
- * outside drops focus, which clears the query and lets it ease back. A trailing ✕ does the same by hand,
- * and so does Back once the keyboard is down; the keyboard's Search key only hides the keyboard.
- */
 @Composable
 internal fun ExplorerSearchField(query: String, onQueryChange: (String) -> Unit, expandedWidth: Dp, lift: () -> Float = { 0f }, onExpandedChange: (Boolean) -> Unit = {}) {
     val palette = LocalPalette.current
@@ -2363,11 +2283,9 @@ internal fun Crumb(text: String, current: Boolean, onClick: () -> Unit) {
     )
 }
 
-
 private fun entryLabel(entry: BrowseEntry): String =
     if (entry.isDir) entry.name else com.xnotes.core.util.DocumentKind.stripSuffix(entry.name)
 
-/** A file's last-edited date for the line beneath its tile (relative, e.g. "2 days ago"). */
 private fun entryDate(entry: BrowseEntry): String =
     if (entry.modified > 0)
         android.text.format.DateUtils.getRelativeTimeSpanString(
@@ -2375,10 +2293,8 @@ private fun entryDate(entry: BrowseEntry): String =
         ).toString()
     else ""
 
-/** A colour-coded outline, deepened in the light theme like the accent (dark/oled keep it as stored). */
 private fun codeOutline(c: Rgba, isDark: Boolean): Rgba = if (isDark) c else ColorMath.darkenForLight(c)
 
-/** The per-entry overflow menu. Files get the extra Share/Save-a-copy/Export block (pass [onShare]); folders don't. */
 @Composable
 internal fun EntryMenu(
     expanded: Boolean,
@@ -2433,7 +2349,6 @@ internal fun EntryMenu(
     }
 }
 
-/** Slanted parallel lines that shade a colour-coded card without hiding what's on it. */
 internal fun Modifier.colorHatch(color: Color): Modifier = drawBehind {
     val step = 10.dp.toPx()
     val stroke = 1.5.dp.toPx()
@@ -2445,13 +2360,8 @@ internal fun Modifier.colorHatch(color: Color): Modifier = drawBehind {
     }
 }
 
-/** Step each deeper card down-and-right by this much so the stack reads as a tidy pile. */
 private val DRAG_STACK_STEP = 8.dp
 
-/**
- * A neat stack of the dragged notes drawn as full-size tile cards (same size as the grid tiles, taken
- * from the picked-up tile), trailing the finger while they're moved onto a folder.
- */
 @Composable
 private fun DragPreview(editor: Editor, items: List<BrowseEntry>, sizePx: IntSize, modifier: Modifier) {
     val density = LocalDensity.current
@@ -2471,7 +2381,6 @@ private fun DragPreview(editor: Editor, items: List<BrowseEntry>, sizePx: IntSiz
     }
 }
 
-/** One opaque card mirroring a file tile (thumbnail + name + date), for the dragged stack. */
 @Composable
 private fun StackedNoteCard(editor: Editor, entry: BrowseEntry, modifier: Modifier) {
     val palette = LocalPalette.current
@@ -2495,16 +2404,6 @@ private fun StackedNoteCard(editor: Editor, entry: BrowseEntry, modifier: Modifi
     }
 }
 
-// --- shared bits ---
-
-/**
- * A small modal that asks for a single name, used for new notes, new folders, renames, and
- * naming a pending import. Pre-fills [initial] (fully selected so typing replaces it), confirms
- * on the keyboard's Done action or hardware Enter, and dismisses on Cancel, the scrim, or Esc.
- * When [allowEmpty] is false the confirm button stays disabled until something is typed; a
- * non-null [error] shows under the field and keeps the dialog open after a failed operation.
- * A non-null [onRemove] adds a Delete button before Cancel.
- */
 @Composable
 private fun NameDialog(
     title: String,
@@ -2540,7 +2439,6 @@ private fun NameDialog(
 
 private const val PRESS_FILL_MS = 120L
 
-/** Line glyph above a label in a bordered box; fills with the selection container while pressed. Matches the About pane buttons. */
 @Composable
 private fun PrimaryButton(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val palette = LocalPalette.current
@@ -2593,10 +2491,8 @@ private fun PrimaryButton(icon: ImageVector, label: String, modifier: Modifier =
     }
 }
 
-/** What an empty explorer body says, the picture above it, and whether it offers to make something. */
 private class EmptyState(val text: String, val art: EmptyArt? = null, val offersCreate: Boolean = false)
 
-/** An empty body: a picture, what is (not) here, and ways to fill it; scrolls when the window is short. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun EmptyPane(text: String, art: EmptyArt? = null, actions: (@Composable FlowRowScope.() -> Unit)? = null) {
@@ -2623,7 +2519,6 @@ internal fun EmptyPane(text: String, art: EmptyArt? = null, actions: (@Composabl
     }
 }
 
-/** Root selection leaves the files in every workspace in place. */
 @Composable
 private fun WorkspaceSwitcher(editor: Editor, name: String, pickRoot: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }

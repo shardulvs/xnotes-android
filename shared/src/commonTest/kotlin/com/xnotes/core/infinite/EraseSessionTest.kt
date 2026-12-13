@@ -25,7 +25,6 @@ import kotlin.test.Test
 
 class EraseSessionTest {
 
-    /** A horizontal stroke from x=0 to x=[length] along y=[y], one sample every 5 px. */
     private fun line(length: Double, y: Double = 0.0): Stroke = Stroke(
         Tool.PEN,
         ToolDefaults.configFor(Tool.PEN),
@@ -42,8 +41,6 @@ class EraseSessionTest {
         listOf(Pt(l, t), Pt(l + size, t), Pt(l + size, t + size), Pt(l, t + size))
 
     private val sky = Rgba(90, 160, 240, 255)
-
-    // --- fills: a touch takes them whole ---
 
     @Test fun anEraserOverInkOnAFillTakesBoth() {
         for (area in listOf(false, true)) {
@@ -95,14 +92,12 @@ class EraseSessionTest {
         val doc = docOf(box)
         val session = EraseSession(doc)
         session.erase(100.0, 100.0, 8.0, area = true)
-        session.erase(100.0, 0.0, 8.0, area = true) // then across its top edge
+        session.erase(100.0, 0.0, 8.0, area = true)
         assertTrue(doc.items.none { it === box })
         session.buildCommand()!!.undo()
         assertSame(box, doc.items.single())
         assertEquals(sky, box.fillRgba)
     }
-
-    // --- whole-stroke mode ---
 
     @Test fun wholeStrokeModeRemovesWhatItTouches() {
         val hit = line(100.0)
@@ -146,8 +141,6 @@ class EraseSessionTest {
         assertTrue(doc.isEmpty)
     }
 
-    // --- area mode ---
-
     @Test fun areaModeCutsAStrokeInTwo() {
         val stroke = line(100.0)
         val doc = docOf(stroke)
@@ -190,7 +183,6 @@ class EraseSessionTest {
         session.erase(10.0, 0.0, 60.0, area = true)
         assertTrue(doc.isEmpty)
 
-        // Nothing is left to find the stroke by, so the recorded slot is what brings it back.
         session.buildCommand()!!.undo()
         assertEquals(listOf<CanvasItem>(stroke), doc.items)
     }
@@ -215,9 +207,9 @@ class EraseSessionTest {
         val doc = docOf(stroke)
         val session = EraseSession(doc)
 
-        session.erase(60.0, 0.0, 8.0, area = true) // splits into two
+        session.erase(60.0, 0.0, 8.0, area = true)
         assertEquals(2, doc.itemCount)
-        session.erase(140.0, 0.0, 8.0, area = true) // cuts the right-hand fragment again
+        session.erase(140.0, 0.0, 8.0, area = true)
         assertEquals(3, doc.itemCount)
 
         val cmd = session.buildCommand()!!
@@ -242,21 +234,17 @@ class EraseSessionTest {
     }
 
     @Test fun cuttingTheLowerItemFirstStillUndoesInOrder() {
-        // The recorded slots are captured against different list states, so undo has to run in
-        // reverse to read each one against the state it was taken in.
         val a = line(120.0, y = 0.0)
         val b = line(120.0, y = 60.0)
         val c = line(120.0, y = 120.0)
         val doc = docOf(a, b, c)
         val session = EraseSession(doc)
 
-        session.erase(60.0, 0.0, 8.0, area = true)   // splits a, shifting b and c along
-        session.erase(60.0, 120.0, 8.0, area = true) // then splits c
+        session.erase(60.0, 0.0, 8.0, area = true)
+        session.erase(60.0, 120.0, 8.0, area = true)
         session.buildCommand()!!.undo()
         assertEquals(listOf<CanvasItem>(a, b, c), doc.items)
     }
-
-    // --- bookkeeping ---
 
     @Test fun aDragThatCutsNothingProducesNoEdit() {
         val doc = docOf(line(100.0))
@@ -271,7 +259,6 @@ class EraseSessionTest {
         EraseSession(doc).erase(50.0, 0.0, 8.0, area = true)
         assertEquals(doc.itemCount, doc.index.size)
         assertEquals(2, doc.itemsIn(Rect(-20.0, -20.0, 160.0, 40.0)).size)
-        // The hole is really a hole: nothing is indexed where the eraser passed.
         assertTrue(doc.itemsIn(Rect(48.0, -1.0, 4.0, 2.0)).isEmpty())
     }
 
@@ -286,7 +273,6 @@ class EraseSessionTest {
     }
 
     @Test fun onlyItemsUnderTheEraserAreEvenConsidered() {
-        // A far-off stroke must not be touched, whatever the document holds.
         val near = line(40.0)
         val far = line(40.0, y = 50_000.0)
         val doc = docOf(near, far)
@@ -314,8 +300,6 @@ class EraseSessionTest {
         assertTrue(doc.items.any { it is Stroke })
     }
 
-    // --- connectors ---
-
     private fun labelledConnector(): com.xnotes.core.model.ConnectorItem {
         val ink = com.xnotes.core.model.Rgba(1, 2, 3, 255)
         val c = com.xnotes.core.model.ConnectorItem(
@@ -333,7 +317,6 @@ class EraseSessionTest {
         val doc = docOf(c)
         EraseSession(doc).erase(40.0, 0.0, 10.0, area = true)
         assertTrue(doc.items.none { it is com.xnotes.core.model.ConnectorItem })
-        // The label's gap already parts the line in two, and the cut parts one piece again.
         assertEquals(3, doc.items.count { it is Stroke })
         val glyphs = doc.items.filterIsInstance<com.xnotes.core.model.ShapeItem>().single()
         assertEquals(com.xnotes.core.shapes.ShapeKind.GLYPHS, glyphs.shape)

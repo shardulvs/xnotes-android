@@ -145,7 +145,6 @@ class ConnectorItemTest {
         val points = elbow(Pt(0.0, 0.0), Pt(100.0, 60.0), 40.0).connectionPoints()
         val at = points.map { it.at }
         assertEquals(listOf(Pt(20.0, 0.0), Pt(40.0, 0.0), Pt(40.0, 30.0), Pt(40.0, 60.0), Pt(70.0, 60.0)), at)
-        // A bend offers the ways out clear of both stretches it joins.
         val bend = points[1]
         assertTrue(bend.normals.any { it.distanceTo(Pt(1.0, 0.0)) < 1e-9 })
         assertTrue(bend.normals.any { it.distanceTo(Pt(0.0, -1.0)) < 1e-9 })

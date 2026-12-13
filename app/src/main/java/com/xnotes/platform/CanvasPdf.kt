@@ -24,31 +24,10 @@ import com.xnotes.core.pal.Renderer
 import java.io.BufferedOutputStream
 import java.io.OutputStream
 
-/**
- * Flattens an infinite canvas into a one-page PDF, the canvas counterpart of [PdfExporter].
- *
- * There is nothing to paginate, so the page is cut to the drawing ([CanvasPdfLayout]) and everything
- * goes on it in one pass. What lands there is vector: the items are the same [CanvasItem]s the paged
- * note holds, so they paint themselves through [PdfBoxRenderer] and the ink stays real paths rather
- * than a screenshot of the canvas. The GL pipeline that draws them live is not involved at all — its
- * meshes are a render artifact, and reading pixels back off the GPU would give a raster of whatever
- * happened to be on screen at whatever zoom it was at.
- *
- * Text boxes become real, selectable text. Neon, whose glow has no vector form, is rasterized in
- * place by [PdfItemRaster], exactly as it is on a paged export.
- */
 object CanvasPdfExporter {
 
-    /** Cap on PdfBox's in-RAM scratch during the write; the rest spills to temp files in the cache
-     *  dir, so a canvas carrying many large images can't exhaust the heap. */
     private const val SCRATCH_MAIN_MEM_BYTES = 32L * 1024 * 1024
 
-    /**
-     * [paperColor] fills the page (the on-screen paper: the canvas's own colour, or the theme's).
-     * [onProgress] reports `(itemsDone, totalItems)`, starting at `(0, total)`, and [isCancelled] is
-     * polled per item so a dense canvas can show a dialog and abort before [out] is written. The
-     * file is tagged and titled [title].
-     */
     fun export(
         context: Context,
         doc: InfiniteDocument,
@@ -93,7 +72,6 @@ object CanvasPdfExporter {
         }
     }
 
-    /** Ruling then items in z-order. False when the export was cancelled part-way. */
     private fun paintContent(
         cs: PDPageContentStream,
         ctx: PdfExportContext,
@@ -136,13 +114,6 @@ object CanvasPdfExporter {
         return !isCancelled()
     }
 
-    /**
-     * The canvas ruling as real vector lines, where the screen draws it procedurally in a fragment
-     * shader. [BackgroundPattern] still chooses the level, handed the page's own scale as a zoom: a
-     * canvas too wide to fit 1:1 gets the coarser grid it would show zoomed out that far, instead of
-     * a mesh too fine for any reader to resolve. Line weight comes from the paged ruling, so a grid
-     * looks the same whichever kind of document it was exported from.
-     */
     private fun paintRuling(doc: InfiniteDocument, r: Renderer, layout: CanvasPdfLayout.Layout) {
         val bg = doc.background
         if (bg.pattern == PagePattern.NONE) return

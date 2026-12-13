@@ -6,7 +6,6 @@ import com.xnotes.core.testkit.assertEquals
 import com.xnotes.core.testkit.assertNull
 import kotlin.test.Test
 
-/** [FakeTitles]: a title is 10 per character wide (capped at the wrap width) and 24 tall. */
 class NodeMetricsTest {
 
     private val titles = FakeTitles()
@@ -79,8 +78,6 @@ class NodeMetricsTest {
         assertEquals(Size(f.rect.w, f.rect.h), metrics.size(n, isRoot = false))
     }
 
-    // ---- inner width and manual size ----
-
     @Test fun inkAreaSpansTheInnerWidthUnderAWiderTitle() {
         val f = metrics.frame(node("x".repeat(30), NodeInk(100.0, 50.0, emptyList())), isRoot = false, at = at)
         assertEquals(332.0, f.rect.w, 1e-9)
@@ -138,12 +135,10 @@ class NodeMetricsTest {
     }
 
     @Test fun theBoxAlwaysHoldsInkWrittenOverTheTitle() {
-        // Over the title line: PAD_Y + 24 + GAP = 42 above the area.
         val stroke = pen(10.0 to -36.0, 60.0 to -20.0)
         val n = node("Hi", NodeInk(168.0, 80.0, listOf(stroke)), width = 200.0)
         val titled = metrics.frame(n, isRoot = false, at = at)
         assertEquals(42.0, titled.ink!!.top - titled.rect.top, 1e-9)
-        // The title is cleared, so no title line shows: the area stays low enough that the ink is still inside.
         val bare = n.copy(title = "")
         val f = metrics.frame(bare, isRoot = false, at = at)
         assertNull(f.title)

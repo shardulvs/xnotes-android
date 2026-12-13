@@ -16,13 +16,11 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** A markup edit paints its page's background afresh, and the overlay shows new marks until that lands. */
 class MarkupBakeTest {
 
     private val factory = FakeSurfaceFactory()
     private val queued = ArrayList<() -> Unit>()
 
-    /** How many times the background painter ran. */
     private var paints = 0
 
     private fun runPending() {
@@ -68,13 +66,13 @@ class MarkupBakeTest {
     fun aWholeLayerBuildStartedBeforeTheEditIsThrownAway() {
         val page = pdfPage()
         val st = state(page)
-        st.backgroundForOrSchedule(page) // queued, reading the page as it was
+        st.backgroundForOrSchedule(page)
         val m = markup()
         page.markups = listOf(m)
         st.rebakeBackground(page, listOf(m))
         runPending()
-        assertEquals(listOf(m), st.unbakedMarkups(page)) // nothing on screen holds it yet
-        st.backgroundForOrSchedule(page) // the frame after: built anew, after the edit
+        assertEquals(listOf(m), st.unbakedMarkups(page))
+        st.backgroundForOrSchedule(page)
         runPending()
         assertNotNull(st.backgroundForOrSchedule(page))
         assertTrue(st.unbakedMarkups(page).isEmpty())
@@ -128,7 +126,7 @@ class MarkupBakeTest {
     @Test
     fun theSharpViewportIsRenderedAgainWithoutLettingGoOfTheOldOne() {
         val page = pdfPage()
-        val st = state(page, viewW = 100) // a 200px page on a 100px view: past the cap at zoom 1
+        val st = state(page, viewW = 100)
         st.backgroundFor(page)
         st.requestSharpViewport()
         runPending()
@@ -136,7 +134,7 @@ class MarkupBakeTest {
         val m = markup()
         page.markups = listOf(m)
         st.rebakeBackground(page, listOf(m))
-        assertSame(before.base, st.sharpViewportBlit()?.base) // still shown while the new one renders
+        assertSame(before.base, st.sharpViewportBlit()?.base)
         assertEquals(listOf(m), st.unbakedMarkups(page))
         runPending()
         assertNotSame(before.base, st.sharpViewportBlit()?.base)
@@ -148,11 +146,11 @@ class MarkupBakeTest {
         val page = pdfPage()
         val st = state(page, viewW = 100)
         st.backgroundFor(page)
-        st.requestSharpViewport() // under way, reading the page as it was
+        st.requestSharpViewport()
         val m = markup()
         page.markups = listOf(m)
         st.rebakeBackground(page, listOf(m))
-        queued.removeAt(0)() // the first render lands, holding nothing of the edit
+        queued.removeAt(0)()
         assertNotNull(st.sharpViewportBlit())
         assertEquals(listOf(m), st.unbakedMarkups(page))
         runPending()

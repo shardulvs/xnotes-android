@@ -4,7 +4,6 @@ import java.io.File
 import org.junit.Assert.*
 import org.junit.Test
 
-/** An intentional source dependency rule, not a runtime-behaviour substitute. */
 class RecoveryLayerDependencyTest {
     @Test fun platformRecoveryDoesNotDependOnTheMindMapFeature() {
         val roots=listOf(File("src/main/java/com/xnotes/platform"),File("app/src/main/java/com/xnotes/platform"))

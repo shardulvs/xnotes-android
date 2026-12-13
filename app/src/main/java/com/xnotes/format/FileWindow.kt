@@ -7,14 +7,6 @@ import java.nio.channels.FileLock
 import java.nio.channels.ReadableByteChannel
 import java.nio.channels.WritableByteChannel
 
-/**
- * The end of [base] from [start] on, seen as a file of its own: position 0 is [start] and it is
- * [length] bytes long. A note embedded in a PDF is read and spliced through one, so [ZipTail] and
- * the codec keep working in offsets relative to the note.
- *
- * Writing past the end grows it, and truncating it cuts [base] there, whatever followed the window.
- * Closing it leaves [base] open.
- */
 internal class FileWindow(private val base: FileChannel, val start: Long, length: Long) : FileChannel() {
 
     private var length = length
@@ -117,10 +109,6 @@ internal class FileWindow(private val base: FileChannel, val start: Long, length
     override fun implCloseChannel() = Unit
 }
 
-/**
- * One channel over a descriptor that Android only hands out as two: [reader] for what is read and
- * [writer] for what is written, at positions given outright. Closing it leaves both open.
- */
 internal class ReadWriteChannel(private val reader: FileChannel, private val writer: FileChannel) : FileChannel() {
 
     private var pos = 0L

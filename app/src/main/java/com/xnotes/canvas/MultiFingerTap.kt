@@ -3,14 +3,6 @@ package com.xnotes.canvas
 import android.view.MotionEvent
 import com.xnotes.core.geometry.Pt
 
-/**
- * Recognizes a clean two- or three-finger tap (finger-only, brief, near-stationary) for the
- * configurable gesture actions. Both canvases' views feed it, so the gesture cannot drift apart.
- *
- * It never swallows a gesture mid-flight, so pinch-zoom keeps working: it only names the terminal
- * UP of a recognized tap, and the view then cancels the (already-ended) pinch and consumes that UP.
- * Fingers that spread or slide past [PinchGate] moved the view, so they are never a tap.
- */
 class MultiFingerTap {
     private var downMs = 0L
     private var maxPointers = 0
@@ -21,7 +13,6 @@ class MultiFingerTap {
     private val gate = PinchGate()
     private var lifting = false
 
-    /** Feed every touch event; returns 2 or 3 when [e] ends a clean tap of that many fingers, else 0. */
     fun tapEndedBy(e: MotionEvent): Int {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -66,10 +57,8 @@ class MultiFingerTap {
     }
 
     private companion object {
-        /** Max gesture duration (ms) still counted as a tap. */
         const val TAP_TIMEOUT_MS = 500L
 
-        /** Max distance (viewport px) any finger may wander and still tap. */
         const val TAP_SLOP = 40.0
     }
 }

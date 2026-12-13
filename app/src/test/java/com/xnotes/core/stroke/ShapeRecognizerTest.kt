@@ -14,7 +14,6 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-/** Synthetic, seeded handwriting vectors exercising [ShapeRecognizer]. */
 class ShapeRecognizerTest {
 
     private val rnd = Random(42)
@@ -30,16 +29,11 @@ class ShapeRecognizerTest {
             turned(cx, cy, rx * cos(a) + jit(noise), ry * sin(a) + jit(noise), tiltDeg)
         }
 
-    /** The point ([x], [y]) from the centre, turned [tiltDeg] about the centre ([cx], [cy]). */
     private fun turned(cx: Double, cy: Double, x: Double, y: Double, tiltDeg: Double): Pt {
         val rad = tiltDeg * PI / 180.0
         return Pt(cx + x * cos(rad) - y * sin(rad), cy + x * sin(rad) + y * cos(rad))
     }
 
-    /**
-     * A [w] by [h] capsule centred on ([cx], [cy]) and turned [tiltDeg], lapped from [start] (a share
-     * of the way round from its top left) and on for [extra] of a lap more (a gap when negative).
-     */
     private fun capsule(
         cx: Double,
         cy: Double,
@@ -82,7 +76,6 @@ class ShapeRecognizerTest {
             Pt(a.x + t * (b.x - a.x) + jit(noise), a.y + t * (b.y - a.y) + jit(noise))
         }
 
-    /** Walk the polygon edges (incl. the closing edge), so first ≈ last ⇒ a closed path. */
     private fun polygon(vertices: List<Pt>, perEdge: Int, noise: Double): List<Pt> {
         val out = ArrayList<Pt>()
         for (e in vertices.indices) {
@@ -96,7 +89,6 @@ class ShapeRecognizerTest {
         return out
     }
 
-    /** Walk the edges without the closing one, so first and last stay apart ⇒ an open polyline. */
     private fun polyline(vertices: List<Pt>, perEdge: Int, noise: Double): List<Pt> {
         val out = ArrayList<Pt>()
         for (e in 0 until vertices.size - 1) {
@@ -111,10 +103,6 @@ class ShapeRecognizerTest {
         return out
     }
 
-    /**
-     * A box as a pen actually laps it: rounded corners, a slight tilt, jitter, and samples that
-     * bunch through the corners (drawn slowly) and spread along the edges (drawn fast).
-     */
     private fun tracedBox(
         w: Double,
         h: Double,
@@ -139,7 +127,7 @@ class ShapeRecognizerTest {
             val len2 = hypot(c.x - b.x, c.y - b.y)
             val p0 = Pt(b.x - ux * corner, b.y - uy * corner)
             val p1 = Pt(b.x + (c.x - b.x) / len2 * corner, b.y + (c.y - b.y) / len2 * corner)
-            for (s in 0..8) { // quarter-arc rounding the corner
+            for (s in 0..8) {
                 val u = s / 8.0
                 val m = 1.0 - u
                 out.add(
@@ -157,8 +145,6 @@ class ShapeRecognizerTest {
             Pt(x * cos(rad) - y * sin(rad), x * sin(rad) + y * cos(rad))
         }
     }
-
-    // --- positives ---
 
     @Test fun circleSnapsToEllipse() {
         val rec = ShapeRecognizer.recognizePoints(circle(200.0, 200.0, 150.0, 48, 5.0))
@@ -207,8 +193,6 @@ class ShapeRecognizerTest {
     }
 
     @Test fun longThinBoxSnapsToRectangle() {
-        // 8:1. The default corner window is wider than the short ends, so only the retry pass at a
-        // tighter window can tell this box's four corners apart.
         val rec = ShapeRecognizer.recognizePoints(tracedBox(800.0, 100.0, tiltDeg = 0.0))
         assertNotNull(rec)
         assertEquals(ShapeKind.RECTANGLE, rec!!.kind)
@@ -217,7 +201,6 @@ class ShapeRecognizerTest {
     }
 
     @Test fun veryLongBoxSnapsToRectangle() {
-        // 16:1, drawn with a tilt and fat rounded corners: still a rectangle.
         val rec = ShapeRecognizer.recognizePoints(tracedBox(800.0, 50.0))
         assertNotNull(rec)
         assertEquals(ShapeKind.RECTANGLE, rec!!.kind)
@@ -232,7 +215,6 @@ class ShapeRecognizerTest {
     }
 
     @Test fun longBoxKeepsFourCorners() {
-        // A tighter window can plant a spare corner on a long edge; the box must still be a box.
         val rec = ShapeRecognizer.recognizePoints(
             polygon(
                 listOf(Pt(0.0, 0.0), Pt(800.0, 0.0), Pt(800.0, 80.0), Pt(0.0, 80.0)),
@@ -268,8 +250,6 @@ class ShapeRecognizerTest {
     }
 
     @Test fun tiltedSquareStaysPolygon() {
-        // A 45°-rotated square: its corners sit at the bbox edge midpoints, not the bbox corners,
-        // so the hybrid rectangle test must reject it and keep the real (tilted) 4-gon.
         val diamond = polygon(
             listOf(Pt(200.0, 60.0), Pt(340.0, 200.0), Pt(200.0, 340.0), Pt(60.0, 200.0)),
             perEdge = 18, noise = 4.0,
@@ -339,7 +319,6 @@ class ShapeRecognizerTest {
     }
 
     @Test fun steepCapsuleStandsTallTurnedTheShortWay() {
-        // Lying 70° round is standing 20° back the other way, which keeps a label in it near upright.
         val rec = ShapeRecognizer.recognizePoints(capsule(300.0, 300.0, 360.0, 90.0, tiltDeg = 70.0))
         assertNotNull(rec)
         assertEquals(ShapeKind.CAPSULE, rec!!.kind)
@@ -349,7 +328,6 @@ class ShapeRecognizerTest {
     }
 
     @Test fun capsuleLappedPastItsStartIsStillOne() {
-        // Started on a round end and run on past it; counted twice, the overlap would throw the fit off.
         val rec = ShapeRecognizer.recognizePoints(capsule(300.0, 300.0, 480.0, 70.0, tiltDeg = -25.0, start = 0.45, extra = 0.06))
         assertNotNull(rec)
         assertEquals(ShapeKind.CAPSULE, rec!!.kind)
@@ -377,7 +355,6 @@ class ShapeRecognizerTest {
     }
 
     @Test fun nearlyUprightThinOvalIsSetUpright() {
-        // Too thin and too turned for its bounds to read as an ellipse, but close enough to upright to set straight.
         val rec = ShapeRecognizer.recognizePoints(ellipse(400.0, 200.0, 400.0, 40.0, 90, 3.0, tiltDeg = 6.0))
         assertNotNull(rec)
         assertEquals(ShapeKind.ELLIPSE, rec!!.kind)
@@ -413,7 +390,6 @@ class ShapeRecognizerTest {
     }
 
     @Test fun nearCircleOvalSnapsToCircle() {
-        // Aspect ~0.87 is within the balanced circle threshold, so it squares up to a circle.
         val rec = ShapeRecognizer.recognizePoints(ellipse(200.0, 200.0, 150.0, 130.0, 56, 4.0))
         assertNotNull(rec)
         assertEquals(ShapeKind.ELLIPSE, rec!!.kind)
@@ -424,8 +400,6 @@ class ShapeRecognizerTest {
         assertEquals(200.0, (rec.start.y + rec.end.y) / 2.0, 12.0)
     }
 
-    // --- negatives (stay ink) ---
-
     @Test fun tapIsNotAShape() {
         assertNull(ShapeRecognizer.recognizePoints(listOf(Pt(10.0, 10.0), Pt(11.0, 11.0), Pt(10.5, 10.5))))
     }
@@ -435,14 +409,12 @@ class ShapeRecognizerTest {
     }
 
     @Test fun thinOvalStaysEllipse() {
-        // A long flat oval hugs the top and bottom of its box, so it must not read as a rectangle.
         val rec = ShapeRecognizer.recognizePoints(ellipse(400.0, 100.0, 400.0, 45.0, 90, 4.0))
         assertNotNull(rec)
         assertEquals(ShapeKind.ELLIPSE, rec!!.kind)
     }
 
     @Test fun thinDiamondIsNotARectangle() {
-        // Its corners sit at the box's edge midpoints, half the (short) height from a box corner.
         val rec = ShapeRecognizer.recognizePoints(
             polygon(
                 listOf(Pt(0.0, 60.0), Pt(400.0, 0.0), Pt(800.0, 60.0), Pt(400.0, 120.0)),
@@ -453,7 +425,6 @@ class ShapeRecognizerTest {
     }
 
     @Test fun strikeThroughStaysInk() {
-        // A line scrubbed back over itself: a hair-thin loop, not a box.
         val backForth = (0 until 60).map { i ->
             val t = i / 59.0
             if (t < 0.5) Pt(800.0 * t * 2.0, jit(3.0)) else Pt(800.0 * (1.0 - (t - 0.5) * 2.0), 8.0 + jit(3.0))
@@ -462,8 +433,6 @@ class ShapeRecognizerTest {
     }
 
     @Test fun openArcSnapsToCurve() {
-        // A ~150° arc: open (ends far apart), bows far from its chord (not a line), no sharp
-        // corners (not a polyline), and within one cubic's reach -> a smooth curve.
         val arc = (0..40).map { i ->
             val a = (0.83 * PI) * i / 40.0
             Pt(200.0 + 150.0 * cos(a), 200.0 + 150.0 * sin(a))
@@ -475,7 +444,6 @@ class ShapeRecognizerTest {
     }
 
     @Test fun sCurveSnapsToCurve() {
-        // One sine period over a descending y: a flowing S with two bends and no sharp corners.
         val s = (0..60).map { i ->
             val t = i / 60.0
             Pt(200.0 + 80.0 * sin(2.0 * PI * t) + jit(3.0), 40.0 + 320.0 * t + jit(3.0))
@@ -483,12 +451,9 @@ class ShapeRecognizerTest {
         val rec = ShapeRecognizer.recognizePoints(s)
         assertNotNull(rec)
         assertEquals(ShapeKind.CURVE, rec!!.kind)
-        // The fit keeps the stroke's endpoints.
         assertEquals(s.first().x, rec.controls!!.first().x, 18.0)
         assertEquals(s.last().x, rec.controls!!.last().x, 18.0)
     }
-
-    // --- properties ---
 
     @Test fun recognitionIsDeterministic() {
         val pts = circle(150.0, 150.0, 120.0, 48, 4.0)
@@ -510,17 +475,13 @@ class ShapeRecognizerTest {
     }
 
     @Test fun lineEndpointsAreOrdered() {
-        // A near-horizontal stroke stays open and snaps to a line between its true ends.
         val rec = ShapeRecognizer.recognizePoints(line(Pt(20.0, 100.0), Pt(320.0, 110.0), 30, 3.0))
         assertNotNull(rec)
         assertEquals(ShapeKind.LINE, rec!!.kind)
         assertTrue(rec.start.x < rec.end.x)
     }
 
-    // --- axis snapping (horizontal / vertical) ---
-
     @Test fun nearHorizontalLineSnapsFlat() {
-        // ~1.5° off horizontal: well inside the snap angle, so both ends level to one y.
         val rec = ShapeRecognizer.recognizePoints(line(Pt(20.0, 100.0), Pt(320.0, 108.0), 30, 2.0))
         assertNotNull(rec)
         assertEquals(ShapeKind.LINE, rec!!.kind)
@@ -529,7 +490,6 @@ class ShapeRecognizerTest {
     }
 
     @Test fun nearVerticalLineSnapsFlat() {
-        // ~1.5° off vertical: both ends line up on one x.
         val rec = ShapeRecognizer.recognizePoints(line(Pt(100.0, 20.0), Pt(108.0, 320.0), 30, 2.0))
         assertNotNull(rec)
         assertEquals(ShapeKind.LINE, rec!!.kind)
@@ -538,7 +498,6 @@ class ShapeRecognizerTest {
     }
 
     @Test fun tiltedLineBeyondThresholdStaysTilted() {
-        // ~27° off horizontal: too steep to snap, so the line keeps its drawn slant.
         val rec = ShapeRecognizer.recognizePoints(line(Pt(40.0, 60.0), Pt(340.0, 210.0), 30, 2.0))
         assertNotNull(rec)
         assertEquals(ShapeKind.LINE, rec!!.kind)
@@ -546,7 +505,6 @@ class ShapeRecognizerTest {
     }
 
     @Test fun zigZagStaircaseSnapsAxisAligned() {
-        // A slightly skewed staircase: every run is near an axis, so all three edges square up.
         val stair = polyline(
             listOf(Pt(40.0, 100.0), Pt(200.0, 108.0), Pt(208.0, 260.0), Pt(368.0, 268.0)),
             perEdge = 18, noise = 3.0,
@@ -562,7 +520,6 @@ class ShapeRecognizerTest {
     }
 
     @Test fun triangleNearHorizontalBaseLevels() {
-        // A triangle whose base is ~1.5° off level: the base flattens, the steep sides are left alone.
         val tri = polygon(
             listOf(Pt(200.0, 40.0), Pt(360.0, 344.0), Pt(40.0, 336.0)),
             perEdge = 22, noise = 3.0,
@@ -582,7 +539,6 @@ class ShapeRecognizerTest {
     }
 
     @Test fun diagonalEdgesAreNotSnapped() {
-        // A 45°-rotated square: every edge is far from both axes, so none should be straightened.
         val diamond = polygon(
             listOf(Pt(200.0, 60.0), Pt(340.0, 200.0), Pt(200.0, 340.0), Pt(60.0, 200.0)),
             perEdge = 18, noise = 4.0,

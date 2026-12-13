@@ -3,11 +3,6 @@ package com.xnotes.canvas
 import android.view.Choreographer
 import kotlin.math.floor
 
-/**
- * The View menu's autoscroll: drifts a vertical-scroll note down at [mmPerSec] paper millimetres a
- * second, so zoom never changes the reading pace. It holds still while [held], and moves in whole
- * pixels with the remainder carried, so a slow crawl repaints only when the page actually moves.
- */
 class AutoScroll(
     private val state: CanvasState,
     private val held: () -> Boolean,
@@ -61,7 +56,6 @@ class AutoScroll(
         choreographer.postFrameCallback(frame)
     }
 
-    /** Seconds until the view reaches the end of the note at the current speed and zoom. */
     fun secondsToEnd(): Double = (state.maxScrollY() - state.scrollY).coerceAtLeast(0.0) / pxPerSec()
 
     private fun pxPerSec(): Double = mmPerSec * state.document.dpi / MM_PER_INCH * state.zoom

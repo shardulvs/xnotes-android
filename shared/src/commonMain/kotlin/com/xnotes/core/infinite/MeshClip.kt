@@ -2,11 +2,6 @@ package com.xnotes.core.infinite
 
 import com.xnotes.core.model.CutEdge
 
-/**
- * Triangles cut down by the edges room cut an item along, so ink cut on a note keeps its straight
- * edges on a canvas. Each triangle is clipped edge by edge and fanned back into triangles, every
- * vertex channel carried along the cut: position, line offset and colour.
- */
 object MeshClip {
 
     fun clip(mesh: MeshData, cuts: List<CutEdge>): MeshData {

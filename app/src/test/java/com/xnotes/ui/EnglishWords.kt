@@ -3,7 +3,6 @@ package com.xnotes.ui
 import java.time.DayOfWeek
 import java.time.Month
 
-/** The explorer's English wording, standing in for the string resources on the plain JVM. */
 internal object EnglishWords : ExplorerWords {
     private val months = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
     private val weekdays = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")

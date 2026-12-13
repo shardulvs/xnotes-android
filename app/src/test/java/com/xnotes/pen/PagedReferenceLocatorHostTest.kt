@@ -21,7 +21,6 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The real paged View cannot replay a navigation after leaving an entered host. */
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest=Config.NONE,sdk=[35])
 class PagedReferenceLocatorHostTest {
@@ -60,7 +59,6 @@ class PagedReferenceLocatorHostTest {
                 f.editor.view.viewTreeObserver.dispatchOnPreDraw();assertEquals(0,outlines(f.editor))
                 holder.removeView(f.editor.surfaces)
                 attach();repeat(3) {f.editor.view.viewTreeObserver.dispatchOnPreDraw()}
-                // Camera coordinates are numeric; a layout's -0.0 is the same position as 0.0.
                 assertEquals(camera.first,f.editor.state.zoom,0.0)
                 assertEquals("Leaving an entered host must not move the camera",camera.second,f.editor.state.scrollX,0.0)
                 assertEquals(camera.third,f.editor.state.scrollY,0.0)

@@ -11,12 +11,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/**
- * What is cached round the viewport used to be sized by the visible page count, which flips as page
- * edges cross the screen: every flip evicted the pages just prefetched, so each PDF page rendered
- * about three times on a plain scroll, and a pinch (any two-finger pan) evicted every neighbour
- * outright. It is sized in bytes now, band by band, nearest the screen first.
- */
 class CacheBandTest {
 
     private class Harness(
@@ -27,7 +21,6 @@ class CacheBandTest {
         vertical: Boolean = true,
         pageH: Double = 842.0,
     ) {
-        /** How often each region of each page's background was rendered. */
         val pdfRenders = HashMap<Pair<Page, Rect>, Int>()
         private val cacheThread = ArrayDeque<() -> Unit>()
         val factory = FakeSurfaceFactory()
@@ -49,7 +42,6 @@ class CacheBandTest {
         private fun missing(layer: PageLayer?, seen: Rect): Int =
             layer?.let { l -> l.grid.meeting(seen).count { l.bands[it] == null } } ?: 1
 
-        /** One onDraw's worth of cache traffic, then the cache thread catches up. Returns how many bands on screen had no raster yet. */
         fun frame(): Int {
             val visible = st.visibleContentRect()
             val drawable = st.drawablePageRange()
@@ -73,10 +65,8 @@ class CacheBandTest {
 
         fun built(page: Page): Int = (st.inkLayer(page)?.built() ?: 0) + (st.backgroundLayer(page)?.built() ?: 0)
 
-        /** Pages with a band of the layer [of] gives built. */
         fun held(of: (Page) -> PageLayer?): Int = st.document.pages.count { (of(it)?.built() ?: 0) > 0 }
 
-        /** Surfaces made and not given back, against the bands the caches hold. */
         fun unreturned(): Int = factory.created.count { !it.recycled }
         fun bands(): Int = st.document.pages.sumOf { built(it) }
         fun aBuiltBandWasGivenBack(): Boolean = st.document.pages.any { page ->
@@ -213,7 +203,6 @@ class CacheBandTest {
     }
 
     @Test fun aVeryLongPageIsBuiltRoundTheScreenAndNoFurther() {
-        // One page seventy screens long, cached at the size it shows at.
         val h = Harness(1, 1440, 2204, pageH = 842.0 * 80)
         h.frame()
         val page = h.st.document.pages[0]
@@ -267,7 +256,6 @@ class CacheBandTest {
         assertEquals("the two layers are all that is held here", snap.bytes, snap.ink.bytes + snap.background.bytes)
         assertTrue(snap.bytes <= snap.budget)
 
-        // Jumped to where nothing is built yet: only the bare gap to the next page is ready past the view.
         h.st.goToPage(40)
         val cold = h.st.cacheSnapshot()
         assertTrue("${cold.ink.below}", cold.ink.below < 0.1)

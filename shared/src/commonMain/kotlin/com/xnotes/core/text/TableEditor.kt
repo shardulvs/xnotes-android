@@ -5,22 +5,10 @@ import com.xnotes.core.history.CompositeCommand
 import com.xnotes.core.history.FlowSplice
 import com.xnotes.core.history.FlowTableEdit
 
-/**
- * Structural table edits on a [TextFlow], push-after-apply like [FlowEditor]:
- * each op applies itself and returns the [Command] (plus where the caret should
- * go). Row and column changes rebuild the table's paragraph block in one
- * [FlowSplice], reusing the cell paragraphs, alongside a [FlowTableEdit] for the
- * widths and row heights. Every op keeps the invariants [normalizeTables]
- * repairs: whole rows, and body paragraphs on both sides of a table.
- */
 class TableEditor(private val flow: TextFlow) {
 
     private val paras: MutableList<Paragraph> get() = flow.paragraphs
 
-    /**
-     * Insert an empty [rows] x [cols] table at [pos] (splitting its paragraph; an
-     * empty plain line is replaced). Null when [pos] is inside a table.
-     */
     fun insertTable(pos: FlowPos, rows: Int, cols: Int, style: TableStyle): Pair<Command, FlowPos>? {
         val table = FlowTable(FlowTable.even(cols), List(rows) { 0.0 }, style)
         val cells = List(rows * cols) { Paragraph(table = table, cellStart = true) }
@@ -54,13 +42,6 @@ class TableEditor(private val flow: TextFlow) {
         return (if (cmds.size == 1) cmds[0] else CompositeCommand(cmds)) to FlowPos(firstCell, 0)
     }
 
-    /**
-     * Replace a selection that crosses cells or tables with [text]: a cell
-     * rectangle has its cells emptied (the grid stays) and the text lands in its
-     * top-left cell; a mixed selection deletes the covered body text and whole
-     * table rows (a fully covered table goes), merging the body ends when no
-     * table is left between them.
-     */
     fun replaceSelection(
         range: FlowRange,
         text: String,
@@ -78,7 +59,6 @@ class TableEditor(private val flow: TextFlow) {
         return combined(listOfNotNull(cmd, ins)) to end
     }
 
-    /** Empty every cell of [shape]'s rectangle; the caret goes to its top-left cell. */
     fun clearCells(shape: SelShape.Cells): Pair<Command?, FlowPos> {
         val b = shape.block
         val cmds = mutableListOf<Command>()
@@ -156,9 +136,6 @@ class TableEditor(private val flow: TextFlow) {
         return combined(listOf(splice) + tableEdits) to caret
     }
 
-    // --- structure (edit mode) ---
-
-    /** Insert an empty row before row [at] (rows = append); cells copy the alignment of their neighbour. */
     fun insertRow(table: FlowTable, at: Int): Pair<Command, FlowPos>? {
         val b = CellIndex(paras).blockOf(table) ?: return null
         val grid = b.grid(paras)
@@ -170,7 +147,6 @@ class TableEditor(private val flow: TextFlow) {
         return cmd to cellPos(table, row, 0)
     }
 
-    /** Insert an empty column before column [at] (cols = append); it takes an even share of the width. */
     fun insertCol(table: FlowTable, at: Int): Pair<Command, FlowPos>? {
         val b = CellIndex(paras).blockOf(table) ?: return null
         val grid = b.grid(paras)
@@ -185,7 +161,6 @@ class TableEditor(private val flow: TextFlow) {
         return cmd to cellPos(table, 0, col)
     }
 
-    /** Delete row [row]; deleting the last one deletes the table. */
     fun deleteRow(table: FlowTable, row: Int): Pair<Command, FlowPos>? {
         val b = CellIndex(paras).blockOf(table) ?: return null
         if (b.rows <= 1) return deleteTable(table)
@@ -197,7 +172,6 @@ class TableEditor(private val flow: TextFlow) {
         return cmd to cellPos(table, (row - 1).coerceAtLeast(0), 0)
     }
 
-    /** Delete column [col]; deleting the last one deletes the table. */
     fun deleteCol(table: FlowTable, col: Int): Pair<Command, FlowPos>? {
         val b = CellIndex(paras).blockOf(table) ?: return null
         if (b.cols <= 1) return deleteTable(table)
@@ -209,7 +183,6 @@ class TableEditor(private val flow: TextFlow) {
         return cmd to cellPos(table, 0, (col - 1).coerceAtLeast(0))
     }
 
-    /** Move row [from] so it ends up at index [to]. */
     fun moveRow(table: FlowTable, from: Int, to: Int): Command? {
         val b = CellIndex(paras).blockOf(table) ?: return null
         if (from !in 0 until b.rows || to !in 0 until b.rows || from == to) return null
@@ -220,7 +193,6 @@ class TableEditor(private val flow: TextFlow) {
         return rebuild(b, grid, table.snapshot().copy(minHeights = heights))
     }
 
-    /** Move column [from] so it ends up at index [to]; its width travels with it. */
     fun moveCol(table: FlowTable, from: Int, to: Int): Command? {
         val b = CellIndex(paras).blockOf(table) ?: return null
         if (from !in 0 until b.cols || to !in 0 until b.cols || from == to) return null
@@ -231,7 +203,6 @@ class TableEditor(private val flow: TextFlow) {
         return rebuild(b, grid, table.snapshot().copy(widths = widths))
     }
 
-    /** Remove the whole table; the caret lands on the paragraph that followed it. */
     fun deleteTable(table: FlowTable): Pair<Command, FlowPos>? {
         val b = CellIndex(paras).blockOf(table) ?: return null
         val removed = paras.subList(b.first, b.last + 1).toList()
@@ -239,14 +210,12 @@ class TableEditor(private val flow: TextFlow) {
         return cmd to FlowPos(b.first.coerceAtMost(paras.size - 1).coerceAtLeast(0), 0)
     }
 
-    /** Replace the table's geometry/look wholesale (width drags, row heights, restyle, the magic wand). */
     fun setSnapshot(table: FlowTable, after: TableSnapshot): Command? {
         val before = table.snapshot()
         if (before == after) return null
         return FlowTableEdit(flow, table, before, after).also { it.redo() }
     }
 
-    /** The caret position at the start of cell ([row], [col]) of [table], clamped into the grid. */
     fun cellPos(table: FlowTable, row: Int, col: Int): FlowPos {
         val b = CellIndex(paras).blockOf(table) ?: return FlowPos.START
         val r = row.coerceIn(0, b.rows - 1)

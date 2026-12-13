@@ -11,7 +11,6 @@ import java.io.File
 
 class SpatialIndexTest {
 
-    /** An image is the simplest item with a settable AABB, so it stands in for anything. */
     private fun boxAt(x: Double, y: Double, w: Double = 10.0, h: Double = 10.0): ImageItem =
         ImageItem(ImageData(File("none"), 10, 10), Rect(x, y, w, h))
 
@@ -125,7 +124,7 @@ class SpatialIndexTest {
     }
 
     @Test fun oversizedItemsStayQueryableAndRemovable() {
-        val ix = SpatialIndex(cellSize = 1.0) // every item is oversized at this cell size
+        val ix = SpatialIndex(cellSize = 1.0)
         val a = boxAt(0.0, 0.0, w = 1000.0, h = 1000.0)
         ix.insert(a)
         assertEquals(1, ix.size)
@@ -148,8 +147,6 @@ class SpatialIndexTest {
         val ix = SpatialIndex(cellSize = 100.0)
         val a = boxAt(0.0, 0.0, w = 100.0, h = 100.0)
         ix.insert(a)
-        // Touching the shared edge still counts as an intersection (Rect.intersects is inclusive),
-        // but a query well past it must miss.
         assertTrue(ix.query(Rect(150.0, 150.0, 10.0, 10.0)).isEmpty())
         assertEquals(1, ix.query(Rect(50.0, 50.0, 10.0, 10.0)).size)
     }

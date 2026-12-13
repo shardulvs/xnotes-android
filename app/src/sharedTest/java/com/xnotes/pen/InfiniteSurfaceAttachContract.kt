@@ -25,7 +25,6 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.util.Queue
 
-/** Host-lifecycle/state contracts; no compositor, GPU pixels or Compose clipping are simulated. */
 abstract class InfiniteSurfaceAttachContract {
     protected abstract fun runOnMain(block: (Context) -> Unit)
 
@@ -113,7 +112,6 @@ abstract class InfiniteSurfaceAttachContract {
         val next = InfiniteDocument()
         editor.replaceDocument(next)
         assertNull(editor.colorDrag)
-        // A retired pointer's release cannot revive the drag or modify its replacement.
         editor.moveColorDrag(Offset(20f, 30f))
         editor.endColorDrag(Offset(20f, 30f))
         assertNull(editor.colorDrag)
@@ -294,8 +292,6 @@ abstract class InfiniteSurfaceAttachContract {
         assertEquals(9, taps)
         assertTrue(next.onKey!!(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A)))
 
-        // The new host expands from one third to the full width. The same viewport object that
-        // InfiniteInteraction captured must receive the layout and publish the full-size frame.
         next.layout(0, 0, 960, 800)
         assertEquals(960, viewport.widthPx)
         assertEquals(800, viewport.heightPx)
@@ -325,7 +321,6 @@ abstract class InfiniteSurfaceAttachContract {
     @Test fun replacementRetiresPendingInkAndDoesNotReuseOldRendererCompletions() = withEditor { editor ->
         val old = editor.view
         val oldRenderer = renderer(old)
-        // Seed a context history without creating EGL in the state-contract test.
         field(GlRenderer::class.java, "contextGen").setInt(oldRenderer, 7)
         oldRenderer.runAfterFrame { fail("old surface completion must not reach its replacement") }
         val stroke = Stroke(Tool.PEN, ToolConfig()).apply {
