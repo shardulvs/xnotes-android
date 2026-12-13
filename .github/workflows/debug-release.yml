@@ -22,11 +22,9 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: |
-            platform-tools
-            platforms;android-36
+          packages: platform-tools
       - name: Install native build tools
-        run: sdkmanager "cmake;3.22.1" "ndk;27.0.12077973"
+        run: sdkmanager "platforms;android-36" "cmake;3.22.1" "ndk;27.0.12077973"
       - name: Build debug APK
         run: ./gradlew --no-daemon assembleDebug
       - name: Upload APK as workflow artifact
