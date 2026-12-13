@@ -280,6 +280,8 @@ private val DRAWER_WIDTH = 296.dp
 
 /** The sidebar's sheet floats this far off the screen's edges, as the floating toolbar does. */
 private val SHEET_MARGIN = 8.dp
+private val SIDEBAR_SHEET_WIDTH = SIDEBAR_WIDTH - SHEET_MARGIN
+private val RAIL_SHEET_WIDTH = RAIL_WIDTH - SHEET_MARGIN
 
 /** Sidebar rows sit this far inside the sheet, their corners curving about the sheet's. */
 private val ROW_INSET = 8.dp
@@ -470,25 +472,13 @@ private fun BackstageContent(
                 editor, view, compact, true, { setRailed(false) }, { selectView(BackstageView.HOME) },
                 calls, createMode, { createMode = it }, onImportCodeTheme, onImportFont, onBackup, link, { selectView(BackstageView.PREFERENCES) },
             )
-            // Both stay composed so a fold never pays to build one; only the current one is measured and placed.
-            Layout(
-                content = {
-                    BackstageRail(Modifier.width(RAIL_WIDTH), nav) { setRailed(false) }
-                    BackstageSidebar(Modifier.width(SIDEBAR_WIDTH), nav, folderTree) { setRailed(true) }
-                },
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .layout { measurable, constraints ->
-                        val w = width.value.roundToPx().coerceIn(constraints.minWidth, constraints.maxWidth)
-                        val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
-                        layout(w, placeable.height) { placeable.place(0, 0) }
-                    }
-                    .padding(start = SHEET_MARGIN, top = SHEET_MARGIN, bottom = SHEET_MARGIN)
-                    .floatingBar(),
-            ) { measurables, constraints ->
-                val shown = measurables[if (railed) 0 else 1].measure(Constraints(maxHeight = constraints.maxHeight, minHeight = constraints.maxHeight))
-                layout(constraints.maxWidth, constraints.maxHeight) { shown.place(0, 0) }
-            }
+            BackstageFloatingSheet(
+                railed = railed,
+                width = { width.value },
+                nav = nav,
+                folderTree = folderTree,
+                onSetRailed = setRailed,
+            )
         }
     }
 }
@@ -519,7 +509,7 @@ private class ExplorerLink(
 )
 
 /** What the sidebar and its rail show and do, shared so the two never drift apart. */
-private class SidebarNav(
+internal class SidebarNav(
     val allowSplits: Boolean,
     val view: BackstageView,
     val homeSelected: Boolean,
@@ -543,6 +533,40 @@ private class SidebarNav(
     val onUnpin: (PinnedFolder) -> Unit,
 )
 
+/**
+ * The wide-screen floating sheet hosting the rail and expanded sidebar. Both stay composed so a fold
+ * never pays to build one; only the current one is measured at the sheet's own inner width (slot
+ * width minus [SHEET_MARGIN]) so icons, selection pills and the header button stay centred inside it.
+ */
+@Composable
+internal fun BackstageFloatingSheet(
+    railed: Boolean,
+    width: () -> Dp,
+    nav: SidebarNav,
+    folderTree: @Composable () -> Unit,
+    onSetRailed: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Layout(
+        content = {
+            BackstageRail(Modifier.width(RAIL_SHEET_WIDTH), nav) { onSetRailed(false) }
+            BackstageSidebar(Modifier.width(SIDEBAR_SHEET_WIDTH), nav, folderTree) { onSetRailed(true) }
+        },
+        modifier = modifier
+            .fillMaxHeight()
+            .layout { measurable, constraints ->
+                val w = width().roundToPx().coerceIn(constraints.minWidth, constraints.maxWidth)
+                val placeable = measurable.measure(constraints.copy(minWidth = w, maxWidth = w))
+                layout(w, placeable.height) { placeable.place(0, 0) }
+            }
+            .padding(start = SHEET_MARGIN, top = SHEET_MARGIN, bottom = SHEET_MARGIN)
+            .floatingBar(),
+    ) { measurables, constraints ->
+        val shown = measurables[if (railed) 0 else 1].measure(Constraints(maxHeight = constraints.maxHeight, minHeight = constraints.maxHeight))
+        layout(constraints.maxWidth, constraints.maxHeight) { shown.place(0, 0) }
+    }
+}
+
 /** The full sidebar, drawn on the surface its caller gives it: a floating sheet on wide screens, a slide-over drawer on phones. */
 @Composable
 private fun BackstageSidebar(modifier: Modifier, nav: SidebarNav, folderTree: @Composable () -> Unit, onCollapse: () -> Unit) {
@@ -552,7 +576,7 @@ private fun BackstageSidebar(modifier: Modifier, nav: SidebarNav, folderTree: @C
         val scroll = rememberScrollState()
         Column(Modifier.fillMaxSize().then(if (scrollAll) Modifier.verticalScroll(scroll) else Modifier).padding(vertical = Space.s8)) {
             Row(
-                Modifier.fillMaxWidth().padding(start = Space.s20, end = Space.s2, bottom = Space.s4),
+                Modifier.fillMaxWidth().padding(start = Space.s20, end = Space.s8, bottom = Space.s4),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("xnotes", color = palette.text.toComposeColor(), fontWeight = FontWeight.Bold, fontSize = TextSize.heading)
@@ -619,8 +643,8 @@ private fun BackstageRail(modifier: Modifier, nav: SidebarNav, onExpand: () -> U
                     Icon(XnotesIcons.menu, stringResource(R.string.expand_sidebar), tint = palette.text.toComposeColor(), modifier = Modifier.size(24.dp))
                 }
             }
-            Spacer(Modifier.height(Space.s6))
-            Column(if (scrollAll) Modifier else Modifier.weight(1f).verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.height(Space.s8))
+            Column((if (scrollAll) Modifier else Modifier.weight(1f).verticalScroll(scroll)).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                 RailItem(XnotesIcons.home, stringResource(R.string.home), selected = nav.homeSelected) { nav.onHome() }
                 if (nav.allowSplits) RailItem(XnotesIcons.split, stringResource(R.string.split_workspace), selected = nav.view == BackstageView.SPLIT) { nav.onSelectView(BackstageView.SPLIT) }
                 RailItem(XnotesIcons.ai, stringResource(R.string.ai_label), selected = nav.view == BackstageView.AI) { nav.onSelectView(BackstageView.AI) }
@@ -753,7 +777,7 @@ private fun BackstageMain(
 
 /** A sidebar row's pill, inset in the sheet on the usual 48dp pitch and filled when [selected]; the caller adds its click and content padding. */
 @Composable
-private fun Modifier.sidebarRow(selected: Boolean): Modifier {
+internal fun Modifier.sidebarRow(selected: Boolean): Modifier {
     val shape = MaterialTheme.shapes.large.nested(ROW_INSET, LocalDensity.current)
     return fillMaxWidth()
         .padding(horizontal = ROW_INSET, vertical = Space.s2)
@@ -784,7 +808,7 @@ private fun Command(icon: ImageVector, label: String, selected: Boolean = false,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
             modifier = Modifier.weight(1f),
         )
-        if (count != null) Text(count, color = palette.textDim.toComposeColor(), fontSize = TextSize.body)
+        if (count != null) Text(count, color = (if (selected) palette.selectionForeground else palette.textDim).toComposeColor(), fontSize = TextSize.body)
     }
 }
 

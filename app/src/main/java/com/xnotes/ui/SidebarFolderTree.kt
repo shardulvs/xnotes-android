@@ -1,6 +1,5 @@
 package com.xnotes.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Icon
@@ -18,10 +17,11 @@ import androidx.compose.ui.unit.dp
 import com.xnotes.R
 import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.LocalPalette
+import com.xnotes.ui.theme.Space
+import com.xnotes.ui.theme.TextSize
 import com.xnotes.ui.theme.toComposeColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import com.xnotes.ui.theme.Space
 
 /** Query one level below visible folders to discover leaves; never scan collapsed subtrees. */
 @Composable
@@ -56,13 +56,22 @@ private fun SidebarFolderBranch(
     val palette = LocalPalette.current
     val selected = id == selectedId
     val foreground = (if (selected) palette.selectionForeground else palette.text).toComposeColor()
-    Row(Modifier.fillMaxWidth().height(48.dp)
-        .background((if (selected) palette.selectionBackground else palette.panel).toComposeColor())
-        .padding(start = (8 + depth.coerceAtMost(6) * 12).dp), verticalAlignment = Alignment.CenterVertically) {
+    val indent = Space.s12 * depth.coerceAtMost(6)
+    Row(
+        Modifier
+            .sidebarRow(selected)
+            .padding(start = indent),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         if (!children.isNullOrEmpty()) {
             val label = stringResource(if (open) R.string.folder_tree_collapse else R.string.folder_tree_expand, folder.name)
             IconButton(onClick = { expanded[id] = !open }, modifier = Modifier.size(40.dp).semantics { contentDescription = label }) {
-                Text(if (open) "▾" else "▸", color = foreground)
+                Icon(
+                    if (open) XnotesIcons.chevronDown else XnotesIcons.next,
+                    contentDescription = null,
+                    tint = (if (selected) palette.selectionForeground else palette.textDim).toComposeColor(),
+                    modifier = Modifier.size(14.dp),
+                )
             }
         } else Spacer(Modifier.width(Space.s40))
         Row(Modifier.weight(1f).fillMaxHeight().semantics { this.selected = selected }
@@ -70,12 +79,13 @@ private fun SidebarFolderBranch(
             verticalAlignment = Alignment.CenterVertically) {
             Icon(XnotesIcons.folder, null, tint = foreground, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(Space.s8))
-            Text(folder.name, color = foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(folder.name, color = foreground, fontSize = TextSize.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
     if (open) {
         if (children == null) Text(stringResource(R.string.split_loading), color = palette.textDim.toComposeColor(),
-            modifier = Modifier.padding(start = (48 + depth.coerceAtMost(6) * 12).dp, top = Space.s6, bottom = Space.s6))
+            fontSize = TextSize.body,
+            modifier = Modifier.padding(start = Space.s48 + indent, top = Space.s6, bottom = Space.s6))
         for (child in children.orEmpty()) key(child.documentUri) {
             SidebarFolderBranch(editor, root, child, selectedId, revision, expanded, onOpen, depth + 1, ancestors + id)
         }

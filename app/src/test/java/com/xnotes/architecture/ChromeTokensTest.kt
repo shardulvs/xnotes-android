@@ -40,7 +40,6 @@ class ChromeTokensTest {
         "ExplorerLayouts.kt" to 5,
         "FilePreview.kt" to 2,
         "SidePanel.kt" to 1,
-        "SidebarFolderTree.kt" to 1,
         "TrashPane.kt" to 1,
     )
 
