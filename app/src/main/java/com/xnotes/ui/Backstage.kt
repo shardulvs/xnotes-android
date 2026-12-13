@@ -885,7 +885,6 @@ private fun CreateButton(
         // One button throughout, so the pill grows out of the circle instead of replacing it.
         Tooltip(if (exporting) exportLabel else createLabel) {
             ExtendedFloatingActionButton(
-                modifier = Modifier.iosGlassButton(shape = CircleShape, selected = true),
                 text = { Text(exportLabel) },
                 icon = {
                     Crossfade(exporting, label = "createButtonIcon") { e ->
@@ -899,7 +898,6 @@ private fun CreateButton(
                 onClick = { if (exporting) onExport() else menuOpen = true },
                 expanded = exporting,
                 shape = CircleShape,
-                containerColor = Color.Transparent,
             )
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {

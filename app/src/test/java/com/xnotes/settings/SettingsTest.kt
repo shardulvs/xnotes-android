@@ -146,6 +146,19 @@ class SettingsTest {
         assertEquals(false, back.configFor(Tool.HIGHLIGHTER).stabilize)
     }
 
+    @Test fun legacyPenSettingsEnableStabilizationOnce() {
+        val legacy = Settings(
+            tools = mapOf(Tool.PEN to com.xnotes.core.tools.ToolDefaults.configFor(Tool.PEN).copy(stabilize = false)),
+        ).toJson().apply { remove("stabilization_defaults_version") }
+        val upgraded = Settings.fromJson(legacy)
+        assertTrue(upgraded.configFor(Tool.PEN).stabilize)
+
+        val optedOut = upgraded.copy(
+            tools = upgraded.tools + (Tool.PEN to upgraded.configFor(Tool.PEN).copy(stabilize = false)),
+        )
+        assertFalse(Settings.fromJson(optedOut.toJson()).configFor(Tool.PEN).stabilize)
+    }
+
     @Test fun theMarkupToolsModeAndIntensityRoundTrip() {
         val markup = com.xnotes.core.tools.ToolConfig(markupMode = com.xnotes.core.tools.MarkupMode.SQUIGGLY, markupIntensity = 0.8)
         val back = Settings.fromJson(Settings(tools = mapOf(Tool.MARKUP to markup)).toJson())

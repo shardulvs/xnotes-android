@@ -132,6 +132,7 @@ data class Settings(
         toolsObj.put("shape", shapeConfigJson(shapeConfig))
         return JSONObject()
             .put("tools", toolsObj)
+            .put("stabilization_defaults_version", STABILIZATION_DEFAULTS_VERSION)
             .put("toolbar_colors", JSONArray().apply { toolbarColorsDark.forEach { put(rgbaArr(it)) } })
             .put("toolbar_colors_light", JSONArray().apply { toolbarColorsLight.forEach { put(rgbaArr(it)) } })
             .put("toolbar_color_count", toolbarColorCount)
@@ -169,12 +170,19 @@ data class Settings(
     }
 
     companion object {
+        private const val STABILIZATION_DEFAULTS_VERSION = 1
+
         fun fromJson(o: JSONObject): Settings {
             val toolsObj = o.optJSONObject("tools")
             val tools = HashMap<Tool, ToolConfig>()
             if (toolsObj != null) {
                 for (tool in ToolDefaults.persistedTools) {
                     toolsObj.optJSONObject(tool.id)?.let { tools[tool] = toolConfig(it, tool) }
+                }
+            }
+            if (o.optInt("stabilization_defaults_version", 0) < STABILIZATION_DEFAULTS_VERSION) {
+                for (tool in ToolDefaults.stabilizationDefaultTools) {
+                    tools[tool]?.let { tools[tool] = it.copy(stabilize = true) }
                 }
             }
             val shape = toolsObj?.optJSONObject("shape")?.let { shapeConfig(it) } ?: ShapeConfig()

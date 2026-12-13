@@ -25,6 +25,8 @@ jobs:
           packages: platform-tools
       - name: Install native build tools
         run: sdkmanager "platforms;android-36" "cmake;3.22.1" "ndk;27.0.12077973"
+      - name: Run unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
       - name: Build debug APK
         run: ./gradlew --no-daemon assembleDebug
       - name: Upload APK as workflow artifact
