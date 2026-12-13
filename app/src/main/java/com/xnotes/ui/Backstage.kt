@@ -894,17 +894,24 @@ private fun CreateButton(
         // One button throughout, so the pill grows out of the circle instead of replacing it.
         Tooltip(if (exporting) exportLabel else createLabel) {
             ExtendedFloatingActionButton(
-                text = { Text(exportLabel) },
+                text = {
+                    if (liquidGlass) Text(exportLabel, color = Color(0xFF121316)) else Text(exportLabel)
+                },
                 icon = {
                     Crossfade(exporting, label = "createButtonIcon") { e ->
-                        Icon(if (e) XnotesIcons.pdfFile else XnotesIcons.edit, if (e) exportLabel else createLabel, Modifier.size(24.dp))
+                        val icon = if (e) XnotesIcons.pdfFile else XnotesIcons.edit
+                        val desc = if (e) exportLabel else createLabel
+                        if (liquidGlass) {
+                            Icon(icon, desc, Modifier.size(24.dp), tint = Color(0xFF121316))
+                        } else {
+                            Icon(icon, desc, Modifier.size(24.dp))
+                        }
                     }
                 },
                 onClick = { if (exporting) onExport() else menuOpen = true },
                 expanded = exporting,
                 shape = CircleShape,
                 containerColor = if (liquidGlass) Color(0xFFCDA956) else FloatingActionButtonDefaults.containerColor,
-                contentColor = if (liquidGlass) Color(0xFF121316) else FloatingActionButtonDefaults.contentColor,
             )
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
