@@ -21,7 +21,7 @@
 
 - [README](README.md)：面向用户的功能、安装和构建。
 - [AGENTS.md](AGENTS.md)：长期有效的开发规则。
-- [项目说明](docs/movinkpad/project-brief.md)：目标、设备事实与对齐范围。
-- [文档索引](docs/movinkpad/README.md)：按主题整理的开发、发布与验证记录。
+- [版本与真机验收汇总](docs/movinkpad/releases.md)：版本号、`versionCode`、源码提交与真机验收基线。
+- [文档索引](docs/movinkpad/README.md)：核心架构、格式与硬件设计文档。
 
 模拟器和 JVM 测试结果不代表目标设备上的表现；真机验收在各记录中单独标注。

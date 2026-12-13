@@ -1,6 +1,6 @@
 用户要求：用大于 50 MB 的真实原生笔记，对比保存、打开和持锁时长，先测量再优化。
 
-状态：本目录保存可重复运行的主机基准配方；原始数据与结论见 `docs/movinkpad/archive/mind-map-merge-fixes-2026-11-10.md`。
+状态：本目录保存可重复运行的主机基准配方（早期事务存储时期的历史基准数据见 Git 历史）。
 
 本轮边界：JDK 21 / Robolectric / 本机文件支持的外部 ContentProvider。只测存储与解码，不测渲染；真实 SAF、Android 与 MovinkPad 性能待测。
 
@@ -59,4 +59,4 @@ python3 scripts/benchmarks/native-storage/prepare_archives.py --name branch-afte
 python3 scripts/benchmarks/native-storage/summarize.py
 ```
 
-汇总排除暖机，输出中位数并拒绝比较不同 fixture SHA。原始测量数据位于 `docs/movinkpad/benchmarks/native-storage-2026-11-10/`；保留原始每次数据，不能只存推算的复制次数或一个平均值。
+汇总排除暖机，输出中位数并拒绝比较不同 fixture SHA（历史采样数据已从工作树移除，可查 Git 历史）。

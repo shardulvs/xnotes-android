@@ -21,7 +21,7 @@
 | Material `outline` | 54% | 54% | 开关、输入框等需要 3:1 对比度的控件边框 |
 | `textDim` 次要文字/图标 | 62% | 62% | 次要文字、未选中的工具图标 |
 
-夜间四级灰阶已于同日加深（原为 6% / 10% / 15% / 20%）：纯黑纸面、工具栏和菜单旁原来几乎看不出层级。见 [AI 界面、夜间层级与双语](../ai/ai-ui-dark-i18n-2026-11-03.md)。下方夜间截图为调整前的样子。
+夜间四级灰阶已于同日加深（原为 6% / 10% / 15% / 20%）：纯黑纸面、工具栏和菜单旁原来几乎看不出层级。
 
 `MonochromePaletteTest` 检查以下几点：所有角色都是不透明灰；亮色与夜间互为反色；次要文字对比度 ≥ 4.5:1，控件边框 ≥ 3:1；分隔线比文字弱但仍然可见；夜间纸面保持纯黑，让夜间笔迹显示逻辑继续生效。
 
@@ -42,11 +42,7 @@
 
 - `:app:testDebugUnitTest`：2472 个测试，0 失败。
 - `:app:assembleDebug`、`:app:assembleDebugAndroidTest` 构建成功；在 API 32 ARM64 模拟器上运行 `PenTestRunner`：39 个测试，0 失败，结果 PASS。
-- 模拟器用 `wm size 1600x2560`、`wm density 320` 并旋转为横屏（2560 × 1600，16:10，与 MovinkPad Pro 14 的 2880 × 1800 比例相同），截图见 `ui-2026-11-03/`：
-  - [分屏·亮色](ui-2026-11-03/split-light.png)
-  - [分屏·夜间](ui-2026-11-03/split-dark.png)
-  - [主页·夜间](ui-2026-11-03/home-dark.png)
-  - [设置·亮色](ui-2026-11-03/preferences-light.png)
+- 模拟器用 `wm size 1600x2560`、`wm density 320` 并旋转为横屏（2560 × 1600，16:10，与 MovinkPad Pro 14 的 2880 × 1800 比例相同）检查了分屏亮／暗、主页与设置界面（早期模拟器截图已清理，需回看可查 Git 历史）。
 - 未验证：MovinkPad 真机显示效果（OLED 屏上灰阶的观感、120 Hz 下的动画）；没有逐个截图检查所有弹窗和菜单；文件浏览器的筛选标签高 32 dp，仍低于 48 dp。
 
 ## 构建提示
@@ -55,4 +51,4 @@
 
 ## 真机验收（2026-11-08）
 
-Release 98 在 MovinkPad Pro 14 / Android 15 / Pro Pen 3 上通过，见 [真机验收记录](../releases/device-acceptance-release98-2026-11-08.md)。
+Release 98 在 MovinkPad Pro 14 / Android 15 / Pro Pen 3 上通过，见 [版本与真机验收汇总](../releases.md)。

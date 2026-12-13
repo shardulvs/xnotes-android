@@ -20,7 +20,7 @@ JDK 21，使用仓库 Gradle wrapper 8.13、AGP 8.12.3、SDK 36 和本机 Build 
 
 ```sh
 JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 \
-ANDROID_HOME=/home/empathless/Android/Sdk \
+ANDROID_HOME=$ANDROID_HOME \
 ../gradlew --offline --no-daemon -I tmp/server-build.init.gradle \
   :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin
 ```
@@ -118,4 +118,4 @@ Release 85 交付后，用户确认上述队列重建调整未解决问题，并
 
 ## 真机验收（2026-11-08）
 
-Release 98 在 MovinkPad Pro 14 / Android 15 / Pro Pen 3 上通过，见 [真机验收记录](../releases/device-acceptance-release98-2026-11-08.md)。
+Release 98 在 MovinkPad Pro 14 / Android 15 / Pro Pen 3 上通过，见 [版本与真机验收汇总](../releases.md)。

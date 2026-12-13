@@ -1,10 +1,10 @@
 # XNotes for MovinkPad：协作约定
 
-本文件只记录**当前有效**的长期规则。一次性授权（某次打包、推送、合并）及其历史记录在 [`docs/movinkpad/authorization-history.md`](docs/movinkpad/authorization-history.md)，过期后不再约束后续工作。新规则写入对应主题，替换旧条目而非在末尾追加。
+本文件只记录**当前有效**的长期规则。新规则写入对应主题，替换旧条目而非在末尾追加。
 
 ## 开始工作
 
-- 先读 `MOVINKPAD.md`、`README.md`、`docs/movinkpad/project-brief.md`，并检查 `git status`。
+- 先读 `MOVINKPAD.md`、`README.md`，并检查 `git status`。
 - 本仓库自成一体，外层工作区的诊断工具不是本仓库的模块。外层工作区与本仓库各自维护说明；原型功能以本仓库为准。
 - 目标设备：Wacom MovinkPad Pro 14、Android 15、Pro Pen 3。产品参照：OneNote Android 平板版（不改为 Windows 桌面版）。
 - 保留上游许可证与第三方声明。
@@ -18,7 +18,7 @@
 - Release 构建的 `buildDirectory` 放到 iCloud 同步目录之外，避免出现 `… 2.*` 重复文件（见 Release 记录）。
 - 分支测试使用独立工作树和构建目录。ARM64 交付与 x86_64 模拟器构建除输出目录外，还需用 `--project-cache-dir` 隔离 Gradle 项目状态，避免切换构建目录后 DEX 增量缓存残留旧路径。
 
-### iPadOS（`ipados` 分支）
+### iPadOS
 
 - 结构：`:shared`（KMP，Android + iosArm64 + iosSimulatorArm64）放 `core/`、`format/`、`storage/`、`map/` 的纯逻辑与便携 IO `com.xnotes.kio`；`:nativelibs` 为 iOS 的 PDFium 与 tree-sitter；`:iosKit` 导出 `XNotesKit` 框架并独占 Compose Multiplatform；`iosApp/` 是 Xcode 工程，Swift 只做入口。平台代码用 Kotlin/Native 写在 `iosMain`。不得在 `:app` 或 `:shared` 的 Android 目标引入 Compose Multiplatform 或升级 Android 依赖。
 - 本机默认 `java` 为 25，Gradle 必须用 `JAVA_HOME=/opt/homebrew/opt/openjdk@21`。iOS 测试不走 standalone 模式，需先打开 iPadOS 18+ 模拟器，再以 `-PiosTestDevice=<UDID>` 运行 `:shared:iosSimulatorArm64Test`。
@@ -28,8 +28,8 @@
 
 ## Git、打包与发布
 
-- 保留用户已有修改。功能阶段或修复完成并通过相关验证后，自动本地提交与本次任务相关的改动，无需再问；不夹带无关修改。
-- 推送、新建远端分支、改 Git 配置、打包 APK、设备安装、GitHub Release 均需用户**每次**明确要求；某次授权只对该次有效，不顺延到后续任务。授权与合并的历史记入 `docs/movinkpad/authorization-history.md`，不写入本文件。
+- 保留用户已有修改。功能阶段或修复完成并通过相关验证后，可直接本地提交、推送开发分支或发起 PR，无需再问；不夹带无关修改。
+- 打包 APK、设备安装、发布 GitHub Release（以及改 Git 配置）均需用户**每次**明确要求；某次授权只对该次有效，不顺延到后续任务。
 - 发布说明（GitHub Release 说明、版本记录中的面向用户文字）交由 Gemini 系列模型撰写，主代理提供改动范围与验证结果并核对事实；Gemini 系列模型不可用时由主代理直接撰写。提交信息由主代理直接撰写。
 - 合并开发分支后保留原分支，除非用户要求删除。
 - 版本只用版本号称呼，如 `0.9.8`、`0.9.9beta`：GitHub Release 的标题、标签（`v<版本号>`）、说明、APK 文件名（`XNotes-<版本号>-arm64.apk`，不含设备名）及面向用户的文档都不写「Release N」或 versionCode 序号。应用的 versionName 与发布版本号一致；versionCode 只作覆盖升级用的内部递增值，在核验记录中列出即可。
@@ -39,15 +39,13 @@
 | 构建 | 包名 | Gradle 参数 |
 | --- | --- | --- |
 | 正式版 | `com.xnotes.movinkpad` | 无 |
-| 旧双窗格测试版（不再维护） | `com.xnotes.movinkpad.splitpreview` | `-PsplitPreview=true` |
-| 旧 AI 测试版（不再维护） | `com.xnotes.movinkpad.aipreview` | `-PaiPreview=true` |
 | 主分支测试版 | `com.xnotes.movinkpad.branchtest.master` | 初始化脚本，`-PbranchTestId=master` |
 | 图层测试版 | `com.xnotes.movinkpad.branchtest.layers` | 初始化脚本，`-PbranchTestId=layers` |
 | 按键录入测试版 | `com.xnotes.movinkpad.branchtest.penshortcuts` | 初始化脚本，`-PbranchTestId=penshortcuts` |
 | 导图 v2 测试版 | `com.xnotes.movinkpad.branchtest.mindmapv2` | 初始化脚本，`-PbranchTestId=mindmapv2` |
 | Zotero 测试版 | `com.xnotes.movinkpad.branchtest.zotero` | 初始化脚本，`-PbranchTestId=zotero` |
 
-各测试版与正式版独立安装，互不覆盖。分支测试包使用 `scripts/branch-preview.init.gradle`；后续更新沿用各自包名与签名，递增 `branchTestVersion`，交付时报告包名和源码提交。旧 AI / 双窗格专用测试包不再纳入本地打包。不同功能分支未经用户要求不相互合并。
+各测试版与正式版独立安装，互不覆盖。分支测试包使用 `scripts/branch-preview.init.gradle`；后续更新沿用各自包名与签名，递增 `branchTestVersion`，交付时报告包名和源码提交。不同功能分支未经用户要求不相互合并。
 
 ### 签名与覆盖升级
 
@@ -87,7 +85,7 @@
 
 - 仅黑白：纸面、面板、菜单为纯白 #FFFFFF / 纯黑 #000000，夜间反转，普通控件选中态完全反转；思维导图节点选中保留节点底色与内容颜色，以外圈轮廓标示，单选/多选一致，不整块反色。允许中性灰阶（R = G = B）表现层级（次要文字、分隔线、填充、背景）；不用彩色强调色、渐变、半透明玻璃或装饰阴影（界面阴影由 `ChromeTokensTest` 检查）。笔迹颜色与 PDF 属于内容，不受主题约束。
 - 页面上的工具标记（选框、套索、手柄、光标、参考线、文本框边框）须与页面形成对比，而非跟随主题：读取 `CanvasState.palette` / `TextEditHost.overlayPalette`，夜间模式下在 PDF 或浅色页面上改用黑色。无限画布同一视图混有黑纸与白图片，因此 `OverlayTessellator` 在每个标记下垫 1 px 反色描边；其深色取 (1, 1, 1)，因为夜间笔迹会把精确的 (0, 0, 0) 重绘为白色。
-- 界面字号与间距只取自 `ui/theme/Tokens.kt`（`TextSize`、`Space`），由 `ChromeTokensTest` 检查；控件触控区不小于 48 dp（`MinTouchTarget`）。详见 `docs/movinkpad/ui/ui-monochrome-tokens-2026-11-03.md`。Release 98 已在 MovinkPad Pro 14 / Android 15 通过日夜间真机视觉验收，见 `docs/movinkpad/releases/device-acceptance-release98-2026-11-08.md`。
+- 界面字号与间距只取自 `ui/theme/Tokens.kt`（`TextSize`、`Space`），由 `ChromeTokensTest` 检查；控件触控区不小于 48 dp（`MinTouchTarget`）。详见 `docs/movinkpad/ui/ui-monochrome-tokens-2026-11-03.md`；Release 98 在 MovinkPad Pro 14 / Android 15 的日夜间真机验收记录见 `docs/movinkpad/releases.md`。
 - 用户可见文字放入字符串资源：英文在 `values/`，相同的简体中文在 `values-b+zh+Hans/` 与 `values-zh-rCN/`。AI 界面文字在 `ai.xml`；`ai/` 后端消息经 `AiText.t(AiMsg…)` 与 `ai_messages.xml`；`storage/` 消息经 `StorageText.t(StorageMsg…)` 与 `storage_messages.xml`。持久化键（AI 轮次状态、默认会话标题）与面向模型的提示词保持不变，仅在显示时翻译。
 - 功能名称统一为「AI」，截图入口、浮窗和设置不再使用「问 AI」。
 
@@ -148,8 +146,6 @@
 - 分工：导图前端界面与测试由主代理编写；改动导图数据的后端逻辑写成接口与测试，交由 gpt-6.2-astra 实现，并请其复核测试。
 - 旧版导图（独立 `.xmap`）、混合 `.xsplit` v3、文件关系网络、原 PDF 原件库与反向引用已删除。用户磁盘上的旧文件不删除、不迁移、不改写：首页照常列出并可管理，打开时提示不再支持；原生 NOTE＋NOTE `.xsplit` v1／v2 照常打开。涉及已删除功能的持久状态读取时忽略并回到首页。
 
-旧导图时期的实施细节与原主题链接归档于 `docs/movinkpad/process/agent-contract-details-2026-11-10.md`（历史记录）；实施进度写入任务记录，不写入本文件。
-
 ## Zotero
 
 - Zotero 文库是用户授权的可选联网功能：只在使用 Zotero 页面时请求。API 密钥只发往 `https://api.zotero.org`；文件跳转地址不带密钥且只跟随 https；WebDAV 凭据只发往用户填写的 https 地址，群组文库不用 WebDAV。
@@ -168,7 +164,7 @@
 ### 供应商与设置
 
 - 多供应商（参照 DeepSeek Harness）：每个供应商有永久、不显示的内部 ID，会话与默认值按「供应商 ID + 模型」引用，不要改成按名称或 URL 引用。旧单供应商配置迁移为固定 ID `default`，保存时顶层字段仍写默认供应商以便降级读取。
-- 供应商被删除的会话不得回退到其他供应商发送，须显示「选择模型」并拒绝发送。仅支持 OpenAI Chat Completions。详见 `docs/movinkpad/ai/ai-providers-2026-11-05.md`。
+- 供应商被删除的会话不得回退到其他供应商发送，须显示「选择模型」并拒绝发送。支持 OpenAI Chat Completions 与 Responses API（`AiApi.AUTO` 对 `api.openai.com` 自动走 Responses API 以跨工具调用保留加密思考内容，其他兼容接口走 Chat Completions）。详见 `docs/movinkpad/ai/ai-providers-2026-11-05.md`。
 - 自定义提示词与思考深度只用于回答请求（回答中的联网与 PDF 工具调用同样使用会话设置）；仅在不支持工具调用时退回的 PDF JSON 读取步骤使用 `AiConfig.forTools()`。会话内的模型 / 深度选择存于会话记录，缺省跟随默认。
 - 上限（如 200 个模型）在添加时拒绝并提示，保存时校验失败，不得静默截断。
 - 思考字段被拒自动降级：请求被 400 / 422 拒绝且供应商原因提到本次的思考字段时，去掉该字段重发一次，并在本次运行内记住该地址 + 模型 + 档位；该轮须标注已按模型默认回答，不静默降级。详见 `docs/movinkpad/ai/ai-thinking-fallback-2026-11-07.md`。
@@ -204,17 +200,8 @@
 ## 文档维护
 
 - 持续任务以用户可操作的完整流程交付；已有能力直接复用，只补当前流程必要的底层缺口。规划与独立复核集中阶段边界和实质风险，未变化且已闭合的部分不重复审核，已有有效验证不为安心反复重跑。进度先说明新增操作、仍缺功能与仅待真机项目，不以测试数量代替功能完成度。
-- 每完成一个功能阶段、修复一组问题或准备交付时，按需同步本文件与 `README.md`，不积压到最终交付；无变化时不为更新而改写。
-- 本文件记录长期规则；`MOVINKPAD.md` 是适配概览（与上游关系、目标、文档入口）；版本、开发历史和验收证据放在 `docs/movinkpad/`。一次性授权记入 `docs/movinkpad/authorization-history.md`。
-- `README.md` 写给用户读，和上游仓库一样简洁：一句介绍、功能列表（每项一行）、下载安装、从源码构建、许可。不写开发进度、验证细节、测试版警示或记录链接清单；这些写进 `docs/movinkpad/`。
-- `docs/movinkpad/` 按主题分文件夹（`releases/`、`test-builds/`、`editor/`、`pen/`、`mind-map/`、`ai/`、`storage/`、`rendering/`、`ui/`、`process/`，已删除功能的记录放 `archive/` 并在开头标注已归档），根目录只留索引 `README.md`、`project-brief.md`、`development-history.md`、`authorization-history.md`。新增、移动记录时同步更新索引；移动文件须同时改写所有引用它的链接。
-- 历史记录的事实内容保留不改，格式按本规范统一。提交的文档与任务记录不写本机绝对路径（`/Users/...`），用仓库相对路径、`<仓库根>`、`<工作树 名>/xnotes` 或 `$ANDROID_HOME` 代替。
-- 每篇记录命名为 `主题-YYYY-MM-DD.md`，以下面三项开头（原文未记下的项写「未记录」），正文用 `##` 起分节，列表用 `-`，段落不硬换行：
-
-  ```markdown
-  # 标题（YYYY-MM-DD）
-
-  用户要求：……（复述需求与澄清）
-  状态：已实现 / 已验证（测试项与环境）/ 待真机验证 / 讨论中
-  本轮边界：是否打包、安装、推送或发布
-  ```
+- 每完成一个功能阶段、修复一组问题或准备交付时，按需同步本文件、`README.md` 与 `docs/movinkpad/releases.md`，不积压到最终交付；无变化时不为更新而改写。
+- 本文件记录长期规则；`MOVINKPAD.md` 是适配概览；`README.md` 写给用户读，保持简洁（一句介绍、功能列表、下载安装、从源码构建、许可），不写开发进度或验证细节。
+- `docs/movinkpad/` 只保留长期有效的架构设计、文件格式、硬件实测与核心根因文档，以及单份版本汇总表 `docs/movinkpad/releases.md`。不再为单次小修复、测试包构建、分支合并或一次性授权单独建档或提交构建日志（过程记录以 Git 提交与 PR 为准）。
+- 新增、移动或删除 `docs/movinkpad/` 文档时同步更新 `docs/movinkpad/README.md` 索引并修正所有引用链接。
+- 提交的文档不写本机绝对路径（`/Users/...`、`/home/...`），统一用仓库相对路径、`<仓库根>` 或 `$ANDROID_HOME` 代替。

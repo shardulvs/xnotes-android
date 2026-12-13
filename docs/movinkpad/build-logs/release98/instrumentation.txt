@@ -1,3 +1,0 @@
-Tests: 105, failures: 0
-
-PASS
