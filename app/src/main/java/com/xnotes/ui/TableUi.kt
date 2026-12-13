@@ -473,7 +473,7 @@ private fun Centered(
 @Composable
 private fun PlusButton(x: Float, y: Float, onClick: () -> Unit) {
     val palette = LocalPalette.current
-    Centered(x, y, 22.dp, 22.dp, Modifier.clip(CircleShape).background(palette.accent.toComposeColor()).clickable(onClick = onClick), tip = stringResource(R.string.insert)) {
+    Centered(x, y, 22.dp, 22.dp, Modifier.iosGlassButton(selected = true, tint = palette.accent.toComposeColor()).clickable(onClick = onClick), tip = stringResource(R.string.insert)) {
         Icon(Icons.Filled.Add, stringResource(R.string.insert), tint = palette.bg.toComposeColor(), modifier = Modifier.size(16.dp))
     }
 }

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -226,7 +225,7 @@ private fun SectionCard(
                     onCancel = onGrabCancel,
                 )
                 Tooltip(stringResource(R.string.delete_section)) {
-                    IconButton(onClick = onDelete, enabled = canDelete, modifier = Modifier.size(26.dp)) {
+                    IOSGlassIconButton(onClick = onDelete, enabled = canDelete, modifier = Modifier.size(26.dp)) {
                         Icon(
                             XnotesIcons.close, stringResource(R.string.delete_section),
                             tint = (if (canDelete) palette.textDim else palette.border).toComposeColor(),

@@ -23,15 +23,21 @@ class ToolsTest {
     }
 
     @Test fun factoryDefaultsMatchSpec() {
-        assertEquals(ToolConfig(3.0, true, 0.35, 0.0), ToolDefaults.configFor(Tool.PEN).copy(rgba = ToolConfig().rgba))
+        val pen = ToolDefaults.configFor(Tool.PEN)
+        assertEquals(ToolConfig(3.0, true, 0.35, 0.0, stabilize = true), pen.copy(rgba = ToolConfig().rgba))
+        assertTrue(pen.stabilize)
         val cal = ToolDefaults.configFor(Tool.CALLIGRAPHY)
         assertEquals(6.0, cal.baseWidth, 1e-9)
         assertTrue(cal.pressureEnabled)
         assertEquals(0.40, cal.pressureMinFactor, 1e-9)
         assertEquals(0.60, cal.directionStrength, 1e-9)
+        assertTrue(cal.stabilize)
+        assertTrue(ToolDefaults.configFor(Tool.SPEED).stabilize)
+        assertTrue(ToolDefaults.configFor(Tool.TAPER).stabilize)
         val hi = ToolDefaults.configFor(Tool.HIGHLIGHTER)
         assertEquals(16.0, hi.baseWidth, 1e-9)
         assertFalse(hi.pressureEnabled)
+        assertFalse(hi.stabilize)
         assertEquals(0.90, hi.highlighterAlpha, 1e-9)
         assertEquals(1.0, ToolConversions.intensityToHighlighterAlpha(100.0), 1e-9)
         assertEquals(24.0, ToolDefaults.configFor(Tool.ERASER).baseWidth, 1e-9)
@@ -63,7 +69,11 @@ class ToolsTest {
 
     @Test fun stabilizationSlidersMapToTheirSettings() {
         val pen = ToolDefaults.configFor(Tool.PEN)
-        assertEquals(false, pen.stabilize)
+        assertEquals(true, pen.stabilize)
+        for (tool in listOf(Tool.CALLIGRAPHY, Tool.SPEED, Tool.TAPER)) {
+            assertEquals(true, ToolDefaults.configFor(tool).stabilize)
+        }
+        assertEquals(false, ToolDefaults.configFor(Tool.HIGHLIGHTER).stabilize)
         assertEquals(50.0, ToolConversions.trailToStrength(pen.stabilizeTrail), 1e-9)
         assertEquals(50.0, ToolConversions.dpPerSToCrossover(pen.stabilizeCrossover), 1e-9)
         assertEquals(24.0, ToolConversions.strengthToTrail(100.0), 1e-9)

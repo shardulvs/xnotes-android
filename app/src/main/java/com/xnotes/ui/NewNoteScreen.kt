@@ -856,10 +856,11 @@ internal fun NewNoteScreen(
                         }
                         Button(
                             onClick = { create() },
-                            shape = MaterialTheme.shapes.medium,
+                            modifier = Modifier.iosGlassButton(shape = RoundedCornerShape(percent = 50), selected = true, enabled = if (coverOnly) hasCover else sizeOk),
+                            shape = RoundedCornerShape(percent = 50),
                             // While the note is written the button stays gold and spins; create() ignores another tap.
                             enabled = if (coverOnly) hasCover else sizeOk,
-                            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = palette.onAccent.toComposeColor()),
+                            colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = palette.onAccent.toComposeColor()),
                         ) {
                             if (busy) {
                                 CircularProgressIndicator(Modifier.size(18.dp), color = palette.onAccent.toComposeColor(), strokeWidth = 2.dp)

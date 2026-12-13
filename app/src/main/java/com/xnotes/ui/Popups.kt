@@ -756,13 +756,18 @@ internal fun DropdownMenuItem(
         else -> palette.text
     }.toComposeColor()
     val iconTint = if (enabled && !selected && !danger) palette.textDim.toComposeColor() else fg
+    val shape = MaterialTheme.shapes.small
     Row(
         modifier
             .fillMaxWidth()
             .padding(horizontal = MENU_ROW_INSET, vertical = 1.dp)
             .sizeIn(minWidth = 112.dp, maxWidth = 280.dp, minHeight = 42.dp)
-            .clip(MaterialTheme.shapes.small)
-            .background(if (selected) palette.selectionBackground.toComposeColor() else Color.Transparent)
+            .iosGlassButton(
+                shape = shape,
+                selected = selected || danger,
+                enabled = enabled,
+                tint = if (danger) palette.danger.toComposeColor() else null,
+            )
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(start = 12.dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,

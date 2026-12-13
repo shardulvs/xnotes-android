@@ -19,10 +19,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -130,9 +130,9 @@ internal fun AiTemplateTab(coversOnly: Boolean, wide: Boolean, onImport: () -> U
                     Text(stringResource(R.string.ai_guide_about), color = dim, fontSize = 12.sp, lineHeight = 17.sp)
                 }
                 val shareLabel = stringResource(R.string.share)
-                IconButton(
+                IOSGlassIconButton(
                     onClick = {
-                        val g = guide ?: return@IconButton
+                        val g = guide ?: return@IOSGlassIconButton
                         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, String(g, Charsets.UTF_8))
                         runCatching { context.startActivity(Intent.createChooser(send, null)) }
                     },
@@ -141,10 +141,15 @@ internal fun AiTemplateTab(coversOnly: Boolean, wide: Boolean, onImport: () -> U
                 val done = copied == GUIDE
                 FilledTonalButton(
                     onClick = { guide?.let { copy(GUIDE, String(it, Charsets.UTF_8)) } },
-                    shape = MaterialTheme.shapes.medium,
+                    modifier = Modifier.iosGlassButton(
+                        shape = RoundedCornerShape(percent = 50),
+                        selected = true,
+                        enabled = guide != null,
+                    ),
+                    shape = RoundedCornerShape(percent = 50),
                     enabled = guide != null,
                     colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = palette.selectionBackground.toComposeColor(),
+                        containerColor = androidx.compose.ui.graphics.Color.Transparent,
                         contentColor = palette.selectionForeground.toComposeColor(),
                     ),
                 ) {

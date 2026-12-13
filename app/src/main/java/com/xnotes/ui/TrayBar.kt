@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -411,8 +412,12 @@ private fun TallButton(label: String, modifier: Modifier = Modifier, main: Boole
     Box(
         modifier
             .height(44.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .background(bg)
+            .iosGlassButton(
+                shape = RoundedCornerShape(percent = 50),
+                selected = main,
+                enabled = enabled,
+                tint = bg,
+            )
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
@@ -426,8 +431,7 @@ private fun ResetButton(onClick: () -> Unit) {
     Box(
         Modifier
             .size(44.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .background(panelColors().card)
+            .iosGlassButton(shape = MaterialTheme.shapes.medium)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -440,8 +444,7 @@ private fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(
         Modifier
             .size(40.dp)
-            .clip(CircleShape)
-            .background(panelColors().card)
+            .iosGlassButton()
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
@@ -541,7 +544,7 @@ private fun StepperRow(label: String, minutes: Int, step: Int, onChange: (Int) -
     val palette = LocalPalette.current
     Row(Modifier.fillMaxWidth().height(44.dp).padding(start = 12.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, color = palette.text.toComposeColor(), fontSize = 14.sp, modifier = Modifier.weight(1f))
-        Row(Modifier.height(32.dp).clip(MaterialTheme.shapes.small).background(panelColors().raised), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.height(32.dp).iosGlassButton(shape = MaterialTheme.shapes.small), verticalAlignment = Alignment.CenterVertically) {
             StepButton(XnotesIcons.minus, stringResource(R.string.tray_shorter, label)) { onChange(minutes - step) }
             Text(
                 stringResource(R.string.tray_minutes, minutes),
@@ -558,7 +561,7 @@ private fun StepperRow(label: String, minutes: Int, step: Int, onChange: (Int) -
 @Composable
 private fun StepButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(32.dp).clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
+        Modifier.size(32.dp).iosGlassButton().clickable(role = Role.Button, onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { Icon(icon, contentDescription = null, tint = LocalPalette.current.text.toComposeColor(), modifier = Modifier.size(14.dp)) }
 }

@@ -143,8 +143,7 @@ private fun CustomColourField(
     var open by remember { mutableStateOf(false) }
     Box(modifier) {
         Row(
-            Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.4f).clip(shape)
-                .background(palette.surface.toComposeColor()).border(1.dp, palette.border.toComposeColor(), shape)
+            Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.4f).iosGlassButton(shape = shape, enabled = enabled)
                 .clickable(enabled = enabled, role = Role.Button) { open = true }
                 .heightIn(min = 56.dp).padding(horizontal = 10.dp, vertical = if (compact) 6.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),

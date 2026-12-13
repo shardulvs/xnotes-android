@@ -1,6 +1,5 @@
 package com.xnotes.ui
 
-import com.xnotes.ui.glass.glassHere
 import com.xnotes.ui.glass.drawGlassBead
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -373,7 +372,6 @@ internal fun ToolbarIcon(
     }
     val circle = palette.selectionBackground.toComposeColor()
     // As glass a button's own mark is the same bead the gliding one is.
-    val bead = glassHere()
     // No ripple: the circle is the feedback, and a white flash over it reads as a glitch.
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -387,8 +385,10 @@ internal fun ToolbarIcon(
                 Modifier
                     .size(bar.circle)
                     .drawBehind {
-                        if (!active) return@drawBehind
-                        if (bead) drawGlassBead(Offset.Zero, size, circle, palette.isDark) else drawCircle(circle)
+                        val fill = if (active) circle else {
+                            androidx.compose.ui.graphics.Color.White.copy(alpha = if (palette.isDark) 0.09f else 0.36f)
+                        }
+                        drawGlassBead(Offset.Zero, size, fill, palette.isDark)
                     },
                 contentAlignment = Alignment.Center,
             ) {

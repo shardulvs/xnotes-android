@@ -22,8 +22,8 @@ data class Preferences(
     val materialSurface: Rgba? = DEFAULT_MATERIAL_SURFACE,
     val cornerStyle: CornerStyle = CornerStyle.ROUNDED,
     val toolbarLook: ToolbarLook = ToolbarLook(),
-    /** Whether the chrome is drawn as liquid glass; off unless turned on. */
-    val liquidGlass: Boolean = false,
+    /** Whether the chrome is drawn as liquid glass; on by default, but user-switchable. */
+    val liquidGlass: Boolean = true,
     /** How tinted the glass is, from 0 (more clear) through [GLASS_DEFAULT] to 100 (more tinted). */
     val glassIntensity: Int = GLASS_DEFAULT,
     val hideWindowDecoration: Boolean = false,
@@ -194,7 +194,7 @@ data class Preferences(
             if (toolbarLook.position != ToolbarPosition.TOP) put("toolbar_position", toolbarLook.position.id)
             if (toolbarLook.size != ToolbarSize.REGULAR) put("toolbar_size", toolbarLook.size.id)
             if (toolbarLook.floating) put("toolbar_floating", true)
-            if (liquidGlass) put("liquid_glass", true)
+            put("liquid_glass", liquidGlass)
             if (glassIntensity != GLASS_DEFAULT) put("glass_intensity", glassIntensity)
             startFullscreen?.let { put("start_fullscreen", it) }
             if (openInTabs) put("open_in_tabs", true)
@@ -294,7 +294,7 @@ data class Preferences(
                     size = ToolbarSize.fromId(o.optString("toolbar_size")),
                     floating = o.optBoolean("toolbar_floating", false),
                 ),
-                liquidGlass = o.optBoolean("liquid_glass", false),
+                liquidGlass = o.optBoolean("liquid_glass", true),
                 glassIntensity = o.optInt("glass_intensity", GLASS_DEFAULT).coerceIn(0, 100),
                 hideWindowDecoration = o.optBoolean("hide_window_decoration", false),
                 pageColor = if (o.isNull("page_color")) null else Rgba.fromHex(o.optString("page_color")),

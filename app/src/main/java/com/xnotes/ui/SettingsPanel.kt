@@ -216,8 +216,7 @@ internal fun RoundButton(icon: ImageVector, label: String, size: Dp = 44.dp, ena
         Box(
             Modifier
                 .size(size)
-                .clip(CircleShape)
-                .background(panelColors().raised)
+                .iosGlassButton(enabled = enabled)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
@@ -239,9 +238,7 @@ internal fun PanelChip(text: String, selected: Boolean = false, icon: ImageVecto
     Row(
         Modifier
             .height(30.dp)
-            .clip(shape)
-            .background(if (selected) palette.selectionBackground.toComposeColor() else Color.Transparent)
-            .border(1.dp, (if (selected) palette.accent else palette.border).toComposeColor(), shape)
+            .iosGlassButton(shape = shape, selected = selected, enabled = enabled)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -281,8 +278,7 @@ internal fun PanelSegmented(
                 Modifier
                     .weight(1f)
                     .height(height)
-                    .clip(inner)
-                    .background(if (on) palette.selectionBackground.toComposeColor() else Color.Transparent)
+                    .iosGlassButton(shape = inner, selected = on)
                     .clickable(role = Role.Tab) { onSelect(i) }
                     .padding(horizontal = 6.dp),
                 contentAlignment = Alignment.Center,
@@ -448,7 +444,7 @@ internal fun ZoomStepper(percent: Int, enabled: Boolean, onOut: () -> Unit, onIn
     ) {
         val out = stringResource(R.string.zoom_out)
         Tooltip(out, shortcut = Keys.ZOOM_OUT) {
-            Box(Modifier.width(54.dp).fillMaxHeight().clickable(enabled = enabled, role = Role.Button, onClick = onOut), contentAlignment = Alignment.Center) {
+            Box(Modifier.width(54.dp).fillMaxHeight().iosGlassButton(shape = CircleShape, enabled = enabled).clickable(enabled = enabled, role = Role.Button, onClick = onOut), contentAlignment = Alignment.Center) {
                 Icon(XnotesIcons.minus, out, tint = tint, modifier = Modifier.size(20.dp))
             }
         }
@@ -465,7 +461,7 @@ internal fun ZoomStepper(percent: Int, enabled: Boolean, onOut: () -> Unit, onIn
         Box(Modifier.width(1.dp).height(26.dp).background(palette.border.toComposeColor()))
         val inLabel = stringResource(R.string.zoom_in)
         Tooltip(inLabel, shortcut = Keys.ZOOM_IN) {
-            Box(Modifier.width(54.dp).fillMaxHeight().clickable(enabled = enabled, role = Role.Button, onClick = onIn), contentAlignment = Alignment.Center) {
+            Box(Modifier.width(54.dp).fillMaxHeight().iosGlassButton(shape = CircleShape, enabled = enabled).clickable(enabled = enabled, role = Role.Button, onClick = onIn), contentAlignment = Alignment.Center) {
                 Icon(XnotesIcons.plus, inLabel, tint = tint, modifier = Modifier.size(20.dp))
             }
         }
@@ -482,9 +478,7 @@ internal fun ZoomLockButton(locked: Boolean, onToggle: () -> Unit) {
         Box(
             Modifier
                 .size(44.dp)
-                .clip(shape)
-                .background(if (locked) palette.selectionBackground.toComposeColor() else panelColors().well)
-                .border(1.dp, (if (locked) palette.accent else palette.border).toComposeColor(), shape)
+                .iosGlassButton(shape = shape, selected = locked)
                 .clickable(role = Role.Switch, onClick = onToggle),
             contentAlignment = Alignment.Center,
         ) {
@@ -506,8 +500,7 @@ internal fun FitTile(label: String, icon: ImageVector, modifier: Modifier = Modi
         Column(
             Modifier
                 .height(62.dp)
-                .clip(MaterialTheme.shapes.small)
-                .background(panelColors().raised)
+                .iosGlassButton(shape = MaterialTheme.shapes.small, enabled = enabled)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,

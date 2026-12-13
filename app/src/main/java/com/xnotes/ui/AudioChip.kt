@@ -340,7 +340,7 @@ private fun speedText(s: Float): String = (if (s == s.toInt().toFloat()) s.toInt
 private fun SkipButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     val dim = LocalPalette.current.textDim.toComposeColor()
     Box(
-        Modifier.size(44.dp).clip(CircleShape).clickable(onClick = onClick).semantics { contentDescription = label },
+        Modifier.size(44.dp).iosGlassButton().clickable(onClick = onClick).semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, tint = dim, modifier = Modifier.size(26.dp))

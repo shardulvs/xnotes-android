@@ -178,7 +178,6 @@ private fun DetailRow(label: String, value: String) {
 @Composable
 private fun PreviewButton(icon: ImageVector, label: String, filled: Boolean, enabled: Boolean = true, onClick: () -> Unit) {
     val palette = LocalPalette.current
-    val shape = MaterialTheme.shapes.medium
     val fg = when {
         !enabled -> palette.textDim.toComposeColor().copy(alpha = 0.5f)
         filled -> palette.onAccent.toComposeColor()
@@ -188,9 +187,7 @@ private fun PreviewButton(icon: ImageVector, label: String, filled: Boolean, ena
         Modifier
             .fillMaxWidth()
             .height(44.dp)
-            .clip(shape)
-            .background(if (filled) palette.accent.toComposeColor() else Color.Transparent)
-            .then(if (filled) Modifier else Modifier.border(1.dp, palette.border.toComposeColor(), shape))
+            .iosGlassButton(shape = RoundedCornerShape(percent = 50), selected = filled, enabled = enabled, tint = if (filled) palette.accent.toComposeColor() else null)
             .clickable(enabled = enabled, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,

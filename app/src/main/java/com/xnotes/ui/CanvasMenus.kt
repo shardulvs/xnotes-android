@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.GridOff
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -563,7 +562,7 @@ private fun ActionIcon(icon: ImageVector, desc: String, enabled: Boolean = true,
     val palette = LocalPalette.current
     val tint = palette.text.toComposeColor().let { if (enabled) it else it.copy(alpha = 0.35f) }
     Tooltip(desc, shortcut = shortcut) {
-        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(46.dp)) {
+        IOSGlassIconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(46.dp)) {
             Icon(icon, contentDescription = desc, tint = tint, modifier = Modifier.size(22.dp))
         }
     }
@@ -789,7 +788,7 @@ fun MarkupMenu(editor: Editor) {
             if (!reading) Box {
                 val colourLabel = stringResource(R.string.markup_colour)
                 Tooltip(colourLabel) {
-                    IconButton(onClick = { colorsOpen = true }, modifier = Modifier.size(46.dp).semantics { contentDescription = colourLabel }) {
+                    IOSGlassIconButton(onClick = { colorsOpen = true }, modifier = Modifier.size(46.dp).semantics { contentDescription = colourLabel }) {
                         Box(Modifier.size(20.dp).clip(CircleShape).background(m.color.toComposeColor()))
                     }
                 }

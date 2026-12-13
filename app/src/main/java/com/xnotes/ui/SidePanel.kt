@@ -4,9 +4,15 @@ import com.xnotes.ui.glass.GlassSides
 import androidx.compose.ui.graphics.RectangleShape
 import com.xnotes.ui.glass.drawGlassBead
 import com.xnotes.ui.glass.glass
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -42,7 +48,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -171,12 +176,21 @@ fun SidePanel(
     ) {
         if (tab == SidePanelTab.SEARCH) SearchHeader(editor) else PanelTabs(editor, tab)
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            when (tab) {
-                SidePanelTab.PAGES -> PagesTab(editor, onSharePages, onSavePagesAsPdf, onSavePagesAsImages, onInsertPdf) { pickingCover = true }
-                SidePanelTab.CONTENTS -> ContentsTab(editor)
-                SidePanelTab.BOOKMARKS -> BookmarksTab(editor)
-                SidePanelTab.ANNOTATIONS -> AnnotationsTab(editor)
-                SidePanelTab.SEARCH -> SearchTab(editor)
+            AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    (fadeIn(tween(210)) + slideInHorizontally(tween(210)) { it / 5 }) togetherWith
+                        (fadeOut(tween(180)) + slideOutHorizontally(tween(200)) { -it / 4 })
+                },
+                label = "sidePanelTab",
+            ) { panelTab ->
+                when (panelTab) {
+                    SidePanelTab.PAGES -> PagesTab(editor, onSharePages, onSavePagesAsPdf, onSavePagesAsImages, onInsertPdf) { pickingCover = true }
+                    SidePanelTab.CONTENTS -> ContentsTab(editor)
+                    SidePanelTab.BOOKMARKS -> BookmarksTab(editor)
+                    SidePanelTab.ANNOTATIONS -> AnnotationsTab(editor)
+                    SidePanelTab.SEARCH -> SearchTab(editor)
+                }
             }
             if (tab == SidePanelTab.PAGES && editor.inPageSelectionMode) {
                 PageSelectionBar(editor, onSharePages, onSavePagesAsPdf, onSavePagesAsImages, Modifier.align(Alignment.BottomCenter))
@@ -201,7 +215,7 @@ private fun SearchHeader(editor: Editor) {
             modifier = Modifier.weight(1f),
         )
         Tooltip(stringResource(R.string.close_search)) {
-            IconButton(onClick = { editor.closeSearch() }, modifier = Modifier.size(40.dp)) {
+            IOSGlassIconButton(onClick = { editor.closeSearch() }, modifier = Modifier.size(40.dp)) {
                 Icon(XnotesIcons.close, stringResource(R.string.close_search), tint = palette.textDim.toComposeColor(), modifier = Modifier.size(18.dp))
             }
         }
@@ -795,7 +809,7 @@ private fun PageSelectionBar(
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Tooltip(stringResource(R.string.clear_selection)) {
-                IconButton(onClick = { editor.clearPageSelection() }, modifier = Modifier.size(40.dp)) {
+                IOSGlassIconButton(onClick = { editor.clearPageSelection() }, modifier = Modifier.size(40.dp)) {
                     Icon(XnotesIcons.close, stringResource(R.string.clear_selection), tint = palette.text.toComposeColor(), modifier = Modifier.size(18.dp))
                 }
             }
@@ -876,7 +890,7 @@ private fun PageSelectionMore(
 @Composable
 private fun BarAction(icon: ImageVector, desc: String, tint: Rgba = LocalPalette.current.textDim, onClick: () -> Unit) {
     Tooltip(desc) {
-        IconButton(onClick = onClick, modifier = Modifier.size(34.dp, 40.dp)) {
+        IOSGlassIconButton(onClick = onClick, modifier = Modifier.size(34.dp, 40.dp)) {
             Icon(icon, desc, tint = tint.toComposeColor(), modifier = Modifier.size(19.dp))
         }
     }
@@ -1067,6 +1081,7 @@ private fun TocLine(editor: Editor, row: TocRow, target: Int, marked: Boolean, f
         Box(
             Modifier
                 .size(28.dp, 36.dp)
+                .iosGlassButton(shape = MaterialTheme.shapes.small)
                 .then(
                     if (!row.parent) Modifier
                     else Modifier.clickable(role = Role.Button) {
@@ -1121,8 +1136,7 @@ private fun BookmarksTab(editor: Editor) {
                 .padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 8.dp)
                 .fillMaxWidth()
                 .height(44.dp)
-                .clip(MaterialTheme.shapes.medium)
-                .background(palette.selectionBackground.toComposeColor())
+                .iosGlassButton(shape = MaterialTheme.shapes.medium, selected = true)
                 .clickable(role = Role.Button) { showAdd = true },
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
@@ -1265,7 +1279,7 @@ private fun BookmarkMenu(editor: Editor, mark: com.xnotes.core.model.Bookmark, o
     var open by remember { mutableStateOf(false) }
     Box {
         Tooltip(stringResource(R.string.bookmark_options)) {
-            IconButton(onClick = { open = true }, modifier = Modifier.size(36.dp)) {
+            IOSGlassIconButton(onClick = { open = true }, modifier = Modifier.size(36.dp)) {
                 Icon(XnotesIcons.more, stringResource(R.string.bookmark_options), tint = palette.textDim.toComposeColor(), modifier = Modifier.size(16.dp))
             }
         }

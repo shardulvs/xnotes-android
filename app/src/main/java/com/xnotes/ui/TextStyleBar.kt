@@ -170,7 +170,7 @@ private fun StepButton(glyph: String, label: String, onClick: () -> Unit) {
     val palette = LocalPalette.current
     Tooltip(label) {
         Box(
-            modifier = Modifier.size(40.dp).clickable { onClick() },
+            modifier = Modifier.size(40.dp).iosGlassButton().clickable { onClick() },
             contentAlignment = Alignment.Center,
         ) {
             Text(glyph, color = palette.text.toComposeColor(), fontSize = 20.sp)

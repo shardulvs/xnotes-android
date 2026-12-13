@@ -222,7 +222,7 @@ internal fun fullscreenState(on: Boolean): String =
 internal fun LimitsLink(on: Boolean, onClick: () -> Unit) {
     val accent = LocalPalette.current.accent.toComposeColor()
     Row(
-        Modifier.clip(MaterialTheme.shapes.extraSmall).clickable(role = Role.Button, onClick = onClick).padding(start = 8.dp, end = 2.dp),
+        Modifier.iosGlassButton(shape = MaterialTheme.shapes.extraSmall).clickable(role = Role.Button, onClick = onClick).padding(start = 8.dp, end = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(stringResource(if (on) R.string.limits_on else R.string.limits_off), color = accent, fontSize = 12.sp, fontWeight = FontWeight.Medium)
@@ -252,9 +252,7 @@ private fun PageCard(editor: Editor) {
                 Modifier
                     .weight(1f)
                     .height(44.dp)
-                    .clip(shape)
-                    .background(palette.bg.toComposeColor())
-                    .border(if (editing) 2.dp else 1.dp, (if (editing) palette.accent else palette.border).toComposeColor(), shape)
+                    .iosGlassButton(shape = shape, selected = editing, enabled = !editing)
                     .clickable(enabled = !editing, role = Role.Button) {
                         text = "${editor.pageIndex + 1}"
                         editing = true
@@ -284,8 +282,7 @@ private fun PageCard(editor: Editor) {
                 Box(
                     Modifier
                         .height(44.dp)
-                        .clip(CircleShape)
-                        .background(palette.accent.toComposeColor())
+                        .iosGlassButton(shape = CircleShape, selected = true, tint = palette.accent.toComposeColor())
                         .clickable(role = Role.Button, onClick = ::jump)
                         .padding(horizontal = 20.dp),
                     contentAlignment = Alignment.Center,
@@ -826,8 +823,7 @@ private fun EdgeLabel(text: String, selected: Boolean, modifier: Modifier, onCli
     Box(
         modifier
             .height(24.dp)
-            .clip(MaterialTheme.shapes.small)
-            .background(if (selected) palette.selectionBackground.toComposeColor() else Color.Transparent)
+            .iosGlassButton(shape = MaterialTheme.shapes.small, selected = selected)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
@@ -1079,11 +1075,11 @@ private fun LimitRow(label: String, enabled: Boolean, value: Int, onToggle: (Boo
             Modifier.height(36.dp).clip(shape).background(palette.bg.toComposeColor()).border(1.dp, palette.border.toComposeColor(), shape),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.width(36.dp).fillMaxHeight().clickable(enabled = enabled, role = Role.Button) { onValue(value - 10) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.width(36.dp).fillMaxHeight().iosGlassButton(shape = CircleShape, enabled = enabled).clickable(enabled = enabled, role = Role.Button) { onValue(value - 10) }, contentAlignment = Alignment.Center) {
                 Icon(XnotesIcons.minus, null, tint = tint, modifier = Modifier.size(16.dp))
             }
             Text("$value%", color = color, fontSize = 14.sp, fontWeight = FontWeight.Medium, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(60.dp))
-            Box(Modifier.width(36.dp).fillMaxHeight().clickable(enabled = enabled, role = Role.Button) { onValue(value + 10) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.width(36.dp).fillMaxHeight().iosGlassButton(shape = CircleShape, enabled = enabled).clickable(enabled = enabled, role = Role.Button) { onValue(value + 10) }, contentAlignment = Alignment.Center) {
                 Icon(XnotesIcons.plus, null, tint = tint, modifier = Modifier.size(16.dp))
             }
         }
