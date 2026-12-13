@@ -874,7 +874,8 @@ private fun greetingResource(hour: Int): Int = when (hour) {
     in 16..17 -> R.string.greeting_winding_down
     in 18..19 -> R.string.greeting_evening
     in 20..21 -> R.string.greeting_quiet_evening
-    else -> R.string.greeting_good_night
+    in 22..23 -> R.string.greeting_good_night
+    else -> error("Hour must be between 0 and 23")
 }
 
 /** The explorer's quick-create button, the ⋮ menu's New block; while items are picked it stretches into an Export PDF pill. */
