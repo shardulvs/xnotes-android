@@ -149,6 +149,7 @@ import com.xnotes.settings.SettingsRepository
 import com.xnotes.ui.theme.MaterialColors
 import com.xnotes.ui.theme.Palette
 import com.xnotes.ui.theme.dynamicMaterialColors
+import com.xnotes.storage.NotebookStorage.TabVersion
 import kotlinx.coroutines.async
 import java.io.InputStream
 import java.io.OutputStream
@@ -1215,11 +1216,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     var storageMissingPdf by mutableStateOf<String?>(null)
     private var storageProblemName: String? = null
     private data class StorageOpenProblem(val duplicate: Boolean, val missingPdf: String?)
-    private suspend fun registerForOpen(uri: String, name: String?, kind: String,checkActive:()->Unit={}): Boolean {
+    private suspend fun registerForOpen(uri: String, name: String?, kind: String, version: ((TabVersion?) -> Unit)? = null, checkActive:()->Unit={}): Boolean {
         return try {
+            val capture = version?.takeIf { app.tabCache.contains(uri) }
             withContext(Dispatchers.IO) {
                 val coroutine=kotlinx.coroutines.currentCoroutineContext()
-                val id = notebookStorage.ensure(uri, name ?: queryDisplayName(android.net.Uri.parse(uri)).orEmpty(), kind) {coroutine.ensureActive();checkActive()}
+                val id = notebookStorage.ensureForOpen(uri, name ?: queryDisplayName(android.net.Uri.parse(uri)).orEmpty(), kind, capture) {coroutine.ensureActive();checkActive()}
                 checkActive()
                 check(notebookStorage.registry.locations(id.documentId).size <= 1) { appContext.getString(R.string.recovery_duplicate_id) }
             }
@@ -3512,6 +3514,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     fun applyPreferences(p: Preferences) {
         val marginChanged = p.sideMargin != settings.prefs.sideMargin
+        if (p.tabCacheMb != settings.prefs.tabCacheMb) app.retainCachedTabs(emptySet())
         settings = settings.copy(prefs = p)
         for (editor in listOfNotNull(this, sibling)) {
             if (editor !== this) editor.settings = editor.settings.copy(prefs = p)
@@ -3527,7 +3530,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             editor.view.requestRender()
         }
         settingsRepo.save(settings)
-        tabsOrNull?.turn(settings.prefs.openInTabs)
+        app.tabsOrNull?.turn(settings.prefs.openInTabs)
     }
 
     fun applyHomePreferences(p: Preferences) {
@@ -4759,6 +4762,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             val model=retained?.state?.document
             val timing=DocumentCodec.ReadTiming()
             var decoded: DecodedFile? = null
+            var version: TabVersion? = null
             var adopted = false
             var documentId: String? = null
         }
@@ -4828,12 +4832,12 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             val tokens=slots.map {it.pane.penInputOwnerToken}
             for (candidate in candidates.values) {
                 val source = candidate.source
-                if (source.uri !in registered && !registerForOpen(source.uri, source.name, "xnote")) return null
+                if (source.uri !in registered && !registerForOpen(source.uri, source.name, "xnote", { candidate.version = it })) return null
                 val id = withContext(Dispatchers.IO) {
                     val caller = kotlinx.coroutines.currentCoroutineContext()
                     val check = { caller.ensureActive(); check(pagedPairRequest === operation) }
                     if (candidate.retained == null) {
-                        candidate.decoded = decodeFile(source.uri, source.name, DocumentKind.NOTE, source.expectedId, candidate.timing, check)
+                        candidate.decoded = decodeTab(tabCache, candidate.version, source.uri, source.name, DocumentKind.NOTE, source.expectedId, candidate.timing, check)
                         candidate.decoded?.note?.identity?.documentId
                     } else notebookStorage.registry.idAt(source.uri)
                 } ?: return null
@@ -4952,8 +4956,53 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val complete: Boolean, val byteSize: Long, val assets: java.io.File, val evidence: com.xnotes.format.RecordingBodyEvidence?,
         val savedAssets: SavedAssets? = null)
 
+    private class CachedTab(val version: TabVersion, val file: DecodedFile)
+    private val tabCache = TabCache<CachedTab>(autosaveScope) { it.file.assets.deleteRecursively() }
+
+    internal fun retainCachedTabs(uris: Set<String>) = tabCache.retain(uris)
+
+    internal fun prepareTab(uri: String, name: String, kind: DocumentKind) {
+        if (kind != DocumentKind.NOTE && kind != DocumentKind.CANVAS) return
+        val limit = settings.prefs.tabCacheMb
+        tabCache.prepare(uri) { checkActive ->
+            checkActive()
+            notebookStorage.readTab(uri, limit) { version, stream ->
+                checkActive()
+                val id = version.identity.documentId
+                if (AudioRecovery.needsDurableEvidence(id)) return@readTab null
+                val file = decodeFile(uri, name, kind, id, DocumentCodec.ReadTiming(), stream, checkActive)
+                if (file.complete) CachedTab(version, file) else {
+                    file.assets.deleteRecursively()
+                    null
+                }
+            }
+        }
+    }
+
+    private fun decodeTab(cache: TabCache<CachedTab>, version: TabVersion?, uri: String, name: String?, kind: DocumentKind, expectedId: String?,
+                          timing: DocumentCodec.ReadTiming, checkActive: () -> Unit): DecodedFile {
+        val cached = cache.take(uri)
+        if (cached != null) {
+            val file = cached.file
+            var claimed = false
+            try {
+                val id = version?.identity?.documentId
+                if (version != null && cached.version.matches(version) && (expectedId == null || expectedId == id) &&
+                    (kind == DocumentKind.NOTE) == (file.note != null) && !AudioRecovery.needsDurableEvidence(version.identity.documentId) &&
+                    file.assets.isDirectory) {
+                    checkActive()
+                    file.note?.let { it.created = settleCreated(uri, it.created); it.displayName = name }
+                    file.canvas?.let { it.created = settleCreated(uri, it.created); it.displayName = name }
+                    claimed = true
+                    return file
+                }
+            } finally { if (!claimed) file.assets.deleteRecursively() }
+        }
+        return decodeFile(uri, name, kind, expectedId, timing, checkActive = checkActive)
+    }
+
     private fun decodeFile(uri: String, name: String?, kind: DocumentKind, expectedId: String?,
-        timing: DocumentCodec.ReadTiming, checkActive: () -> Unit): DecodedFile {
+        timing: DocumentCodec.ReadTiming, input: java.io.InputStream? = null, checkActive: () -> Unit): DecodedFile {
         val directory = java.nio.file.Files.createTempDirectory(imageDir.toPath(), "open-").toFile()
         var note: Document? = null
         var canvas: com.xnotes.core.infinite.InfiniteDocument? = null
@@ -4965,7 +5014,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             byteSize = local?.length() ?: fileSizeOf(uri)
             val id = expectedId ?: notebookStorage.registry.idAt(uri)
             val needsEvidence = id != null && AudioRecovery.needsDurableEvidence(id)
-            notebookStorage.openInput(uri).use { stream ->
+            (input ?: notebookStorage.openInput(uri)).use { stream ->
                 val guarded = object : java.io.FilterInputStream(stream) {
                     override fun read(b: ByteArray, off: Int, len: Int): Int { checkActive(); return super.read(b, off, len) }
                     override fun read(): Int { checkActive(); return super.read() }
@@ -4983,8 +5032,14 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             require(id == (note?.identity ?: canvas?.identity)?.documentId)
             if (needsEvidence && complete) evidence = com.xnotes.format.RecordingBodyEvidence.decoded(note, canvas, checkActive)
             val knownAssets = note?.let { storedAssets(uri, it) }
-            note?.let {it.created=settleCreated(uri,it.created);it.path=uri;it.displayName=name;it.dirty=false}
-            canvas?.let {it.created=settleCreated(uri,it.created);it.path=uri;it.displayName=name;it.dirty=false}
+            note?.let {
+                if (input == null) it.created = settleCreated(uri, it.created)
+                it.path = uri; it.displayName = name; it.dirty = false
+            }
+            canvas?.let {
+                if (input == null) it.created = settleCreated(uri, it.created)
+                it.path = uri; it.displayName = name; it.dirty = false
+            }
             checkActive()
             return DecodedFile(note, canvas, complete, byteSize, directory, evidence, knownAssets)
         } catch (error: Throwable) {
@@ -5017,7 +5072,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             if(!settleOpenSlots(slots,fromHome,explicitlyDiscarded,request,cleanOnly)) return false
 
             val stamps=slots.map(::OpenReadStamp)
-            if (!registerForOpen(uri, sourceName, kind.extension) {
+            val cache = app.tabCache
+            var version: TabVersion? = null
+            if (!registerForOpen(uri, sourceName, kind.extension, { version = it }) {
                 if (!nativeOpenCurrent(request)) throw java.util.concurrent.CancellationException()
             }) return false
             val timing=DocumentCodec.ReadTiming();val readStarted=System.nanoTime()
@@ -5027,7 +5084,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                     coroutine.ensureActive()
                     if(!nativeOpenCurrent(request) || reference?.reference?.ioCurrent()==false) throw java.util.concurrent.CancellationException("Open request expired")
                 }
-                opened = decodeFile(uri, name, kind, expectedId ?: reference?.reference?.target?.documentId, timing, checkActive)
+                opened = decodeTab(cache, version, uri, name, kind, expectedId ?: reference?.reference?.target?.documentId, timing, checkActive)
                 checkActive()
             }
             readMs=(System.nanoTime()-readStarted)/1_000_000

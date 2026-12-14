@@ -14,6 +14,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsTest {
+    @Test fun tabCacheDefaultsToAutomaticAndRestoresManualStops() {
+        assertEquals(0, Preferences.fromJson(JSONObject()).tabCacheMb)
+        for (mb in listOf(0, 4, 16, 32, 128)) {
+            assertEquals(mb, Preferences.fromJson(Preferences(tabCacheMb = mb).toJson()).tabCacheMb)
+        }
+        assertEquals(0, Preferences.fromJson(JSONObject().put("tab_cache_mb", -1)).tabCacheMb)
+        assertEquals(128, Preferences.fromJson(JSONObject().put("tab_cache_mb", 999)).tabCacheMb)
+    }
+
     @Test fun newSplitPositionRoundTripsAndFallsBack() {
         for (position in listOf("left", "right", "top", "bottom")) {
             assertEquals(position, Preferences.fromJson(Preferences(newSplitPosition = position).toJson()).newSplitPosition)

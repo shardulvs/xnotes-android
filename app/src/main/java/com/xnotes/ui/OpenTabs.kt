@@ -56,7 +56,10 @@ class OpenTabs internal constructor(private val app: Editor) {
     internal fun turn(on: Boolean) {
         if (enabled == on) return
         enabled = on
-        if (!on) strip = strip.retain { it in strip.shown }
+        if (!on) {
+            strip = strip.retain { it in strip.shown }
+            forgetClosed()
+        }
     }
 
     private var nextId = 1L
@@ -80,6 +83,7 @@ class OpenTabs internal constructor(private val app: Editor) {
         tabFor(uri)?.also { t -> t.uri = uri; t.name = nameOf(pane) } ?: Tab(nextId++, uri, nameOf(pane)).also { tabs[it.id] = it }
 
     fun sync() {
+        val previous = strip.shown
         val shown = shownPanes().map { (pane, uri) -> pane to tabOf(pane, uri).id }
         var s = strip
         closing?.let { id ->
@@ -108,11 +112,20 @@ class OpenTabs internal constructor(private val app: Editor) {
         if (!enabled) s = s.retain { it in s.shown }
         strip = s
         forgetClosed()
+        if (enabled) for (id in previous.distinct()) {
+            if (id !in s.shown) tabs[id]?.let { app.prepareTab(it.uri, it.name, it.kind) }
+        }
         afterSync()
     }
 
     private fun forgetClosed() {
         tabs.keys.filter { it !in strip }.forEach { tabs.remove(it) }
+        retainHidden()
+    }
+
+    private fun retainHidden() {
+        val hidden = strip.order.filterNot { it in strip.shown }.mapNotNull { tabs[it]?.uri }
+        app.retainCachedTabs(if (enabled) hidden.toSet() else emptySet())
     }
 
     fun paneOf(id: Long): Editor? {
@@ -249,6 +262,7 @@ class OpenTabs internal constructor(private val app: Editor) {
             tab.uri = new
             name?.let { tab.name = it }
         }
+        retainHidden()
     }
 
     private val store by lazy { com.xnotes.platform.JsonStore(java.io.File(app.filesDir, "tabs.json")) }
