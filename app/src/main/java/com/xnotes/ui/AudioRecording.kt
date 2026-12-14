@@ -67,6 +67,9 @@ object AudioRecording {
         var paused by mutableStateOf(false)
             internal set
 
+        /** Whether its chip has opened its menu yet: it opens once on its own, as the recording starts. */
+        internal var menuShown = false
+
         /** How loud the microphone is now, 0 to 1, for the menu's meter. */
         var level by mutableFloatStateOf(0f)
             internal set
