@@ -592,6 +592,7 @@
     <string name="image_copied">图片已复制，可在任意位置粘贴。</string>
     <string name="err_copy_image">无法复制图片。</string>
     <string name="err_clipboard_no_image">剪贴板中没有可粘贴的图片。</string>
+    <string name="place_image_hint">拖出图片要填充的区域，或轻点以放置。</string>
     <string name="err_read_sticker">无法读取贴纸。</string>
     <string name="err_open_that_note">无法打开该笔记。</string>
     <string name="err_not_xnotes">该文件不是 xnotes 文档。</string>

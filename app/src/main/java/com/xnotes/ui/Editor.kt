@@ -2693,8 +2693,15 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     fun insertImage(bytes: ByteArray) = insertImageAt(bytes, null)
 
-    /** Insert an image, centred on [atContent] (or on the current page when null). */
-    fun insertImageAt(bytes: ByteArray, atContent: com.xnotes.core.geometry.Pt?) {
+    /** An image written to the note's image folder, not yet on a page. */
+    private class StagedImage(val file: java.io.File, val width: Int, val height: Int, val turn: Int) {
+        /** Its size as it stands on the page, turned by its EXIF data. */
+        val shownW get() = if (turn % 180 != 0) height else width
+        val shownH get() = if (turn % 180 != 0) width else height
+    }
+
+    /** Write [bytes] out as an image file and read its size, or say why it can't be read. */
+    private fun stageImage(bytes: ByteArray): StagedImage? {
         val file = runCatching {
             java.io.File.createTempFile("img", null, imageDir).apply { writeBytes(bytes) }
         }.getOrNull()
@@ -2702,15 +2709,54 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         if (file == null || size == null || size.width <= 0 || size.height <= 0) {
             file?.delete()
             message = appContext.getString(R.string.err_read_image)
+            return null
+        }
+        // A photo stands the way its camera's EXIF data says, turned in place rather than re-encoded.
+        return StagedImage(file, size.width, size.height, com.xnotes.platform.ImageDecoder.exifTurn(file.path))
+    }
+
+    /**
+     * Insert an image, centred on [atContent]. With no point it waits for one: the pen or a finger
+     * sweeps out the area the image fills, keeping its shape, and a tap drops it at its usual size.
+     */
+    fun insertImageAt(bytes: ByteArray, atContent: com.xnotes.core.geometry.Pt?) {
+        val image = stageImage(bytes) ?: return
+        if (atContent != null) {
+            addImage(image, atContent, null)
             return
         }
-        val index = (atContent?.let { state.pageIndexAtContent(it) } ?: state.currentPageIndex())
-            .coerceIn(0, state.document.pages.lastIndex)
-        val page = state.document.pages[index]
+        val hint = appContext.getString(R.string.place_image_hint)
+        controller.armImagePlacement(
+            image.shownW.toDouble(),
+            image.shownH.toDouble(),
+            place = { index, area, at ->
+                if (message == hint) message = null
+                addImage(image, at, area?.let { index to it })
+            },
+            cancel = {
+                if (message == hint) message = null
+                image.file.delete()
+            },
+        )
+        say(hint, appContext.getString(R.string.cancel) to { controller.cancelImagePlacement() })
+    }
+
+    /**
+     * Put [image] on a page: into [fitted] (a page and the page-space rect it fills) when the user
+     * swept one out, otherwise centred on [atContent] (or on the current page when null).
+     */
+    private fun addImage(
+        image: StagedImage,
+        atContent: com.xnotes.core.geometry.Pt?,
+        fitted: Pair<Int, Rect>?,
+    ) {
+        val pages = state.document.pages
+        val index = (fitted?.first ?: atContent?.let { state.pageIndexAtContent(it) } ?: state.currentPageIndex())
+            .coerceIn(0, pages.lastIndex)
+        val page = pages[index]
         val pr = state.pageRects.getOrNull(index)
-        // A photo stands the way its camera's EXIF data says, turned in place rather than re-encoded.
-        val turn = com.xnotes.platform.ImageDecoder.exifTurn(file.path)
-        val (iw, ih) = if (turn % 180 != 0) size.height to size.width else size.width to size.height
+        val iw = image.shownW.toDouble()
+        val ih = image.shownH.toDouble()
         val maxW = page.width * 0.6
         val maxH = page.height * 0.6
         val scale = minOf(1.0, maxW / iw, maxH / ih)
@@ -2718,7 +2764,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         val h = ih * scale
         // Placed anywhere on the paper, margins included, but never hanging off it.
         val cover = state.footprint(page)
-        val rect = if (atContent != null && pr != null) {
+        val rect = if (fitted != null) {
+            fitted.second
+        } else if (atContent != null && pr != null) {
             Rect(
                 (atContent.x - pr.left - w / 2 + cover.left).coerceIn(cover.left, cover.right - w),
                 (atContent.y - pr.top - h / 2 + cover.top).coerceIn(cover.top, cover.bottom - h),
@@ -2727,7 +2775,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         } else {
             Rect((page.width - w) / 2.0, (page.height - h) / 2.0, w, h)
         }
-        val item = ImageItem(ImageData(file, size.width, size.height), rect, orientation = turn)
+        val item = ImageItem(ImageData(image.file, image.width, image.height), rect, orientation = image.turn)
         page.items.add(item)
         state.appendToCache(page, item)
         history.push(AddItem(page, item))
@@ -2834,7 +2882,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             refreshStickers()
             return
         }
-        insertImage(bytes)
+        // A sticker is a stamp: it lands at once, at its usual size, rather than waiting for an area.
+        stageImage(bytes)?.let { addImage(it, null, null) }
     }
 
     fun pasteImage() = pasteClipboardImage(null)

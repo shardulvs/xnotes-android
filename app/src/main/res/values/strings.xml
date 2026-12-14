@@ -822,6 +822,7 @@
     <string name="image_copied">Image copied. Paste it anywhere.</string>
     <string name="err_copy_image">Couldn’t copy the image.</string>
     <string name="err_clipboard_no_image">The clipboard has no image to paste.</string>
+    <string name="place_image_hint">Drag over the area the image should fill, or tap to place it.</string>
     <string name="err_read_sticker">Could not read the sticker.</string>
     <string name="err_open_that_note">Could not open that note.</string>
     <string name="err_not_xnotes">Not an xnotes document.</string>
