@@ -1,7 +1,7 @@
 # 拆除事务存储，回归直接流式打开与尾部快速保存（2026-11-26）
 
 用户要求：排查打开大文件仍然卡顿的原因；确认重型事务存储与多次重复 SHA-256 对单机离线笔记没有必要后，要求主代理制定计划并交给 gpt-6.2-astra 彻底拆掉这套流程。
-状态：已实现并复核合入本地 `master`；全量 JVM／Robolectric `testDebugUnitTest` 与 `compileDebugAndroidTestKotlin` 通过；仪器测试未在设备上运行；MovinkPad Pro 14 真机大文件打开与保存流畅度待实测。
+状态：已实现并复核合入本地 `master`；全量 JVM／Robolectric `testDebugUnitTest` 与 `compileDebugAndroidTestKotlin` 通过；仪器测试未在设备上运行；Android 真机大文件打开与保存流畅度待实测。
 本轮边界：本地规划、子代理实施、主代理复核修正、测试验证与本地提交；不打包、不安装、不推送、不发布。
 
 ## 背景与原因
@@ -40,4 +40,4 @@
 
 - 命令：`./gradlew --offline --no-daemon --max-workers=4 --project-cache-dir <仓库根>/tmp/gradle-direct-storage :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin`。
 - 全量 Debug JVM／Robolectric 单元测试（含新增 `DirectBundleStorageHostTest` 单遍读取、外置 PDF 零重读哈希、单窗格与双窗格 `ZipTail` 原地尾拼接及增图回退完整写回测试）全部通过；`compileDebugAndroidTestKotlin` 编译通过，保留原开发分支 `t3/remove-transaction-storage`。
-- 边界：未运行 Android 设备仪器测试；MovinkPad Pro 14 / Android 15 真机上的大笔记、大 PDF 与大画布打开及保存体感待用户实测（若大画布主线程笔迹三角化或图层缩略图仍有上屏瞬间停顿，可在真机确认后单独优化渲染侧）。
+- 边界：未运行 Android 设备仪器测试；Android 15 真机上的大笔记、大 PDF 与大画布打开及保存体感待用户实测（若大画布主线程笔迹三角化或图层缩略图仍有上屏瞬间停顿，可在真机确认后单独优化渲染侧）。

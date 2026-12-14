@@ -1,6 +1,6 @@
 # iPad 存储改为直接读写，并合入主线（2026-11-27）
 
-用户要求：继续 iPad 迁移，先改存储。主线已拆掉事务存储（见 `docs/movinkpad/storage/direct-storage-2026-11-26.md`），iPad 分支要跟上，iPad 自己的存储也改成同样的轻量做法。
+用户要求：继续 iPad 迁移，先改存储。主线已拆掉事务存储（见 `docs/storage/direct-storage-2026-11-26.md`），iPad 分支要跟上，iPad 自己的存储也改成同样的轻量做法。
 状态：直接存储已实现，Android JVM、iPad 模拟器测试与两端 Debug 构建通过；主代理待接入 iosKit 后台保存并验收交互。
 本轮边界：本地合并与本地提交；不推送、不安装真机、不合并到 `master`
 

@@ -1,7 +1,7 @@
 # Zotero 文献库：浏览并打开为批注笔记（2026-11-26）
 
 用户要求：在 Zotero 里添加文献后，可以直接用 XNotes 阅读和批注。确认方案为「在 XNotes 里直接打开 Zotero 文献库」：填一次密钥，按分类浏览、搜索，点一篇打开 PDF；再点回到同一本笔记；支持 Zotero 自带存储与 WebDAV。批注写回 Zotero 留待以后。
-状态：已实现；已验证 JVM 单元测试全部 4435 项通过（含 `ZoteroClientTest` 18 项、`ZoteroStoreTest` 5 项、`ChromeTokensTest`），Debug 编译通过；本机无安卓模拟器，界面未在屏幕上走查；真实 Zotero 账号、WebDAV 服务器与 MovinkPad 真机未验证。
+状态：已实现；已验证 JVM 单元测试全部 4435 项通过（含 `ZoteroClientTest` 18 项、`ZoteroStoreTest` 5 项、`ChromeTokensTest`），Debug 编译通过；本机无安卓模拟器，界面未在屏幕上走查；真实 Zotero 账号、WebDAV 服务器与 Android 真机未验证。
 本轮边界：本地提交；未打包、未安装、未推送、未发布。
 
 ## 使用流程

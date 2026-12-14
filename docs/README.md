@@ -1,16 +1,18 @@
-# 开发文档索引
+# 开发概览与文档索引
 
-`docs/movinkpad/` 只保留长期有效的架构设计、文件格式、硬件实测与核心根因文档，以及单份版本汇总表。面向用户的说明见 [README](../../README.md)，长期规则见 [AGENTS.md](../../AGENTS.md)，适配概览见 [MOVINKPAD.md](../../MOVINKPAD.md)。
+本仓库基于 [XNotes Android](https://github.com/shardulvs/xnotes-android)（起点提交 `26f42b29`，0.9.6）扩展开发并定期合入上游更新，保留上游 MIT 许可证、署名与第三方声明，面向 Android 平板（ARM64）与 iPadOS（iPad）。与上游的主要差异包括：通用手写笔按键录入与绑定、图层、画布内思维导图、双窗格与标签页、可选 AI 与 Zotero 文库、文档身份登记与单份 PDF 管理、黑白灰阶界面及 iPadOS KMP 移植。
 
-常规修复、测试包构建、分支合并与单次授权不再单独建档或保留构建日志，需要追溯时查阅 Git 历史。
+`docs/` 只保留长期有效的架构设计、文件格式、硬件实测与核心根因文档，以及单份版本汇总表。面向用户的说明见 [README](../README.md)，长期协作规则见 [AGENTS.md](../AGENTS.md)。
+
+常规修复、测试包构建、分支合并与单次授权不再单独建档或保留构建日志，需要追溯时查阅 Git 历史。模拟器和 JVM 测试结果不代表目标设备上的表现；真机验收在各记录中单独标注。
 
 ## 版本与验收
 
-- [版本与真机验收汇总](releases.md)：正式版／预发布版版本号、`versionCode`、源码提交与 MovinkPad Pro 14 真机验收基线。
+- [版本与真机验收汇总](releases.md)：正式版／预发布版版本号、`versionCode`、源码提交与真机验收基线。
 
 ## 手写笔（`pen/`）
 
-- [MovinkPad 真机输入日志分析](pen/pen-input-analysis-2026-10-30.md)
+- [Wacom Android 手写笔真机输入日志分析](pen/pen-input-analysis-2026-10-30.md)
 - [Pro Pen 3 按钮位映射](pen/pro-pen-3-button-mapping-2026-10-30.md)
 - [通用手写笔按键录入](pen/recordable-pen-shortcuts-2026-11-05.md)
 

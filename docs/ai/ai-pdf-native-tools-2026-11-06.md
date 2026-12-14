@@ -28,7 +28,7 @@ DeepSeek Harness `deepseek-ai/deepseek-harness`（MIT）提交 `fcc0ad46`：`pac
 
 - DeepSeek 官方及其他 OpenAI 兼容供应商上的真实工具调用、思考模式下的多轮调用、页图消息是否被接受。
 - 不支持图片输入的模型调用 `pdf_view_page` 后，下一次请求可能被供应商拒绝（与旧流程相同的限制）。
-- 目标设备 MovinkPad Pro 14 上的完整流程。
+- Android 真机上的完整流程。
 
 ## 复查补充（2026-11-07）
 

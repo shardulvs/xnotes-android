@@ -1,7 +1,7 @@
 # 恢复记录只在离开应用时写入（2026-11-23）
 
 用户要求：Release 99 起进出普通 XNote 笔记都卡，Release 98 流畅。自动保存间隔很短，冷恢复用处不大；选择回到 Release 98 的模式：编辑和离开文档时不再做恢复快照，只在应用进入后台（`onPause`）时记录一次；已保存的文档从原文件重开，未保存的修改（工作区外文档、保存失败）才写恢复副本。用户确认分屏布局与页面位置仍像 Release 98 那样在离开应用时记录并恢复。由主代理规划并编写测试，gpt-6.2-astra 编写实际代码。
-状态：已实现（gpt-6.2-astra）；已验证全量 JVM／Robolectric `testDebugUnitTest` 4,303 项通过，`compileDebugAndroidTestKotlin` 通过；仪器测试未在设备上运行；MovinkPad Pro 14 真机流畅度待验证。
+状态：已实现（gpt-6.2-astra）；已验证全量 JVM／Robolectric `testDebugUnitTest` 4,303 项通过，`compileDebugAndroidTestKotlin` 通过；仪器测试未在设备上运行；Android 真机流畅度待验证。
 本轮边界：分支 `pause-only-recovery`（工作树 `tmp/wt-pause-only`）；不打包、不安装、不推送、不发布。
 
 ## 原因（gpt-6.2-astra 代码分析，见对话记录）
@@ -54,7 +54,7 @@ Release 99 起：
 
 ## 验证边界
 
-JVM／Robolectric 只证明逻辑；进出笔记是否恢复 Release 98 的流畅度须在 MovinkPad Pro 14 / Android 15 上实测（需用户另行授权打包与安装）。
+JVM／Robolectric 只证明逻辑；进出笔记是否恢复 `0.9.8` 的流畅度须在 Android 15 真机上实测（需用户另行授权打包与安装）。
 
 ## 实施记录
 

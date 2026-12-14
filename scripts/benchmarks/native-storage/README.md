@@ -2,7 +2,7 @@
 
 状态：本目录保存可重复运行的主机基准配方（早期事务存储时期的历史基准数据见 Git 历史）。
 
-本轮边界：JDK 21 / Robolectric / 本机文件支持的外部 ContentProvider。只测存储与解码，不测渲染；真实 SAF、Android 与 MovinkPad 性能待测。
+本轮边界：JDK 21 / Robolectric / 本机文件支持的外部 ContentProvider。只测存储与解码，不测渲染；真实 SAF 与 Android 真机性能待测。
 
 ## 来源与隔离
 

@@ -1,6 +1,6 @@
-# XNotes for MovinkPad
+# XNotes
 
-为 **Wacom MovinkPad Pro 14（Android 15）与 Pro Pen 3** 定制的手写笔记应用，基于 [XNotes](https://github.com/shardulvs/xnotes-android) 开发。笔记以文件形式保存在你选择的文件夹里，无需账号。
+面向 Android 平板与 iPad 的离线手写笔记应用，基于 [XNotes](https://github.com/shardulvs/xnotes-android) 开发。笔记以文件形式保存在你选择的文件夹里，无需账号。
 
 ## 功能
 
@@ -12,7 +12,7 @@
 - **Word 批注**：导入 DOCX 后在本机转换为固定页面，直接手写，原文件保持不变。缺少字体或排版复杂时，分页可能与 Word 有差异。
 - **双窗格**：并排打开两份笔记、PDF 或画布，也可同时看同一份文档的两个位置；左右并排时整个窗口只有一条工具栏，跟着你正在写的那一边。
 - **标签页**（在设置里打开）：打开过的文件排在顶部，点一下切换，拖到屏幕半边就分屏；旁边的托盘放计时器、番茄钟、秒表、时间电量和隐藏工具栏。
-- **Pro Pen 3 与其他手写笔按键**：录入实体按键，绑定工具、撤销或重做；支持按住临时使用、按一下切换和双击动作。
+- **手写笔按键**：录入实体按键，绑定工具、撤销或重做；支持按住临时使用、按一下切换和双击动作。
 - **Zotero 文献库**：连上自己的 Zotero（含 WebDAV 同步的 PDF），在分类树里浏览、搜索，点一篇就打开它的 PDF 写批注，笔记按 Zotero 分类存放；再点回到同一本笔记。
 - **可选的 AI**：截图或附上 PDF 向自己配置的模型提问，支持多个供应商、思考深度和联网搜索；只有点击发送时才会联网。
 - **黑白界面**：浅色与夜间模式，用灰阶区分层级；夜间模式下黑色笔迹自动显示为白色。
@@ -45,7 +45,7 @@ rustup target add aarch64-linux-android
 JAVA_HOME=/path/to/jdk-21 ./gradlew assembleDebug
 ```
 
-只构建 ARM64。签名、测试版包名与发布流程见 [AGENTS.md](AGENTS.md)，开发记录见 [文档索引](docs/movinkpad/README.md)。
+只构建 ARM64。签名、测试版包名与发布流程见 [AGENTS.md](AGENTS.md)，开发记录见 [文档索引](docs/README.md)。
 
 ## 许可
 
