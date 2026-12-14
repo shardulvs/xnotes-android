@@ -452,6 +452,13 @@ class SettingsTest {
         assertTrue(back.fingerDrawAutoChecked)
     }
 
+    @Test fun lastPenRoundTripsAndFollowsAnOldFilesLastTool() {
+        assertEquals(Tool.TAPER, Settings.fromJson(Settings(lastTool = Tool.ERASER, lastPen = Tool.TAPER).toJson()).lastPen)
+        assertEquals(Tool.DASHED, Settings.fromJson(JSONObject().put("last_tool", "dashed")).lastPen)
+        assertEquals(Tool.PEN, Settings.fromJson(JSONObject().put("last_tool", "highlighter")).lastPen)
+        assertEquals(Tool.PEN, Settings.fromJson(JSONObject().put("last_pen", "eraser")).lastPen)
+    }
+
     @Test fun toolbarLayoutDefaultsWhenAbsent() {
         assertEquals(ToolbarLayout.DEFAULT, Settings.fromJson(JSONObject()).toolbarLayout)
     }

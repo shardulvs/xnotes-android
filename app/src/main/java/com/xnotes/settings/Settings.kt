@@ -43,6 +43,7 @@ data class Settings(
     val canvasMinimap: Boolean = true,
     val activeColor: Int = 0,
     val lastTool: Tool = Tool.DEFAULT,
+    val lastPen: Tool = Tool.PEN,
     val recentColors: List<Rgba> = emptyList(),
     val swatches: Map<SwatchRole, List<Rgba>> = emptyMap(),
     val browseRoot: String? = null,
@@ -101,6 +102,7 @@ data class Settings(
             .put("canvas_minimap", canvasMinimap)
             .put("active_color", activeColor)
             .put("last_tool", lastTool.id)
+            .put("last_pen", lastPen.id)
             .put("recent_colors", JSONArray().apply { recentColors.forEach { put(rgbaArr(it)) } })
             .apply {
                 if (swatches.isNotEmpty()) put("swatches", JSONObject().apply {
@@ -160,6 +162,8 @@ data class Settings(
                 // leave the bar showing a tool the user never picked.
                 lastTool = Tool.fromId(o.optString("last_tool", ""))
                     ?.takeIf { it in Tool.wheelOrder } ?: Tool.DEFAULT,
+                lastPen = listOf("last_pen", "last_tool").firstNotNullOfOrNull { key -> Tool.fromId(o.optString(key, ""))?.takeIf { it.isPen } }
+                    ?: Tool.PEN,
                 recentColors = rgbaList(o.optJSONArray("recent_colors")).take(24),
                 swatches = swatches(o.optJSONObject("swatches")),
                 browseRoot = o.optString("browse_root", "").ifEmpty { null },

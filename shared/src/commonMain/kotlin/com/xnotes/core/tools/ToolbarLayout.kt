@@ -6,10 +6,6 @@ enum class ToolbarItem(val id: String) {
     SIDEBAR("sidebar"),
     LAYERS("layers"),
     PEN("pen"),
-    DASHED("dashed"),
-    CALLIGRAPHY("calligraphy"),
-    SPEED("speed"),
-    TAPER("taper"),
     HIGHLIGHTER("highlighter"),
     ERASER("eraser"),
     PAN("pan"),
@@ -131,12 +127,13 @@ data class ToolbarLayout(val sections: List<ToolbarSection>) {
             ToolbarItem.AI to ToolbarItem.SCREENSHOT,
         )
 
+        private val PEN_IDS = Tool.pens.mapTo(HashSet()) { it.id }
+
         private val OWN_SECTION = setOf(ToolbarItem.SEARCH)
 
         val CANVAS_ITEMS: Set<ToolbarItem> = setOf(
             ToolbarItem.HOME, ToolbarItem.TITLE,
-            ToolbarItem.PEN, ToolbarItem.DASHED, ToolbarItem.CALLIGRAPHY, ToolbarItem.SPEED,
-            ToolbarItem.TAPER, ToolbarItem.HIGHLIGHTER, ToolbarItem.ERASER,
+            ToolbarItem.PEN, ToolbarItem.HIGHLIGHTER, ToolbarItem.ERASER,
             ToolbarItem.PAN, ToolbarItem.SELECT, ToolbarItem.LASSO, ToolbarItem.WAND,
             ToolbarItem.TAPE, ToolbarItem.SHAPE, ToolbarItem.MAP, ToolbarItem.TEXT, ToolbarItem.TEXT_BOX, ToolbarItem.RULER, ToolbarItem.SCREENSHOT,
             ToolbarItem.AI, ToolbarItem.IMAGE, ToolbarItem.COLORS, ToolbarItem.UNDO, ToolbarItem.REDO, ToolbarItem.LAYERS,
@@ -147,10 +144,7 @@ data class ToolbarLayout(val sections: List<ToolbarSection>) {
         val DEFAULT: ToolbarLayout = of(
             listOf(ToolbarItem.HOME, ToolbarItem.TITLE),
             listOf(ToolbarItem.SIDEBAR),
-            listOf(
-                ToolbarItem.PEN, ToolbarItem.DASHED, ToolbarItem.CALLIGRAPHY, ToolbarItem.SPEED,
-                ToolbarItem.TAPER, ToolbarItem.HIGHLIGHTER, ToolbarItem.ERASER,
-            ),
+            listOf(ToolbarItem.PEN, ToolbarItem.HIGHLIGHTER, ToolbarItem.ERASER),
             listOf(ToolbarItem.PAN, ToolbarItem.SELECT, ToolbarItem.LASSO, ToolbarItem.INSERT_SPACE, ToolbarItem.SCREENSHOT, ToolbarItem.AI),
             listOf(ToolbarItem.WAND, ToolbarItem.TAPE, ToolbarItem.SHAPE, ToolbarItem.RULER, ToolbarItem.TEXT, ToolbarItem.TEXT_BOX, ToolbarItem.MARKUP),
             listOf(ToolbarItem.IMAGE),
@@ -162,10 +156,7 @@ data class ToolbarLayout(val sections: List<ToolbarSection>) {
         val CANVAS_DEFAULT: ToolbarLayout = of(
             listOf(ToolbarItem.HOME, ToolbarItem.TITLE),
             listOf(ToolbarItem.LAYERS),
-            listOf(
-                ToolbarItem.PEN, ToolbarItem.DASHED, ToolbarItem.CALLIGRAPHY, ToolbarItem.SPEED,
-                ToolbarItem.TAPER, ToolbarItem.HIGHLIGHTER, ToolbarItem.ERASER,
-            ),
+            listOf(ToolbarItem.PEN, ToolbarItem.HIGHLIGHTER, ToolbarItem.ERASER),
             listOf(ToolbarItem.PAN, ToolbarItem.SELECT, ToolbarItem.LASSO, ToolbarItem.SCREENSHOT, ToolbarItem.AI),
             listOf(ToolbarItem.WAND, ToolbarItem.TAPE, ToolbarItem.SHAPE, ToolbarItem.MAP, ToolbarItem.RULER, ToolbarItem.TEXT, ToolbarItem.TEXT_BOX),
             listOf(ToolbarItem.IMAGE),
@@ -175,10 +166,7 @@ data class ToolbarLayout(val sections: List<ToolbarSection>) {
 
         private val CANVAS_DEFAULT_BEFORE: ToolbarLayout = of(
             listOf(ToolbarItem.HOME, ToolbarItem.TITLE),
-            listOf(
-                ToolbarItem.PEN, ToolbarItem.DASHED, ToolbarItem.CALLIGRAPHY, ToolbarItem.SPEED,
-                ToolbarItem.TAPER, ToolbarItem.HIGHLIGHTER, ToolbarItem.ERASER,
-            ),
+            listOf(ToolbarItem.PEN, ToolbarItem.HIGHLIGHTER, ToolbarItem.ERASER),
             listOf(ToolbarItem.PAN, ToolbarItem.SELECT, ToolbarItem.LASSO),
             listOf(ToolbarItem.WAND, ToolbarItem.TAPE, ToolbarItem.SHAPE, ToolbarItem.MAP, ToolbarItem.TEXT, ToolbarItem.TEXT_BOX, ToolbarItem.RULER, ToolbarItem.SCREENSHOT, ToolbarItem.AI),
             listOf(ToolbarItem.IMAGE),
@@ -200,10 +188,14 @@ data class ToolbarLayout(val sections: List<ToolbarSection>) {
         ): ToolbarLayout {
             if (rawSections.isEmpty()) return fallback
             val seen = LinkedHashSet<ToolbarItem>()
+            // Bars stored before the pens shared a button hold one entry per pen.
+            val pens = rawSections.flatten().filter { (id, _) -> id in PEN_IDS }
+            val leadPen = pens.firstOrNull { (_, visible) -> visible } ?: pens.firstOrNull()
             val sections = rawSections.map { raw ->
                 ToolbarSection(
                     raw.mapNotNull { (id, visible) ->
-                        val item = ToolbarItem.fromId(id) ?: return@mapNotNull null
+                        if (id in PEN_IDS && id != leadPen?.first) return@mapNotNull null
+                        val item = if (id in PEN_IDS) ToolbarItem.PEN else ToolbarItem.fromId(id) ?: return@mapNotNull null
                         if (item !in among) return@mapNotNull null
                         if (!seen.add(item)) return@mapNotNull null
                         ToolbarEntry(item, visible)

@@ -210,6 +210,7 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
         private set
     var toolbarTool by mutableStateOf(Tool.PEN)
         private set
+    internal var penMemory = PenMemory()
 
     var inkColor by mutableStateOf(InkPalette.DEFAULT)
         private set
@@ -541,7 +542,7 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
     private val proPenInput by lazy {
         com.xnotes.pen.ProPenInput(
             { penShortcuts() }, { tool }, ::armTool, ::dispatchTapGesture,
-            { toolbarTool = it }, { penDoublePressMs() },
+            { toolbarTool = it; penMemory.selected(it) }, { penDoublePressMs() },
         )
     }
     var otherPenInContact: () -> Boolean = { false }

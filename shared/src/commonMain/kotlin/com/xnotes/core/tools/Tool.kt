@@ -28,6 +28,8 @@ enum class Tool(val id: String) {
     val isStroke: Boolean get() = this == PEN || this == DASHED || this == CALLIGRAPHY ||
         this == SPEED || this == TAPER || this == HIGHLIGHTER
 
+    val isPen: Boolean get() = isStroke && this != HIGHLIGHTER
+
     val fingerPansWhenOff: Boolean get() = isStroke ||
         this == SELECT || this == LASSO || this == SCREENSHOT || this == SHAPE || this == ERASER || this == MARKUP || this == TAPE ||
         this == INSERT_SPACE
@@ -36,6 +38,8 @@ enum class Tool(val id: String) {
         fun fromId(id: String?): Tool? = entries.firstOrNull { it.id == id }
 
         val DEFAULT = PAN
+
+        val pens: List<Tool> = entries.filter { it.isPen }
 
         val wheelOrder = listOf(PEN, DASHED, CALLIGRAPHY, SPEED, TAPER, HIGHLIGHTER, ERASER, SELECT, LASSO, INSERT_SPACE, SCREENSHOT, TAPE, SHAPE, TEXT, MARKUP, PAN)
     }

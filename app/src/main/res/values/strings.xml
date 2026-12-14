@@ -39,6 +39,7 @@
     <string name="tool_image">Image</string>
     <string name="toolbar_home">Home</string>
     <string name="toolbar_title">Title</string>
+    <string name="toolbar_pens">Pens</string>
     <string name="toolbar_sidebar">Sidebar</string>
     <string name="undo">Undo</string>
     <string name="redo">Redo</string>
@@ -972,6 +973,7 @@
 
     <!-- Tooltips -->
     <string name="tip_tap_for_settings">Tap for settings</string>
+    <string name="tip_tap_for_pens">Tap to switch pens or adjust settings</string>
     <string name="tip_hold_for_language">Hold to choose the language</string>
 
     <!-- Tables -->

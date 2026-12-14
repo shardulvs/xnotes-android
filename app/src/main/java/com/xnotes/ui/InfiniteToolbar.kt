@@ -23,11 +23,6 @@ import com.xnotes.ui.theme.toComposeColor
 import com.xnotes.ui.theme.Space
 
 private val CANVAS_TOOL_OF: Map<ToolbarItem, Tool> = mapOf(
-    ToolbarItem.PEN to Tool.PEN,
-    ToolbarItem.DASHED to Tool.DASHED,
-    ToolbarItem.CALLIGRAPHY to Tool.CALLIGRAPHY,
-    ToolbarItem.SPEED to Tool.SPEED,
-    ToolbarItem.TAPER to Tool.TAPER,
     ToolbarItem.HIGHLIGHTER to Tool.HIGHLIGHTER,
     ToolbarItem.ERASER to Tool.ERASER,
     ToolbarItem.PAN to Tool.PAN,
@@ -60,14 +55,7 @@ fun InfiniteToolbar(
     aiActive: Boolean = false,
     tabs: OpenTabs? = null,
 ) {
-    // The stroke tools use the same designed drawables the paged toolbar does, so a pen looks like
-    // a pen on either canvas rather than like a generic glyph.
     val toolIcons: Map<Tool, ImageVector> = mapOf(
-        Tool.PEN to ImageVector.vectorResource(R.drawable.ic_stroke_regular),
-        Tool.DASHED to ImageVector.vectorResource(R.drawable.ic_stroke_dashed),
-        Tool.CALLIGRAPHY to ImageVector.vectorResource(R.drawable.ic_stroke_calligraphy),
-        Tool.SPEED to ImageVector.vectorResource(R.drawable.ic_stroke_speed),
-        Tool.TAPER to ImageVector.vectorResource(R.drawable.ic_stroke_taper),
         Tool.HIGHLIGHTER to ImageVector.vectorResource(R.drawable.ic_stroke_highlighter),
         Tool.PAN to XnotesIcons.pan,
         Tool.ERASER to XnotesIcons.eraser,
@@ -109,6 +97,8 @@ fun InfiniteToolbar(
                     ToolbarItem.TITLE -> ToolbarTitle(
                         if (editor.document.displayName == null && editor.document.path == null) stringResource(R.string.untitled) else editor.title,
                     ) { renaming = true }
+
+                    ToolbarItem.PEN -> PenGroupButton(editor, editor.toolbarTool, editor.penMemory, onSelect = editor::armTool)
 
                     in CANVAS_TOOL_OF -> {
                         val tool = CANVAS_TOOL_OF.getValue(item)

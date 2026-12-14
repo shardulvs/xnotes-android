@@ -97,6 +97,11 @@ import com.xnotes.ui.theme.TextSize
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ToolConfigPopup(editor: ToolPopupHost, tool: Tool, onDismiss: () -> Unit) {
+    ToolMenu(stringResource(tool.labelRes), onDismiss) { ToolSettings(editor, tool) }
+}
+
+@Composable
+internal fun ToolSettings(editor: ToolPopupHost, tool: Tool) {
     val base = remember { editor.toolConfig(tool) }
     var pressure by remember { mutableStateOf(base.pressureEnabled) }
     var sensitivity by remember { mutableStateOf(ToolConversions.minFactorToSensitivity(base.pressureMinFactor).toFloat()) }
@@ -166,77 +171,75 @@ fun ToolConfigPopup(editor: ToolPopupHost, tool: Tool, onDismiss: () -> Unit) {
     val hasGlow = tool.isStroke && tool != Tool.HIGHLIGHTER && tool != Tool.DASHED
     val range = ToolConversions.widthRange(tool)
 
-    ToolMenu(stringResource(tool.labelRes), onDismiss) {
-        // The stroke itself: how it comes out, its colour and its width.
-        MenuCard(buildList<MenuGroup> {
-            add {
-                StrokePreview(tool, current().copy(rgba = ink), editor, Modifier.padding(start = Space.s12, top = Space.s12, end = Space.s12))
-                // "Default" follows the toolbar's active ink colour; a colour picked here pins the tool to it.
-                MenuRow(stringResource(R.string.caption_colour)) {
-                    ColorOrNone(
-                        stringResource(R.string.default_choice),
-                        colorOverride,
-                        suggested = active ?: LocalPalette.current.text,
-                        onChange = { colorOverride = it; emit() },
-                    ) { d, p ->
-                        ColorPickerPopup(initial = colorOverride ?: active, recents = editor.hostRecentColors, onDismiss = d, onPick = p)
-                    }
+    // The stroke itself: how it comes out, its colour and its width.
+    MenuCard(buildList<MenuGroup> {
+        add {
+            StrokePreview(tool, current().copy(rgba = ink), editor, Modifier.padding(start = Space.s12, top = Space.s12, end = Space.s12))
+            // "Default" follows the toolbar's active ink colour; a colour picked here pins the tool to it.
+            MenuRow(stringResource(R.string.caption_colour)) {
+                ColorOrNone(
+                    stringResource(R.string.default_choice),
+                    colorOverride,
+                    suggested = active ?: LocalPalette.current.text,
+                    onChange = { colorOverride = it; emit() },
+                ) { d, p ->
+                    ColorPickerPopup(initial = colorOverride ?: active, recents = editor.hostRecentColors, onDismiss = d, onPick = p)
                 }
             }
-            add {
-                MenuSlider(
-                    stringResource(R.string.caption_width), width,
-                    range.start.toFloat()..range.endInclusive.toFloat(), step = ToolConversions.WIDTH_STEP.toFloat(),
-                ) { width = it; emit() }
+        }
+        add {
+            MenuSlider(
+                stringResource(R.string.caption_width), width,
+                range.start.toFloat()..range.endInclusive.toFloat(), step = ToolConversions.WIDTH_STEP.toFloat(),
+            ) { width = it; emit() }
+        }
+        if (tool == Tool.HIGHLIGHTER) add { MenuSlider(stringResource(R.string.caption_intensity), intensity, 10f..100f) { intensity = it; emit() } }
+        if (tool == Tool.DASHED) {
+            add { MenuSlider(stringResource(R.string.caption_dash), dashLen, 2f..40f) { dashLen = it; emit() } }
+            add { MenuSlider(stringResource(R.string.caption_gap), gapLen, 2f..40f) { gapLen = it; emit() } }
+        }
+    })
+    // How it answers the hand.
+    MenuCard(buildList<MenuGroup> {
+        if (hasPressure) add {
+            MenuSwitch(stringResource(R.string.caption_pressure), pressure) { pressure = it; emit() }
+            if (pressure) MenuSlider(stringResource(R.string.caption_sensitivity), sensitivity, 0f..100f, child = true) { sensitivity = it; emit() }
+        }
+        if (tool == Tool.CALLIGRAPHY) add { MenuSlider(stringResource(R.string.caption_multiplier), multiplier, 1f..5f) { multiplier = it; emit() } }
+        if (tool == Tool.SPEED) {
+            add { MenuSlider(stringResource(R.string.caption_thinning), speed, 0f..100f) { speed = it; emit() } }
+            add { MenuSlider(stringResource(R.string.caption_smoothing), smoothing, 0f..100f) { smoothing = it; emit() } }
+            add { MenuSlider(stringResource(R.string.caption_top_speed), topSpeed, 0f..100f) { topSpeed = it; emit() } }
+        }
+        if (tool == Tool.TAPER) add { MenuSlider(stringResource(R.string.caption_tip_width), taperTip, 0f..100f) { taperTip = it; emit() } }
+        // A straight-segment lock, for ruling and underlining.
+        if (tool == Tool.HIGHLIGHTER) add { MenuSwitch(stringResource(R.string.caption_straight_line), straight) { straight = it; emit() } }
+        // STABILIZATION steadies the path while drawing; a straight line has nothing to steady.
+        if (tool.isStroke && !(tool == Tool.HIGHLIGHTER && straight)) add {
+            MenuSwitch(stringResource(R.string.caption_stabilization), steady) { steady = it; emit() }
+            if (steady) {
+                MenuSlider(stringResource(R.string.caption_strength), steadyStrength, 0f..100f, child = true) { steadyStrength = it; emit() }
+                MenuSlider(stringResource(R.string.caption_crossover), crossover, 0f..100f, child = true) { crossover = it; emit() }
             }
-            if (tool == Tool.HIGHLIGHTER) add { MenuSlider(stringResource(R.string.caption_intensity), intensity, 10f..100f) { intensity = it; emit() } }
-            if (tool == Tool.DASHED) {
-                add { MenuSlider(stringResource(R.string.caption_dash), dashLen, 2f..40f) { dashLen = it; emit() } }
-                add { MenuSlider(stringResource(R.string.caption_gap), gapLen, 2f..40f) { gapLen = it; emit() } }
-            }
-        })
-        // How it answers the hand.
-        MenuCard(buildList<MenuGroup> {
-            if (hasPressure) add {
-                MenuSwitch(stringResource(R.string.caption_pressure), pressure) { pressure = it; emit() }
-                if (pressure) MenuSlider(stringResource(R.string.caption_sensitivity), sensitivity, 0f..100f, child = true) { sensitivity = it; emit() }
-            }
-            if (tool == Tool.CALLIGRAPHY) add { MenuSlider(stringResource(R.string.caption_multiplier), multiplier, 1f..5f) { multiplier = it; emit() } }
-            if (tool == Tool.SPEED) {
-                add { MenuSlider(stringResource(R.string.caption_thinning), speed, 0f..100f) { speed = it; emit() } }
-                add { MenuSlider(stringResource(R.string.caption_smoothing), smoothing, 0f..100f) { smoothing = it; emit() } }
-                add { MenuSlider(stringResource(R.string.caption_top_speed), topSpeed, 0f..100f) { topSpeed = it; emit() } }
-            }
-            if (tool == Tool.TAPER) add { MenuSlider(stringResource(R.string.caption_tip_width), taperTip, 0f..100f) { taperTip = it; emit() } }
-            // A straight-segment lock, for ruling and underlining.
-            if (tool == Tool.HIGHLIGHTER) add { MenuSwitch(stringResource(R.string.caption_straight_line), straight) { straight = it; emit() } }
-            // STABILIZATION steadies the path while drawing; a straight line has nothing to steady.
-            if (tool.isStroke && !(tool == Tool.HIGHLIGHTER && straight)) add {
-                MenuSwitch(stringResource(R.string.caption_stabilization), steady) { steady = it; emit() }
-                if (steady) {
-                    MenuSlider(stringResource(R.string.caption_strength), steadyStrength, 0f..100f, child = true) { steadyStrength = it; emit() }
-                    MenuSlider(stringResource(R.string.caption_crossover), crossover, 0f..100f, child = true) { crossover = it; emit() }
-                }
-            }
-        })
-        // How it sits on the page.
-        MenuCard(buildList<MenuGroup> {
-            // Neon paints at full strength whatever the opacity, so opacity hides under it.
-            if (tool.isStroke && tool != Tool.HIGHLIGHTER && !(hasGlow && glow)) add {
-                MenuSwitch(stringResource(R.string.caption_opacity), faded) { faded = it; emit() }
-                if (faded) MenuSlider(stringResource(R.string.caption_intensity), opacity, 10f..100f, step = 1f, child = true) { opacity = it; emit() }
-            }
-            if (hasGlow) add {
-                MenuSwitch(stringResource(R.string.caption_neon), glow) { glow = it; emit() }
-                if (glow) MenuSlider(stringResource(R.string.caption_glow_intensity), glowIntensity, 0f..100f, child = true) { glowIntensity = it; emit() }
-            }
-            // INVERSE swaps the multiply blend for a screen one, so the marker lightens the
-            // page instead of darkening it. A multiply has nothing to darken on a dark page.
-            if (tool == Tool.HIGHLIGHTER) add { MenuSwitch(stringResource(R.string.caption_inverse), inverse) { inverse = it; emit() } }
-            // SCALE off: ink keeps a constant on-screen thickness whatever zoom you draw at.
-            add { MenuSwitch(stringResource(R.string.caption_scale), scale) { scale = it; emit() } }
-        })
-    }
+        }
+    })
+    // How it sits on the page.
+    MenuCard(buildList<MenuGroup> {
+        // Neon paints at full strength whatever the opacity, so opacity hides under it.
+        if (tool.isStroke && tool != Tool.HIGHLIGHTER && !(hasGlow && glow)) add {
+            MenuSwitch(stringResource(R.string.caption_opacity), faded) { faded = it; emit() }
+            if (faded) MenuSlider(stringResource(R.string.caption_intensity), opacity, 10f..100f, step = 1f, child = true) { opacity = it; emit() }
+        }
+        if (hasGlow) add {
+            MenuSwitch(stringResource(R.string.caption_neon), glow) { glow = it; emit() }
+            if (glow) MenuSlider(stringResource(R.string.caption_glow_intensity), glowIntensity, 0f..100f, child = true) { glowIntensity = it; emit() }
+        }
+        // INVERSE swaps the multiply blend for a screen one, so the marker lightens the
+        // page instead of darkening it. A multiply has nothing to darken on a dark page.
+        if (tool == Tool.HIGHLIGHTER) add { MenuSwitch(stringResource(R.string.caption_inverse), inverse) { inverse = it; emit() } }
+        // SCALE off: ink keeps a constant on-screen thickness whatever zoom you draw at.
+        add { MenuSwitch(stringResource(R.string.caption_scale), scale) { scale = it; emit() } }
+    })
 }
 
 @Composable

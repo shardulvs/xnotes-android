@@ -31,6 +31,7 @@
     <string name="tool_image">图片</string>
     <string name="toolbar_home">首页</string>
     <string name="toolbar_title">标题</string>
+    <string name="toolbar_pens">画笔</string>
     <string name="toolbar_sidebar">侧边栏</string>
     <string name="undo">撤销</string>
     <string name="redo">重做</string>
@@ -753,6 +754,7 @@
 
     <!-- Tooltips -->
     <string name="tip_tap_for_settings">点按打开设置</string>
+    <string name="tip_tap_for_pens">再点一下换笔或调设置</string>
     <string name="tip_hold_for_language">长按选择语言</string>
 
     <!-- Tables -->

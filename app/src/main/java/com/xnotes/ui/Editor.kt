@@ -645,6 +645,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         private set
     var toolbarTool by mutableStateOf(Tool.DEFAULT)
         private set
+    internal var penMemory = PenMemory()
+        private set
     var palette by mutableStateOf(state.palette)
         private set
     var cornerStyle by mutableStateOf(CornerStyle.ROUNDED)
@@ -1088,7 +1090,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     private val proPenInput by lazy {
         com.xnotes.pen.ProPenInput(
             { preferences.penShortcuts }, { tool }, ::selectTool, ::dispatchTapGesture,
-            { toolbarTool = it }, { preferences.penDoublePressMs.toLong() },
+            { toolbarTool = it; penMemory.selected(it) }, { preferences.penDoublePressMs.toLong() },
         )
     }
 
@@ -1107,6 +1109,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             it.onContentTransactionChanged = ::contentTransactionChanged
             it.onPresentationViewChanged=::presentationChanged
             it.penShortcuts = { preferences.penShortcuts }
+            it.penMemory = penMemory
             it.penDoublePressMs = { preferences.penDoublePressMs.toLong() }
             it.otherPenInContact = { sibling?.stylusInContact == true }
             it.beforePenInput = ::focusForPenInput
@@ -1151,6 +1154,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             it.view.onTwoFingerTap = { dispatchTapGesture(preferences.twoFingerTap) }
             it.view.onThreeFingerTap = { dispatchTapGesture(preferences.threeFingerTap) }
             it.view.onFourFingerTap = { dispatchTapGesture(preferences.fourFingerTap) }
+            it.armTool(penMemory.last)
         }
 
     private fun adoptSwatchColor(index: Int, color: Rgba) {
@@ -3376,6 +3380,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         controller.shapeConfig = settings.shapeConfig
         for (t in ToolDefaults.persistedTools) controller.setToolConfig(t, settings.configFor(t))
         controller.inkColor = toolbarColors[activeColorIndex]
+        penMemory.selected(settings.lastPen)
         selectTool(settings.lastTool)
         pushToolsToCanvas()
         applyPagePrefsToState(settings.prefs)
@@ -3606,6 +3611,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                 toolbarColorCount = toolbarColorCount,
                 activeColor = activeColorIndex,
                 lastTool = tool,
+                lastPen = penMemory.last,
                 sidebarVisible = sidebarVisible,
                 renderScale = renderScale,
             )
@@ -3640,6 +3646,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                 toolbarColorCount=canvas?.toolbarColorCount ?: source.toolbarColorCount,
                 activeColor=canvas?.activeColorIndex ?: source.activeColorIndex,
                 lastTool=canvas?.toolbarTool ?: source.toolbarTool,
+                lastPen=penMemory.last,
                 sidebarVisible=sidebarVisible,renderScale=renderScale)
         }
         if(noteOpen && !canvasOpen && !noteTransactionsPending(state.document)) saveViewState(includePendingRestore=true)
@@ -11084,6 +11091,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
 
     fun secondaryPane(): Editor = secondary ?: Editor(viewContext, Pane.SECONDARY).also {
         it.keyActions = keyActions // the shortcuts already resolve their target pane themselves
+        it.penMemory = penMemory
         it.sibling = this
         sibling = it
         secondaryStarted = false
