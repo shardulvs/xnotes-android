@@ -448,6 +448,7 @@ class EditorActivity : ComponentActivity() {
         // The canvas keeps its rendered pages, so PDFium's pages and glyph caches and the decoded
         // images can go while the UI is hidden; they load again when something new is drawn.
         if (level >= TRIM_MEMORY_UI_HIDDEN || level == TRIM_MEMORY_RUNNING_LOW || level == TRIM_MEMORY_RUNNING_CRITICAL) {
+            editor?.retainCachedTabs(emptySet())
             com.xnotes.platform.PdfiumDocument.trimAll()
             com.xnotes.platform.ImageDecoder.trim()
         }
@@ -550,6 +551,7 @@ private fun EditorScreen(
         }
         coldPresentation?.onRestored=restoredPresentation
         onDispose {
+            editor.retainCachedTabs(emptySet())
             if(editor.onPresentationIntent===presentationIntent) editor.onPresentationIntent=null
             if(coldPresentation?.onRestored===restoredPresentation) coldPresentation.onRestored=null
         }

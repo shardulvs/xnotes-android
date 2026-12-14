@@ -48,6 +48,7 @@ data class Preferences(
     val canvasMinZoomPercent: Int = 2,
     val canvasMaxZoomPercent: Int = 6400,
     val cacheMemoryMb: Int = 0,
+    val tabCacheMb: Int = 0,
     val disableFrontBuffering: Boolean = false,
     val startFullscreen: Boolean? = null,
     val openInTabs: Boolean = false,
@@ -112,6 +113,7 @@ data class Preferences(
         .put("canvas_min_zoom_percent", canvasMinZoomPercent)
         .put("canvas_max_zoom_percent", canvasMaxZoomPercent)
         .put("cache_memory_mb", cacheMemoryMb)
+        .put("tab_cache_mb", tabCacheMb)
         .put("disable_front_buffering", disableFrontBuffering)
         .apply {
             // Saved in the single and dual tone shape older versions read: no surface is single tone.
@@ -253,6 +255,7 @@ data class Preferences(
                 maxZoomPercent = o.optInt("max_zoom_percent", 400).coerceIn(ZOOM_LIMIT_MIN_PCT, ZOOM_LIMIT_MAX_PCT),
                 canvasMinZoomPercent = o.optInt("canvas_min_zoom_percent", 2).coerceIn(1, 100),
                 canvasMaxZoomPercent = o.optInt("canvas_max_zoom_percent", 6400).coerceIn(200, 100000),
+                tabCacheMb = com.xnotes.storage.TabCacheBudget.normalize(o.optInt("tab_cache_mb", 0)),
                 cacheMemoryMb = o.optInt("cache_memory_mb", 0).let {
                     if (it <= 0) 0 else it.coerceIn(com.xnotes.canvas.CacheBudget.MIN_MB, com.xnotes.canvas.CacheBudget.MAX_MB)
                 },

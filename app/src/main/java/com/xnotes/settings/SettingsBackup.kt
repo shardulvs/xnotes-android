@@ -13,7 +13,7 @@ object SettingsBackup {
     )
 
     private val DEVICE_PREFS = setOf(
-        "cache_memory_mb", "disable_front_buffering", "start_fullscreen", "code_theme_path", "code_theme_name", "page_template_pdf",
+        "cache_memory_mb", "tab_cache_mb", "disable_front_buffering", "start_fullscreen", "code_theme_path", "code_theme_name", "page_template_pdf",
     )
 
     fun portable(settings: JSONObject): JSONObject {

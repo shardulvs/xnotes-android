@@ -72,6 +72,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xnotes.R
+import com.xnotes.canvas.CacheBudget
+import com.xnotes.storage.TabCacheBudget
 import com.xnotes.core.model.Orientation
 import com.xnotes.core.model.PageSize
 import com.xnotes.core.model.Rgba
@@ -460,31 +462,16 @@ fun PreferencesPane(
 
             HorizontalDivider(color = palette.border.toComposeColor())
             SectionTitle(stringResource(R.string.pref_performance))
-            // The first stop is Automatic; the rest run from the least a user may set to the most this device allows.
-            val cacheMin = com.xnotes.canvas.CacheBudget.MIN_MB
-            val cacheStep = com.xnotes.canvas.CacheBudget.STEP_MB
-            val cacheStops = (editor.maxCacheMemoryMb() - cacheMin) / cacheStep + 1
-            val cacheStop = if (prefs.cacheMemoryMb <= 0) 0 else ((prefs.cacheMemoryMb - cacheMin) / cacheStep + 1).coerceIn(1, cacheStops)
-            FieldLabel(
-                if (cacheStop == 0) stringResource(R.string.pref_cache_memory_auto, (editor.automaticCacheBudget() shr 20).toInt())
-                else stringResource(R.string.pref_cache_memory_mb, cacheMin + (cacheStop - 1) * cacheStep),
-            )
-            Slider(
-                value = cacheStop.toFloat(),
-                onValueChange = {
-                    val stop = Math.round(it)
-                    update(prefs.copy(cacheMemoryMb = if (stop == 0) 0 else cacheMin + (stop - 1) * cacheStep))
-                },
-                valueRange = 0f..cacheStops.toFloat(),
-                steps = (cacheStops - 1).coerceAtLeast(0),
-                colors = NoTicks,
-                modifier = Modifier.width(280.dp),
-            )
-            Text(
-                stringResource(R.string.pref_cache_help),
-                color = palette.textDim.toComposeColor(),
-                fontSize = TextSize.label,
-            )
+            CacheSlider(
+                prefs.cacheMemoryMb, CacheBudget.MIN_MB, CacheBudget.STEP_MB, editor.maxCacheMemoryMb(),
+                (editor.automaticCacheBudget() shr 20).toInt(),
+                R.string.pref_cache_memory_auto, R.string.pref_cache_memory_mb, R.string.pref_cache_help,
+            ) { update(prefs.copy(cacheMemoryMb = it)) }
+            CacheSlider(
+                prefs.tabCacheMb, TabCacheBudget.STEP_MB, TabCacheBudget.STEP_MB, TabCacheBudget.maxMb(),
+                TabCacheBudget.automaticMb(),
+                R.string.pref_tab_cache_auto, R.string.pref_tab_cache_mb, R.string.pref_tab_cache_help,
+            ) { update(prefs.copy(tabCacheMb = it)) }
             CheckRow(stringResource(R.string.pref_disable_front_buffering), prefs.disableFrontBuffering) {
                 update(prefs.copy(disableFrontBuffering = it))
             }
@@ -967,4 +954,25 @@ internal fun OptionDropdown(options: List<Pair<String, String>>, selectedId: Str
             }
         }
     }
+}
+
+@Composable
+private fun CacheSlider(
+    mb: Int, min: Int, step: Int, max: Int, automatic: Int,
+    autoLabel: Int, manualLabel: Int, help: Int, onChange: (Int) -> Unit,
+) {
+    val stops = (max - min) / step + 1
+    val current = if (mb <= 0) 0 else ((mb - min) / step + 1).coerceIn(1, stops)
+    fun amount(stop: Int) = if (stop == 0) 0 else min + (stop - 1) * step
+    val label = if (current == 0) stringResource(autoLabel, automatic) else stringResource(manualLabel, amount(current))
+    FieldLabel(label)
+    Slider(
+        value = current.toFloat(),
+        onValueChange = { amount(Math.round(it)).takeIf { value -> value != mb }?.let(onChange) },
+        valueRange = 0f..stops.toFloat(),
+        steps = stops - 1,
+        colors = NoTicks,
+        modifier = Modifier.width(280.dp).semantics { contentDescription = label },
+    )
+    Text(stringResource(help), color = LocalPalette.current.textDim.toComposeColor(), fontSize = TextSize.label)
 }

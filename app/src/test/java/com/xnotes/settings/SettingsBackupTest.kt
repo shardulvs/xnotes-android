@@ -14,7 +14,7 @@ class SettingsBackupTest {
         browseRoot = "content://tree/mine",
         toolbarColorCount = 3,
         recentDocs = listOf(RecentDoc("content://a", "a", 1L)),
-        prefs = Preferences(fingerDraws = true, cacheMemoryMb = 512, codeThemePath = "/data/mine.toml"),
+        prefs = Preferences(fingerDraws = true, cacheMemoryMb = 512, tabCacheMb = 24, codeThemePath = "/data/mine.toml"),
     )
 
     @Test fun anExportLeavesThisDeviceBehind() {
@@ -25,6 +25,7 @@ class SettingsBackupTest {
         val prefs = out.getJSONObject("prefs")
         assertTrue(prefs.getBoolean("finger_draws"))
         assertFalse(prefs.has("cache_memory_mb"))
+        assertFalse(prefs.has("tab_cache_mb"))
         assertFalse(prefs.has("code_theme_path"))
     }
 
@@ -35,6 +36,7 @@ class SettingsBackupTest {
             prefs = Preferences(fingerDraws = false, cacheMemoryMb = 96, pageColor = Rgba(1, 2, 3, 255)),
         )
         val incoming = SettingsBackup.portable(theirs.toJson())
+        incoming.getJSONObject("prefs").put("tab_cache_mb", 8)
         incoming.remove("toolbar_layout")
         incoming.put("from_a_newer_version", true)
         val next = Settings.fromJson(SettingsBackup.merged(mine.toJson(), incoming))
@@ -44,6 +46,7 @@ class SettingsBackupTest {
         assertEquals("content://tree/mine", next.browseRoot)
         assertEquals(1, next.recentDocs.size)
         assertEquals(512, next.prefs.cacheMemoryMb)
+        assertEquals(24, next.prefs.tabCacheMb)
         assertEquals("/data/mine.toml", next.prefs.codeThemePath)
         assertEquals(mine.toolbarLayout, next.toolbarLayout)
     }
