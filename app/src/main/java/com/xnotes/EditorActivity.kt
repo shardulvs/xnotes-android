@@ -1145,9 +1145,9 @@ private fun EditorScreen(
         if (pane.isSharedView) close() else guarded(pane, onStopped = onStopped) { close() }
     }
 
-    fun exitSplit(keep: Editor) {
-        val other = (if (keep === editor) editor.secondary else editor) ?: return
-        if (other.pane in paneHomes) closePaneHome(other) else closeTabPane(other)
+    fun exitSplit(pane: Editor) {
+        val target = editor.splitExitTarget(pane, paneHomes.keys) ?: return
+        if (target.pane in paneHomes) closePaneHome(target) else closeTabPane(target)
     }
 
     fun openNativeSplit(operation:Any=Any(),capturedHost:(()->Boolean)?=null,prepare:suspend (()->Boolean,
@@ -2049,6 +2049,15 @@ private fun audioMime(ext: String): String = when (ext.lowercase()) {
     "3gp" -> "audio/3gpp"
     "webm" -> "audio/webm"
     else -> "audio/*"
+}
+
+internal fun Editor.splitExitTarget(toolbar: Editor, homes: Set<com.xnotes.ui.Pane>): Editor? {
+    val other = (if (toolbar === this) secondary else this) ?: return null
+    return when {
+        other.pane in homes -> other
+        inSplit -> active
+        else -> null
+    }
 }
 
 private const val MIN_PANE_RATIO = 0.18f

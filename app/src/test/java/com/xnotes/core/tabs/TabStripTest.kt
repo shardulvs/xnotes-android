@@ -177,26 +177,43 @@ class TabStripTest {
         assertEquals(listOf(3L, 2, 1), s.leastRecent())
     }
 
-    @Test fun layoutKeepsShownTabsWholeAndShrinksTheRest() {
-        val layout = StripLayout(start = 6f, gap = 4f, pairPad = 2f, minW = 56f, maxW = 196f)
-        val units = (1L..14L).map { listOf(it) }
-        val w = layout.widths(units, { 150f }, listOf(1L), 1316f)
-        assertEquals(150f, w.getValue(1L))
-        val placed = layout.place(units, w)
-        assertTrue(placed.trackW <= 1316f)
-        assertTrue(w.getValue(2L) < 150f && w.getValue(2L) >= 56f)
+    @Test fun leavingEitherPaneKeepsAllTabSlotsInPlace() {
+        val layout = StripLayout(start = 8f, gap = 4f, minW = 96f, maxW = 200f)
+        val split = TabStrip(listOf(9L, 1, 5, 2, 3), mapOf(1L to 5L, 2L to 3L), a = 1, b = 5)
+        for (width in listOf(430f, 720f, 1316f)) {
+            fun slots(s: TabStrip): List<Triple<Long, Float, Float>> {
+                val units = s.units()
+                return layout.place(units, layout.widths(units, width)).tabs.map { Triple(it.id, it.x, it.w) }
+            }
+            for (remaining in split.shown) {
+                val single = split.showAlone(remaining)
+                assertEquals(listOf(remaining), single.shown)
+                assertEquals(remaining, single.current)
+                assertEquals(mapOf(2L to 3L), single.pairs)
+                assertEquals(slots(split), slots(single))
+            }
+        }
     }
 
-    @Test fun layoutLeavesRoomyStripsAtNaturalWidth() {
-        val layout = StripLayout(start = 6f, gap = 4f, pairPad = 2f, minW = 56f, maxW = 196f)
+    @Test fun layoutUsesEqualWidthsWithinBounds() {
+        val layout = StripLayout(start = 6f, gap = 4f, minW = 56f, maxW = 196f)
+        val units = (1L..14L).map { listOf(it) }
+        val w = layout.widths(units, 1316f)
+        assertEquals(setOf(89f), w.values.toSet())
+        assertTrue(layout.place(units, w).trackW <= 1316f)
+        assertEquals(setOf(56f), layout.widths(units, 400f).values.toSet())
+    }
+
+    @Test fun pairsOccupyTwoSlotsForDrawingAndDragInsertion() {
+        val layout = StripLayout(start = 6f, gap = 4f, minW = 56f, maxW = 196f)
         val units = listOf(listOf(1L, 5L), listOf(2L))
-        val w = layout.widths(units, { if (it == 2L) 400f else 100f }, listOf(1L, 5L), 1316f)
+        val w = layout.widths(units, 1316f)
         assertEquals(196f, w.getValue(2L))
         val placed = layout.place(units, w)
-        assertEquals(6f + 2f, placed.tabs[0].x)
-        assertEquals(6f + 4f + 100f, placed.tabs[1].x)
-        assertEquals(206f, placed.units[0].w)
-        assertEquals(1, layout.insertionIndex(units, w, 6f + 206f + 4f + 10f))
+        assertEquals(6f, placed.tabs[0].x)
+        assertEquals(206f, placed.tabs[1].x)
+        assertEquals(396f, placed.units[0].w)
+        assertEquals(1, layout.insertionIndex(units, w, 416f))
         assertEquals(0, layout.insertionIndex(units, w, 20f))
         assertEquals(2, layout.insertionIndex(units, w, 600f))
     }

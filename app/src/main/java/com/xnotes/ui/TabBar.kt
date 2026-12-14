@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -89,9 +90,7 @@ private val STRIP_SLACK = 24.dp
 private const val LONG_PRESS_MS = 450L
 private val GLIDE = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
 
-private val LAYOUT = StripLayout(start = 8f, gap = 4f, pairPad = 2f, minW = 60f, maxW = 320f)
-
-private const val TAB_W = 200f
+private val LAYOUT = StripLayout(start = 8f, gap = 4f, minW = 96f, maxW = 200f)
 
 private val TITLE = TextStyle(fontSize = TextSize.body, fontWeight = FontWeight.Medium)
 
@@ -161,7 +160,7 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
         val unsaved = strip.order.filter { tabs.needsSaving(it) }.toSet()
         val recording = strip.order.filter { tabs.recording(it) }.toSet()
         val all = strip.units()
-        val widths = LAYOUT.widths(all, { TAB_W }, shown, width)
+        val widths = LAYOUT.widths(all, width)
 
         // While a drag is on, its unit (or half) leaves the row and a gap opens where it would land.
         var units = all
@@ -186,12 +185,19 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
         val placed = LAYOUT.place(units, widths, holeAt, holeW)
         val overflow = placed.trackW > width
         val maxScroll = (placed.trackW - width).coerceAtLeast(0f)
-        if (scroll > maxScroll) scroll = maxScroll
-        // The current tab is kept in view when the strip runs past the window.
         val curTab = placed.tabs.firstOrNull { it.id == cur }
-        if (drag == null && curTab != null && overflow) {
-            if (curTab.x + curTab.w + 32f > scroll + width) scroll = (curTab.x + curTab.w + 32f - width).coerceIn(0f, maxScroll)
-            if (curTab.x - 32f < scroll) scroll = (curTab.x - 32f).coerceIn(0f, maxScroll)
+        var previousShown by remember(width, strip.order) { mutableStateOf(emptyList<Long>()) }
+        LaunchedEffect(shown, strip.order, width) {
+            val leavingPair = previousShown.size == 2 && !strip.split && cur in previousShown
+            previousShown = shown
+            scroll = scroll.coerceIn(0f, maxScroll)
+            if (leavingPair || !overflow || drag != null) return@LaunchedEffect
+            if (curTab == null) return@LaunchedEffect
+            val pair = placed.units.firstOrNull { it.ids.size == 2 && cur in it.ids && it.w <= width }
+            val left = pair?.x ?: curTab.x
+            val right = left + (pair?.w ?: curTab.w)
+            if (right > scroll + width) scroll = (right - width).coerceIn(0f, maxScroll)
+            if (left < scroll) scroll = left.coerceIn(0f, maxScroll)
         }
         bar.draggedW = holeW
         val frame = StripFrame(strip, units, widths, placed, closable, scroll, width, overflow)
@@ -229,7 +235,7 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                         val x0 = down.position.x / px + f.scroll
                         val hit = f.placed.tabs.firstOrNull { x0 >= it.x && x0 < it.x + it.w } ?: return@awaitEachGesture
                         down.consume()
-                        val onCross = f.closable && hasCross(hit.id == f.strip.current, hit.w) && x0 >= hit.x + hit.w - CLOSE_W.value - 2f
+                        val onCross = f.closable && x0 >= hit.x + hit.w - CLOSE_W.value - 2f
                         val slop = viewConfiguration.touchSlop
                         val first = withTimeoutOrNull(LONG_PRESS_MS) { pressOutcome(down.id, down.position, slop) }
                         var longed = false
@@ -302,7 +308,7 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                     val wash = if (on) Color.Transparent else palette.border.toComposeColor().copy(alpha = 0.45f)
                     val bx by animateFloatAsState(u.x, move, label = "pairX")
                     val bw by animateFloatAsState(u.w, move, label = "pairW")
-                    val mid = (u.x + LAYOUT.pairPad + (widths[u.ids[0]] ?: 0f))
+                    val mid = (u.x + LAYOUT.gap / 2 + (widths[u.ids[0]] ?: 0f))
                     val mx by animateFloatAsState(mid, move, label = "pairMid")
                     Box(Modifier.offset((bx - scroll).dp, TAB_TOP + Space.s4).size(bw.dp, TAB_H - TAB_TOP - Space.s8).background(wash, RoundedCornerShape(TAB_CORNER)))
                     Box(Modifier.offset((mx - scroll).dp, RULE_TOP).size(1.dp, RULE_H).background(line))
@@ -320,7 +326,7 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                         half = t.half,
                         unsaved = t.id in unsaved,
                         recording = t.id in recording,
-                        closable = closable && hasCross(t.id == cur, t.w),
+                        closable = closable,
                         description = describe(tabs, t.id, cur, shown, titles),
                         closeLabel = stringResource(R.string.tab_close_named, titles[t.id].orEmpty()),
                         modifier = Modifier.offset((tx - scroll).dp, 0.dp).size(tw.dp, TAB_H),
@@ -407,7 +413,6 @@ private fun StripTab(
     val fg = (if (current || lit) palette.text else palette.textDim).toComposeColor()
     val iconTint = fg
     BoxWithConstraints(modifier.semantics { contentDescription = description }.padding(top = TAB_TOP)) {
-        val showIcon = lit || maxWidth >= 96.dp
         // The ✕ sits at the tab's end, outside the row, so the title never shares its room with a spacer.
         Row(
             Modifier
@@ -416,7 +421,7 @@ private fun StripTab(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.s6),
         ) {
-            if (showIcon) Icon(kindIcon(kind), contentDescription = null, tint = iconTint, modifier = Modifier.size(15.dp))
+            Icon(kindIcon(kind), contentDescription = null, tint = iconTint, modifier = Modifier.size(15.dp))
             Text(
                 title,
                 style = TITLE,
@@ -452,8 +457,6 @@ private fun StripTab(
         }
     }
 }
-
-private fun hasCross(current: Boolean, width: Float): Boolean = current || width >= 96f
 
 private fun kindIcon(kind: DocumentKind): ImageVector = when (kind) {
     DocumentKind.CANVAS -> XnotesIcons.canvas

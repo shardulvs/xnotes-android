@@ -4,6 +4,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.view.MotionEvent
 import com.xnotes.core.geometry.Pt
+import com.xnotes.splitExitTarget
 import com.xnotes.core.tools.Tool
 import com.xnotes.ui.*
 import java.io.File
@@ -18,6 +19,37 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest=Config.NONE,sdk=[35])
 class NativeSplitReplacementHostTest {
+    @Test fun toolbarExitClosesFocusedPaneAndKeepsBothTabsInPlace() {
+        for (focus in Pane.entries) runParkingScenario { f ->
+            f.seed()
+            f.seed(f.target)
+            val split = JSONObject().put("format", "xnotes-split").put("version", 2)
+                .put("primaryPath", f.sourceUri).put("secondPath", f.targetUri)
+            withContext(Dispatchers.Main) {
+                val app = f.editor
+                assertTrue(app.openSavedSplit(split))
+                val second = requireNotNull(app.secondary)
+                app.tabs.turn(true)
+                app.splitReversed = true
+                app.focusPane(focus)
+                app.tabs.sync()
+                val before = app.tabs.strip
+                assertTrue(before.split)
+                val target = requireNotNull(app.splitExitTarget(app.active, emptySet()))
+                assertEquals(focus, target.pane)
+                assertSame(second, app.splitExitTarget(app, setOf(Pane.SECONDARY)))
+                app.closePane(target)
+                withTimeout(5000) { while (app.inSplit) yield() }
+                app.tabs.sync()
+                assertFalse(app.inSplit)
+                assertNotEquals(focus, app.active.pane)
+                assertEquals(before.order, app.tabs.strip.order)
+                assertEquals(before.mateOf(requireNotNull(before.current)), app.tabs.strip.current)
+                assertTrue(app.tabs.strip.pairs.isEmpty())
+            }
+        }
+    }
+
     @Test fun retiredMapFilesCanBeSharedButCannotReplaceTheOpenNote()=runParkingScenario {f->
         f.seed();f.seed(f.target)
         val split=mixedSplitJson().toString().toByteArray()

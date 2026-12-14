@@ -93,9 +93,7 @@ class OpenTabs internal constructor(private val app: Editor) {
             1 -> {
                 val id = shown[0].second
                 if (id !in s) s = s.open(id)
-                // A pair one pane of which closed comes apart: the tab taken out stays, just after the one left showing alone.
-                s.mateOf(id)?.let { s = s.separate(it) }
-                s = s.copy(a = id, b = null, focusB = false)
+                s = s.showAlone(id)
             }
             else -> {
                 val (left, right) = shown[0].second to shown[1].second

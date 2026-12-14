@@ -135,6 +135,11 @@ data class TabStrip(
 
     fun beside(id: Long): TabStrip = join(id, right = !(split && focusB))
 
+    fun showAlone(id: Long): TabStrip {
+        val key = pairKeyOf(id)
+        return copy(pairs = if (key == null) pairs else pairs - key, a = id, b = null, focusB = false)
+    }
+
     fun separate(id: Long): TabStrip {
         val mate = mateOf(id) ?: return this
         val pairs = pairs - pairKeyOf(id)!!
