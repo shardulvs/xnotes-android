@@ -28,8 +28,8 @@ data class SyncRecord(
     /** The local file's size and modified time once they agreed: a stamp that moves sends sync to look. */
     val size: Long = -1L,
     val modified: Long = -1L,
-    /** A revision of this file an upload replaced, still to be deleted from Drive. */
-    val drop: String = "",
+    /** Revisions of this file that uploads replaced, still to be deleted from Drive. */
+    val drops: List<String> = emptyList(),
     /** Delete from Drive only: kept here, and not on Drive any more. */
     val localOnly: Boolean = false,
     /** Deleted here; the Drive copy is still to go. */
@@ -113,7 +113,7 @@ sealed interface Step {
     /** A local folder this pass leaves empty: deleted, once it is seen to be empty. */
     data class RemoveFolderHere(override val path: String) : Step
 
-    /** A revision of the file at [path] an upload replaced: deleted from Drive. */
+    /** Revisions of the file at [path] that uploads replaced: deleted from Drive. */
     data class DropRevision(override val path: String, val record: SyncRecord) : Step
 }
 

@@ -110,8 +110,8 @@ object SyncTotals {
 
 /** What sync did, for the Sync page's log. */
 enum class LogKind {
-    UPLOADED, DOWNLOADED, MOVED_HERE, MOVED_THERE, TRASHED_HERE, TRASHED_THERE, DELETED_HERE, ASKED, MERGED,
-    ANSWERED, PAUSED, RESUMED, KEPT_HERE, DELETED_THERE, SYNCED_AGAIN,
+    UPLOADED, DOWNLOADED, MOVED_HERE, MOVED_THERE, TRASHED_HERE, DELETED_THERE, DELETED_HERE, ASKED, MERGED,
+    ANSWERED, IGNORED, SYNCED_AGAIN, TRASHED_THERE, PAUSED, RESUMED, KEPT_HERE,
 }
 
 /**
@@ -137,7 +137,7 @@ data class PassSummary(
         LogKind.UPLOADED -> copy(up = up + 1)
         LogKind.DOWNLOADED -> copy(down = down + 1)
         LogKind.MOVED_HERE, LogKind.MOVED_THERE -> copy(moved = moved + 1)
-        LogKind.TRASHED_HERE, LogKind.TRASHED_THERE, LogKind.DELETED_HERE -> copy(removed = removed + 1)
+        LogKind.TRASHED_HERE, LogKind.DELETED_THERE, LogKind.DELETED_HERE -> copy(removed = removed + 1)
         LogKind.ASKED -> copy(asked = asked + 1)
         else -> this
     }

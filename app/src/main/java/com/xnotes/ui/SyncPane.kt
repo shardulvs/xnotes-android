@@ -714,7 +714,7 @@ private fun LogRow(e: LogEntry, wide: Boolean) {
         LogKind.MERGED, LogKind.SYNCED_AGAIN -> XnotesIcons.sync to palette.textDim
         LogKind.PAUSED -> XnotesIcons.pause to palette.textDim
         LogKind.RESUMED -> XnotesIcons.play to palette.textDim
-        LogKind.KEPT_HERE -> XnotesIcons.thisDevice to palette.textDim
+        LogKind.KEPT_HERE, LogKind.IGNORED -> XnotesIcons.thisDevice to palette.textDim
     }
     TableRow(icon, tint.toComposeColor(), e.path, wide, lead = {
         Text(clockOf(context, e.at), color = palette.textDim.toComposeColor(), fontSize = 12.5.sp, maxLines = 1, modifier = Modifier.width(56.dp))
@@ -768,6 +768,7 @@ private fun logText(e: LogEntry): String {
         LogKind.KEPT_HERE -> stringResource(R.string.sync_log_kept_here)
         LogKind.DELETED_THERE -> stringResource(R.string.sync_log_deleted_there)
         LogKind.SYNCED_AGAIN -> stringResource(R.string.sync_log_synced_again)
+        LogKind.IGNORED -> stringResource(R.string.sync_log_ignored)
     }
 }
 

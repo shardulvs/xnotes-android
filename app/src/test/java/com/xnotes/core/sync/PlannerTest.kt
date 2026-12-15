@@ -188,7 +188,7 @@ class PlannerTest {
     }
 
     @Test fun aReplacedRevisionStillToGoIsDropped() {
-        val r = rec("a.xnote", "A").copy(drop = "r:old")
+        val r = rec("a.xnote", "A").copy(drops = listOf("r:old"))
         val p = plan(records = listOf(r), local = listOf(here("a.xnote")), remote = listOf(there("a.xnote", "A")))
         assertEquals(Step.DropRevision("a.xnote", r), p.only<Step.DropRevision>())
     }
@@ -220,6 +220,13 @@ class PlannerTest {
         val d = there("b.xnote", "A")
         val p = plan(records = listOf(rec("a.xnote", "A")), local = listOf(here("a.xnote", modified = 200)), remote = listOf(d), disk = Disk(mapOf("a.xnote" to "A2")))
         assertEquals(listOf(Step.MoveHere("b.xnote", "a.xnote", d), Step.Upload("b.xnote", d)), p.steps)
+    }
+
+    @Test fun aSecondFileNumberedElsewhereComesBackAsAPull() {
+        val first = there("a.xnote", "B", id = "id:first")
+        val mine = there("a_1.xnote", "A", id = "id:mine")
+        val p = plan(records = listOf(rec("a.xnote", "A", id = "id:mine")), local = listOf(here("a.xnote")), remote = listOf(first, mine), fetchAll = true)
+        assertEquals(listOf(Step.Download("a.xnote", first), Step.Download("a_1.xnote", mine)), p.steps)
     }
 
     @Test fun aRenameThereWaitsForAnOpenNote() {

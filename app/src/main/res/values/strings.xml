@@ -1476,6 +1476,7 @@
     <string name="sync_log_kept_here">kept only on this device</string>
     <string name="sync_log_deleted_there">deleted from Drive</string>
     <string name="sync_log_synced_again">synced again</string>
+    <string name="sync_log_ignored">ignored, kept on each device</string>
     <string name="sync_keep_here">Keep only here</string>
     <string name="sync_mark_synced">Synced</string>
     <string name="sync_mark_behind">Newer on Drive</string>

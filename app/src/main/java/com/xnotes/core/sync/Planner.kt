@@ -91,7 +91,7 @@ object Planner {
             for (r in i.records) {
                 if (!wanted(r.path)) continue
                 records[key(r.path)] = r
-                if (r.drop.isNotEmpty()) steps += Step.DropRevision(r.path, r)
+                if (r.drops.isNotEmpty()) steps += Step.DropRevision(r.path, r)
             }
             for (l in i.local) {
                 if (!wanted(l.path)) continue
@@ -192,9 +192,9 @@ object Planner {
             val claimed = HashSet<String>()
             for (r in records.values.sortedBy { key(it.path) }.toList()) {
                 val k = key(r.path)
-                if (k in remote || r.question != null || r.md5.isEmpty() || !movable(r.path)) continue
+                if (k in remote || k in frozen || r.question != null || r.md5.isEmpty() || !movable(r.path)) continue
                 val l = local[k] ?: continue
-                val d = appeared.filter { it.md5 == r.md5 && key(it.path) !in claimed && !i.unread(it.path) }
+                val d = appeared.filter { it.md5 == r.md5 && key(it.path) !in claimed && key(it.path) !in frozen && !i.unread(it.path) }
                     .sortedWith(closest(r.path))
                     .firstOrNull() ?: continue
                 claimed += key(d.path)
