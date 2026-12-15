@@ -17,6 +17,10 @@ object SyncPaths {
     /** Inside the top folder's sidecar: the template library. */
     const val TEMPLATES = "templates"
 
+    /** Inside the top folder's sidecar: the ignore file, in Git's gitignore format. */
+    const val IGNORE_FILE = "syncignore"
+    const val IGNORE_PATH = "$SIDECAR/$IGNORE_FILE"
+
     /** The small files kept in a sidecar that sync with the notes and merge entry by entry. */
     val HELPER_FILES = setOf("colors.json", "color-names.json", "pins.json")
 
@@ -35,7 +39,7 @@ object SyncPaths {
         TEMPLATE,
 
         /** Anything else, Trash included: never synced. */
-        IGNORED,
+        OTHER,
     }
 
     fun join(parent: String, name: String): String = if (parent.isEmpty()) name else "$parent/$name"
@@ -78,9 +82,9 @@ object SyncPaths {
 
     /** What [path] is to sync; [folder] says whether it names a folder. */
     fun kind(path: String, folder: Boolean): Kind {
-        if (path.isEmpty()) return Kind.IGNORED
+        if (path.isEmpty()) return Kind.OTHER
         val parts = path.split('/')
-        if (parts.any { it.isEmpty() }) return Kind.IGNORED
+        if (parts.any { it.isEmpty() }) return Kind.OTHER
         val plain = parts.none { it.startsWith(".") }
         if (folder) {
             if (plain) return Kind.FOLDER
@@ -88,18 +92,19 @@ object SyncPaths {
             // A folder's sidecar, which holds its colour codes, and the top folder's template library.
             if (parts[n - 1] == SIDECAR && parts.dropLast(1).none { it.startsWith(".") }) return Kind.FOLDER
             if (n == 2 && parts[0] == SIDECAR && parts[1] == TEMPLATES) return Kind.FOLDER
-            return Kind.IGNORED
+            return Kind.OTHER
         }
         val name = parts.last()
-        if (plain) return if (DocumentKind.isDocument(name)) Kind.DOCUMENT else Kind.IGNORED
+        if (plain) return if (DocumentKind.isDocument(name)) Kind.DOCUMENT else Kind.OTHER
         val n = parts.size
         if (n >= 2 && parts[n - 2] == SIDECAR && name in HELPER_FILES && parts.dropLast(2).none { it.startsWith(".") }) return Kind.HELPER
         if (n == 3 && parts[0] == SIDECAR && parts[1] == TEMPLATES && !name.startsWith(".")) return Kind.TEMPLATE
-        return Kind.IGNORED
+        if (n == 2 && parts[0] == SIDECAR && name == IGNORE_FILE) return Kind.HELPER
+        return Kind.OTHER
     }
 
     /** Whether a path of [kind] is synced at all. */
-    fun synced(kind: Kind): Boolean = kind != Kind.IGNORED
+    fun synced(kind: Kind): Boolean = kind != Kind.OTHER
 
     /**
      * The name [name] takes when it is taken: "Name_1.xnote", then "Name_2.xnote", as new notes and

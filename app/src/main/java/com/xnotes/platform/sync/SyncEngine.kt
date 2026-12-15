@@ -1575,7 +1575,7 @@ object SyncEngine {
         if (store.all().none { SyncPaths.within(it.path, from) }) return
         val to = tree.pathOf(newUri)
         tree.forget(from)
-        if (to == null || SyncPaths.kind(to, true) == SyncPaths.Kind.IGNORED && SyncPaths.kind(to, false) == SyncPaths.Kind.IGNORED) {
+        if (to == null || SyncPaths.kind(to, true) == SyncPaths.Kind.OTHER && SyncPaths.kind(to, false) == SyncPaths.Kind.OTHER) {
             for (r in store.all()) if (SyncPaths.within(r.path, from) && !r.localOnly) store.put(r.copy(deleted = true))
             for (r in store.all()) if (SyncPaths.within(r.path, from) && r.localOnly) store.remove(r.path)
         } else {

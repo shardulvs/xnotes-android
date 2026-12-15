@@ -17,10 +17,10 @@ class SyncPathsTest {
     }
 
     @Test fun otherFilesAndHiddenOnesDoNot() {
-        assertEquals(Kind.IGNORED, SyncPaths.kind("notes.txt", false))
-        assertEquals(Kind.IGNORED, SyncPaths.kind(".hidden/a.xnote", false))
-        assertEquals(Kind.IGNORED, SyncPaths.kind(".stfolder", true))
-        assertEquals(Kind.IGNORED, SyncPaths.kind("", true))
+        assertEquals(Kind.OTHER, SyncPaths.kind("notes.txt", false))
+        assertEquals(Kind.OTHER, SyncPaths.kind(".hidden/a.xnote", false))
+        assertEquals(Kind.OTHER, SyncPaths.kind(".stfolder", true))
+        assertEquals(Kind.OTHER, SyncPaths.kind("", true))
     }
 
     @Test fun sidecarsAndTheirHelpersSync() {
@@ -34,11 +34,11 @@ class SyncPathsTest {
     }
 
     @Test fun trashNeverSyncs() {
-        assertEquals(Kind.IGNORED, SyncPaths.kind(".xnote/trash", true))
-        assertEquals(Kind.IGNORED, SyncPaths.kind(".xnote/trash/123-abc", true))
-        assertEquals(Kind.IGNORED, SyncPaths.kind(".xnote/trash/123-abc/Week 1.xnote", false))
-        assertEquals(Kind.IGNORED, SyncPaths.kind(".xnote/trash/123-abc/trash.json", false))
-        assertEquals(Kind.IGNORED, SyncPaths.kind("Maths/.xnote/templates/a.xtemplate", false))
+        assertEquals(Kind.OTHER, SyncPaths.kind(".xnote/trash", true))
+        assertEquals(Kind.OTHER, SyncPaths.kind(".xnote/trash/123-abc", true))
+        assertEquals(Kind.OTHER, SyncPaths.kind(".xnote/trash/123-abc/Week 1.xnote", false))
+        assertEquals(Kind.OTHER, SyncPaths.kind(".xnote/trash/123-abc/trash.json", false))
+        assertEquals(Kind.OTHER, SyncPaths.kind("Maths/.xnote/templates/a.xtemplate", false))
     }
 
     @Test fun numberingSkipsTakenNamesAndKeepsTheExtension() {
