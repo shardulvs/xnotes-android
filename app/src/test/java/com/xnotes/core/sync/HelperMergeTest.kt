@@ -32,4 +32,13 @@ class HelperMergeTest {
         assertEquals(listOf("x", "m", "t"), HelperMerge.lists(base, mine, theirs))
         assertEquals(listOf("x", "y", "t"), HelperMerge.lists(null, listOf("x", "y"), listOf("y", "t")))
     }
+
+    @Test fun ignoreLinesKeepWhatEitherAddedOnce() {
+        val base = listOf("# mine", "", "*.pdf")
+        val mine = listOf("# mine", "", "*.pdf", "/a.xnote")
+        val theirs = listOf("# mine", "", "/b.xnote")
+        assertEquals(listOf("# mine", "", "/a.xnote", "/b.xnote"), HelperMerge.lines(base, mine, theirs))
+        assertEquals(listOf("/a.xnote", "/b.xnote"), HelperMerge.lines(null, listOf("/a.xnote"), listOf("/a.xnote", "/b.xnote")))
+        assertEquals(listOf("", "", "x"), HelperMerge.lines(listOf("", ""), listOf("", "", "x"), listOf("", "")))
+    }
 }

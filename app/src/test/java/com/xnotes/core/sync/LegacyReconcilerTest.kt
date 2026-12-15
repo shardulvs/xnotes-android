@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class ReconcilerTest {
+class LegacyReconcilerTest {
 
     /** A note both sides agree on: local stamp 100/1000, Drive revision r1, content "m1". */
     private fun rec(path: String, id: String = "id-$path", md5: String = "m1", rev: String = "r1") =
@@ -32,8 +32,8 @@ class ReconcilerTest {
         settled: Boolean = true,
         fetchAll: Boolean = false,
         allow: Boolean = false,
-    ): Plan = Reconciler.plan(
-        SyncInputs(
+    ): LegacyPlan = LegacyReconciler.plan(
+        LegacyInputs(
             records, local, remote,
             localMd5 = { md5[it] ?: "m1" },
             held = { it in held },
@@ -44,7 +44,7 @@ class ReconcilerTest {
         ),
     )
 
-    private inline fun <reified T : Step> Plan.only(): T {
+    private inline fun <reified T : LegacyStep> LegacyPlan.only(): T {
         assertEquals("steps: $steps", 1, steps.size)
         return steps[0] as T
     }
@@ -52,32 +52,32 @@ class ReconcilerTest {
     // --- one side new ---
 
     @Test fun aNewNoteHereIsSent() {
-        val s = plan(local = listOf(here("a.xnote"))).only<Step.Upload>()
+        val s = plan(local = listOf(here("a.xnote"))).only<LegacyStep.Upload>()
         assertNull(s.record)
     }
 
     @Test fun aNewNoteOnDriveWaitsToBeOpened() {
         assertTrue(plan(remote = listOf(there("a.xnote"))).steps.isEmpty())
-        plan(remote = listOf(there("a.xnote")), fetchAll = true).only<Step.Download>()
+        plan(remote = listOf(there("a.xnote")), fetchAll = true).only<LegacyStep.Download>()
     }
 
     @Test fun foldersAreMadeBeforeWhatGoesInThem() {
         val p = plan(local = listOf(here("A/b.xnote"), dirHere("A")))
         assertEquals(2, p.steps.size)
-        assertTrue(p.steps[0] is Step.MakeFolderThere)
-        assertTrue(p.steps[1] is Step.Upload)
-        plan(remote = listOf(dirThere("B"))).only<Step.MakeFolderHere>()
+        assertTrue(p.steps[0] is LegacyStep.MakeFolderThere)
+        assertTrue(p.steps[1] is LegacyStep.Upload)
+        plan(remote = listOf(dirThere("B"))).only<LegacyStep.MakeFolderHere>()
     }
 
     @Test fun aSidecarHoldingOnlyTrashStaysHere() {
         assertTrue(plan(local = listOf(dirHere(".xnote"))).steps.isEmpty())
         val p = plan(local = listOf(dirHere(".xnote"), here(".xnote/pins.json")))
-        assertTrue(p.steps[0] is Step.MakeFolderThere)
-        assertTrue(p.steps[1] is Step.Upload)
+        assertTrue(p.steps[0] is LegacyStep.MakeFolderThere)
+        assertTrue(p.steps[1] is LegacyStep.Upload)
     }
 
     @Test fun helperFilesComeDownEvenWhenNotesWait() {
-        plan(remote = listOf(there(".xnote/pins.json"))).only<Step.Download>()
+        plan(remote = listOf(there(".xnote/pins.json"))).only<LegacyStep.Download>()
     }
 
     // --- both sides known ---
@@ -88,19 +88,19 @@ class ReconcilerTest {
 
     @Test fun anEditHereIsSent() {
         val s = plan(listOf(rec("a.xnote")), listOf(here("a.xnote", modified = 2000)), listOf(there("a.xnote")), md5 = mapOf("a.xnote" to "m2"))
-            .only<Step.Upload>()
+            .only<LegacyStep.Upload>()
         assertEquals("id-a.xnote", s.record?.id)
     }
 
     @Test fun anEditOnDriveIsFetched() {
-        plan(listOf(rec("a.xnote")), listOf(here("a.xnote")), listOf(there("a.xnote", md5 = "m3", rev = "r2"))).only<Step.Download>()
+        plan(listOf(rec("a.xnote")), listOf(here("a.xnote")), listOf(there("a.xnote", md5 = "m3", rev = "r2"))).only<LegacyStep.Download>()
     }
 
     @Test fun editsOnBothSidesAreAQuestion() {
         val s = plan(
             listOf(rec("a.xnote")), listOf(here("a.xnote", modified = 2000)), listOf(there("a.xnote", md5 = "m3", rev = "r2")),
             md5 = mapOf("a.xnote" to "m2"),
-        ).only<Step.Ask>()
+        ).only<LegacyStep.Ask>()
         assertEquals(Question.CONFLICT, s.question)
     }
 
@@ -108,11 +108,11 @@ class ReconcilerTest {
         plan(
             listOf(rec("a.xnote")), listOf(here("a.xnote", modified = 2000)), listOf(there("a.xnote", md5 = "m2", rev = "r2")),
             md5 = mapOf("a.xnote" to "m2"),
-        ).only<Step.Link>()
+        ).only<LegacyStep.Link>()
     }
 
     @Test fun aStampThatMovedAloneIsSettled() {
-        val s = plan(listOf(rec("a.xnote")), listOf(here("a.xnote", modified = 5000)), listOf(there("a.xnote"))).only<Step.Settle>()
+        val s = plan(listOf(rec("a.xnote")), listOf(here("a.xnote", modified = 5000)), listOf(there("a.xnote"))).only<LegacyStep.Settle>()
         assertEquals(5000L, s.modified)
     }
 
@@ -124,7 +124,7 @@ class ReconcilerTest {
         val remote = listOf(there("a.xnote"))
         val md5 = mapOf("a.xnote" to "m2")
         assertTrue(plan(records, local, remote, md5, held = setOf("a.xnote")).steps.isEmpty())
-        plan(records, local, remote, md5, held = setOf("a.xnote"), due = setOf("a.xnote")).only<Step.Upload>()
+        plan(records, local, remote, md5, held = setOf("a.xnote"), due = setOf("a.xnote")).only<LegacyStep.Upload>()
     }
 
     @Test fun anOpenNoteTakesDrivesVersionOnlyOnceLeft() {
@@ -136,43 +136,43 @@ class ReconcilerTest {
         val s = plan(
             listOf(rec("a.xnote")), listOf(here("a.xnote", modified = 2000)), listOf(there("a.xnote", md5 = "m3", rev = "r2")),
             md5 = mapOf("a.xnote" to "m2"), held = setOf("a.xnote"),
-        ).only<Step.Ask>()
+        ).only<LegacyStep.Ask>()
         assertEquals(Question.CONFLICT, s.question)
     }
 
     // --- deletes ---
 
     @Test fun goneFromDriveGoesToTrashHere() {
-        plan(listOf(rec("a.xnote")), listOf(here("a.xnote"))).only<Step.TrashHere>()
+        plan(listOf(rec("a.xnote")), listOf(here("a.xnote"))).only<LegacyStep.TrashHere>()
     }
 
     @Test fun goneFromDriveWithEditsHereIsAQuestion() {
-        val s = plan(listOf(rec("a.xnote")), listOf(here("a.xnote", modified = 2000)), md5 = mapOf("a.xnote" to "m2")).only<Step.Ask>()
+        val s = plan(listOf(rec("a.xnote")), listOf(here("a.xnote", modified = 2000)), md5 = mapOf("a.xnote" to "m2")).only<LegacyStep.Ask>()
         assertEquals(Question.DELETED_THERE, s.question)
     }
 
     @Test fun deletedHereGoesToDrivesTrash() {
-        plan(listOf(rec("a.xnote").copy(deleted = true)), remote = listOf(there("a.xnote"))).only<Step.TrashThere>()
+        plan(listOf(rec("a.xnote").copy(deleted = true)), remote = listOf(there("a.xnote"))).only<LegacyStep.TrashThere>()
     }
 
     @Test fun deletedHereButEditedThereIsAQuestion() {
-        val s = plan(listOf(rec("a.xnote").copy(deleted = true)), remote = listOf(there("a.xnote", md5 = "m3", rev = "r2"))).only<Step.Ask>()
+        val s = plan(listOf(rec("a.xnote").copy(deleted = true)), remote = listOf(there("a.xnote", md5 = "m3", rev = "r2"))).only<LegacyStep.Ask>()
         assertEquals(Question.EDITED_THERE, s.question)
     }
 
     @Test fun whatAnUnreadFolderHidesIsNotGone() {
-        val p = Reconciler.plan(SyncInputs(listOf(rec("A/a.xnote")), emptyList(), listOf(there("A/a.xnote")), unread = { it.startsWith("A/") }))
+        val p = LegacyReconciler.plan(LegacyInputs(listOf(rec("A/a.xnote")), emptyList(), listOf(there("A/a.xnote")), unread = { it.startsWith("A/") }))
         assertTrue(p.steps.isEmpty())
     }
 
     @Test fun goneOnBothSidesIsForgotten() {
-        plan(listOf(rec("a.xnote"))).only<Step.Forget>()
+        plan(listOf(rec("a.xnote"))).only<LegacyStep.Forget>()
     }
 
     @Test fun aFolderGoneFromDriveGoesToTrashWhole() {
         val records = listOf(folderRec("A"), rec("A/x.xnote"), rec("A/y.xnote"))
         val local = listOf(dirHere("A"), here("A/x.xnote"), here("A/y.xnote"))
-        val s = plan(records, local).only<Step.TrashHere>()
+        val s = plan(records, local).only<LegacyStep.TrashHere>()
         assertEquals("A", s.path)
     }
 
@@ -180,15 +180,15 @@ class ReconcilerTest {
         val records = listOf(folderRec("A"), rec("A/x.xnote"))
         val local = listOf(dirHere("A"), here("A/x.xnote"), here("A/new.xnote"))
         val p = plan(records, local)
-        assertTrue(p.steps.any { it is Step.MakeFolderThere && it.path == "A" })
-        assertTrue(p.steps.any { it is Step.Upload && it.path == "A/new.xnote" })
-        assertTrue(p.steps.any { it is Step.TrashHere && it.path == "A/x.xnote" })
+        assertTrue(p.steps.any { it is LegacyStep.MakeFolderThere && it.path == "A" })
+        assertTrue(p.steps.any { it is LegacyStep.Upload && it.path == "A/new.xnote" })
+        assertTrue(p.steps.any { it is LegacyStep.TrashHere && it.path == "A/x.xnote" })
     }
 
     @Test fun aFolderDeletedHereGoesToDrivesTrashWhole() {
         val records = listOf(folderRec("A").copy(deleted = true), rec("A/x.xnote").copy(deleted = true))
         val remote = listOf(dirThere("A"), there("A/x.xnote"))
-        val s = plan(records, remote = remote).only<Step.TrashThere>()
+        val s = plan(records, remote = remote).only<LegacyStep.TrashThere>()
         assertEquals("A", s.path)
     }
 
@@ -203,10 +203,10 @@ class ReconcilerTest {
         val local = (1..8).map { here("n$it.xnote") }
         val remote = (1..20).map { there("n$it.xnote") }
         val p = plan(records, local, remote)
-        assertEquals(Block.GONE_HERE, p.block)
+        assertEquals(LegacyBlock.GONE_HERE, p.block)
         assertEquals(12, p.blocked)
-        assertTrue(p.steps.none { it is Step.TrashThere })
-        assertEquals(12, plan(records, local, remote, allow = true).steps.count { it is Step.TrashThere })
+        assertTrue(p.steps.none { it is LegacyStep.TrashThere })
+        assertEquals(12, plan(records, local, remote, allow = true).steps.count { it is LegacyStep.TrashThere })
     }
 
     @Test fun tooManyNotesGoneFromDriveStopToAsk() {
@@ -214,8 +214,8 @@ class ReconcilerTest {
         val local = (1..20).map { here("n$it.xnote") }
         val remote = (1..5).map { there("n$it.xnote") }
         val p = plan(records, local, remote)
-        assertEquals(Block.GONE_THERE, p.block)
-        assertTrue(p.steps.none { it is Step.TrashHere })
+        assertEquals(LegacyBlock.GONE_THERE, p.block)
+        assertTrue(p.steps.none { it is LegacyStep.TrashHere })
     }
 
     // --- pause, local only, questions ---
@@ -254,36 +254,36 @@ class ReconcilerTest {
             md5 = mapOf("same.xnote" to "s", "diff.xnote" to "d2"),
             settled = false,
         )
-        assertTrue(p.steps.any { it is Step.Link && it.path == "same.xnote" })
-        assertTrue(p.steps.any { it is Step.Ask && it.path == "diff.xnote" && it.question == Question.CONFLICT })
+        assertTrue(p.steps.any { it is LegacyStep.Link && it.path == "same.xnote" })
+        assertTrue(p.steps.any { it is LegacyStep.Ask && it.path == "diff.xnote" && it.question == Question.CONFLICT })
     }
 
     @Test fun twoNewNotesAtOnePathNumberTheLocalOne() {
         val s = plan(local = listOf(here("untitled_5.xnote")), remote = listOf(there("untitled_5.xnote", md5 = "x")), md5 = mapOf("untitled_5.xnote" to "y"))
-            .only<Step.Rename>()
+            .only<LegacyStep.Rename>()
         assertEquals("untitled_5_1.xnote", s.to)
     }
 
     @Test fun aMoveOnDriveIsFollowedHere() {
-        val s = plan(listOf(rec("a.xnote", id = "x")), listOf(here("a.xnote")), listOf(there("B/a.xnote", id = "x"))).only<Step.MoveHere>()
+        val s = plan(listOf(rec("a.xnote", id = "x")), listOf(here("a.xnote")), listOf(there("B/a.xnote", id = "x"))).only<LegacyStep.MoveHere>()
         assertEquals("B/a.xnote", s.to)
     }
 
     @Test fun aMoveHereIsFollowedOnDrive() {
         val r = rec("B/a.xnote", id = "x").copy(remotePath = "a.xnote")
-        plan(listOf(r), listOf(here("B/a.xnote")), listOf(there("a.xnote", id = "x"))).only<Step.MoveThere>()
+        plan(listOf(r), listOf(here("B/a.xnote")), listOf(there("a.xnote", id = "x"))).only<LegacyStep.MoveThere>()
     }
 
     @Test fun aFolderMoveCarriesWhatIsInIt() {
         val records = listOf(folderRec("A", id = "f"), rec("A/x.xnote", id = "x"))
         val remote = listOf(dirThere("B", id = "f"), there("B/x.xnote", id = "x"))
-        val s = plan(records, listOf(dirHere("A"), here("A/x.xnote")), remote).only<Step.MoveHere>()
+        val s = plan(records, listOf(dirHere("A"), here("A/x.xnote")), remote).only<LegacyStep.MoveHere>()
         assertEquals("B", s.to)
     }
 
     @Test fun theLaterOfTwoDriveFilesAtOnePathIsNumbered() {
         val p = plan(remote = listOf(there("a.xnote", id = "late", created = 9), there("a.xnote", id = "early", created = 1)))
-        val s = p.only<Step.RenameThere>()
+        val s = p.only<LegacyStep.RenameThere>()
         assertEquals("late", s.remote.id)
         assertEquals("a_1.xnote", s.to)
     }
@@ -293,13 +293,13 @@ class ReconcilerTest {
     @Test fun helperFilesEditedOnBothSidesMerge() {
         val r = rec(".xnote/pins.json")
         plan(listOf(r), listOf(here(".xnote/pins.json", modified = 2000)), listOf(there(".xnote/pins.json", md5 = "m3", rev = "r2")), md5 = mapOf(".xnote/pins.json" to "m2"))
-            .only<Step.Merge>()
+            .only<LegacyStep.Merge>()
     }
 
     @Test fun aTemplateEditedOnBothSidesKeepsTheNewer() {
         val r = rec(".xnote/templates/t.xtemplate")
         val remote = listOf(there(".xnote/templates/t.xtemplate", md5 = "m3", rev = "r2").copy(modified = 1500))
         plan(listOf(r), listOf(here(".xnote/templates/t.xtemplate", modified = 2000)), remote, md5 = mapOf(".xnote/templates/t.xtemplate" to "m2"))
-            .only<Step.Upload>()
+            .only<LegacyStep.Upload>()
     }
 }

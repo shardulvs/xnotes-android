@@ -19,19 +19,19 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.xnotes.R
 import com.xnotes.core.sync.ActivityLog
-import com.xnotes.core.sync.Block
+import com.xnotes.core.sync.LegacyBlock
 import com.xnotes.core.sync.LogEntry
 import com.xnotes.core.sync.LogKind
 import com.xnotes.core.sync.Mark
 import com.xnotes.core.sync.PassSummary
-import com.xnotes.core.sync.Plan
+import com.xnotes.core.sync.LegacyPlan
 import com.xnotes.core.sync.Question
 import com.xnotes.core.sync.QueueIndex
 import com.xnotes.core.sync.Queued
-import com.xnotes.core.sync.Reconciler
+import com.xnotes.core.sync.LegacyReconciler
 import com.xnotes.core.sync.RemoteItem
-import com.xnotes.core.sync.Step
-import com.xnotes.core.sync.SyncInputs
+import com.xnotes.core.sync.LegacyStep
+import com.xnotes.core.sync.LegacyInputs
 import com.xnotes.core.sync.SyncMarks
 import com.xnotes.core.sync.SyncPaths
 import com.xnotes.core.sync.SyncRecord
@@ -56,7 +56,7 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * Google Drive sync, for the whole process. The folder the explorer browses is mirrored under an
  * "xnotes" folder on Drive; what each side last agreed on is kept in [SyncStore], and every pass
- * plans from the records, the folder and Drive ([Reconciler]) and carries the plan out.
+ * plans from the records, the folder and Drive ([LegacyReconciler]) and carries the plan out.
  *
  * Passes run one at a time on their own thread. What the user asks for (a cloud-only note opened,
  * a question answered, a pause) runs on a second, so it never waits behind a long upload.
@@ -116,7 +116,7 @@ object SyncEngine {
         val paused: List<String> = emptyList(),
         val localOnly: List<String> = emptyList(),
         val transfers: Map<String, Transfer> = emptyMap(),
-        val block: Block? = null,
+        val block: LegacyBlock? = null,
         val blocked: Int = 0,
         /** A note just left with a question waiting on it: asked now. */
         val ask: String? = null,
@@ -665,17 +665,17 @@ object SyncEngine {
             reviveTombstones(tree)
             var rounds = 0
             var scan: LocalTree.Scan
-            var plan: Plan
+            var plan: LegacyPlan
             while (true) {
                 scan = tree.scan()
                 scanned = scan.byKey
                 touched.clear()
-                plan = Reconciler.plan(inputs(tree, scan), moves = rounds < 3)
+                plan = LegacyReconciler.plan(inputs(tree, scan), moves = rounds < 3)
                 if (!plan.movesOnly) break
                 // A send carries out the moves made here; Drive's wait for a check that brings changes down.
                 val moving = if (sendOnly) plan.steps.filter(::sends) else plan.steps
                 if (moving.isEmpty()) {
-                    plan = Reconciler.plan(inputs(tree, scan), moves = false)
+                    plan = LegacyReconciler.plan(inputs(tree, scan), moves = false)
                     break
                 }
                 run(moving, tree, scan)
@@ -795,10 +795,10 @@ object SyncEngine {
     }
 
     /** Steps that only send: what a pass after the app is left may take. */
-    private fun sends(s: Step): Boolean = s is Step.Upload || s is Step.MakeFolderThere || s is Step.MoveThere || s is Step.TrashThere ||
-        s is Step.Settle || s is Step.Link || s is Step.Forget || s is Step.Ask
+    private fun sends(s: LegacyStep): Boolean = s is LegacyStep.Upload || s is LegacyStep.MakeFolderThere || s is LegacyStep.MoveThere || s is LegacyStep.TrashThere ||
+        s is LegacyStep.Settle || s is LegacyStep.Link || s is LegacyStep.Forget || s is LegacyStep.Ask
 
-    private fun inputs(tree: LocalTree, scan: LocalTree.Scan): SyncInputs = SyncInputs(
+    private fun inputs(tree: LocalTree, scan: LocalTree.Scan): LegacyInputs = LegacyInputs(
         records = store.all(),
         local = scan.items,
         remote = remote?.items.orEmpty(),
@@ -904,11 +904,11 @@ object SyncEngine {
 
     // --- carrying a plan out ---
 
-    private fun run(steps: List<Step>, tree: LocalTree, scan: LocalTree.Scan) {
+    private fun run(steps: List<LegacyStep>, tree: LocalTree, scan: LocalTree.Scan) {
         val queue = steps.mapNotNull { s ->
             when (s) {
-                is Step.Upload -> Queued(s.path, true, scan.byKey[SyncPaths.key(s.path)]?.size ?: -1L)
-                is Step.Download -> Queued(s.path, false, s.remote.size)
+                is LegacyStep.Upload -> Queued(s.path, true, scan.byKey[SyncPaths.key(s.path)]?.size ?: -1L)
+                is LegacyStep.Download -> Queued(s.path, false, s.remote.size)
                 else -> null
             }
         }
@@ -927,7 +927,7 @@ object SyncEngine {
                     if (stopped()) throw Stopped()
                     throw e
                 }
-                if (s is Step.Upload || s is Step.Download) {
+                if (s is LegacyStep.Upload || s is LegacyStep.Download) {
                     val k = SyncPaths.key(s.path)
                     edit { st -> st.copy(queue = st.queue.without(k) { it.path }) }
                 }
@@ -943,10 +943,10 @@ object SyncEngine {
         }
     }
 
-    private fun step(s: Step, tree: LocalTree, scan: LocalTree.Scan) {
+    private fun step(s: LegacyStep, tree: LocalTree, scan: LocalTree.Scan) {
         when (s) {
-            is Step.Settle -> store.put(s.record.copy(size = s.size, modified = s.modified, deleted = false))
-            is Step.Link -> {
+            is LegacyStep.Settle -> store.put(s.record.copy(size = s.size, modified = s.modified, deleted = false))
+            is LegacyStep.Link -> {
                 val l = scan.byKey[SyncPaths.key(s.path)]
                 store.put(
                     SyncRecord(
@@ -955,13 +955,13 @@ object SyncEngine {
                     ),
                 )
             }
-            is Step.Forget -> store.remove(s.path)
-            is Step.MakeFolderHere -> if (tree.ensureFolder(s.path) != null) store.put(SyncRecord(s.path, s.remote.id, folder = true))
-            is Step.MakeFolderThere -> {
+            is LegacyStep.Forget -> store.remove(s.path)
+            is LegacyStep.MakeFolderHere -> if (tree.ensureFolder(s.path) != null) store.put(SyncRecord(s.path, s.remote.id, folder = true))
+            is LegacyStep.MakeFolderThere -> {
                 remote?.byPath?.get(SyncPaths.key(s.path))?.takeIf { it.folder }?.let { store.put(SyncRecord(s.path, it.id, folder = true)) }
                     ?: folderId(s.path)
             }
-            is Step.Rename -> {
+            is LegacyStep.Rename -> {
                 val old = tree.uriOf(s.path) ?: return
                 val new = tree.move(s.path, s.to) ?: return
                 touched += SyncPaths.key(s.path)
@@ -969,23 +969,23 @@ object SyncEngine {
                 host?.moved(old, new, SyncPaths.name(s.to))
                 logged(LogKind.MOVED_HERE, s.to, s.path)
             }
-            is Step.RenameThere -> {
+            is LegacyStep.RenameThere -> {
                 api.update(s.remote.id, name = SyncPaths.name(s.to))
                 logged(LogKind.MOVED_THERE, s.to, s.path)
             }
-            is Step.MoveHere -> moveHere(s, tree)
-            is Step.MoveThere -> moveThere(s)
-            is Step.Upload -> upload(s.path, s.record, s.over, tree)
-            is Step.Download -> download(s.path, s.remote, tree, scan)
-            is Step.Merge -> merge(s, tree, scan)
-            is Step.Ask -> ask(s.path, s.question, s.record, s.remote)
-            is Step.TrashHere -> trashHere(s.path, tree)
-            is Step.DeleteHere -> if (tree.delete(s.path)) {
+            is LegacyStep.MoveHere -> moveHere(s, tree)
+            is LegacyStep.MoveThere -> moveThere(s)
+            is LegacyStep.Upload -> upload(s.path, s.record, s.over, tree)
+            is LegacyStep.Download -> download(s.path, s.remote, tree, scan)
+            is LegacyStep.Merge -> merge(s, tree, scan)
+            is LegacyStep.Ask -> ask(s.path, s.question, s.record, s.remote)
+            is LegacyStep.TrashHere -> trashHere(s.path, tree)
+            is LegacyStep.DeleteHere -> if (tree.delete(s.path)) {
                 store.remove(s.path)
                 touched += SyncPaths.key(s.path)
                 logged(LogKind.DELETED_HERE, s.path)
             }
-            is Step.TrashThere -> {
+            is LegacyStep.TrashThere -> {
                 try {
                     api.update(s.record.id, trashed = true)
                 } catch (e: GoogleException) {
@@ -997,7 +997,7 @@ object SyncEngine {
         }
     }
 
-    private fun moveHere(s: Step.MoveHere, tree: LocalTree) {
+    private fun moveHere(s: LegacyStep.MoveHere, tree: LocalTree) {
         val old = tree.uriOf(s.path) ?: return
         val remotePath = remote?.byId?.get(s.record.id)?.path ?: s.to
         // The records go first, so the move's own report of itself finds nothing to follow.
@@ -1014,7 +1014,7 @@ object SyncEngine {
         logged(LogKind.MOVED_HERE, s.to, s.path)
     }
 
-    private fun moveThere(s: Step.MoveThere) {
+    private fun moveThere(s: LegacyStep.MoveThere) {
         val r = s.record
         val oldParent = folderId(SyncPaths.parent(r.remotePath))
         val newParent = folderId(SyncPaths.parent(r.path))
@@ -1126,7 +1126,7 @@ object SyncEngine {
         }
     }
 
-    private fun merge(s: Step.Merge, tree: LocalTree, scan: LocalTree.Scan) {
+    private fun merge(s: LegacyStep.Merge, tree: LocalTree, scan: LocalTree.Scan) {
         val name = SyncPaths.name(s.path)
         val mine = tree.readText(s.path) ?: return
         val out = java.io.ByteArrayOutputStream()
@@ -1448,8 +1448,8 @@ object SyncEngine {
         for (r in store.all()) {
             if (r.folder || r.localOnly || r.deleted || r.question != null) continue
             val gone = when (block) {
-                Block.GONE_HERE -> SyncPaths.key(r.path) !in here
-                Block.GONE_THERE -> r.id !in there
+                LegacyBlock.GONE_HERE -> SyncPaths.key(r.path) !in here
+                LegacyBlock.GONE_THERE -> r.id !in there
             }
             if (gone) store.remove(r.path)
         }

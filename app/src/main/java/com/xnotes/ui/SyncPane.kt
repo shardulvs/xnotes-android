@@ -67,7 +67,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xnotes.R
-import com.xnotes.core.sync.Block
+import com.xnotes.core.sync.LegacyBlock
 import com.xnotes.core.sync.LogEntry
 import com.xnotes.core.sync.LogKind
 import com.xnotes.core.sync.Mark
@@ -564,9 +564,9 @@ private fun LazyListScope.syncItems(
     s.trouble?.let { t -> item(key = "trouble") { Trouble(t, onConnect) } }
     s.block?.let { block ->
         item(key = "block") {
-            Banner(pluralStringResource(if (block == Block.GONE_HERE) R.plurals.sync_block_gone_here else R.plurals.sync_block_gone_there, s.blocked, s.blocked), danger = true) {
-                TextAction(stringResource(if (block == Block.GONE_HERE) R.string.sync_block_download else R.string.sync_block_upload)) { SyncEngine.restoreBlocked() }
-                TextAction(stringResource(if (block == Block.GONE_HERE) R.string.sync_block_delete_there else R.string.sync_block_trash_here), danger = true) { SyncEngine.allowBlockedDeletes() }
+            Banner(pluralStringResource(if (block == LegacyBlock.GONE_HERE) R.plurals.sync_block_gone_here else R.plurals.sync_block_gone_there, s.blocked, s.blocked), danger = true) {
+                TextAction(stringResource(if (block == LegacyBlock.GONE_HERE) R.string.sync_block_download else R.string.sync_block_upload)) { SyncEngine.restoreBlocked() }
+                TextAction(stringResource(if (block == LegacyBlock.GONE_HERE) R.string.sync_block_delete_there else R.string.sync_block_trash_here), danger = true) { SyncEngine.allowBlockedDeletes() }
             }
         }
     }

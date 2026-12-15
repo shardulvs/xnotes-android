@@ -92,7 +92,7 @@ object SyncTotals {
             val d = byId[r.id]?.takeIf { !it.folder } ?: continue
             val l = local[SyncPaths.key(r.path)]?.takeIf { !it.folder } ?: continue
             if (l.size != r.size || l.modified != r.modified) continue
-            if (Reconciler.remoteChanged(r, d) && !skip(r.path)) out += r.path
+            if (LegacyReconciler.remoteChanged(r, d) && !skip(r.path)) out += r.path
         }
         if (fetchAll) {
             // A folder deleted here keeps out what Drive still holds in it, as a pass does.

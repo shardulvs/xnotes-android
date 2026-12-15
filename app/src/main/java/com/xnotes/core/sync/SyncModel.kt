@@ -13,8 +13,8 @@ enum class Question {
 }
 
 /**
- * What this device last agreed with Drive about one path. [path] is where the item is here and
- * [remotePath] where it was on Drive when the two last agreed, so a move on either side shows as one.
+ * What this device and Drive last agreed on about one path: the merge base, as Git's index holds
+ * it. Records are keyed by [path]; [id] is Drive's file at that path when they agreed.
  */
 data class SyncRecord(
     val path: String,
@@ -28,6 +28,8 @@ data class SyncRecord(
     /** The local file's size and modified time once they agreed: a stamp that moves sends sync to look. */
     val size: Long = -1L,
     val modified: Long = -1L,
+    /** A revision of this file an upload replaced, still to be deleted from Drive. */
+    val drop: String = "",
     /** Delete from Drive only: kept here, and not on Drive any more. */
     val localOnly: Boolean = false,
     /** Deleted here; the Drive copy is still to go. */
@@ -59,70 +61,72 @@ data class RemoteItem(
     val device: String = "",
 )
 
-/** One thing a pass does to bring a path level on both sides. */
+/** One thing a pass does to bring a path level on both sides; [path] is where it ends up. */
 sealed interface Step {
     val path: String
 
-    /** A folder made on Drive, here too. */
-    data class MakeFolderHere(override val path: String, val remote: RemoteItem) : Step
-
-    /** A folder made here, on Drive too. */
-    data class MakeFolderThere(override val path: String) : Step
-
-    /** Send the local file: over [record]'s, else over [over] when that is set, else as a new one. */
-    data class Upload(override val path: String, val record: SyncRecord?, val over: RemoteItem? = null) : Step
-
-    /** Fetch Drive's copy into [path]: a new local file when [record] is null. */
-    data class Download(override val path: String, val remote: RemoteItem, val record: SyncRecord?) : Step
-
-    /** Both sides already hold the same thing: it is only recorded. */
-    data class Link(override val path: String, val remote: RemoteItem) : Step
+    /** Both sides hold the same content: the record takes Drive's file and [local]'s stamp. */
+    data class Link(override val path: String, val remote: RemoteItem, val local: LocalItem?) : Step
 
     /** The local stamp moved with the content unchanged: the record takes the new stamp. */
     data class Settle(override val path: String, val record: SyncRecord, val size: Long, val modified: Long) : Step
 
-    /** Gone from Drive: the local copy goes to Trash. */
-    data class TrashHere(override val path: String, val record: SyncRecord) : Step
+    /** Nothing of [path] is left on either side, or it stopped syncing: its record goes. */
+    data class Forget(override val path: String) : Step
 
-    /** A helper file gone from Drive: deleted here, never put in Trash. */
-    data class DeleteHere(override val path: String, val record: SyncRecord) : Step
+    /** Push: the local file goes up, as a new revision of [over], or as a new file when that is null. */
+    data class Upload(override val path: String, val over: RemoteItem?) : Step
 
-    /** Gone here: Drive's copy goes to its trash. */
-    data class TrashThere(override val path: String, val record: SyncRecord) : Step
+    /** Pull: Drive's file comes down into [path], over the local file or as a new one. */
+    data class Download(override val path: String, val remote: RemoteItem) : Step
 
-    /** Moved or renamed on Drive: the local copy follows to [to]. */
-    data class MoveHere(override val path: String, val to: String, val record: SyncRecord) : Step
+    /** A helper changed on both sides: merged entry by entry over [base], the text both last agreed on. */
+    data class Merge(override val path: String, val remote: RemoteItem, val base: String?, val mineNewer: Boolean) : Step
 
-    /** Moved or renamed here: Drive's copy follows from [SyncRecord.remotePath] to [path]. */
-    data class MoveThere(override val path: String, val record: SyncRecord) : Step
+    /** Push of a delete: Drive's file goes for good. */
+    data class DeleteThere(override val path: String, val remote: RemoteItem) : Step
 
-    /** Two new notes met at one path: the local one, the later arrival, takes the numbered name [to]. */
-    data class Rename(override val path: String, val to: String) : Step
+    /** Pull of a delete: the local note, or a [folder] of them whole, goes to Trash. */
+    data class TrashHere(override val path: String, val folder: Boolean = false) : Step
 
-    /** A Drive file that lost its path to an earlier one there takes the numbered name [to] on Drive. */
-    data class RenameThere(override val path: String, val remote: RemoteItem, val to: String) : Step
+    /** Pull of a helper's delete: the local file is deleted, never put in Trash. */
+    data class DeleteHere(override val path: String) : Step
 
-    /** A question for the user, recorded on [path]'s record. */
+    /** A rename made here, matched by content: Drive's file at [from] moves to [path]. */
+    data class MoveThere(override val path: String, val from: String, val remote: RemoteItem) : Step
+
+    /** A rename made on Drive, matched by content: the local file at [from] moves to [path]. */
+    data class MoveHere(override val path: String, val from: String, val remote: RemoteItem) : Step
+
+    /** Added on both sides with different content: the local file at [from], the later arrival, takes the numbered name [path]. */
+    data class Rename(override val path: String, val from: String) : Step
+
+    /** A second Drive file at [from]: it takes the numbered name [path] there, and with [follow] this device's copy of it does too. */
+    data class RenameThere(override val path: String, val from: String, val remote: RemoteItem, val follow: Boolean) : Step
+
+    /** A question for the user, held on the record until they answer. */
     data class Ask(override val path: String, val question: Question, val record: SyncRecord?, val remote: RemoteItem?) : Step
 
-    /** A helper file changed on both sides: merged entry by entry. */
-    data class Merge(override val path: String, val record: SyncRecord?, val remote: RemoteItem) : Step
+    /** A Drive folder this pass leaves empty: deleted, once it is seen to be empty. */
+    data class RemoveFolderThere(override val path: String, val remote: RemoteItem) : Step
 
-    /** Nothing is left of [path] on either side: its record goes. */
-    data class Forget(override val path: String) : Step
+    /** A local folder this pass leaves empty: deleted, once it is seen to be empty. */
+    data class RemoveFolderHere(override val path: String) : Step
+
+    /** A revision of the file at [path] an upload replaced: deleted from Drive. */
+    data class DropRevision(override val path: String, val record: SyncRecord) : Step
 }
 
-/** Sync stopped short of deleting more than it safely may in one pass, for the user to confirm. */
-enum class Block {
-    /** Many notes are missing here: Drive's copies would go to its trash. */
-    GONE_HERE,
+/** A change a pass saw but held back, as the note is open or its folder could not be read: [up] for one made here. */
+data class Wait(val path: String, val up: Boolean)
 
-    /** Many notes are gone from Drive: the local copies would go to Trash. */
-    GONE_THERE,
-}
-
-/** A pass's steps, in the order they run; [block] set when it would delete too much at once and runs nothing that deletes. */
-class Plan(val steps: List<Step>, val block: Block? = null, val blocked: Int = 0) {
-    /** Whether this plan holds moves only, to be made before the rest is planned again. */
-    val movesOnly: Boolean get() = steps.isNotEmpty() && steps.all { it is Step.MoveHere || it is Step.MoveThere || it is Step.RenameThere }
-}
+/** What one pass will do, and what it found: Git's status and merge for every path at once. */
+class Plan(
+    val steps: List<Step>,
+    /** Changes held back this pass. */
+    val waits: List<Wait> = emptyList(),
+    /** Notes only on Drive, not downloaded here: the explorer shows them dimmed. */
+    val cloudOnly: List<RemoteItem> = emptyList(),
+    /** Local notes the ignore file keeps off Drive. */
+    val ignored: List<String> = emptyList(),
+)

@@ -44,4 +44,38 @@ object HelperMerge {
         for (t in theirs) if (t !in removed) out += t
         return out.toList()
     }
+
+    /**
+     * [mine] and [theirs] merged as lines over [base], each line counted as often as it appears:
+     * a line either side added is kept, once when both added it; a line either removed goes. Mine's
+     * order comes first, then the lines only theirs added, as Don't sync appends them.
+     */
+    fun lines(base: List<String>?, mine: List<String>, theirs: List<String>): List<String> {
+        fun counts(lines: List<String>) = HashMap<String, Int>().also { m -> for (l in lines) m[l] = (m[l] ?: 0) + 1 }
+        val b = counts(base.orEmpty())
+        val m = counts(mine)
+        val t = counts(theirs)
+        val wanted = HashMap<String, Int>()
+        for (line in m.keys + t.keys) {
+            val had = b[line] ?: 0
+            val dm = (m[line] ?: 0) - had
+            val dt = (t[line] ?: 0) - had
+            val change = when {
+                dm > 0 && dt > 0 -> maxOf(dm, dt)
+                dm < 0 && dt < 0 -> minOf(dm, dt)
+                else -> dm + dt
+            }
+            wanted[line] = (had + change).coerceAtLeast(0)
+        }
+        val out = ArrayList<String>()
+        val used = HashMap<String, Int>()
+        for (line in mine + theirs) {
+            val n = used[line] ?: 0
+            if (n < (wanted[line] ?: 0)) {
+                out += line
+                used[line] = n + 1
+            }
+        }
+        return out
+    }
 }

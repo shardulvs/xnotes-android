@@ -3,7 +3,7 @@ package com.xnotes.core.sync
 import com.xnotes.core.sync.SyncPaths.Kind
 
 /** What one pass is planned from. */
-class SyncInputs(
+class LegacyInputs(
     val records: Collection<SyncRecord>,
     val local: Collection<LocalItem>,
     val remote: Collection<RemoteItem>,
@@ -30,7 +30,7 @@ class SyncInputs(
  *
  * Moves come first and alone: a plan holding moves is carried out, and the rest planned again.
  */
-object Reconciler {
+object LegacyReconciler {
 
     /** A pass that would delete more than this many notes on one side, and more than [MASS_DELETE_SHARE] of them, stops to ask. */
     const val MASS_DELETE_MIN = 10
@@ -40,20 +40,20 @@ object Reconciler {
     fun remoteChanged(r: SyncRecord, d: RemoteItem): Boolean = d.revision != r.revision && (d.md5.isEmpty() || d.md5 != r.md5)
 
     /** The steps for [i]; with [moves] off, moves still pending are left for a later pass. */
-    fun plan(i: SyncInputs, moves: Boolean = true): Plan {
+    fun plan(i: LegacyInputs, moves: Boolean = true): LegacyPlan {
         if (moves) {
             val found = moves(i)
-            if (found.isNotEmpty()) return Plan(found)
+            if (found.isNotEmpty()) return LegacyPlan(found)
         }
         return Pass(i).run()
     }
 
     // --- moves ---
 
-    private fun moves(i: SyncInputs): List<Step> {
+    private fun moves(i: LegacyInputs): List<LegacyStep> {
         val byId = i.remote.associateBy { it.id }
         val localKeys = i.local.mapTo(HashSet()) { SyncPaths.key(it.path) }
-        val out = ArrayList<Step>()
+        val out = ArrayList<LegacyStep>()
         // A folder moving carries what is in it, on either side.
         val movedHere = ArrayList<Pair<String, String>>()
         val movedThere = ArrayList<Pair<String, String>>()
@@ -65,7 +65,7 @@ object Reconciler {
             val remoteMoved = SyncPaths.key(d.path) != SyncPaths.key(r.remotePath)
             if (localMoved) {
                 if (movedThere.any { (from, to) -> SyncPaths.moved(r.remotePath, from, to)?.let { SyncPaths.key(it) == SyncPaths.key(r.path) } == true }) continue
-                out += Step.MoveThere(r.path, r)
+                out += LegacyStep.MoveThere(r.path, r)
                 if (r.folder) movedThere += r.remotePath to r.path
             } else if (remoteMoved) {
                 if (movedHere.any { (from, to) -> SyncPaths.moved(r.path, from, to)?.let { SyncPaths.key(it) == SyncPaths.key(d.path) } == true }) continue
@@ -74,7 +74,7 @@ object Reconciler {
                 val taken = i.local.filter { SyncPaths.parent(it.path).equals(parent, ignoreCase = true) && SyncPaths.key(it.path) != SyncPaths.key(r.path) }
                     .mapTo(HashSet()) { SyncPaths.name(it.path).lowercase() }
                 val to = SyncPaths.join(parent, SyncPaths.numbered(SyncPaths.name(d.path), taken))
-                out += Step.MoveHere(r.path, to, r)
+                out += LegacyStep.MoveHere(r.path, to, r)
                 if (r.folder) movedHere += r.path to d.path
             }
         }
@@ -98,14 +98,14 @@ object Reconciler {
             }
             val name = SyncPaths.numbered(SyncPaths.name(d.path), names)
             names += name.lowercase()
-            out += Step.RenameThere(d.path, d, SyncPaths.join(parent, name))
+            out += LegacyStep.RenameThere(d.path, d, SyncPaths.join(parent, name))
         }
         return out
     }
 
     // --- the rest ---
 
-    private class Pass(private val i: SyncInputs) {
+    private class Pass(private val i: LegacyInputs) {
         private val byId = i.remote.associateBy { it.id }
         private val local = i.local.associateBy { SyncPaths.key(it.path) }
 
@@ -119,14 +119,14 @@ object Reconciler {
         private val localOnlyFolders = records.filter { it.folder && it.localOnly }.map { it.path }
         private val claimed = HashSet<String>()
         private val handled = HashSet<String>()
-        private val steps = ArrayList<Step>()
+        private val steps = ArrayList<LegacyStep>()
         private val hashes = HashMap<String, String?>()
 
         /** Notes found missing here, and gone from Drive, that the steps would delete. */
         private var goneHere = 0
         private var goneThere = 0
 
-        fun run(): Plan {
+        fun run(): LegacyPlan {
             for (r in records) {
                 val k = SyncPaths.key(r.path)
                 val l = local[k]?.takeIf { it.folder == r.folder }
@@ -149,8 +149,8 @@ object Reconciler {
 
         private fun file(r: SyncRecord, l: LocalItem?, d: RemoteItem?) {
             when {
-                r.localOnly -> if (l == null) steps += Step.Forget(r.path)
-                r.question != null -> if (l == null && d == null) steps += Step.Forget(r.path)
+                r.localOnly -> if (l == null) steps += LegacyStep.Forget(r.path)
+                r.question != null -> if (l == null && d == null) steps += LegacyStep.Forget(r.path)
                 l == null -> if (r.deleted || !i.unread(r.path)) goneHere(r, d)
                 d == null -> goneThere(r, l)
                 else -> both(r, l, d)
@@ -160,11 +160,11 @@ object Reconciler {
         /** Deleted here, or missing from the folder: Drive's copy follows unless it changed since. */
         private fun goneHere(r: SyncRecord, d: RemoteItem?) {
             when {
-                d == null -> steps += Step.Forget(r.path)
+                d == null -> steps += LegacyStep.Forget(r.path)
                 paused(r.path, d) -> Unit
-                remoteChanged(r, d) -> steps += Step.Ask(r.path, Question.EDITED_THERE, r, d)
+                remoteChanged(r, d) -> steps += LegacyStep.Ask(r.path, Question.EDITED_THERE, r, d)
                 else -> {
-                    steps += Step.TrashThere(r.path, r)
+                    steps += LegacyStep.TrashThere(r.path, r)
                     if (!r.deleted) goneHere++
                 }
             }
@@ -175,11 +175,11 @@ object Reconciler {
             if (paused(r.path, null)) return
             val changed = localChanged(r, l) ?: return
             when {
-                changed -> steps += Step.Ask(r.path, Question.DELETED_THERE, r, null)
+                changed -> steps += LegacyStep.Ask(r.path, Question.DELETED_THERE, r, null)
                 // An open note goes once it is left.
                 i.held(r.path) -> Unit
                 else -> {
-                    steps += Step.TrashHere(r.path, r)
+                    steps += LegacyStep.TrashHere(r.path, r)
                     goneThere++
                 }
             }
@@ -195,10 +195,10 @@ object Reconciler {
             val changed = localChanged(r, l) ?: return
             when {
                 !changed && !remote -> Unit
-                changed && !remote -> if (!held || due) steps += Step.Upload(r.path, r)
-                !changed -> if (!held) steps += Step.Download(r.path, d, r)
-                md5(r.path).let { it != null && it == d.md5 } -> steps += Step.Link(r.path, d)
-                else -> steps += Step.Ask(r.path, Question.CONFLICT, r, d)
+                changed && !remote -> if (!held || due) steps += LegacyStep.Upload(r.path, r)
+                !changed -> if (!held) steps += LegacyStep.Download(r.path, d, r)
+                md5(r.path).let { it != null && it == d.md5 } -> steps += LegacyStep.Link(r.path, d)
+                else -> steps += LegacyStep.Ask(r.path, Question.CONFLICT, r, d)
             }
         }
 
@@ -206,29 +206,29 @@ object Reconciler {
 
         private fun helper(r: SyncRecord, l: LocalItem?, d: RemoteItem?) {
             if (r.localOnly) {
-                if (l == null) steps += Step.Forget(r.path)
+                if (l == null) steps += LegacyStep.Forget(r.path)
                 return
             }
             if (paused(r.path, d)) return
             val template = SyncPaths.kind(r.path, false) == Kind.TEMPLATE
             when {
-                l == null && d == null -> steps += Step.Forget(r.path)
-                l == null -> if (!i.unread(r.path)) steps += if (remoteChanged(r, d!!)) Step.Download(r.path, d, r) else Step.TrashThere(r.path, r)
+                l == null && d == null -> steps += LegacyStep.Forget(r.path)
+                l == null -> if (!i.unread(r.path)) steps += if (remoteChanged(r, d!!)) LegacyStep.Download(r.path, d, r) else LegacyStep.TrashThere(r.path, r)
                 d == null -> {
                     val changed = localChanged(r, l) ?: return
-                    steps += if (changed) Step.Upload(r.path, null) else Step.DeleteHere(r.path, r)
+                    steps += if (changed) LegacyStep.Upload(r.path, null) else LegacyStep.DeleteHere(r.path, r)
                 }
                 else -> {
                     val remote = remoteChanged(r, d)
                     val changed = localChanged(r, l) ?: return
                     when {
                         !changed && !remote -> Unit
-                        !remote -> steps += Step.Upload(r.path, r)
-                        !changed -> steps += Step.Download(r.path, d, r)
-                        !template -> steps += Step.Merge(r.path, r, d)
+                        !remote -> steps += LegacyStep.Upload(r.path, r)
+                        !changed -> steps += LegacyStep.Download(r.path, d, r)
+                        !template -> steps += LegacyStep.Merge(r.path, r, d)
                         // A template is whole: the copy changed last wins.
-                        l.modified >= d.modified -> steps += Step.Upload(r.path, r)
-                        else -> steps += Step.Download(r.path, d, r)
+                        l.modified >= d.modified -> steps += LegacyStep.Upload(r.path, r)
+                        else -> steps += LegacyStep.Download(r.path, d, r)
                     }
                 }
             }
@@ -246,7 +246,7 @@ object Reconciler {
                 val d = remoteByPath[k]?.takeIf { it.folder } ?: byId[r.id]?.takeIf { it.folder }
                 if (l != null && d != null) continue
                 if (l == null && d == null) {
-                    steps += Step.Forget(r.path)
+                    steps += LegacyStep.Forget(r.path)
                     continue
                 }
                 if (paused(r.path, d)) continue
@@ -257,22 +257,22 @@ object Reconciler {
                     if (!r.deleted && i.unread(r.path)) continue
                     // Gone here: Drive's folder goes whole when all in it was to go, else it comes back for what stays.
                     val unknown = i.remote.any { strictlyWithin(it.path, r.path) && it.id !in claimed }
-                    if (!unknown && inside.all { it is Step.TrashThere || it is Step.Forget }) {
-                        steps.removeAll { strictlyWithin(it.path, r.path) && it is Step.TrashThere }
-                        steps += Step.TrashThere(r.path, r)
+                    if (!unknown && inside.all { it is LegacyStep.TrashThere || it is LegacyStep.Forget }) {
+                        steps.removeAll { strictlyWithin(it.path, r.path) && it is LegacyStep.TrashThere }
+                        steps += LegacyStep.TrashThere(r.path, r)
                         done += r.path
                     } else {
-                        steps += Step.MakeFolderHere(r.path, d!!)
+                        steps += LegacyStep.MakeFolderHere(r.path, d!!)
                     }
                 } else {
                     // Gone from Drive: the local folder goes to Trash whole when all in it was to go.
                     val unknown = i.local.any { strictlyWithin(it.path, r.path) && SyncPaths.synced(SyncPaths.kind(it.path, it.folder)) && SyncPaths.key(it.path) !in recordKeys }
-                    if (!unknown && inside.all { it is Step.TrashHere || it is Step.DeleteHere || it is Step.Forget || it is Step.Settle }) {
-                        steps.removeAll { strictlyWithin(it.path, r.path) && (it is Step.TrashHere || it is Step.DeleteHere) }
-                        steps += Step.TrashHere(r.path, r)
+                    if (!unknown && inside.all { it is LegacyStep.TrashHere || it is LegacyStep.DeleteHere || it is LegacyStep.Forget || it is LegacyStep.Settle }) {
+                        steps.removeAll { strictlyWithin(it.path, r.path) && (it is LegacyStep.TrashHere || it is LegacyStep.DeleteHere) }
+                        steps += LegacyStep.TrashHere(r.path, r)
                         done += r.path
                     } else {
-                        steps += Step.MakeFolderThere(r.path)
+                        steps += LegacyStep.MakeFolderThere(r.path)
                     }
                 }
             }
@@ -298,10 +298,10 @@ object Reconciler {
                 if (paused(l.path, null)) continue
                 when {
                     // A sidecar goes to Drive only for the helpers in it: one holding Trash alone stays here.
-                    l.folder -> if (!sidecar(l.path) || holdsSynced(l.path)) steps += Step.MakeFolderThere(l.path)
+                    l.folder -> if (!sidecar(l.path) || holdsSynced(l.path)) steps += LegacyStep.MakeFolderThere(l.path)
                     // A new note on screen is sent once it is left, like any other.
                     i.held(l.path) && !i.uploadDue(l.path) -> Unit
-                    else -> steps += Step.Upload(l.path, null)
+                    else -> steps += LegacyStep.Upload(l.path, null)
                 }
             }
         }
@@ -309,17 +309,17 @@ object Reconciler {
         /** A local item with no record, and an item at its path on Drive that no record claims. */
         private fun met(l: LocalItem, d: RemoteItem, kind: Kind) {
             if (l.folder || d.folder) {
-                if (l.folder && d.folder) steps += Step.Link(l.path, d)
+                if (l.folder && d.folder) steps += LegacyStep.Link(l.path, d)
                 return
             }
             if (paused(l.path, d)) return
             val md5 = md5(l.path) ?: return
             when {
-                md5 == d.md5 -> steps += Step.Link(l.path, d)
-                kind == Kind.HELPER -> steps += Step.Merge(l.path, null, d)
-                kind == Kind.TEMPLATE -> steps += if (l.modified >= d.modified) Step.Upload(l.path, null, d) else Step.Download(l.path, d, null)
+                md5 == d.md5 -> steps += LegacyStep.Link(l.path, d)
+                kind == Kind.HELPER -> steps += LegacyStep.Merge(l.path, null, d)
+                kind == Kind.TEMPLATE -> steps += if (l.modified >= d.modified) LegacyStep.Upload(l.path, null, d) else LegacyStep.Download(l.path, d, null)
                 // A device joining finds the same path holding different notes: the user compares them.
-                !i.settled -> steps += Step.Ask(l.path, Question.CONFLICT, null, d)
+                !i.settled -> steps += LegacyStep.Ask(l.path, Question.CONFLICT, null, d)
                 i.held(l.path) -> Unit
                 // Two new notes met at one path after both were made: the local one, the later arrival, takes the next number.
                 else -> {
@@ -327,7 +327,7 @@ object Reconciler {
                     val taken = HashSet<String>()
                     i.local.filter { SyncPaths.parent(it.path).equals(parent, ignoreCase = true) }.mapTo(taken) { SyncPaths.name(it.path).lowercase() }
                     i.remote.filter { SyncPaths.parent(it.path).equals(parent, ignoreCase = true) }.mapTo(taken) { SyncPaths.name(it.path).lowercase() }
-                    steps += Step.Rename(l.path, SyncPaths.join(parent, SyncPaths.numbered(SyncPaths.name(l.path), taken)))
+                    steps += LegacyStep.Rename(l.path, SyncPaths.join(parent, SyncPaths.numbered(SyncPaths.name(l.path), taken)))
                 }
             }
         }
@@ -343,9 +343,9 @@ object Reconciler {
                 // A folder deleted here keeps out what Drive still holds in it until that folder is settled.
                 if (records.any { r -> r.folder && SyncPaths.within(d.path, r.path) && local[SyncPaths.key(r.path)] == null }) continue
                 when {
-                    d.folder -> steps += Step.MakeFolderHere(d.path, d)
-                    kind == Kind.HELPER || kind == Kind.TEMPLATE -> steps += Step.Download(d.path, d, null)
-                    i.fetchAll -> steps += Step.Download(d.path, d, null)
+                    d.folder -> steps += LegacyStep.MakeFolderHere(d.path, d)
+                    kind == Kind.HELPER || kind == Kind.TEMPLATE -> steps += LegacyStep.Download(d.path, d, null)
+                    i.fetchAll -> steps += LegacyStep.Download(d.path, d, null)
                     // Otherwise it waits on Drive, shown here as a note to download when opened.
                 }
             }
@@ -353,33 +353,33 @@ object Reconciler {
 
         // --- the plan ---
 
-        private fun finish(): Plan {
+        private fun finish(): LegacyPlan {
             val files = i.records.count { !it.folder && !it.localOnly }.coerceAtLeast(1)
             fun tooMany(n: Int) = !i.allowMassDelete && n > MASS_DELETE_MIN && n > files * MASS_DELETE_SHARE
-            var block: Block? = null
+            var block: LegacyBlock? = null
             var blocked = 0
             if (tooMany(goneHere)) {
-                block = Block.GONE_HERE
+                block = LegacyBlock.GONE_HERE
                 blocked = goneHere
-                steps.removeAll { it is Step.TrashThere && !it.record.deleted }
+                steps.removeAll { it is LegacyStep.TrashThere && !it.record.deleted }
             }
             if (tooMany(goneThere)) {
                 if (block == null) {
-                    block = Block.GONE_THERE
+                    block = LegacyBlock.GONE_THERE
                     blocked = goneThere
                 }
-                steps.removeAll { it is Step.TrashHere }
+                steps.removeAll { it is LegacyStep.TrashHere }
             }
-            val order = steps.sortedWith(compareBy({ rank(it) }, { if (it is Step.MakeFolderHere || it is Step.MakeFolderThere) SyncPaths.depth(it.path) else 0 }))
-            return Plan(order, block, blocked)
+            val order = steps.sortedWith(compareBy({ rank(it) }, { if (it is LegacyStep.MakeFolderHere || it is LegacyStep.MakeFolderThere) SyncPaths.depth(it.path) else 0 }))
+            return LegacyPlan(order, block, blocked)
         }
 
-        private fun rank(s: Step): Int = when (s) {
-            is Step.Settle, is Step.Link, is Step.Forget -> 0
-            is Step.MakeFolderHere, is Step.MakeFolderThere -> 1
-            is Step.Rename -> 2
-            is Step.Merge, is Step.Upload, is Step.Download -> 3
-            is Step.Ask -> 4
+        private fun rank(s: LegacyStep): Int = when (s) {
+            is LegacyStep.Settle, is LegacyStep.Link, is LegacyStep.Forget -> 0
+            is LegacyStep.MakeFolderHere, is LegacyStep.MakeFolderThere -> 1
+            is LegacyStep.Rename -> 2
+            is LegacyStep.Merge, is LegacyStep.Upload, is LegacyStep.Download -> 3
+            is LegacyStep.Ask -> 4
             else -> 5
         }
 
@@ -396,7 +396,7 @@ object Reconciler {
             if (l.size == r.size && l.modified == r.modified) return false
             val md5 = md5(l.path) ?: return null
             if (md5 == r.md5) {
-                steps += Step.Settle(r.path, r, l.size, l.modified)
+                steps += LegacyStep.Settle(r.path, r, l.size, l.modified)
                 return false
             }
             return true
@@ -415,4 +415,72 @@ object Reconciler {
         private fun strictlyWithin(path: String, folder: String): Boolean =
             SyncPaths.key(path) != SyncPaths.key(folder) && SyncPaths.within(path, folder)
     }
+}
+
+/** One thing a pass does to bring a path level on both sides. */
+sealed interface LegacyStep {
+    val path: String
+
+    /** A folder made on Drive, here too. */
+    data class MakeFolderHere(override val path: String, val remote: RemoteItem) : LegacyStep
+
+    /** A folder made here, on Drive too. */
+    data class MakeFolderThere(override val path: String) : LegacyStep
+
+    /** Send the local file: over [record]'s, else over [over] when that is set, else as a new one. */
+    data class Upload(override val path: String, val record: SyncRecord?, val over: RemoteItem? = null) : LegacyStep
+
+    /** Fetch Drive's copy into [path]: a new local file when [record] is null. */
+    data class Download(override val path: String, val remote: RemoteItem, val record: SyncRecord?) : LegacyStep
+
+    /** Both sides already hold the same thing: it is only recorded. */
+    data class Link(override val path: String, val remote: RemoteItem) : LegacyStep
+
+    /** The local stamp moved with the content unchanged: the record takes the new stamp. */
+    data class Settle(override val path: String, val record: SyncRecord, val size: Long, val modified: Long) : LegacyStep
+
+    /** Gone from Drive: the local copy goes to Trash. */
+    data class TrashHere(override val path: String, val record: SyncRecord) : LegacyStep
+
+    /** A helper file gone from Drive: deleted here, never put in Trash. */
+    data class DeleteHere(override val path: String, val record: SyncRecord) : LegacyStep
+
+    /** Gone here: Drive's copy goes to its trash. */
+    data class TrashThere(override val path: String, val record: SyncRecord) : LegacyStep
+
+    /** Moved or renamed on Drive: the local copy follows to [to]. */
+    data class MoveHere(override val path: String, val to: String, val record: SyncRecord) : LegacyStep
+
+    /** Moved or renamed here: Drive's copy follows from [SyncRecord.remotePath] to [path]. */
+    data class MoveThere(override val path: String, val record: SyncRecord) : LegacyStep
+
+    /** Two new notes met at one path: the local one, the later arrival, takes the numbered name [to]. */
+    data class Rename(override val path: String, val to: String) : LegacyStep
+
+    /** A Drive file that lost its path to an earlier one there takes the numbered name [to] on Drive. */
+    data class RenameThere(override val path: String, val remote: RemoteItem, val to: String) : LegacyStep
+
+    /** A question for the user, recorded on [path]'s record. */
+    data class Ask(override val path: String, val question: Question, val record: SyncRecord?, val remote: RemoteItem?) : LegacyStep
+
+    /** A helper file changed on both sides: merged entry by entry. */
+    data class Merge(override val path: String, val record: SyncRecord?, val remote: RemoteItem) : LegacyStep
+
+    /** Nothing is left of [path] on either side: its record goes. */
+    data class Forget(override val path: String) : LegacyStep
+}
+
+/** Sync stopped short of deleting more than it safely may in one pass, for the user to confirm. */
+enum class LegacyBlock {
+    /** Many notes are missing here: Drive's copies would go to its trash. */
+    GONE_HERE,
+
+    /** Many notes are gone from Drive: the local copies would go to Trash. */
+    GONE_THERE,
+}
+
+/** A pass's steps, in the order they run; [block] set when it would delete too much at once and runs nothing that deletes. */
+class LegacyPlan(val steps: List<LegacyStep>, val block: LegacyBlock? = null, val blocked: Int = 0) {
+    /** Whether this plan holds moves only, to be made before the rest is planned again. */
+    val movesOnly: Boolean get() = steps.isNotEmpty() && steps.all { it is LegacyStep.MoveHere || it is LegacyStep.MoveThere || it is LegacyStep.RenameThere }
 }

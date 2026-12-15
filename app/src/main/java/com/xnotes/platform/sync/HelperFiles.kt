@@ -1,18 +1,24 @@
 package com.xnotes.platform.sync
 
 import com.xnotes.core.sync.HelperMerge
+import com.xnotes.core.sync.SyncPaths
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
  * The helper files' own formats, as the explorer writes them, read for an entry merge and written
- * back the same way: colour codes and colour names as maps, pins as a list.
+ * back the same way: colour codes and colour names as maps, pins as a list, the ignore file as lines.
  */
 internal object HelperFiles {
 
     /** [mine] and [theirs], versions of the helper file [name], merged over [base]; null when one does not read. */
     fun merge(name: String, base: String?, mine: String, theirs: String, mineNewer: Boolean): String? = runCatching {
         when (name) {
+            SyncPaths.IGNORE_FILE -> {
+                fun lines(text: String) = if (text.isEmpty()) emptyList() else text.removeSuffix("\n").split('\n')
+                val merged = HelperMerge.lines(base?.let(::lines), lines(mine), lines(theirs))
+                if (merged.isEmpty()) "" else merged.joinToString("\n", postfix = "\n")
+            }
             "pins.json" -> {
                 val merged = HelperMerge.lists(base?.let(::pins), pins(mine), pins(theirs))
                 JSONObject().put("version", 1).put("pins", JSONArray(merged)).toString()
