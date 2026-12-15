@@ -133,6 +133,9 @@ interface RecordStore {
 
 /** What a pass tells the app as it goes. */
 interface SyncEvents {
+    /** The steps a run is about to take, against [scan]. */
+    fun planned(steps: List<Step>, scan: Folder.Scan) {}
+
     fun progress(path: String, up: Boolean, done: Long, total: Long) {}
 
     /** A transfer ended; [bytes] went when it got through, else -1. */

@@ -1314,14 +1314,13 @@
     <string name="sync_download_open">When opened</string>
     <string name="sync_download_auto">Automatically</string>
     <string name="sync_needs_you">Needs your attention</string>
-    <string name="sync_pause">Pause sync</string>
-    <string name="sync_resume">Resume sync</string>
-    <string name="sync_again">Sync again</string>
-    <string name="sync_remove_from_drive">Delete from Drive only</string>
-    <string name="sync_remove_title">Delete from Drive only?</string>
-    <string name="sync_remove_body">%1$s stays on this device and is deleted from Google Drive. Other devices move their copies to Trash.</string>
     <string name="sync_delete_from_drive">Delete from Drive</string>
-    <string name="sync_delete_from_drive_body">%1$s goes to Google Drive\'s trash, and other devices move their copies to Trash.</string>
+    <string name="sync_delete_from_drive_body">%1$s is deleted from Google Drive and from every device. A copy goes to this device\'s Trash.</string>
+    <string name="sync_dont_sync">Don\'t sync</string>
+    <string name="sync_do_sync">Sync</string>
+    <string name="sync_ignored_above">A folder above it is not synced</string>
+    <string name="sync_count_ignored">Not synced</string>
+    <string name="sync_mark_ignored">Not synced</string>
     <string name="sync_download">Download</string>
     <string name="sync_choose_version">Choose a version</string>
     <string name="sync_trouble_signed_out">Google Drive signed this device out. Sign in again to keep syncing.</string>
@@ -1332,18 +1331,7 @@
     <string name="sync_follow_folder">Sync this folder instead</string>
     <string name="sync_trouble_no_folder">Choose a folder for the explorer, and sync starts in it.</string>
     <string name="sync_trouble_failed">Sync ran into a problem. It tries again at the next check.</string>
-    <plurals name="sync_block_gone_here">
-        <item quantity="one">%d note is missing from this device. Sync stopped before deleting it from Drive.</item>
-        <item quantity="other">%d notes are missing from this device. Sync stopped before deleting them from Drive.</item>
-    </plurals>
-    <plurals name="sync_block_gone_there">
-        <item quantity="one">%d note is gone from Google Drive. Sync stopped before moving it to Trash here.</item>
-        <item quantity="other">%d notes are gone from Google Drive. Sync stopped before moving them to Trash here.</item>
-    </plurals>
-    <string name="sync_block_delete_there">Delete from Drive too</string>
-    <string name="sync_block_download">Download again</string>
-    <string name="sync_block_trash_here">Move to Trash here</string>
-    <string name="sync_block_upload">Upload again</string>
+    <string name="sync_trouble_unreadable">The notes folder reads as empty, so sync waits. It tries again at the next check.</string>
     <string name="sync_q_conflict">Changed on %1$s too</string>
     <string name="sync_q_conflict_other">Changed on another device too</string>
     <string name="sync_q_conflict_body">%1$s has edits here and on another device. Keep which version? The one not kept goes to Trash here.</string>
@@ -1364,8 +1352,6 @@
     <string name="sync_mark_cloud">On Google Drive only</string>
     <string name="sync_mark_sending">Uploading</string>
     <string name="sync_mark_fetching">Downloading</string>
-    <string name="sync_mark_paused">Sync paused</string>
-    <string name="sync_mark_local">Only on this device</string>
     <string name="sync_mark_problem">Needs your attention</string>
     <string name="sync_mark_waiting">Waiting to upload</string>
     <string name="sync_offline_open">You are offline. %1$s can be opened once it downloads.</string>
@@ -1385,7 +1371,6 @@
     <string name="sync_state_checking">Checking</string>
     <string name="sync_state_moving">Syncing %1$d of %2$d</string>
     <string name="sync_state_offline">Offline</string>
-    <string name="sync_state_paused">Paused</string>
     <string name="sync_state_no_wifi">Waiting for Wi-Fi</string>
     <string name="sync_state_needs_you">Needs you</string>
     <string name="sync_state_stopped">Stopped</string>
@@ -1422,8 +1407,6 @@
     <string name="sync_notes">Notes</string>
     <string name="sync_count_synced">Synced</string>
     <string name="sync_count_drive">On Drive only</string>
-    <string name="sync_count_local">Only on this device</string>
-    <string name="sync_count_paused">Paused</string>
     <string name="sync_settings">Settings</string>
     <string name="sync_interval">Check every</string>
     <plurals name="sync_interval_minutes">
@@ -1431,7 +1414,6 @@
         <item quantity="other">%d minutes</item>
     </plurals>
     <string name="sync_interval_manual">Manual only</string>
-    <string name="sync_pause_all">Pause all</string>
     <string name="sync_wifi_only">Wi-Fi only</string>
     <string name="sync_queue">Queue</string>
     <string name="sync_recent">Recent</string>
@@ -1444,12 +1426,10 @@
     <string name="sync_wait_open">open in a tab</string>
     <string name="sync_wait_saving">saving</string>
     <string name="sync_wait_exporting">PDF pages drawing</string>
-    <string name="sync_wait_paused">paused</string>
     <string name="sync_wait_next">next check</string>
     <string name="sync_wait_sync_now">waits for Sync now</string>
     <string name="sync_wait_offline">offline</string>
     <string name="sync_wait_wifi">waits for Wi-Fi</string>
-    <string name="sync_wait_paused_all">sync paused</string>
     <string name="sync_log_uploaded">uploaded</string>
     <string name="sync_log_uploaded_size">uploaded, %1$s</string>
     <string name="sync_log_downloaded">downloaded</string>
@@ -1459,7 +1439,6 @@
     <string name="sync_log_moved_there">moved on Drive, from %1$s</string>
     <string name="sync_log_renamed_there">renamed on Drive, from %1$s</string>
     <string name="sync_log_trashed_here">moved to Trash, deleted on Drive</string>
-    <string name="sync_log_trashed_there">deleted on Drive, as here</string>
     <string name="sync_log_deleted_here">deleted, as on Drive</string>
     <string name="sync_log_asked_conflict">changed on two devices</string>
     <string name="sync_log_asked_conflict_on">changed here and on %1$s</string>
@@ -1471,13 +1450,9 @@
     <string name="sync_log_kept_both">kept both versions</string>
     <string name="sync_log_kept">kept</string>
     <string name="sync_log_deleted">deleted</string>
-    <string name="sync_log_paused">paused</string>
-    <string name="sync_log_resumed">resumed</string>
-    <string name="sync_log_kept_here">kept only on this device</string>
     <string name="sync_log_deleted_there">deleted from Drive</string>
     <string name="sync_log_synced_again">synced again</string>
     <string name="sync_log_ignored">ignored, kept on each device</string>
-    <string name="sync_keep_here">Keep only here</string>
     <string name="sync_mark_synced">Synced</string>
     <string name="sync_mark_behind">Newer on Drive</string>
     <plurals name="sync_moving_left">

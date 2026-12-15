@@ -34,8 +34,8 @@ class LocalTree(context: Context, val root: String) {
         paths[id] = path
     }
 
-    /** What a scan found, and the folders it could not read: what is missing under those is not known to be gone. */
-    class Scan(val items: List<LocalItem>, val unread: List<String>) {
+    /** What a scan found, and the folders it could not read: what is missing under those is not known to be gone. [empty]: the top folder listed nothing at all. */
+    class Scan(val items: List<LocalItem>, val unread: List<String>, val empty: Boolean = false) {
         val byKey: Map<String, LocalItem> = items.associateBy { SyncPaths.key(it.path) }
     }
 
@@ -50,6 +50,7 @@ class LocalTree(context: Context, val root: String) {
         val unread = ArrayList<String>()
         val stack = ArrayDeque<Pair<String, String>>().apply { addLast(rootId to "") }
         val seen = HashSet<String>()
+        var empty = false
         while (stack.isNotEmpty()) {
             val (id, path) = stack.removeLast()
             if (!seen.add(id)) continue
@@ -58,6 +59,7 @@ class LocalTree(context: Context, val root: String) {
                 unread += path
                 continue
             }
+            if (id == rootId && rows.isEmpty()) empty = true
             for (row in rows) {
                 val p = SyncPaths.join(path, row.name)
                 val kind = SyncPaths.kind(p, row.dir)
@@ -67,7 +69,7 @@ class LocalTree(context: Context, val root: String) {
                 if (row.dir) stack.addLast(row.id to p)
             }
         }
-        return Scan(items, unread)
+        return Scan(items, unread, empty)
     }
 
     private class Row(val id: String, val name: String, val dir: Boolean, val size: Long, val modified: Long)
@@ -256,6 +258,26 @@ class LocalTree(context: Context, val root: String) {
         val ok = runCatching { DocumentsContract.deleteDocument(resolver, Uri.parse(uri)) }.getOrDefault(false)
         if (ok) forget(path)
         return ok
+    }
+
+    /** Deletes the folder at [path] when no file at all is left inside it, at any depth; true when it went or was gone. */
+    fun removeIfEmpty(path: String): Boolean {
+        if (path.isEmpty()) return false
+        val id = idOf(path) ?: return true
+        if (holdsFiles(id)) return false
+        val ok = runCatching { DocumentsContract.deleteDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(tree, id)) }.getOrDefault(false)
+        if (ok) forget(path)
+        return ok
+    }
+
+    /** Whether a file of any kind lies under the folder [id]; one that cannot be listed is taken to hold some. */
+    private fun holdsFiles(id: String): Boolean {
+        val stack = ArrayDeque<String>().apply { addLast(id) }
+        while (stack.isNotEmpty()) {
+            val rows = children(stack.removeLast()) ?: return true
+            for (row in rows) if (row.dir) stack.addLast(row.id) else return true
+        }
+        return false
     }
 
     /** Whether a folder at the top is named [name], as Syncthing's marker is. */

@@ -245,7 +245,7 @@ object Planner {
             val d = remote[k]
             val path = l?.path ?: r?.path ?: d?.path ?: return
             val kind = SyncPaths.kind(path, false)
-            if (!SyncPaths.synced(kind) || r?.folder == true) {
+            if (!SyncPaths.synced(kind)) {
                 if (r != null) steps += Step.Forget(r.path)
                 return
             }

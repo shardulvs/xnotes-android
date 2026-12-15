@@ -8,8 +8,9 @@ enum class Mark {
 
     /** On Drive only, not downloaded here. */
     CLOUD,
-    LOCAL_ONLY,
-    PAUSED,
+
+    /** Kept out of sync by the ignore file. */
+    IGNORED,
 
     /** Changed here and not sent yet. */
     WAITING,
@@ -25,7 +26,7 @@ enum class Mark {
 }
 
 /** Why a note changed here has not gone up yet. */
-enum class WaitReason { QUEUED, OPEN, SAVING, EXPORTING, PAUSED, NEXT_CHECK }
+enum class WaitReason { QUEUED, OPEN, SAVING, EXPORTING, NEXT_CHECK }
 
 /** A note changed here that waits, and why. */
 data class Waiting(val path: String, val size: Long, val reason: WaitReason)
@@ -65,53 +66,21 @@ object SyncTotals {
 
     /**
      * Bytes still to go up: the rest of each upload running ([running], bytes left by key), then each
-     * upload [queue]d and each note [waiting] here, every note counted once. A note paused on Drive
-     * waits on the user rather than on sync, and is left out.
+     * upload [queue]d and each note [waiting] here, every note counted once.
      */
     fun uploadLeft(running: Map<String, Long>, queue: List<Queued>, waiting: List<Waiting>): Long {
         val seen = HashSet(running.keys)
         var left = running.values.sumOf { it.coerceAtLeast(0L) }
         for (q in queue) if (q.up && seen.add(SyncPaths.key(q.path))) left += q.size.coerceAtLeast(0L)
-        for (w in waiting) if (w.reason != WaitReason.PAUSED && seen.add(SyncPaths.key(w.path))) left += w.size.coerceAtLeast(0L)
+        for (w in waiting) if (seen.add(SyncPaths.key(w.path))) left += w.size.coerceAtLeast(0L)
         return left
-    }
-
-    /**
-     * Notes the next pass brings down, as [remote], Drive's last listing, has them: each changed there
-     * and not here ([local] by key), and with [fetchAll] each note only Drive holds. [skip] leaves out
-     * a path paused or kept here only. A note changed on both sides is a question, not a fetch.
-     */
-    fun toFetch(records: Collection<SyncRecord>, remote: Collection<RemoteItem>, local: Map<String, LocalItem>, fetchAll: Boolean, skip: (String) -> Boolean): List<String> {
-        val byId = remote.associateBy { it.id }
-        val claimed = HashSet<String>()
-        val out = ArrayList<String>()
-        for (r in records) {
-            if (r.id.isNotEmpty()) claimed += r.id
-            if (r.folder || r.localOnly || r.deleted || r.question != null || r.id.isEmpty()) continue
-            if (SyncPaths.kind(r.path, false) != SyncPaths.Kind.DOCUMENT) continue
-            val d = byId[r.id]?.takeIf { !it.folder } ?: continue
-            val l = local[SyncPaths.key(r.path)]?.takeIf { !it.folder } ?: continue
-            if (l.size != r.size || l.modified != r.modified) continue
-            if (LegacyReconciler.remoteChanged(r, d) && !skip(r.path)) out += r.path
-        }
-        if (fetchAll) {
-            // A folder deleted here keeps out what Drive still holds in it, as a pass does.
-            val gone = records.filter { it.folder && SyncPaths.key(it.path) !in local }
-            for (d in remote) {
-                if (d.folder || d.id in claimed || SyncPaths.key(d.path) in local) continue
-                if (SyncPaths.kind(d.path, false) != SyncPaths.Kind.DOCUMENT || skip(d.path)) continue
-                if (gone.any { SyncPaths.within(d.path, it.path) }) continue
-                out += d.path
-            }
-        }
-        return out.sortedBy { it.lowercase() }
     }
 }
 
 /** What sync did, for the Sync page's log. */
 enum class LogKind {
     UPLOADED, DOWNLOADED, MOVED_HERE, MOVED_THERE, TRASHED_HERE, DELETED_THERE, DELETED_HERE, ASKED, MERGED,
-    ANSWERED, IGNORED, SYNCED_AGAIN, TRASHED_THERE, PAUSED, RESUMED, KEPT_HERE,
+    ANSWERED, IGNORED, SYNCED_AGAIN,
 }
 
 /**
@@ -163,7 +132,7 @@ class ActivityLog(private val max: Int = MAX) {
     }
 
     companion object {
-        const val MAX = 500
+        const val MAX = 100
     }
 }
 

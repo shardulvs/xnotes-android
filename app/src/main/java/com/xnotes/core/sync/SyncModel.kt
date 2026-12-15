@@ -19,8 +19,6 @@ enum class Question {
 data class SyncRecord(
     val path: String,
     val id: String,
-    val remotePath: String = path,
-    val folder: Boolean = false,
     /** Drive's revision of the file when the two last agreed; "" when they never have. */
     val revision: String = "",
     /** The content's MD5, as both sides last held it. */
@@ -30,10 +28,6 @@ data class SyncRecord(
     val modified: Long = -1L,
     /** Revisions of this file that uploads replaced, still to be deleted from Drive. */
     val drops: List<String> = emptyList(),
-    /** Delete from Drive only: kept here, and not on Drive any more. */
-    val localOnly: Boolean = false,
-    /** Deleted here; the Drive copy is still to go. */
-    val deleted: Boolean = false,
     val question: Question? = null,
     /** For a question: the revision on Drive it is about, and the device that made it. */
     val theirRevision: String = "",
@@ -55,8 +49,6 @@ data class RemoteItem(
     val size: Long = 0L,
     val modified: Long = 0L,
     val created: Long = 0L,
-    /** Paused on some device: frozen everywhere until it is resumed. */
-    val paused: Boolean = false,
     /** The device that last sent its content, as it names itself. */
     val device: String = "",
 )

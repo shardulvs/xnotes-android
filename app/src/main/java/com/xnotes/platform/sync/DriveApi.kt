@@ -221,6 +221,23 @@ class DriveApi(
         return out
     }
 
+    /** Deletes [id] for good, not to Drive's trash; one already gone is fine. */
+    fun delete(id: String) {
+        Http.call("DELETE", "$api/files/${Http.encode(id)}", token(), accept = setOf(404))
+    }
+
+    /** Deletes one of [id]'s older revisions; one already gone is fine. Drive never lets the head go. */
+    fun deleteRevision(id: String, revision: String) {
+        Http.call("DELETE", "$api/files/${Http.encode(id)}/revisions/${Http.encode(revision)}", token(), accept = setOf(404))
+    }
+
+    /** Whether the folder [id] holds anything xnotes can see. */
+    fun hasChildren(id: String): Boolean {
+        val q = "'${id.replace("'", "\\'")}' in parents and trashed = false"
+        val o = Http.json("GET", "$api/files?q=${Http.encode(q)}&spaces=drive&pageSize=1&fields=${Http.encode("files(id)")}", token())
+        return (o.optJSONArray("files")?.length() ?: 0) > 0
+    }
+
     /** The cover Drive keeps for a file, from its short-lived [link]. */
     fun thumbnail(link: String): ByteArray? = runCatching {
         val out = java.io.ByteArrayOutputStream()
@@ -269,7 +286,6 @@ class DriveApi(
 
         /** Properties xnotes keeps on its Drive files. */
         const val PROP_DEVICE = "xnotesDevice"
-        const val PROP_PAUSED = "xnotesPaused"
         const val PROP_ROOT = "xnotesRoot"
     }
 }

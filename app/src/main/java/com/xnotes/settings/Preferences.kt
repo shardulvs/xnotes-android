@@ -117,8 +117,6 @@ data class Preferences(
     val syncDownloads: String = "open",
     /** Minutes between sync checks while xnotes is on screen; 0 checks only when asked. */
     val syncInterval: Int = 3,
-    /** Sync stopped on this device until turned back on. */
-    val syncPaused: Boolean = false,
     /** Sync only over networks that are not metered. */
     val syncWifiOnly: Boolean = false,
     /** Where Home opens: "top" (the notes folder), "last" (the folder last shown) or "shelves" (the notes folder under Recent and Pinned). */
@@ -224,7 +222,6 @@ data class Preferences(
         .put("sidebar_sync", sidebarSync)
         .put("sync_downloads", syncDownloads)
         .put("sync_interval", syncInterval)
-        .put("sync_paused", syncPaused)
         .put("sync_wifi_only", syncWifiOnly)
         .put("home_opens_to", homeOpensTo)
         .put("date_style", dateStyle)
@@ -373,7 +370,6 @@ data class Preferences(
                 sidebarSync = o.optBoolean("sidebar_sync", true),
                 syncDownloads = o.optString("sync_downloads", "open").takeIf { it == "open" || it == "auto" } ?: "open",
                 syncInterval = o.optInt("sync_interval", 3).takeIf { it in SYNC_INTERVALS } ?: 3,
-                syncPaused = o.optBoolean("sync_paused", false),
                 syncWifiOnly = o.optBoolean("sync_wifi_only", false),
                 homeOpensTo = o.optString("home_opens_to", "top").let { if (it == "last" || it == "shelves") it else "top" },
                 dateStyle = o.optString("date_style", "day").let { if (it == "relative" || it == "date") it else "day" },

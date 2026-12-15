@@ -4,6 +4,7 @@ import com.xnotes.core.sync.LogEntry
 import com.xnotes.core.sync.LogKind
 import com.xnotes.core.sync.PassSummary
 import com.xnotes.core.sync.Question
+import com.xnotes.core.sync.RecordStore
 import com.xnotes.core.sync.SyncPaths
 import com.xnotes.core.sync.SyncRecord
 import org.json.JSONArray
@@ -14,8 +15,9 @@ import java.io.File
  * What sync keeps on this device: the account, and what it last agreed with Drive about each path.
  * It lives in storage Android's backup leaves out. A copy restored on another device would pass off
  * notes that device never had as synced, and the first pass there would delete them from Drive.
+ * Records of version 1, feat1's, are dropped on load: the device then joins again by content.
  */
-class SyncStore(private val dir: File) {
+class SyncStore(private val dir: File) : RecordStore {
 
     class Account(val refresh: String, val email: String, val name: String)
 
@@ -31,8 +33,11 @@ class SyncStore(private val dir: File) {
     /** Where Drive's change list was last read up to. */
     @Volatile var pageToken: String? = null
 
-    /** Whether this device has finished its first pass with Drive. */
-    @Volatile var settled = false
+    /** Whether this device has finished its first sync with Drive; until then two notes at one path are asked about. */
+    @Volatile var joined = false
+
+    /** The explorer deleted or moved notes away since the last pass: a top folder found empty is believed. */
+    @Volatile var deletedHere = false
 
     @Volatile var lastChecked = 0L
 
@@ -57,15 +62,17 @@ class SyncStore(private val dir: File) {
         val o = runCatching { JSONObject(File(dir, STATE).readText()) }.getOrNull() ?: return@synchronized
         root = o.optString("root").ifEmpty { null }
         appFolder = o.optString("appFolder").ifEmpty { null }
-        pageToken = o.optString("pageToken").ifEmpty { null }
-        settled = o.optBoolean("settled", false)
+        val current = o.optInt("version", 1) >= VERSION
+        pageToken = if (current) o.optString("pageToken").ifEmpty { null } else null
+        joined = current && o.optBoolean("joined", false)
+        deletedHere = current && o.optBoolean("deletedHere", false)
         lastChecked = o.optLong("lastChecked", 0L)
         lastPass = o.optJSONObject("lastPass")?.let { p ->
             PassSummary(p.optLong("at"), p.optLong("took"), p.optInt("up"), p.optInt("down"), p.optInt("moved"), p.optInt("removed"), p.optInt("asked"))
         }
         driveUsed = o.optLong("driveUsed", -1L)
         driveLimit = o.optLong("driveLimit", -1L)
-        val a = o.optJSONArray("records") ?: JSONArray()
+        val a = (if (current) o.optJSONArray("records") else null) ?: JSONArray()
         for (i in 0 until a.length()) {
             val r = a.optJSONObject(i)?.let(::recordOf) ?: continue
             records[SyncPaths.key(r.path)] = r
@@ -84,42 +91,29 @@ class SyncStore(private val dir: File) {
 
     // --- records ---
 
-    fun all(): List<SyncRecord> = synchronized(this) { records.values.toList() }
+    override fun all(): List<SyncRecord> = synchronized(this) { records.values.toList() }
 
-    operator fun get(path: String): SyncRecord? = synchronized(this) { records[SyncPaths.key(path)] }
+    override operator fun get(path: String): SyncRecord? = synchronized(this) { records[SyncPaths.key(path)] }
 
-    fun put(r: SyncRecord) = synchronized(this) { records[SyncPaths.key(r.path)] = r }
+    override fun put(r: SyncRecord) {
+        synchronized(this) { records[SyncPaths.key(r.path)] = r }
+    }
 
-    fun remove(path: String) = synchronized(this) { records.remove(SyncPaths.key(path)) }
+    override fun remove(path: String) {
+        synchronized(this) { records.remove(SyncPaths.key(path)) }
+    }
 
     /** Drops [path] and everything recorded under it. */
-    fun removeWithin(path: String) = synchronized(this) {
-        records.keys.removeAll { k -> SyncPaths.within(k, path) }
-    }
-
-    /** Every record at or under [from] now lives at the same place under [to] here. */
-    fun moveWithin(from: String, to: String, remoteToo: Boolean) = synchronized(this) {
-        val moved = records.values.mapNotNull { r ->
-            val p = SyncPaths.moved(r.path, from, to) ?: return@mapNotNull null
-            r to r.copy(path = p, remotePath = if (remoteToo) (SyncPaths.moved(r.remotePath, from, to) ?: r.remotePath) else r.remotePath)
-        }
-        for ((old, _) in moved) records.remove(SyncPaths.key(old.path))
-        for ((_, new) in moved) records[SyncPaths.key(new.path)] = new
-    }
-
-    /** Drive's copies of everything recorded at or under [from] on Drive are now under [to] there. */
-    fun moveRemoteWithin(from: String, to: String) = synchronized(this) {
-        for ((k, r) in records.entries.toList()) {
-            val p = SyncPaths.moved(r.remotePath, from, to) ?: continue
-            records[k] = r.copy(remotePath = p)
-        }
+    override fun removeWithin(path: String) {
+        synchronized(this) { records.keys.removeAll { k -> SyncPaths.within(k, SyncPaths.key(path)) } }
     }
 
     /** Forgets every record, for a folder sync starts over in. */
     fun clearRecords() = synchronized(this) {
         records.clear()
         pageToken = null
-        settled = false
+        joined = false
+        deletedHere = false
     }
 
     /** Forgets everything but leaves the files alone, as Disconnect does. */
@@ -129,7 +123,8 @@ class SyncStore(private val dir: File) {
             root = null
             appFolder = null
             pageToken = null
-            settled = false
+            joined = false
+            deletedHere = false
             lastChecked = 0L
             lastPass = null
             driveUsed = -1L
@@ -140,15 +135,16 @@ class SyncStore(private val dir: File) {
         }
     }
 
-    fun save() = synchronized(writing) {
+    override fun save() = synchronized(writing) {
         // Copied under the lock and written outside it, so a tile reading a record never waits on the disk.
         val (rows, head) = synchronized(this) {
             records.values.toList() to JSONObject()
-                .put("version", 1)
+                .put("version", VERSION)
                 .put("root", root ?: "")
                 .put("appFolder", appFolder ?: "")
                 .put("pageToken", pageToken ?: "")
-                .put("settled", settled)
+                .put("joined", joined)
+                .put("deletedHere", deletedHere)
                 .put("lastChecked", lastChecked)
                 .put("driveUsed", driveUsed)
                 .put("driveLimit", driveLimit)
@@ -216,14 +212,11 @@ class SyncStore(private val dir: File) {
         .put("path", r.path)
         .put("id", r.id)
         .apply {
-            if (r.remotePath != r.path) put("remotePath", r.remotePath)
-            if (r.folder) put("folder", true)
             if (r.revision.isNotEmpty()) put("rev", r.revision)
             if (r.md5.isNotEmpty()) put("md5", r.md5)
             if (r.size >= 0) put("size", r.size)
             if (r.modified >= 0) put("modified", r.modified)
-            if (r.localOnly) put("localOnly", true)
-            if (r.deleted) put("deleted", true)
+            if (r.drops.isNotEmpty()) put("drops", JSONArray(r.drops))
             r.question?.let { put("question", it.name) }
             if (r.theirRevision.isNotEmpty()) put("theirRev", r.theirRevision)
             if (r.theirDevice.isNotEmpty()) put("theirDevice", r.theirDevice)
@@ -235,14 +228,11 @@ class SyncStore(private val dir: File) {
         return SyncRecord(
             path = path,
             id = o.optString("id"),
-            remotePath = o.optString("remotePath").ifEmpty { path },
-            folder = o.optBoolean("folder", false),
             revision = o.optString("rev"),
             md5 = o.optString("md5"),
             size = o.optLong("size", -1L),
             modified = o.optLong("modified", -1L),
-            localOnly = o.optBoolean("localOnly", false),
-            deleted = o.optBoolean("deleted", false),
+            drops = o.optJSONArray("drops")?.let { d -> (0 until d.length()).map { d.optString(it) }.filter { it.isNotEmpty() } }.orEmpty(),
             question = o.optString("question").ifEmpty { null }?.let { q -> runCatching { Question.valueOf(q) }.getOrNull() },
             theirRevision = o.optString("theirRev"),
             theirDevice = o.optString("theirDevice"),
@@ -254,5 +244,8 @@ class SyncStore(private val dir: File) {
         const val ACCOUNT = "account.json"
         const val STATE = "state.json"
         const val LOG = "log.json"
+
+        /** 2: records keyed by path alone, the way Git's index is; 1 was feat1's. */
+        const val VERSION = 2
     }
 }

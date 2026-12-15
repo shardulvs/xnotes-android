@@ -19,23 +19,31 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.xnotes.R
 import com.xnotes.core.sync.ActivityLog
-import com.xnotes.core.sync.LegacyBlock
+import com.xnotes.core.sync.Answer
+import com.xnotes.core.sync.CloudException
+import com.xnotes.core.sync.Direction
+import com.xnotes.core.sync.Folder
+import com.xnotes.core.sync.Holds
+import com.xnotes.core.sync.LocalItem
 import com.xnotes.core.sync.LogEntry
 import com.xnotes.core.sync.LogKind
 import com.xnotes.core.sync.Mark
+import com.xnotes.core.sync.Options
+import com.xnotes.core.sync.Outcome
 import com.xnotes.core.sync.PassSummary
-import com.xnotes.core.sync.LegacyPlan
-import com.xnotes.core.sync.Question
 import com.xnotes.core.sync.QueueIndex
 import com.xnotes.core.sync.Queued
-import com.xnotes.core.sync.LegacyReconciler
 import com.xnotes.core.sync.RemoteItem
-import com.xnotes.core.sync.LegacyStep
-import com.xnotes.core.sync.LegacyInputs
+import com.xnotes.core.sync.Step
+import com.xnotes.core.sync.Stopped
+import com.xnotes.core.sync.SyncEvents
+import com.xnotes.core.sync.SyncIgnore
 import com.xnotes.core.sync.SyncMarks
 import com.xnotes.core.sync.SyncPaths
 import com.xnotes.core.sync.SyncRecord
 import com.xnotes.core.sync.SyncTotals
+import com.xnotes.core.sync.Syncer
+import com.xnotes.core.sync.UnreadableFolder
 import com.xnotes.core.sync.WaitReason
 import com.xnotes.core.sync.Waiting
 import com.xnotes.core.util.DocumentKind
@@ -55,16 +63,16 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Google Drive sync, for the whole process. The folder the explorer browses is mirrored under an
- * "xnotes" folder on Drive; what each side last agreed on is kept in [SyncStore], and every pass
- * plans from the records, the folder and Drive ([LegacyReconciler]) and carries the plan out.
+ * "xnotes" folder on Drive. Each pass is [Syncer]'s: one note at a time, Git's three-way rules
+ * against the record of what both sides last agreed on, kept in [SyncStore].
  *
  * Passes run one at a time on their own thread. What the user asks for (a cloud-only note opened,
- * a question answered, a pause) runs on a second, so it never waits behind a long upload.
+ * a question answered, Don't sync) runs on a second, so it never waits behind a long upload.
  *
  * Notes on screen or set aside in a tab are held, as their PDF exports are: what changed in them is
- * sent once they are let go (Home, closing the tab, leaving the app after a moment), or after
+ * pushed once they are let go (Home, closing the tab, leaving the app after a moment), or after
  * [SEND_OPEN_AFTER_MS] of editing; Drive's newer copy of one waits for the same moment. With checks
- * set to manual nothing is sent or fetched until the user asks.
+ * set to manual nothing moves until the user asks.
  */
 @SuppressLint("StaticFieldLeak")
 object SyncEngine {
@@ -74,7 +82,6 @@ object SyncEngine {
     private const val QUOTA_EVERY_MS = 10L * 60 * 1000
     private const val SEND_OPEN_AFTER_MS = 15L * 60 * 1000
     private const val SETTLE_MS = 1_500L
-    private const val SAVE_EVERY_MS = 2_000L
 
     /** How often a transfer's progress is told: each step redraws the queue, the rings and the badges. */
     private const val STEP_MS = 100L
@@ -90,15 +97,11 @@ object SyncEngine {
     private const val SIGN_IN_RETURN_MS = 5L * 60 * 1000
     private const val CHANNEL = "sync"
     private const val NOTIFICATION_ID = 43
-    private const val APP_FOLDER = "xnotes"
 
-    enum class Status { OFF, SIGNING_IN, IDLE, CHECKING, OFFLINE, PAUSED, NO_WIFI }
+    enum class Status { OFF, SIGNING_IN, IDLE, CHECKING, OFFLINE, NO_WIFI }
 
     /** What stops sync until the user acts: red on the Sync row and page. */
-    enum class Trouble { SIGNED_OUT, FULL, NOT_GRANTED, OTHER_FOLDER, NO_FOLDER, NO_CLIENT, FAILED }
-
-    /** What the user answers a question with. */
-    enum class Answer { MINE, THEIRS, BOTH, KEEP, DELETE }
+    enum class Trouble { SIGNED_OUT, FULL, NOT_GRANTED, OTHER_FOLDER, NO_FOLDER, NO_CLIENT, FAILED, UNREADABLE }
 
     /** A transfer running: [done] of [total] bytes, since [since] and last told at [at], both on the elapsed-time clock. */
     class Transfer(val path: String, val up: Boolean, val done: Long, val total: Long, val since: Long, val at: Long = since) {
@@ -113,11 +116,7 @@ object SyncEngine {
         val trouble: Trouble? = null,
         val lastChecked: Long = 0L,
         val questions: List<SyncRecord> = emptyList(),
-        val paused: List<String> = emptyList(),
-        val localOnly: List<String> = emptyList(),
         val transfers: Map<String, Transfer> = emptyMap(),
-        val block: LegacyBlock? = null,
-        val blocked: Int = 0,
         /** A note just left with a question waiting on it: asked now. */
         val ask: String? = null,
         /** The folder Syncthing also syncs, which will fight with this. */
@@ -127,20 +126,23 @@ object SyncEngine {
         /** When the next timed check runs, on the wall clock; 0 with none coming. */
         val nextCheck: Long = 0L,
         val lastPass: PassSummary? = null,
-        /** Drive's storage in bytes; -1 unknown. */
+        /** The Google account's storage in bytes; -1 unknown. */
         val driveUsed: Long = -1L,
         val driveLimit: Long = -1L,
+        /** What xnotes' own files take on Drive, summed from its listing; -1 before it is read. */
+        val notesSize: Long = -1L,
         /** The transfers this pass has still to make, in order, the running one first. */
         val queue: List<Queued> = emptyList(),
         /** How many transfers this pass set out to make. */
         val queueTotal: Int = 0,
-        /** Notes changed here that have not gone up, and why. */
+        /** Notes to push, and why they wait. */
         val waiting: List<Waiting> = emptyList(),
-        /** Notes newer on Drive, as its last listing has them, that have not come down: none before Drive is read. */
+        /** Notes to pull: newer on Drive, moved or deleted there. With Drive not read yet, none. */
         val behind: List<String> = emptyList(),
-        /** Notes in step with Drive, and notes on Drive only. */
+        /** Notes level with Drive, notes on Drive only, and notes the ignore file keeps out. */
         val synced: List<String> = emptyList(),
         val driveOnly: List<String> = emptyList(),
+        val ignored: List<String> = emptyList(),
         /** What sync did, newest first. */
         val log: List<LogEntry> = emptyList(),
         /** Bytes still to go up: the rest of what moves now, what this pass sends next, and what waits here. */
@@ -149,7 +151,7 @@ object SyncEngine {
         val upSent: Long = 0L,
     ) {
         /** Whether something needs the user: the red dot. */
-        val needsYou: Boolean get() = trouble != null || questions.isNotEmpty() || block != null
+        val needsYou: Boolean get() = trouble != null || questions.isNotEmpty()
 
         /** Bytes gone up of all that is on its way, counting what moves now: with [upLeft], the whole upload bar. */
         val upDone: Long get() = upSent + transfers.values.sumOf { if (it.up) it.done else 0L }
@@ -162,6 +164,7 @@ object SyncEngine {
     private lateinit var store: SyncStore
     private var auth: GoogleAuth? = null
     @Volatile private var api = DriveApi(::token)
+    private lateinit var cloud: DriveCloud
 
     /** A test's stand-in for Google is in use, reached over the cable rather than a network. */
     @Volatile private var standing = false
@@ -174,12 +177,8 @@ object SyncEngine {
     @Volatile var fetchAll = false
         private set
 
-    /** Minutes between checks while xnotes is on screen; 0 checks only when asked, while what changes here still goes up. */
+    /** Minutes between checks while xnotes is on screen; 0 moves nothing until the user asks. */
     @Volatile var interval = 3
-        private set
-
-    /** Nothing is checked or sent until this is turned off. */
-    @Volatile var pausedAll = false
         private set
 
     /** Nothing goes over a metered network. */
@@ -196,8 +195,10 @@ object SyncEngine {
     @Volatile private var periodic: ScheduledFuture<*>? = null
     @Volatile private var later: ScheduledFuture<*>? = null
     @Volatile private var foreground = true
-    @Volatile private var allowDeletes = false
     @Volatile private var pending: GoogleAuth.Pending? = null
+
+    /** Deletes and moves away the explorer made, counted, so one made during a pass is not forgotten at its end. */
+    private val deletes = AtomicInteger(0)
 
     // --- what is held ---
 
@@ -213,9 +214,6 @@ object SyncEngine {
     /** Paths a request of the user's is working on, by key: passes leave them be. */
     private val busyPaths: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
-    /** Paths a pass changed here since its scan, by key: their scan is out of date until the next. */
-    private val touched: MutableSet<String> = ConcurrentHashMap.newKeySet()
-
     // --- what was done ---
 
     private val log = ActivityLog()
@@ -225,31 +223,37 @@ object SyncEngine {
     @Volatile private var summary: PassSummary? = null
     @Volatile private var quotaRead = 0L
 
-    /** For each folder, the most pressing state inside it; and the folders kept on this device only. Both by key. */
+    /** For each folder, the most pressing state inside it, by key. */
     @Volatile private var rolled: Map<String, Mark> = emptyMap()
-    @Volatile private var localOnlyFolders: Set<String> = emptySet()
 
     /** The queue as the explorer looks it up, built once for each queue. */
     @Volatile private var queueIndex = QueueIndex(emptyList())
-    @Volatile private var behindIndex: Pair<List<String>, Set<String>> = emptyList<String>() to emptySet()
 
     // --- what was last seen ---
 
-    private class Remote(val items: List<RemoteItem>, val drive: Map<String, DriveApi.Item>) {
+    private class Remote(val items: List<RemoteItem>, cloudOnly: List<RemoteItem>) {
         val byPath: Map<String, RemoteItem> = HashMap<String, RemoteItem>().also { m ->
             for (d in items.sortedWith(compareBy({ it.created }, { it.id }))) m.putIfAbsent(SyncPaths.key(d.path), d)
         }
-        val byId: Map<String, RemoteItem> = items.associateBy { it.id }
 
-        /** The notes in each folder, by the folder's key: what the explorer lists as only on Drive. */
-        val notesIn: Map<String, List<RemoteItem>> = byPath.values
-            .filter { !it.folder && SyncPaths.kind(it.path, false) == SyncPaths.Kind.DOCUMENT }
+        /** The notes only Drive holds in each folder, by the folder's key: what the explorer lists dimmed. */
+        val notesIn: Map<String, List<RemoteItem>> = cloudOnly
+            .filter { SyncPaths.kind(it.path, false) == SyncPaths.Kind.DOCUMENT }
             .groupBy { SyncPaths.key(SyncPaths.parent(it.path)) }
     }
 
+    /** Drive as the last pass read it; null before it was read in this run. */
     @Volatile private var remote: Remote? = null
-    @Volatile private var scanned: Map<String, com.xnotes.core.sync.LocalItem> = emptyMap()
-    @Volatile private var trees: LocalTree? = null
+    @Volatile private var scanned: Map<String, LocalItem> = emptyMap()
+
+    /** The folders the ignore file keeps out, by key, as the last look found them. */
+    @Volatile private var ignoredFolders: Set<String> = emptySet()
+
+    /** The folders holding a note that is synced, by key. */
+    @Volatile private var syncedFolders: Set<String> = emptySet()
+
+    @Volatile private var local: SafFolder? = null
+    @Volatile private var syncer: Syncer? = null
 
     @Volatile private var service: SyncService? = null
     @Volatile private var starting = false
@@ -274,6 +278,7 @@ object SyncEngine {
             } else if (DriveConfig.configured) {
                 auth = GoogleAuth(DriveConfig.CLIENT_ID, DriveConfig.CLIENT_SECRET)
             }
+            cloud = DriveCloud(api, store)
             ready = true
         }
         // An xnotes PDF is skipped while its pages are being drawn: it goes once the export is in.
@@ -286,12 +291,11 @@ object SyncEngine {
         ).let(::withRecords)
     }
 
-    /** The device's own settings: what downloads by itself, how often to check, whether to stop, and Wi-Fi only. */
-    fun configure(fetchAll: Boolean, interval: Int, paused: Boolean, wifiOnly: Boolean) {
+    /** The device's own settings: what downloads by itself, how often to check, and Wi-Fi only. */
+    fun configure(fetchAll: Boolean, interval: Int, wifiOnly: Boolean) {
         this.fetchAll = fetchAll
-        val changed = interval != this.interval || paused != pausedAll || wifiOnly != this.wifiOnly
+        val changed = interval != this.interval || wifiOnly != this.wifiOnly
         this.interval = interval
-        pausedAll = paused
         this.wifiOnly = wifiOnly
         if (!changed || !ready || !connected) return
         schedule()
@@ -314,12 +318,22 @@ object SyncEngine {
         return runCatching { org.json.JSONObject(f.readText()) }.getOrNull()
     }
 
-    /** The local folder sync works in, for the host's root. */
-    private fun tree(): LocalTree? {
+    /** The local folder sync works in, for the host's root, with the pass runner over it. */
+    @Synchronized
+    private fun folder(): SafFolder? {
+        if (!ready) return null
         val root = host?.root ?: return null
-        trees?.takeIf { it.root == root }?.let { return it }
-        return runCatching { LocalTree(app, root) }.getOrNull()?.also { trees = it }
+        local?.takeIf { it.tree.root == root }?.let { return it }
+        val tree = runCatching { LocalTree(app, root) }.getOrNull() ?: return null
+        val f = SafFolder(tree) { host }
+        syncer = Syncer(cloud, f, store, workDir(), deviceName(), events, HelperFiles::merge)
+        local = f
+        return f
     }
+
+    private fun tree(): LocalTree? = folder()?.tree
+
+    private fun runner(): Syncer? = folder()?.let { syncer }
 
     // --- signing in and out ---
 
@@ -400,13 +414,16 @@ object SyncEngine {
             store.clearAll()
             File(app.noBackupFilesDir, "sync/covers").deleteRecursively()
             File(app.cacheDir, "sync-compare").deleteRecursively()
+            cloud.forget()
+            syncer?.forget()
             remote = null
             scanned = emptyMap()
             lastSent.clear()
             log.clear()
             logDirty = false
             rolled = emptyMap()
-            localOnlyFolders = emptySet()
+            ignoredFolders = emptySet()
+            syncedFolders = emptySet()
             quotaRead = 0L
             periodic?.cancel(false)
             periodic = null
@@ -458,11 +475,11 @@ object SyncEngine {
         foreground = true
         if (!connected) return
         schedule()
-        if (interval > 0 || pausedAll) check() else submit(worker) { pass(full = false, lookOnly = true) }
+        if (interval > 0) check() else submit(worker) { pass(full = false, Direction.FETCH, look = true) }
     }
 
     /**
-     * xnotes left the screen: checks stop, and what was let go with it is sent once its moment has
+     * xnotes left the screen: checks stop, and what was let go with it is pushed once its moment has
      * passed; with checks set to manual nothing is, and only a pass the user asked for is seen
      * through. Called from the activity's onStop, the last point Android lets the service start.
      */
@@ -472,14 +489,13 @@ object SyncEngine {
         periodic = null
         if (!connected) return
         edit { it.copy(nextCheck = 0L) }
-        if (pausedAll) return
         if (interval <= 0) {
             later?.cancel(false)
             if (jobs.get() > 0) startService()
             return
         }
         val now = SystemClock.elapsedRealtime()
-        // A look already due just after a note was let go becomes part of the send below.
+        // A look already due just after a note was let go becomes part of the push below.
         val due = later?.let { !it.isDone } == true
         later?.cancel(false)
         val waits = notBefore.values.any { it > now }
@@ -489,7 +505,7 @@ object SyncEngine {
         submit(worker) {
             while (notBefore.values.any { it > SystemClock.elapsedRealtime() }) nap(250L)
             awaitExports()
-            pass(full = false, sendOnly = true)
+            pass(full = false, Direction.PUSH)
         }
     }
 
@@ -569,16 +585,22 @@ object SyncEngine {
         if (plain && !queued.compareAndSet(false, true)) return
         submit(worker) {
             if (plain) queued.set(false)
-            if (plain && interval <= 0) pass(full = false, lookOnly = true) else pass(full)
+            if (plain && interval <= 0) pass(full = false, Direction.FETCH, look = true) else pass(full, Direction.SYNC)
         }
     }
 
-    /** Sets the next timed check, or none: off screen, paused, or with checks set to manual. */
+    /** Fetch, Pull, Push or Sync, as the user picks it from the Sync button: Drive is read again first. */
+    fun run(direction: Direction) {
+        if (!connected) return
+        submit(worker) { pass(full = false, direction) }
+    }
+
+    /** Sets the next timed check, or none: off screen, or with checks set to manual. */
     private fun schedule() {
         periodic?.cancel(false)
         periodic = null
         val every = interval
-        if (!connected || !foreground || pausedAll || every <= 0) {
+        if (!connected || !foreground || every <= 0) {
             if (state.value.nextCheck != 0L) edit { it.copy(nextCheck = 0L) }
             return
         }
@@ -607,25 +629,19 @@ object SyncEngine {
         return !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
     }
 
-    /** Thrown between steps when Pause all or Wi-Fi only stops a pass. */
-    private class Stopped : IOException("sync stopped")
+    private fun stopped(): Boolean = wifiOnly && metered()
 
-    private fun stopped(): Boolean = pausedAll || wifiOnly && metered()
-
-    /**
-     * One pass: Drive and the folder read, a plan made and carried out. [sendOnly] keeps to what goes
-     * up, as after the app is left; [lookOnly] reads the folder alone, for the marks.
-     */
-    private fun pass(full: Boolean, sendOnly: Boolean = false, lookOnly: Boolean = false) {
+    /** One pass in [direction]; [look] reads the folder alone, for the marks and what waits, and moves nothing. */
+    private fun pass(full: Boolean, direction: Direction, look: Boolean = false) {
         try {
-            passOnce(full, sendOnly, lookOnly)
+            passOnce(full, direction, look)
         } finally {
             summary = null
             schedule()
         }
     }
 
-    private fun passOnce(full: Boolean, sendOnly: Boolean, lookOnly: Boolean) {
+    private fun passOnce(full: Boolean, direction: Direction, lookOnly: Boolean) {
         val host = host ?: return
         if (store.account == null) return
         val root = host.root
@@ -642,79 +658,65 @@ object SyncEngine {
             edit { it.copy(trouble = Trouble.OTHER_FOLDER, status = Status.IDLE) }
             return
         }
-        val tree = tree() ?: return
+        val local = folder() ?: return
+        val syncer = syncer ?: return
         val still = when {
-            pausedAll -> Status.PAUSED
             lookOnly -> Status.IDLE
             !online() -> Status.OFFLINE
             wifiOnly && metered() -> Status.NO_WIFI
             else -> null
         }
         if (still != null) {
-            look(tree, still)
+            look(local, syncer, still)
             return
         }
         val started = SystemClock.elapsedRealtime()
+        val deletesBefore = deletes.get()
         summary = PassSummary(System.currentTimeMillis(), 0L)
-        touched.clear()
         edit { it.copy(status = Status.CHECKING) }
         try {
-            ensureAppFolder(full)
-            if (full || remote == null || store.pageToken == null || changedOnDrive()) listRemote()
-            readQuota(full)
-            reviveTombstones(tree)
-            var rounds = 0
-            var scan: LocalTree.Scan
-            var plan: LegacyPlan
-            while (true) {
-                scan = tree.scan()
-                scanned = scan.byKey
-                touched.clear()
-                plan = LegacyReconciler.plan(inputs(tree, scan), moves = rounds < 3)
-                if (!plan.movesOnly) break
-                // A send carries out the moves made here; Drive's wait for a check that brings changes down.
-                val moving = if (sendOnly) plan.steps.filter(::sends) else plan.steps
-                if (moving.isEmpty()) {
-                    plan = LegacyReconciler.plan(inputs(tree, scan), moves = false)
-                    break
-                }
-                run(moving, tree, scan)
-                rounds++
-                listRemote()
+            // The app folder on Drive is not the one the records were made against: they say nothing about it.
+            if (cloud.ensureAppFolder(full)) {
+                store.clearRecords()
+                syncer.forget()
             }
-            allowDeletes = false
-            val steps = if (sendOnly) plan.steps.filter(::sends) else plan.steps
-            run(steps, tree, scan)
-            if (steps.isNotEmpty() || rounds > 0) host.changed()
-            if (!sendOnly) store.settled = true
+            syncer.refresh(full)
+            readQuota(full)
+            val out = syncer.pass(direction, holds(local.tree), options(), ::stopped)
+            if (direction == Direction.SYNC) store.joined = true
+            if (direction != Direction.FETCH && deletes.get() == deletesBefore) store.deletedHere = false
+            if (out.acted) host.changed()
             store.lastChecked = System.currentTimeMillis()
             store.lastPass = summary?.copy(tookMs = SystemClock.elapsedRealtime() - started)
             store.save()
             saveLog()
-            val waiting = waitingHere(tree, scan)
-            val syncthing = tree.hasTopFolder(".stfolder")
+            val found = seen(out, local, syncer)
+            val syncthing = local.tree.hasTopFolder(".stfolder")
             edit {
                 withRecords(
-                    it.copy(
-                        status = Status.IDLE, trouble = null, lastChecked = store.lastChecked, lastPass = store.lastPass, waiting = waiting,
-                        block = plan.block, blocked = plan.blocked, syncthing = syncthing, tick = it.tick + 1,
+                    found(it).copy(
+                        status = Status.IDLE, trouble = null, lastChecked = store.lastChecked, lastPass = store.lastPass, syncthing = syncthing, tick = it.tick + 1,
                     ),
                 )
             }
         } catch (e: Stopped) {
             store.save()
             saveLog()
-            look(tree, if (pausedAll) Status.PAUSED else Status.NO_WIFI)
-        } catch (e: GoogleException) {
+            look(local, syncer, Status.NO_WIFI)
+        } catch (e: UnreadableFolder) {
+            Log.w(TAG, "pass stopped: $e")
+            store.save()
+            edit { withRecords(it.copy(status = Status.IDLE, trouble = Trouble.UNREADABLE, tick = it.tick + 1)) }
+        } catch (e: CloudException) {
             Log.w(TAG, "pass stopped: $e", e)
             store.save()
             saveLog()
             edit {
                 withRecords(
-                    when {
-                        e.signedOut -> it.copy(status = Status.IDLE, trouble = Trouble.SIGNED_OUT)
-                        e.full -> it.copy(status = Status.IDLE, trouble = Trouble.FULL)
-                        e.passing -> it.copy(status = Status.OFFLINE)
+                    when (e.kind) {
+                        CloudException.Kind.SIGNED_OUT -> it.copy(status = Status.IDLE, trouble = Trouble.SIGNED_OUT)
+                        CloudException.Kind.FULL -> it.copy(status = Status.IDLE, trouble = Trouble.FULL)
+                        CloudException.Kind.BUSY -> it.copy(status = Status.OFFLINE)
                         else -> it.copy(status = Status.IDLE, trouble = Trouble.FAILED)
                     },
                 ).copy(tick = it.tick + 1)
@@ -729,58 +731,70 @@ object SyncEngine {
             store.save()
             saveLog()
             edit { withRecords(it.copy(status = Status.IDLE, trouble = Trouble.FAILED, tick = it.tick + 1)) }
+        } finally {
+            if (state.value.queue.isNotEmpty() || state.value.queueTotal != 0) edit { it.copy(queue = emptyList(), queueTotal = 0) }
         }
     }
 
-    /** The folder read without Drive, for the marks and what waits: while sync may not run, or at a manual launch. */
-    private fun look(tree: LocalTree, status: Status) {
-        val scan = runCatching { tree.scan() }.getOrNull()
-        val waiting = if (scan == null) {
-            state.value.waiting
-        } else {
-            scanned = scan.byKey
-            touched.clear()
-            waitingHere(tree, scan)
+    /** The folder read without moving anything, for the marks and what waits: while sync may not run, or with checks set to manual. */
+    private fun look(local: SafFolder, syncer: Syncer, status: Status) {
+        val out = try {
+            syncer.look(holds(local.tree), options())
+        } catch (e: UnreadableFolder) {
+            edit { withRecords(it.copy(status = Status.IDLE, trouble = Trouble.UNREADABLE, tick = it.tick + 1)) }
+            return
+        } catch (e: Exception) {
+            null
         }
-        edit { withRecords(it.copy(status = status, waiting = waiting, tick = it.tick + 1)) }
+        val found = out?.let { seen(it, local, syncer) }
+        edit { withRecords((found?.invoke(it) ?: it).copy(status = status, tick = it.tick + 1)) }
     }
 
-    /** Notes changed here and not sent, and why, from [scan] and the records as they stand. */
-    private fun waitingHere(tree: LocalTree, scan: LocalTree.Scan): List<Waiting> {
-        val localOnly = store.all().filter { it.localOnly }.map { it.path }
-        val out = ArrayList<Waiting>()
-        for (l in scan.items) {
-            if (l.folder || SyncPaths.kind(l.path, false) != SyncPaths.Kind.DOCUMENT) continue
-            if (SyncPaths.key(l.path) in touched) continue
-            val r = store[l.path]
-            if (r != null && (r.localOnly || r.question != null)) continue
-            if (localOnly.any { SyncPaths.within(l.path, it) }) continue
-            val changed = r == null || r.deleted || r.id.isEmpty() || r.size != l.size || r.modified != l.modified
-            if (changed) out += Waiting(l.path, l.size, reasonOf(tree, l.path))
+    /** Takes in what [out] found, and gives back how it changes the state: what waits, the lists and the size on Drive. */
+    private fun seen(out: Outcome, local: SafFolder, syncer: Syncer): (State) -> State {
+        scanned = out.scan.byKey
+        val read = syncer.known != null
+        val plan = out.status
+        if (read) remote = Remote(out.remote, plan.cloudOnly)
+        val rules = SyncIgnore(local.readText(SyncPaths.IGNORE_PATH).orEmpty())
+        ignoredFolders = if (rules.empty) emptySet() else out.scan.items.filter { it.folder && rules.ignored(it.path, true) }.mapTo(HashSet()) { SyncPaths.key(it.path) }
+        val waiting = ArrayList<Waiting>()
+        val behind = ArrayList<String>()
+        fun shown(path: String) = SyncPaths.kind(path, false) == SyncPaths.Kind.DOCUMENT
+        fun size(path: String) = scanned[SyncPaths.key(path)]?.size ?: -1L
+        for (s in plan.steps) {
+            when (s) {
+                is Step.Upload, is Step.DeleteThere, is Step.MoveThere -> if (shown(s.path)) waiting += Waiting(s.path, if (s is Step.Upload) size(s.path) else 0L, reasonOf(local.tree, s.path))
+                is Step.Download, is Step.MoveHere, is Step.DeleteHere, is Step.Merge -> if (shown(s.path)) behind += s.path
+                is Step.TrashHere -> if (s.folder || shown(s.path)) behind += s.path
+                else -> Unit
+            }
         }
-        return out.sortedBy { it.path.lowercase() }
+        for (w in plan.waits) {
+            if (!shown(w.path)) continue
+            if (w.up) waiting += Waiting(w.path, size(w.path), reasonOf(local.tree, w.path)) else behind += w.path
+        }
+        val sorted = waiting.distinctBy { SyncPaths.key(it.path) }.sortedBy { it.path.lowercase() }
+        val pulls = behind.distinctBy { SyncPaths.key(it) }.sortedBy { it.lowercase() }
+        val driveOnly = plan.cloudOnly.filter { shown(it.path) }.map { it.path }.sortedBy { it.lowercase() }
+        val ignored = plan.ignored.sortedBy { it.lowercase() }
+        val size = if (read) out.remote.filter { !it.folder }.sumOf { it.size } else -1L
+        return { s ->
+            s.copy(
+                waiting = sorted, behind = if (read) pulls else emptyList(), driveOnly = if (read) driveOnly else s.driveOnly, ignored = ignored,
+                notesSize = if (read) size else s.notesSize,
+            )
+        }
     }
 
     /** Why the note at [path], changed here, did not go up. */
     private fun reasonOf(tree: LocalTree, path: String): WaitReason {
         if (SyncPaths.key(path) in busyPaths) return WaitReason.QUEUED
-        if (pausedAt(path)) return WaitReason.PAUSED
         val uri = tree.uriOf(path) ?: return WaitReason.NEXT_CHECK
         if (isHeld(uri) || host?.busy(uri) == true) return WaitReason.OPEN
         if (SavingFiles.isSaving(uri)) return WaitReason.SAVING
         if (DocumentKind.ofName(SyncPaths.name(path)) == DocumentKind.PDF && PdfExports.isWaiting(uri)) return WaitReason.EXPORTING
         return WaitReason.NEXT_CHECK
-    }
-
-    /** Whether the note or folder at [path] is paused on Drive, itself or by a folder above it. */
-    private fun pausedAt(path: String): Boolean {
-        val rem = remote ?: return false
-        return rem.byPath[SyncPaths.key(path)]?.paused == true || SyncPaths.ancestors(path).any { rem.byPath[SyncPaths.key(it)]?.paused == true }
-    }
-
-    private fun localOnlyAbove(path: String): Boolean {
-        val folders = localOnlyFolders
-        return folders.isNotEmpty() && SyncPaths.ancestors(path).any { SyncPaths.key(it) in folders }
     }
 
     /** Drive's storage, read now and then. */
@@ -794,26 +808,16 @@ object SyncEngine {
         edit { it.copy(driveUsed = about.usage, driveLimit = about.limit) }
     }
 
-    /** Steps that only send: what a pass after the app is left may take. */
-    private fun sends(s: LegacyStep): Boolean = s is LegacyStep.Upload || s is LegacyStep.MakeFolderThere || s is LegacyStep.MoveThere || s is LegacyStep.TrashThere ||
-        s is LegacyStep.Settle || s is LegacyStep.Link || s is LegacyStep.Forget || s is LegacyStep.Ask
-
-    private fun inputs(tree: LocalTree, scan: LocalTree.Scan): LegacyInputs = LegacyInputs(
-        records = store.all(),
-        local = scan.items,
-        remote = remote?.items.orEmpty(),
-        localMd5 = { tree.md5(it) },
+    private fun holds(tree: LocalTree) = Holds(
         held = { heldPath(tree, it) },
         uploadDue = { path ->
             val key = tree.uriOf(path)?.let(PdfExports::keyOf)
             val since = key?.let { k -> maxOf(held[k] ?: 0L, lastSent[k] ?: 0L) } ?: 0L
             SystemClock.elapsedRealtime() - since >= SEND_OPEN_AFTER_MS
         },
-        unread = { path -> scan.unread.any { SyncPaths.within(path, it) } },
-        settled = store.settled,
-        fetchAll = fetchAll,
-        allowMassDelete = allowDeletes,
     )
+
+    private fun options() = Options(fetchAll = fetchAll, joining = !store.joined, trustEmpty = store.deletedHere)
 
     /** Whether the item at [path] may not be touched now: open, saving, exporting, or in a request of the user's. */
     private fun heldPath(tree: LocalTree, path: String): Boolean {
@@ -824,376 +828,27 @@ object SyncEngine {
         return host?.busy(uri) == true
     }
 
-    /** A tombstone whose file is back (restored from Trash before Drive heard of the delete) is lifted. */
-    private fun reviveTombstones(tree: LocalTree) {
-        for (r in store.all()) {
-            if (r.deleted && tree.stamp(r.path) != null) store.put(r.copy(deleted = false))
-        }
-    }
-
-    // --- Drive ---
-
-    private fun ensureAppFolder(check: Boolean) {
-        val known = store.appFolder
-        if (known != null && (!check || api.get(known) != null)) return
-        val found = api.findFolder(APP_FOLDER) ?: api.createFolder(APP_FOLDER, "root", mapOf(DriveApi.PROP_ROOT to "1"))
-        if (known != null && known != found.id) {
-            // The folder was put in Drive's trash: what was recorded against it is not on Drive now.
-            remote = null
-        }
-        store.appFolder = found.id
-        store.pageToken = null
-        store.save()
-    }
-
-    private fun changedOnDrive(): Boolean {
-        val token = store.pageToken ?: return true
-        val (count, next) = api.changes(token)
-        store.pageToken = next
-        return count > 0
-    }
-
-    /** Reads every item under the app folder, with its path worked out from its parents. */
-    private fun listRemote() {
-        val token = api.startPageToken()
-        val all = api.listAll()
-        val top = store.appFolder ?: return
-        val byId = all.associateBy { it.id }
-        val items = ArrayList<RemoteItem>()
-        for (item in all) {
-            if (item.id == top || item.trashed) continue
-            val path = pathOf(item, byId, top) ?: continue
-            items += RemoteItem(
-                id = item.id, path = path, folder = item.folder, md5 = item.md5, revision = item.revision, size = item.size,
-                modified = item.modified, created = item.created, paused = item.properties[DriveApi.PROP_PAUSED] == "1",
-                device = item.properties[DriveApi.PROP_DEVICE].orEmpty(),
-            )
-        }
-        remote = Remote(items, byId)
-        store.pageToken = token
-    }
-
-    private fun pathOf(item: DriveApi.Item, byId: Map<String, DriveApi.Item>, top: String): String? {
-        val names = ArrayList<String>()
-        var at = item
-        repeat(64) {
-            if (at.name.isEmpty() || '/' in at.name) return null
-            names += at.name
-            val parent = at.parents.firstOrNull() ?: return null
-            if (parent == top) return names.asReversed().joinToString("/")
-            at = byId[parent]?.takeIf { !it.trashed } ?: return null
-        }
-        return null
-    }
-
-    /** The Drive folder at [path], made with any missing above it. */
-    private fun folderId(path: String): String {
-        if (path.isEmpty()) return store.appFolder ?: throw IOException("no app folder")
-        val key = SyncPaths.key(path)
-        remote?.byPath?.get(key)?.takeIf { it.folder }?.let { return it.id }
-        made[key]?.let { return it }
-        val parent = folderId(SyncPaths.parent(path))
-        val folder = api.createFolder(SyncPaths.name(path), parent)
-        made[key] = folder.id
-        store.put(SyncRecord(path, folder.id, folder = true))
-        return folder.id
-    }
-
-    /** Folders made on Drive since the last listing, by key. */
-    private val made = ConcurrentHashMap<String, String>()
-
-    // --- carrying a plan out ---
-
-    private fun run(steps: List<LegacyStep>, tree: LocalTree, scan: LocalTree.Scan) {
-        val queue = steps.mapNotNull { s ->
-            when (s) {
-                is LegacyStep.Upload -> Queued(s.path, true, scan.byKey[SyncPaths.key(s.path)]?.size ?: -1L)
-                is LegacyStep.Download -> Queued(s.path, false, s.remote.size)
-                else -> null
-            }
-        }
-        if (queue.isNotEmpty()) edit { it.copy(queue = queue, queueTotal = queue.size) }
-        var saved = SystemClock.elapsedRealtime()
-        try {
-            for (s in steps) {
-                if (stopped()) throw Stopped()
-                try {
-                    step(s, tree, scan)
-                } catch (e: GoogleException) {
-                    if (e.signedOut || e.full || e.passing) throw e
-                    Log.w(TAG, "step ${s::class.simpleName} ${s.path} failed", e)
-                } catch (e: IOException) {
-                    // An upload stopped halfway by Pause all or Wi-Fi only is that stop, not a lost network.
-                    if (stopped()) throw Stopped()
-                    throw e
-                }
-                if (s is LegacyStep.Upload || s is LegacyStep.Download) {
-                    val k = SyncPaths.key(s.path)
-                    edit { st -> st.copy(queue = st.queue.without(k) { it.path }) }
-                }
-                // What went through is kept as it goes, so a pass cut short never sends it twice.
-                if (SystemClock.elapsedRealtime() - saved > SAVE_EVERY_MS) {
-                    store.save()
-                    saved = SystemClock.elapsedRealtime()
+    /** What a pass tells as it goes: the queue, each transfer's progress, and the log. */
+    private val events = object : SyncEvents {
+        override fun planned(steps: List<Step>, scan: Folder.Scan) {
+            val queue = steps.mapNotNull { s ->
+                when (s) {
+                    is Step.Upload -> Queued(s.path, true, scan.byKey[SyncPaths.key(s.path)]?.size ?: -1L)
+                    is Step.Download -> Queued(s.path, false, s.remote.size)
+                    else -> null
                 }
             }
-        } finally {
-            made.clear()
-            if (queue.isNotEmpty()) edit { it.copy(queue = emptyList(), queueTotal = 0) }
+            if (queue.isNotEmpty()) edit { it.copy(queue = queue, queueTotal = queue.size) }
         }
-    }
 
-    private fun step(s: LegacyStep, tree: LocalTree, scan: LocalTree.Scan) {
-        when (s) {
-            is LegacyStep.Settle -> store.put(s.record.copy(size = s.size, modified = s.modified, deleted = false))
-            is LegacyStep.Link -> {
-                val l = scan.byKey[SyncPaths.key(s.path)]
-                store.put(
-                    SyncRecord(
-                        s.path, s.remote.id, folder = s.remote.folder, revision = s.remote.revision, md5 = s.remote.md5,
-                        size = l?.size ?: -1L, modified = l?.modified ?: -1L, base = if (helper(s.path)) tree.readText(s.path) else null,
-                    ),
-                )
-            }
-            is LegacyStep.Forget -> store.remove(s.path)
-            is LegacyStep.MakeFolderHere -> if (tree.ensureFolder(s.path) != null) store.put(SyncRecord(s.path, s.remote.id, folder = true))
-            is LegacyStep.MakeFolderThere -> {
-                remote?.byPath?.get(SyncPaths.key(s.path))?.takeIf { it.folder }?.let { store.put(SyncRecord(s.path, it.id, folder = true)) }
-                    ?: folderId(s.path)
-            }
-            is LegacyStep.Rename -> {
-                val old = tree.uriOf(s.path) ?: return
-                val new = tree.move(s.path, s.to) ?: return
-                touched += SyncPaths.key(s.path)
-                touched += SyncPaths.key(s.to)
-                host?.moved(old, new, SyncPaths.name(s.to))
-                logged(LogKind.MOVED_HERE, s.to, s.path)
-            }
-            is LegacyStep.RenameThere -> {
-                api.update(s.remote.id, name = SyncPaths.name(s.to))
-                logged(LogKind.MOVED_THERE, s.to, s.path)
-            }
-            is LegacyStep.MoveHere -> moveHere(s, tree)
-            is LegacyStep.MoveThere -> moveThere(s)
-            is LegacyStep.Upload -> upload(s.path, s.record, s.over, tree)
-            is LegacyStep.Download -> download(s.path, s.remote, tree, scan)
-            is LegacyStep.Merge -> merge(s, tree, scan)
-            is LegacyStep.Ask -> ask(s.path, s.question, s.record, s.remote)
-            is LegacyStep.TrashHere -> trashHere(s.path, tree)
-            is LegacyStep.DeleteHere -> if (tree.delete(s.path)) {
-                store.remove(s.path)
-                touched += SyncPaths.key(s.path)
-                logged(LogKind.DELETED_HERE, s.path)
-            }
-            is LegacyStep.TrashThere -> {
-                try {
-                    api.update(s.record.id, trashed = true)
-                } catch (e: GoogleException) {
-                    if (!e.notFound) throw e
-                }
-                store.removeWithin(s.path)
-                logged(LogKind.TRASHED_THERE, s.path)
-            }
+        override fun progress(path: String, up: Boolean, done: Long, total: Long) = transfer(path, up, done, total)
+
+        override fun finished(path: String, up: Boolean, bytes: Long) {
+            if (up && bytes >= 0L) local?.tree?.uriOf(path)?.let { lastSent[PdfExports.keyOf(it)] = SystemClock.elapsedRealtime() }
+            transferDone(path, if (up) bytes else -1L)
         }
-    }
 
-    private fun moveHere(s: LegacyStep.MoveHere, tree: LocalTree) {
-        val old = tree.uriOf(s.path) ?: return
-        val remotePath = remote?.byId?.get(s.record.id)?.path ?: s.to
-        // The records go first, so the move's own report of itself finds nothing to follow.
-        store.moveWithin(s.path, s.to, remoteToo = true)
-        store[s.to]?.let { store.put(it.copy(remotePath = remotePath)) }
-        val new = tree.move(s.path, s.to)
-        if (new == null) {
-            store.moveWithin(s.to, s.path, remoteToo = true)
-            return
-        }
-        touched += SyncPaths.key(s.path)
-        touched += SyncPaths.key(s.to)
-        host?.moved(old, new, SyncPaths.name(s.to).takeIf { it != SyncPaths.name(s.path) })
-        logged(LogKind.MOVED_HERE, s.to, s.path)
-    }
-
-    private fun moveThere(s: LegacyStep.MoveThere) {
-        val r = s.record
-        val oldParent = folderId(SyncPaths.parent(r.remotePath))
-        val newParent = folderId(SyncPaths.parent(r.path))
-        api.update(
-            r.id,
-            name = SyncPaths.name(r.path),
-            addParent = newParent.takeIf { it != oldParent },
-            removeParent = oldParent.takeIf { it != newParent },
-        )
-        store.moveRemoteWithin(r.remotePath, r.path)
-        logged(LogKind.MOVED_THERE, r.path, r.remotePath)
-    }
-
-    private fun upload(path: String, record: SyncRecord?, over: RemoteItem?, tree: LocalTree, force: Boolean = false): SyncRecord? {
-        val uri = tree.uriOf(path) ?: return null
-        val name = SyncPaths.name(path)
-        if (DocumentKind.ofName(name) == DocumentKind.PDF && PdfExports.isWaiting(uri)) return null
-        val temp = File.createTempFile("upload", ".bin", workDir())
-        var went = -1L
-        try {
-            val snap = tree.snapshot(path, temp) ?: return null
-            var id = record?.takeIf { !it.folder && it.id.isNotEmpty() }?.id ?: over?.id
-            var before: DriveApi.Item? = null
-            if (id != null) {
-                before = api.get(id)
-                if (before == null) {
-                    id = null
-                } else if (!force) {
-                    if (before.properties[DriveApi.PROP_PAUSED] == "1") return null
-                    // Another device sent its version since the last look: that is a question, not an overwrite.
-                    if (record != null && record.revision.isNotEmpty() && before.revision != record.revision && before.md5 != record.md5 && before.md5 != snap.md5) {
-                        ask(path, Question.CONFLICT, record, remoteOf(before, path))
-                        return null
-                    }
-                }
-            }
-            val parent = if (id == null) folderId(SyncPaths.parent(path)) else null
-            val kind = DocumentKind.ofName(name)
-            val cover = if (kind == DocumentKind.NOTE || kind == DocumentKind.CANVAS) runCatching { host?.cover(uri, name, snap.modified) }.getOrNull() else null
-            val total = temp.length()
-            transfer(path, up = true, 0L, total)
-            // A new version leaves the file's name and folder to the move that follows a local one.
-            val sent = api.upload(
-                id, name.takeIf { id == null }, parent, mimeOf(name), mapOf(DriveApi.PROP_DEVICE to deviceName()), cover, temp,
-                { transfer(path, true, (it * total).toLong(), total) }, ::stopped,
-            )
-            // Drive keeps every version: one that landed between the look above and this upload is the other device's, and is asked about.
-            var question: Question? = null
-            var theirs = ""
-            if (before != null && !force) {
-                val revisions = runCatching { api.revisions(sent.id) }.getOrNull().orEmpty()
-                val at = revisions.indexOfFirst { it.id == sent.revision }
-                val replaced = if (at > 0) revisions[at - 1] else null
-                if (replaced != null && replaced.id != before.revision && replaced.md5 != snap.md5) {
-                    question = Question.CONFLICT
-                    theirs = replaced.id
-                }
-            }
-            val r = SyncRecord(
-                path, sent.id, remotePath = if (id != null) record?.remotePath ?: path else path,
-                revision = sent.revision, md5 = sent.md5.ifEmpty { snap.md5 }, size = snap.size, modified = snap.modified,
-                base = if (helper(path)) temp.readText() else null, question = question, theirRevision = theirs,
-            )
-            store.put(r)
-            went = total
-            lastSent[PdfExports.keyOf(uri)] = SystemClock.elapsedRealtime()
-            logged(LogKind.UPLOADED, path, snap.size.toString())
-            if (question != null) logged(LogKind.ASKED, path, question.name)
-            return r
-        } finally {
-            temp.delete()
-            transferDone(path, went)
-        }
-    }
-
-    private fun download(path: String, d: RemoteItem, tree: LocalTree, scan: LocalTree.Scan?, revision: String? = null): Pair<String, String>? {
-        val temp = File.createTempFile("down", ".bin", workDir())
-        try {
-            transfer(path, up = false, 0L, d.size)
-            FileOutputStream(temp).use { out -> api.download(d.id, out, revision) { n -> transfer(path, false, n, d.size) } }
-            if (revision == null && d.md5.isNotEmpty() && LocalTree.md5(temp) != d.md5) return null
-            val exists = (scan?.byKey?.get(SyncPaths.key(path)) ?: tree.stamp(path)?.let { com.xnotes.core.sync.LocalItem(path, false) }) != null
-            val landed: Pair<String, String>
-            if (exists) {
-                val uri = tree.uriOf(path) ?: return null
-                if (heldPath(tree, path)) return null
-                val ok = if (DocumentKind.ofName(SyncPaths.name(path)) == DocumentKind.PDF) PdfExports.locked(uri) { tree.overwrite(path, temp) } else tree.overwrite(path, temp)
-                if (!ok) return null
-                host?.replaced(uri)
-                landed = uri to path
-            } else {
-                landed = tree.create(path, temp) ?: return null
-            }
-            val stamp = tree.stamp(landed.second)
-            store.put(
-                SyncRecord(
-                    landed.second, d.id, remotePath = d.path, revision = d.revision, md5 = d.md5, size = stamp?.size ?: -1L,
-                    modified = stamp?.modified ?: -1L, base = if (helper(path)) temp.readText() else null,
-                ),
-            )
-            touched += SyncPaths.key(landed.second)
-            host?.changed()
-            if (SyncPaths.kind(path, false) == SyncPaths.Kind.TEMPLATE) host?.templatesChanged()
-            logged(LogKind.DOWNLOADED, landed.second, device = d.device)
-            return landed
-        } finally {
-            temp.delete()
-            transferDone(path)
-        }
-    }
-
-    private fun merge(s: LegacyStep.Merge, tree: LocalTree, scan: LocalTree.Scan) {
-        val name = SyncPaths.name(s.path)
-        val mine = tree.readText(s.path) ?: return
-        val out = java.io.ByteArrayOutputStream()
-        api.download(s.remote.id, out)
-        val theirs = out.toString(Charsets.UTF_8.name())
-        val mineNewer = (scan.byKey[SyncPaths.key(s.path)]?.modified ?: 0L) >= s.remote.modified
-        val merged = HelperFiles.merge(name, s.record?.base, mine, theirs, mineNewer) ?: return
-        val temp = File.createTempFile("merge", ".json", workDir())
-        try {
-            temp.writeText(merged)
-            if (merged != mine && !tree.overwrite(s.path, temp)) return
-            var revision = s.remote.revision
-            var id = s.remote.id
-            if (merged != theirs) {
-                val sent = api.upload(id, null, null, "application/json", mapOf(DriveApi.PROP_DEVICE to deviceName()), null, temp)
-                revision = sent.revision
-                id = sent.id
-            }
-            val stamp = tree.stamp(s.path)
-            store.put(SyncRecord(s.path, id, revision = revision, md5 = LocalTree.md5(temp), size = stamp?.size ?: -1L, modified = stamp?.modified ?: -1L, base = merged))
-            touched += SyncPaths.key(s.path)
-            host?.changed()
-            if (merged != mine || merged != theirs) logged(LogKind.MERGED, s.path)
-        } finally {
-            temp.delete()
-        }
-    }
-
-    private fun ask(path: String, q: Question, record: SyncRecord?, d: RemoteItem?) {
-        val r = record ?: SyncRecord(path, d?.id.orEmpty())
-        store.put(r.copy(question = q, theirRevision = d?.revision.orEmpty(), theirDevice = d?.device.orEmpty()))
-        logged(LogKind.ASKED, path, q.name, d?.device.orEmpty())
-    }
-
-    private fun trashHere(path: String, tree: LocalTree) {
-        if (helper(path)) {
-            if (tree.delete(path)) {
-                store.remove(path)
-                logged(LogKind.DELETED_HERE, path)
-            }
-            return
-        }
-        val uri = tree.uriOf(path) ?: return
-        // The records go first, so the explorer's report of the move to Trash finds nothing to delete from Drive.
-        val kept = store.all().filter { SyncPaths.within(it.path, path) }
-        store.removeWithin(path)
-        if (host?.trash(uri) != true) {
-            for (r in kept) store.put(r)
-        } else {
-            touched += SyncPaths.key(path)
-            logged(LogKind.TRASHED_HERE, path)
-        }
-        tree.forget(path)
-    }
-
-    private fun remoteOf(item: DriveApi.Item, path: String) = RemoteItem(
-        item.id, path, item.folder, item.md5, item.revision, item.size, item.modified, item.created,
-        item.properties[DriveApi.PROP_PAUSED] == "1", item.properties[DriveApi.PROP_DEVICE].orEmpty(),
-    )
-
-    private fun helper(path: String): Boolean =
-        SyncPaths.kind(path, false).let { it == SyncPaths.Kind.HELPER || it == SyncPaths.Kind.TEMPLATE }
-
-    private fun mimeOf(name: String): String = when {
-        DocumentKind.ofName(name) == DocumentKind.PDF -> "application/pdf"
-        name.endsWith(".json") -> "application/json"
-        else -> "application/octet-stream"
+        override fun logged(kind: LogKind, path: String, detail: String, device: String) = SyncEngine.logged(kind, path, detail, device)
     }
 
     private fun workDir(): File = File(app.cacheDir, "sync").apply { mkdirs() }
@@ -1206,22 +861,20 @@ object SyncEngine {
 
     /** Downloads the cloud-only note at [path]; [done] gets its uri on the main thread, or null when it could not be fetched. */
     fun fetch(path: String, done: (String?) -> Unit) {
-        val d = remote?.byPath?.get(SyncPaths.key(path))
-        if (!connected || d == null) return done(null)
+        if (!connected || remote?.byPath?.get(SyncPaths.key(path)) == null) return done(null)
         busyPaths += SyncPaths.key(path)
         submit(demand) {
             val uri = try {
-                val tree = tree()
-                if (tree == null || !online()) null else download(path, d, tree, null)?.first
+                val local = folder()
+                if (local == null || !online() || syncer?.fetch(path) != true) null else local.tree.uriOf(path)
             } catch (e: Exception) {
                 Log.w(TAG, "fetch failed", e)
                 null
             } finally {
                 busyPaths -= SyncPaths.key(path)
             }
-            store.save()
             saveLog()
-            edit { withRecords(it.copy(tick = it.tick + 1)) }
+            refreshed()
             main.post { done(uri) }
         }
     }
@@ -1229,113 +882,23 @@ object SyncEngine {
     /** Whether a device is online now, for a tap on a cloud-only note to say so instead of spinning. */
     fun isOnline(): Boolean = ready && online()
 
-    /** Answers the question on [path]. */
+    /** Answers the question on [path]: the answer is the go-ahead, so it acts at once, in every mode. */
     fun answer(path: String, a: Answer, done: (Boolean) -> Unit = {}) {
-        val r = store[path] ?: return done(false)
-        val q = r.question ?: return done(false)
+        if (store[path]?.question == null) return done(false)
         busyPaths += SyncPaths.key(path)
         if (state.value.ask == path) edit { it.copy(ask = null) }
         submit(demand) {
             val ok = try {
-                val tree = tree() ?: throw IOException("no folder")
-                when (q) {
-                    Question.CONFLICT -> settleConflict(r, a, tree)
-                    Question.DELETED_THERE -> {
-                        if (a == Answer.DELETE) {
-                            tree.uriOf(r.path)?.let { uri -> store.remove(r.path); host?.trash(uri) }
-                        }
-                        store.remove(r.path)
-                        true
-                    }
-                    Question.EDITED_THERE -> {
-                        store.remove(r.path)
-                        if (a == Answer.DELETE) {
-                            runCatching { api.update(r.id, trashed = true) }
-                        } else {
-                            api.get(r.id)?.let { item -> download(r.path, remoteOf(item, r.path), tree, null) }
-                        }
-                        true
-                    }
-                }
+                runner()?.answer(path, a) == true
             } catch (e: Exception) {
                 Log.w(TAG, "answer failed", e)
                 false
             } finally {
                 busyPaths -= SyncPaths.key(path)
             }
-            if (ok) logged(LogKind.ANSWERED, path, a.name)
-            store.save()
             saveLog()
-            edit { withRecords(it.copy(tick = it.tick + 1)) }
+            refreshed()
             main.post { done(ok) }
-            if (ok) check()
-        }
-    }
-
-    /** Mine, Theirs or Both for a note changed on two devices; the version not kept goes to Trash here. */
-    private fun settleConflict(r: SyncRecord, a: Answer, tree: LocalTree): Boolean {
-        val head = api.get(r.id)
-        val name = SyncPaths.name(r.path)
-        // Theirs is Drive's copy, unless this device's own upload landed on top of it, when it is the revision it replaced.
-        val theirRevision = r.theirRevision.takeIf { it.isNotEmpty() && head != null && it != head.revision }
-        val headIsTheirs = head != null && theirRevision == null
-        val theirs = File.createTempFile("theirs", ".bin", workDir())
-        try {
-            if (head != null) FileOutputStream(theirs).use { api.download(r.id, it, theirRevision) }
-            val folder = SyncPaths.parent(r.path).split('/').filter { it.isNotEmpty() }
-            when (a) {
-                Answer.MINE -> {
-                    if (head != null && !host!!.keepInTrash(theirs, name, folder)) return false
-                    val cleared = r.copy(question = null, theirRevision = "", theirDevice = "")
-                    if (headIsTheirs || head == null) {
-                        upload(r.path, cleared.takeIf { head != null }, null, tree, force = true) ?: return false
-                    } else {
-                        store.put(cleared.copy(revision = head!!.revision, md5 = head.md5))
-                    }
-                }
-                Answer.THEIRS -> {
-                    if (head == null) return false
-                    val uri = tree.uriOf(r.path)
-                    store.remove(r.path)
-                    if (uri != null && host?.trash(uri) != true) {
-                        store.put(r)
-                        return false
-                    }
-                    tree.forget(r.path)
-                    val landed = tree.create(r.path, theirs) ?: return false
-                    val stamp = tree.stamp(landed.second)
-                    // Drive's head is this device's own upload: theirs goes back up as the current version, and
-                    // until it has, the record's stamp says the file changed, so a later pass sends it.
-                    val resend = theirRevision != null && LocalTree.md5(theirs) != head.md5
-                    store.put(
-                        SyncRecord(
-                            landed.second, r.id, remotePath = r.remotePath, revision = head.revision, md5 = head.md5,
-                            size = if (resend) -1L else stamp?.size ?: -1L, modified = if (resend) -1L else stamp?.modified ?: -1L,
-                        ),
-                    )
-                    if (resend) upload(landed.second, store[landed.second], null, tree, force = true)
-                    host?.changed()
-                }
-                Answer.BOTH -> {
-                    if (head != null) {
-                        val parent = SyncPaths.parent(r.path)
-                        val taken = tree.scan().items.filter { SyncPaths.parent(it.path).equals(parent, ignoreCase = true) }.mapTo(HashSet()) { SyncPaths.name(it.path).lowercase() }
-                        val device = r.theirDevice.ifEmpty { head.properties[DriveApi.PROP_DEVICE].orEmpty() }
-                        tree.create(SyncPaths.join(parent, SyncPaths.fromDevice(name, device, taken)), theirs) ?: return false
-                    }
-                    val cleared = r.copy(question = null, theirRevision = "", theirDevice = "")
-                    if (headIsTheirs || head == null) {
-                        upload(r.path, cleared.takeIf { head != null }, null, tree, force = true) ?: return false
-                    } else {
-                        store.put(cleared.copy(revision = head!!.revision, md5 = head.md5))
-                    }
-                    host?.changed()
-                }
-                else -> return false
-            }
-            return true
-        } finally {
-            theirs.delete()
         }
     }
 
@@ -1345,120 +908,40 @@ object SyncEngine {
         if (!connected || r == null) return done(null)
         submit(demand) {
             val file = runCatching {
-                val head = api.get(r.id) ?: return@runCatching null
-                val revision = r.theirRevision.takeIf { it.isNotEmpty() && it != head.revision }
                 val dir = File(app.cacheDir, "sync-compare").apply { deleteRecursively(); mkdirs() }
-                val device = r.theirDevice.ifEmpty { head.properties[DriveApi.PROP_DEVICE].orEmpty() }
-                val out = File(dir, SyncPaths.fromDevice(SyncPaths.name(path), device, emptySet()))
-                FileOutputStream(out).use { api.download(r.id, it, revision) }
-                out
+                val out = File(dir, SyncPaths.fromDevice(SyncPaths.name(path), r.theirDevice.ifEmpty { "Drive" }, emptySet()))
+                if (runner()?.theirs(path, out) == true) out else null
             }.getOrNull()
             main.post { done(file) }
         }
     }
 
-    /** Pauses or resumes the note or folder at [path] on every device. */
-    fun setPaused(path: String, paused: Boolean, done: (Boolean) -> Unit = {}) {
-        val byPath = remote?.byPath.orEmpty()
-        // Resuming lifts the pause where it was put: on the note, or on the folder above it.
-        val target = if (paused) path else (listOf(path) + SyncPaths.ancestors(path).asReversed()).firstOrNull { byPath[SyncPaths.key(it)]?.paused == true } ?: path
-        val id = byPath[SyncPaths.key(target)]?.id ?: store[target]?.id?.takeIf { it.isNotEmpty() }
-        if (!connected || id == null) return done(false)
+    /** Deletes a cloud-only note from Drive for good, on every device, keeping a copy in this device's Trash. */
+    fun deleteCloudOnly(path: String, done: (Boolean) -> Unit = {}) {
+        if (!connected || remote?.byPath?.get(SyncPaths.key(path)) == null) return done(false)
         submit(demand) {
-            val ok = runCatching { api.update(id, properties = mapOf(DriveApi.PROP_PAUSED to if (paused) "1" else null)) }.isSuccess
-            if (ok) {
-                runCatching { listRemote() }
-                logged(if (paused) LogKind.PAUSED else LogKind.RESUMED, target)
-                saveLog()
-            }
-            edit { withRecords(it.copy(tick = it.tick + 1)) }
-            main.post { done(ok) }
-            if (ok && !paused) check()
-        }
-    }
-
-    /** Takes the note or folder at [path] off Drive, keeping it here as local only. Other devices move theirs to Trash. */
-    fun removeFromDrive(path: String, done: (Boolean) -> Unit = {}) {
-        val r = store[path]
-        if (!connected || r == null || r.id.isEmpty()) return done(false)
-        busyPaths += SyncPaths.key(path)
-        submit(demand) {
-            val ok = try {
-                api.update(r.id, trashed = true)
-                for (x in store.all()) if (SyncPaths.within(x.path, path)) store.put(x.copy(localOnly = true, question = null))
-                store.save()
-                runCatching { listRemote() }
-                true
-            } catch (e: GoogleException) {
-                e.notFound
-            } catch (e: Exception) {
-                false
-            } finally {
-                busyPaths -= SyncPaths.key(path)
-            }
-            if (ok) {
-                logged(LogKind.KEPT_HERE, path)
-                saveLog()
-            }
-            edit { withRecords(it.copy(tick = it.tick + 1)) }
+            val ok = runCatching { runner()?.deleteCloudOnly(path) == true }.getOrDefault(false)
+            saveLog()
+            refreshed()
             main.post { done(ok) }
         }
     }
 
-    /** A cloud-only note goes to Drive's trash, from every device. */
-    fun deleteFromDrive(path: String, done: (Boolean) -> Unit = {}) {
-        val d = remote?.byPath?.get(SyncPaths.key(path))
-        if (!connected || d == null) return done(false)
+    /** Don't sync ([on]) or Sync again, for the note or folder at [path]: the ignore file says so, and the next check acts on it. */
+    fun ignore(path: String, folder: Boolean, on: Boolean, done: (Boolean) -> Unit = {}) {
+        if (!connected) return done(false)
         submit(demand) {
-            val ok = runCatching { api.update(d.id, trashed = true) }.isSuccess
-            if (ok) {
-                runCatching { listRemote() }
-                logged(LogKind.DELETED_THERE, path)
-                saveLog()
-            }
-            edit { withRecords(it.copy(tick = it.tick + 1)) }
+            val ok = runCatching { runner()?.ignore(path, folder, on) == true }.getOrDefault(false)
+            saveLog()
+            val l = local
+            val r = syncer
+            if (ok && l != null && r != null) look(l, r, state.value.status)
             main.post { done(ok) }
+            if (ok && interval > 0) check()
         }
     }
 
-    /** Puts a local-only note or folder back on Drive. */
-    fun syncAgain(path: String) {
-        if (!connected) return
-        for (x in store.all()) if (SyncPaths.within(x.path, path) && x.localOnly) store.remove(x.path)
-        logged(LogKind.SYNCED_AGAIN, path)
-        submit(demand) {
-            store.save()
-            edit { withRecords(it.copy(tick = it.tick + 1)) }
-            check()
-        }
-    }
-
-    /** The many deletes a pass stopped at go ahead. */
-    fun allowBlockedDeletes() {
-        allowDeletes = true
-        edit { it.copy(block = null) }
-        check(full = true)
-    }
-
-    /** The many notes a pass would have deleted come back instead: downloaded again, or sent again. */
-    fun restoreBlocked() {
-        val block = state.value.block ?: return
-        val here = scanned
-        val there = remote?.byId.orEmpty()
-        for (r in store.all()) {
-            if (r.folder || r.localOnly || r.deleted || r.question != null) continue
-            val gone = when (block) {
-                LegacyBlock.GONE_HERE -> SyncPaths.key(r.path) !in here
-                LegacyBlock.GONE_THERE -> r.id !in there
-            }
-            if (gone) store.remove(r.path)
-        }
-        submit(demand) { store.save() }
-        edit { it.copy(block = null) }
-        check(full = true)
-    }
-
-    /** Sync starts over in the folder the explorer browses now, matching what is there with Drive by content: at once, or with checks set to manual at the next Sync now. */
+    /** Sync starts over in the folder the explorer browses now, matching what is there with Drive by content: at once, or with checks set to manual at the next Sync. */
     fun followRoot() {
         val root = host?.root ?: return
         store.root = root
@@ -1471,6 +954,12 @@ object SyncEngine {
     /** The question on [path] was put off: its mark stays. */
     fun later() {
         edit { it.copy(ask = null) }
+    }
+
+    /** The state again from the records, after a request of the user's changed them. */
+    private fun refreshed() {
+        store.save()
+        edit { withRecords(it.copy(tick = it.tick + 1)) }
     }
 
     // --- what the explorer shows ---
@@ -1489,36 +978,39 @@ object SyncEngine {
         if (path.isEmpty() || !connected) return Mark.NONE
         val key = SyncPaths.key(path)
         val s = state.value
+        if (ignoredAt(path)) return Mark.IGNORED
         if (folder) {
             if (SyncPaths.kind(path, true) != SyncPaths.Kind.FOLDER) return Mark.NONE
-            val r = store[path]
-            if (r?.localOnly == true || localOnlyAbove(path)) return Mark.LOCAL_ONLY
-            val own = when {
-                pausedAt(path) -> Mark.PAUSED
-                r != null && r.id.isNotEmpty() -> Mark.SYNCED
-                else -> Mark.NONE
-            }
+            val own = if (key in syncedFolders) Mark.SYNCED else Mark.NONE
             var inside = rolled[key]
             for (t in s.transfers.values) if (SyncPaths.within(t.path, path)) inside = SyncMarks.worse(inside, if (t.up) Mark.SENDING else Mark.FETCHING)
             indexOf(s.queue).inside(key)?.let { inside = SyncMarks.worse(inside, it) }
-            val shown = SyncMarks.folder(own, inside)
-            // With everything paused, what waits inside waits on that.
-            return if (pausedAll && (shown == Mark.WAITING || shown == Mark.BEHIND)) Mark.PAUSED else shown
+            return SyncMarks.folder(own, inside)
         }
         s.transfers[key]?.let { return if (it.up) Mark.SENDING else Mark.FETCHING }
         if (SyncPaths.kind(path, false) != SyncPaths.Kind.DOCUMENT) return Mark.NONE
         val r = store[path]
         if (r?.question != null) return Mark.PROBLEM
-        if (r?.localOnly == true || localOnlyAbove(path)) return Mark.LOCAL_ONLY
-        if (pausedAt(path)) return Mark.PAUSED
+        if (key in ignoredKeys.of(s.ignored)) return Mark.IGNORED
         indexOf(s.queue)[key]?.let { return if (it.up) Mark.WAITING else Mark.BEHIND }
+        if (key in waitingKeys.of(s.waiting)) return Mark.WAITING
         val l = scanned[key]
-        val changed = r == null || r.deleted || r.id.isEmpty() ||
+        val changed = r == null || r.id.isEmpty() ||
             if (size >= 0L && modified > 0L) r.size != size || r.modified != modified else l != null && (l.size != r.size || l.modified != r.modified)
-        if (changed) return if (pausedAll) Mark.PAUSED else Mark.WAITING
-        if (key in behindOf(s.behind)) return if (pausedAll) Mark.PAUSED else Mark.BEHIND
+        if (changed) return Mark.WAITING
+        if (key in behindKeys.of(s.behind)) return Mark.BEHIND
         return Mark.SYNCED
     }
+
+    /** Whether the ignore file keeps the folder at [path], or one above it, out of sync, as the last look found. */
+    fun ignoredAt(path: String): Boolean {
+        val folders = ignoredFolders
+        if (folders.isEmpty()) return false
+        return SyncPaths.key(path) in folders || SyncPaths.ancestors(path).any { SyncPaths.key(it) in folders }
+    }
+
+    /** Whether the note at [path] is one the ignore file keeps out, itself or by a folder above it. */
+    fun ignoredNote(path: String): Boolean = ignoredAt(path) || SyncPaths.key(path) in ignoredKeys.of(state.value.ignored)
 
     /** The share of the transfer under the folder at [path] done so far and how many wait there, for its ring; null with none. */
     fun movingIn(path: String): Pair<Float, Int>? {
@@ -1532,8 +1024,8 @@ object SyncEngine {
     /** Whether a note at [path] waits on Drive, not yet downloaded here: what points at it still stands. */
     fun onDrive(path: String): Boolean = connected && remote?.byPath?.get(SyncPaths.key(path))?.folder == false
 
-    /** Whether [path] is synced with a copy on Drive, so it can be paused or kept here only. */
-    fun recorded(path: String): Boolean = ready && store[path]?.let { !it.localOnly && !it.deleted && it.id.isNotEmpty() } == true
+    /** Whether [path] is synced, with a copy on Drive. */
+    fun recorded(path: String): Boolean = ready && store[path]?.id?.isNotEmpty() == true
 
     /** How far the transfer of the note at [path] has got, from 0 to 1, or null with none running. */
     fun progressAt(path: String): Float? = state.value.transfers[SyncPaths.key(path)]?.fraction
@@ -1558,8 +1050,8 @@ object SyncEngine {
         val dir = File(app.noBackupFilesDir, "sync/covers").apply { mkdirs() }
         val file = File(dir, "${d.id}-${d.revision.ifEmpty { d.modified.toString() }}.img")
         if (file.exists()) return runCatching { file.readBytes() }.getOrNull()
-        val link = rem.drive[d.id]?.thumbnail ?: return null
-        val bytes = api.thumbnail(link) ?: return null
+        val link = cloud.thumbnailLink(d.id) ?: return null
+        val bytes = cloud.thumbnail(link) ?: return null
         dir.listFiles()?.filter { it.name.startsWith("${d.id}-") }?.forEach { it.delete() }
         runCatching { file.writeBytes(bytes) }
         return bytes
@@ -1567,22 +1059,14 @@ object SyncEngine {
 
     // --- told by the explorer ---
 
-    /** The explorer moved or renamed what was at [oldUri] to [newUri]; into Trash, it is deleted here. */
+    /** The explorer moved or renamed what was at [oldUri] to [newUri]: sync finds the rename by content; into Trash or out of the folder, it is a delete. */
     fun localMoved(oldUri: String, newUri: String) {
         if (!connected) return
         val tree = tree() ?: return
         val from = tree.pathOf(oldUri) ?: return
-        if (store.all().none { SyncPaths.within(it.path, from) }) return
-        val to = tree.pathOf(newUri)
         tree.forget(from)
-        if (to == null || SyncPaths.kind(to, true) == SyncPaths.Kind.OTHER && SyncPaths.kind(to, false) == SyncPaths.Kind.OTHER) {
-            for (r in store.all()) if (SyncPaths.within(r.path, from) && !r.localOnly) store.put(r.copy(deleted = true))
-            for (r in store.all()) if (SyncPaths.within(r.path, from) && r.localOnly) store.remove(r.path)
-        } else {
-            store.moveWithin(from, to, remoteToo = false)
-        }
-        store.save()
-        edit { withRecords(it.copy(tick = it.tick + 1)) }
+        val to = tree.pathOf(newUri)
+        if (to == null || SyncPaths.kind(to, true) == SyncPaths.Kind.OTHER && SyncPaths.kind(to, false) == SyncPaths.Kind.OTHER) deletedHere()
         if (foreground) checkSoon(SETTLE_MS)
     }
 
@@ -1592,20 +1076,20 @@ object SyncEngine {
         val tree = tree() ?: return
         val path = tree.pathOf(uri) ?: return
         tree.forget(path)
-        var any = false
-        for (r in store.all()) {
-            if (!SyncPaths.within(r.path, path)) continue
-            any = true
-            if (r.localOnly) store.remove(r.path) else store.put(r.copy(deleted = true))
-        }
-        if (!any) return
-        store.save()
+        deletedHere()
         if (foreground) checkSoon(SETTLE_MS)
+    }
+
+    /** The explorer took notes away: a top folder the next pass finds empty is believed. */
+    private fun deletedHere() {
+        deletes.incrementAndGet()
+        if (store.deletedHere) return
+        store.deletedHere = true
+        submit(demand) { store.save() }
     }
 
     /** The explorer's folder changed: sync waits for the user unless it is the folder it was set up in. */
     fun rootChanged() {
-        trees = null
         if (!connected) return
         val root = host?.root
         if (store.root != null && root != store.root) edit { it.copy(trouble = Trouble.OTHER_FOLDER) }
@@ -1632,9 +1116,48 @@ object SyncEngine {
 
     private fun indexOf(queue: List<Queued>): QueueIndex = queueIndex.takeIf { it.queue === queue } ?: QueueIndex(queue).also { queueIndex = it }
 
-    /** The keys of [behind], built once for each list. */
-    private fun behindOf(behind: List<String>): Set<String> =
-        behindIndex.takeIf { it.first === behind }?.second ?: behind.mapTo(HashSet()) { SyncPaths.key(it) }.also { behindIndex = behind to it }
+    /** The keys of one of the state's lists, worked out once for each list. */
+    private class Keys<T>(private val pathOf: (T) -> String) {
+        @Volatile private var cached: Pair<List<T>, Set<String>> = emptyList<T>() to emptySet()
+
+        fun of(list: List<T>): Set<String> {
+            val c = cached
+            if (c.first === list) return c.second
+            return list.mapTo(HashSet()) { SyncPaths.key(pathOf(it)) }.also { cached = list to it }
+        }
+    }
+
+    private val waitingKeys = Keys<Waiting> { it.path }
+    private val behindKeys = Keys<String> { it }
+    private val ignoredKeys = Keys<String> { it }
+
+    /** [s] with the questions and what is level that the records hold now, and each folder's most pressing state. */
+    private fun withRecords(s: State): State {
+        if (!ready) return s
+        val all = store.all()
+        val pressing = HashMap<String, Mark>()
+        for (b in s.behind) pressing[b] = Mark.BEHIND
+        for (w in s.waiting) pressing[w.path] = Mark.WAITING
+        for (r in all) if (r.question != null) pressing[r.path] = Mark.PROBLEM
+        rolled = SyncMarks.rollUp(pressing)
+        val waiting = waitingKeys.of(s.waiting)
+        val newer = behindKeys.of(s.behind)
+        val ignored = ignoredKeys.of(s.ignored)
+        val here = scanned
+        val synced = all.filter { r ->
+            val k = SyncPaths.key(r.path)
+            r.question == null && r.id.isNotEmpty() && SyncPaths.kind(r.path, false) == SyncPaths.Kind.DOCUMENT &&
+                k in here && k !in waiting && k !in newer && k !in ignored
+        }.map { it.path }.sortedBy { it.lowercase() }
+        val folders = HashSet<String>()
+        for (p in synced) for (a in SyncPaths.ancestors(p)) folders += SyncPaths.key(a)
+        syncedFolders = folders
+        return s.copy(
+            questions = all.filter { it.question != null }.sortedBy { it.path.lowercase() },
+            synced = synced,
+            lastChecked = store.lastChecked,
+        )
+    }
 
     /** [this] without the entry at [key], the same list when it holds none. */
     private fun <T> List<T>.without(key: String, path: (T) -> String): List<T> =
@@ -1651,35 +1174,6 @@ object SyncEngine {
         val s = service?.takeIf { jobs.get() > 0 } ?: return
         notifiedAt = SystemClock.elapsedRealtime()
         runCatching { app.getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification(s)) }
-    }
-
-    /** [s] with the questions, pauses, counts and local-only notes the records hold now. */
-    private fun withRecords(s: State): State {
-        if (!ready) return s
-        val all = store.all()
-        val rem = remote
-        localOnlyFolders = all.filter { it.localOnly && it.folder }.mapTo(HashSet()) { SyncPaths.key(it.path) }
-        val behind = if (rem == null) emptyList() else SyncTotals.toFetch(all, rem.items, scanned, fetchAll) { pausedAt(it) || localOnlyAbove(it) }
-        val pressing = HashMap<String, Mark>()
-        for (b in behind) pressing[b] = Mark.BEHIND
-        for (w in s.waiting) pressing[w.path] = Mark.WAITING
-        for (r in all) if (r.question != null) pressing[r.path] = Mark.PROBLEM
-        rolled = SyncMarks.rollUp(pressing)
-        val waiting = s.waiting.mapTo(HashSet()) { SyncPaths.key(it.path) }
-        val newer = behindOf(behind)
-        return s.copy(
-            behind = behind,
-            questions = all.filter { it.question != null }.sortedBy { it.path.lowercase() },
-            localOnly = all.filter { it.localOnly && all.none { o -> o !== it && o.localOnly && SyncPaths.within(it.path, o.path) && o.path != it.path } }.map { it.path },
-            paused = rem?.items?.filter { it.paused }?.map { it.path }.orEmpty().sortedBy { it.lowercase() },
-            synced = all.filter { r ->
-                !r.folder && !r.localOnly && !r.deleted && r.id.isNotEmpty() && r.question == null && SyncPaths.kind(r.path, false) == SyncPaths.Kind.DOCUMENT &&
-                    SyncPaths.key(r.path) !in waiting && SyncPaths.key(r.path) !in newer && !pausedAt(r.path) && !localOnlyAbove(r.path)
-            }.map { it.path }.sortedBy { it.lowercase() },
-            driveOnly = rem?.byPath?.values?.filter { d -> !d.folder && SyncPaths.kind(d.path, false) == SyncPaths.Kind.DOCUMENT && store[d.path] == null }
-                ?.map { it.path }.orEmpty().sortedBy { it.lowercase() },
-            lastChecked = store.lastChecked,
-        )
     }
 
     /** Adds a line to the log; one a pass makes counts toward the pass's summary. */

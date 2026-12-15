@@ -89,13 +89,30 @@ class Syncer(
 
     // --- passes ---
 
-    fun pass(direction: Direction, holds: Holds, options: Options, stopped: () -> Boolean = { false }): Outcome {
-        var scan = folder.scan()
+    /**
+     * What waits, with nothing moved and Drive not read: as last listed, or with the records standing
+     * in for it before it was, so only this device's own changes show.
+     */
+    fun look(holds: Holds, options: Options): Outcome {
+        val scan = scan(options)
+        val stand = synchronized(remote) { if (listed) null else store.all().filter { it.id.isNotEmpty() }.map { RemoteItem(it.id, it.path, false, it.md5, it.revision) } }
+        val plan = plan(scan, holds, options, null, stand ?: items())
+        return Outcome(plan, scan, stand ?: items(), false)
+    }
+
+    private fun scan(options: Options): Folder.Scan {
+        val scan = folder.scan()
         if (scan.empty && !options.trustEmpty && store.all().any { SyncPaths.kind(it.path, false) == SyncPaths.Kind.DOCUMENT }) throw UnreadableFolder()
+        return scan
+    }
+
+    fun pass(direction: Direction, holds: Holds, options: Options, stopped: () -> Boolean = { false }): Outcome {
+        var scan = scan(options)
         var acted = false
         if (direction != Direction.FETCH) {
             val first = chosen(plan(scan, holds, options, setOf(key(SyncPaths.IGNORE_PATH))).steps, direction)
             if (first.isNotEmpty()) {
+                events.planned(first, scan)
                 val run = Run(holds, scan, stopped, direction.pushes)
                 run.all(first, strict = true)
                 acted = true
@@ -106,17 +123,18 @@ class Syncer(
         if (direction == Direction.FETCH) return Outcome(plan, scan, items(), acted)
         val steps = chosen(plan.steps, direction)
         if (steps.isEmpty()) return Outcome(plan, scan, items(), acted)
+        events.planned(steps, scan)
         val run = Run(holds, scan, stopped, direction.pushes)
         run.all(steps, strict = false)
         if (run.touched) scan = folder.scan()
         return Outcome(plan(scan, holds, options, null), scan, items(), true)
     }
 
-    private fun plan(scan: Folder.Scan, holds: Holds, options: Options, only: Set<String>?): Plan {
+    private fun plan(scan: Folder.Scan, holds: Holds, options: Options, only: Set<String>?, remote: List<RemoteItem> = items()): Plan {
         val text = if (only != null) "" else folder.readText(SyncPaths.IGNORE_PATH).orEmpty()
         return Planner.plan(
             PlanInputs(
-                store.all(), scan.items, items(), SyncIgnore(text), folder::md5, holds.held, holds.uploadDue,
+                store.all(), scan.items, remote, SyncIgnore(text), folder::md5, holds.held, holds.uploadDue,
                 { p -> scan.unread.any { SyncPaths.within(p, it) } }, options.joining, options.fetchAll, only,
             ),
         )

@@ -126,12 +126,10 @@ internal class EntryActions(
     val exportPdf: (BrowseEntry) -> Unit,
     val convert: (BrowseEntry) -> Unit,
     val preview: (BrowseEntry) -> Unit,
-    /** Google Drive sync: a cloud-only note downloaded or deleted from Drive, and a synced item paused, resumed, kept local or answered. */
+    /** Google Drive sync: a cloud-only note downloaded or deleted from Drive, an item kept out of sync or let back in, and a question answered. */
     val download: (BrowseEntry) -> Unit = {},
     val deleteFromDrive: (BrowseEntry) -> Unit = {},
-    val pauseSync: (BrowseEntry, Boolean) -> Unit = { _, _ -> },
-    val removeFromDrive: (BrowseEntry) -> Unit = {},
-    val syncAgain: (BrowseEntry) -> Unit = {},
+    val dontSync: (BrowseEntry, Boolean) -> Unit = { _, _ -> },
     val resolve: (BrowseEntry) -> Unit = {},
 )
 
@@ -482,20 +480,14 @@ internal fun EntryMenuFor(b: ExplorerBody, e: BrowseEntry, expanded: Boolean, on
         }
         return
     }
-    val mark = if (b.syncing && expanded) com.xnotes.platform.sync.SyncEngine.markOf(e.documentUri) else com.xnotes.core.sync.Mark.NONE
-    val synced = b.syncing && expanded && com.xnotes.platform.sync.SyncEngine.pathOf(e.documentUri)?.let { com.xnotes.platform.sync.SyncEngine.recorded(it) } == true
+    val mark = if (b.syncing && expanded) com.xnotes.platform.sync.SyncEngine.markOf(e.documentUri, e.isDir) else com.xnotes.core.sync.Mark.NONE
     val syncRows: (@Composable (() -> Unit) -> Unit)? = if (!b.syncing) null else ({ dismiss ->
         when (mark) {
             com.xnotes.core.sync.Mark.PROBLEM ->
                 MenuItem(stringResource(R.string.sync_choose_version), XnotesIcons.alert, onClick = { dismiss(); m.resolve(e) })
-            com.xnotes.core.sync.Mark.LOCAL_ONLY ->
-                MenuItem(stringResource(R.string.sync_again), XnotesIcons.sync, onClick = { dismiss(); m.syncAgain(e) })
-            com.xnotes.core.sync.Mark.PAUSED ->
-                MenuItem(stringResource(R.string.sync_resume), XnotesIcons.play, onClick = { dismiss(); m.pauseSync(e, false) })
-            else -> if (synced) {
-                MenuItem(stringResource(R.string.sync_pause), XnotesIcons.pause, onClick = { dismiss(); m.pauseSync(e, true) })
-                MenuItem(stringResource(R.string.sync_remove_from_drive), XnotesIcons.thisDevice, onClick = { dismiss(); m.removeFromDrive(e) })
-            }
+            com.xnotes.core.sync.Mark.IGNORED ->
+                MenuItem(stringResource(R.string.sync_do_sync), XnotesIcons.sync, onClick = { dismiss(); m.dontSync(e, false) })
+            else -> MenuItem(stringResource(R.string.sync_dont_sync), XnotesIcons.thisDevice, onClick = { dismiss(); m.dontSync(e, true) })
         }
     })
     EntryMenu(

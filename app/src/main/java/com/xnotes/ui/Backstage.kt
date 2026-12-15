@@ -1363,7 +1363,6 @@ private fun ExplorerSection(
             refreshKey++
         }
     }
-    var removingSync by remember(root) { mutableStateOf<String?>(null) }
     var deletingCloud by remember(root) { mutableStateOf<String?>(null) }
     var resolving by remember(root) { mutableStateOf<String?>(null) }
     var confirmFolder by remember(root) { mutableStateOf<(() -> Unit)?>(null) }
@@ -1434,16 +1433,14 @@ private fun ExplorerSection(
                 preview = { previewing = it },
                 download = { e -> fetchCloud(e, open = false) },
                 deleteFromDrive = { e -> deletingCloud = e.cloudPath },
-                pauseSync = { e, on ->
+                dontSync = { e, on ->
                     syncPathOf(e)?.let { p ->
-                        com.xnotes.platform.sync.SyncEngine.setPaused(p, on) { ok ->
-                            if (!ok) opError = context.getString(R.string.sync_action_failed)
+                        com.xnotes.platform.sync.SyncEngine.ignore(p, e.isDir, on) { ok ->
+                            if (!ok) opError = context.getString(if (on) R.string.sync_action_failed else R.string.sync_ignored_above)
                             refreshKey++
                         }
                     }
                 },
-                removeFromDrive = { e -> removingSync = syncPathOf(e) },
-                syncAgain = { e -> syncPathOf(e)?.let { com.xnotes.platform.sync.SyncEngine.syncAgain(it) } },
                 resolve = { e -> resolving = syncPathOf(e) },
             ),
         )
@@ -2176,7 +2173,6 @@ private fun ExplorerSection(
 
     namingColor?.let { c -> ColorNameDialog(editor, c) { namingColor = null } }
 
-    removingSync?.let { p -> RemoveFromDriveDialog(editor, p) { removingSync = null; refreshKey++ } }
     deletingCloud?.let { p -> DeleteFromDriveDialog(editor, p) { deletingCloud = null } }
     resolving?.let { p -> SyncQuestionSheet(editor, p) { resolving = null } }
     confirmFolder?.let { go ->

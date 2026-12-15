@@ -67,7 +67,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xnotes.R
-import com.xnotes.core.sync.LegacyBlock
+import com.xnotes.core.sync.Answer
 import com.xnotes.core.sync.LogEntry
 import com.xnotes.core.sync.LogKind
 import com.xnotes.core.sync.Mark
@@ -104,7 +104,7 @@ private fun shownFolder(path: String): String =
     SyncPaths.parent(path).ifEmpty { stringResource(R.string.sync_folder_top) }
 
 /** Which notes a count on the Sync page lists on the right. */
-private enum class SyncList { SYNCED, DRIVE_ONLY, LOCAL_ONLY, PAUSED }
+private enum class SyncList { SYNCED, DRIVE_ONLY, IGNORED }
 
 /** The width from which the figures and the lists sit side by side, and the figures' share of it. */
 private val TWO_PANES = 720.dp
@@ -127,7 +127,6 @@ internal fun SyncPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () ->
     val prefs = remember(editor.prefsVersion) { editor.preferences }
     var listing by remember { mutableStateOf<SyncList?>(null) }
     var confirmDisconnect by remember { mutableStateOf(false) }
-    var removing by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<String?>(null) }
     val connect = {
         SyncEngine.connect { url -> if (!openSignIn(context, url)) SyncEngine.cancelSignIn() }
@@ -148,7 +147,7 @@ internal fun SyncPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () ->
             Spacer(Modifier.weight(1f))
             if (s.connected) {
                 val busy = s.status == SyncEngine.Status.CHECKING || s.status == SyncEngine.Status.SIGNING_IN
-                OutlineButton(XnotesIcons.sync, stringResource(R.string.sync_now), enabled = !busy && !prefs.syncPaused) {
+                OutlineButton(XnotesIcons.sync, stringResource(R.string.sync_now), enabled = !busy) {
                     SyncEngine.check(asked = true)
                 }
                 SyncOverflow(onDisconnect = { confirmDisconnect = true })
@@ -159,11 +158,11 @@ internal fun SyncPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () ->
         } else {
             // Worked out again when a list changes, not on every step of a transfer.
             val rows = remember(s.queue, s.waiting, s.transfers.keys) { queueRows(s) }
-            val listed = remember(listing, s.synced, s.driveOnly, s.localOnly, s.paused) { listing?.let { listedPaths(s, it) } }
+            val listed = remember(listing, s.synced, s.driveOnly, s.ignored) { listing?.let { listedPaths(s, it) } }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val wide = maxWidth >= TWO_PANES
                 val lists: LazyListScope.() -> Unit = {
-                    syncItems(editor, s, prefs, wide, listing, listed, rows, onList = { listing = it }, onRemove = { removing = it }, onDelete = { deleting = it }, onConnect = connect)
+                    syncItems(editor, s, prefs, wide, listing, listed, rows, onList = { listing = it }, onDelete = { deleting = it }, onConnect = connect)
                 }
                 if (wide) {
                     Row(Modifier.fillMaxSize()) {
@@ -196,7 +195,6 @@ internal fun SyncPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () ->
             },
         )
     }
-    removing?.let { RemoveFromDriveDialog(editor, it) { removing = null } }
     deleting?.let { DeleteFromDriveDialog(editor, it) { deleting = null } }
 }
 
@@ -321,8 +319,7 @@ private fun Figures(editor: Editor, s: SyncEngine.State, prefs: Preferences, lis
         Caption(stringResource(R.string.sync_notes))
         CountRow(XnotesIcons.check, stringResource(R.string.sync_count_synced), s.synced.size, listing == SyncList.SYNCED) { onList(SyncList.SYNCED) }
         CountRow(XnotesIcons.fromDrive, stringResource(R.string.sync_count_drive), s.driveOnly.size, listing == SyncList.DRIVE_ONLY) { onList(SyncList.DRIVE_ONLY) }
-        CountRow(XnotesIcons.thisDevice, stringResource(R.string.sync_count_local), s.localOnly.size, listing == SyncList.LOCAL_ONLY) { onList(SyncList.LOCAL_ONLY) }
-        CountRow(XnotesIcons.pause, stringResource(R.string.sync_count_paused), s.paused.size, listing == SyncList.PAUSED) { onList(SyncList.PAUSED) }
+        CountRow(XnotesIcons.thisDevice, stringResource(R.string.sync_count_ignored), s.ignored.size, listing == SyncList.IGNORED) { onList(SyncList.IGNORED) }
         Caption(stringResource(R.string.sync_settings))
         val auto = prefs.syncDownloads == "auto"
         Picker(stringResource(R.string.sync_download_label), stringResource(if (auto) R.string.sync_download_auto else R.string.sync_download_open)) { close ->
@@ -344,7 +341,6 @@ private fun Figures(editor: Editor, s: SyncEngine.State, prefs: Preferences, lis
                 })
             }
         }
-        SwitchRow(stringResource(R.string.sync_pause_all), prefs.syncPaused) { editor.applyHomePreferences(prefs.copy(syncPaused = it)) }
         SwitchRow(stringResource(R.string.sync_wifi_only), prefs.syncWifiOnly) { editor.applyHomePreferences(prefs.copy(syncWifiOnly = it)) }
     }
 }
@@ -358,7 +354,7 @@ private fun StateLine(s: SyncEngine.State, live: Boolean) {
     val accent = palette.accent.toComposeColor()
     val running = s.status == SyncEngine.Status.CHECKING || s.status == SyncEngine.Status.SIGNING_IN
     // What the next pass moves: a paused note waits on the user, not on sync.
-    val send = s.waiting.count { it.reason != WaitReason.PAUSED }
+    val send = s.waiting.size
     val fetch = s.behind.size
     val (icon, tint, text) = when {
         s.status == SyncEngine.Status.SIGNING_IN -> Triple(null, accent, stringResource(R.string.sync_state_signing_in))
@@ -366,8 +362,7 @@ private fun StateLine(s: SyncEngine.State, live: Boolean) {
             Triple(null, accent, stringResource(R.string.sync_state_moving, (s.queueTotal - s.queue.size + 1).coerceIn(1, s.queueTotal), s.queueTotal))
         s.status == SyncEngine.Status.CHECKING -> Triple(null, accent, stringResource(R.string.sync_state_checking))
         s.trouble != null -> Triple(XnotesIcons.alert, danger, stringResource(R.string.sync_state_stopped))
-        s.questions.isNotEmpty() || s.block != null -> Triple(XnotesIcons.alert, danger, stringResource(R.string.sync_state_needs_you))
-        s.status == SyncEngine.Status.PAUSED -> Triple(XnotesIcons.pause, dim, stringResource(R.string.sync_state_paused))
+        s.questions.isNotEmpty() -> Triple(XnotesIcons.alert, danger, stringResource(R.string.sync_state_needs_you))
         s.status == SyncEngine.Status.NO_WIFI -> Triple(XnotesIcons.pause, dim, stringResource(R.string.sync_state_no_wifi))
         s.status == SyncEngine.Status.OFFLINE -> Triple(XnotesIcons.alert, dim, stringResource(R.string.sync_state_offline))
         fetch == 0 && send > 0 -> Triple(XnotesIcons.arrowUp, accent, pluralStringResource(R.plurals.sync_state_to_send, send, send))
@@ -416,7 +411,6 @@ private fun NextCheck(s: SyncEngine.State, prefs: Preferences) {
     val palette = LocalPalette.current
     val now = rememberNow(1_000L)
     val text = when {
-        prefs.syncPaused -> stringResource(R.string.sync_state_paused)
         prefs.syncInterval <= 0 -> stringResource(R.string.sync_next_manual)
         s.status == SyncEngine.Status.CHECKING -> stringResource(R.string.sync_next_now)
         s.nextCheck > 0L -> {
@@ -536,8 +530,7 @@ private fun queueRows(s: SyncEngine.State): QueueRows {
 private fun listedPaths(s: SyncEngine.State, listing: SyncList): List<String> = when (listing) {
     SyncList.SYNCED -> s.synced
     SyncList.DRIVE_ONLY -> s.driveOnly
-    SyncList.LOCAL_ONLY -> s.localOnly
-    SyncList.PAUSED -> s.paused
+    SyncList.IGNORED -> s.ignored
 }.distinctBy { SyncPaths.key(it) }
 
 /** The right pane's rows: a count's notes, or what needs the user, the queue and the log. */
@@ -550,7 +543,6 @@ private fun LazyListScope.syncItems(
     listed: List<String>?,
     rows: QueueRows,
     onList: (SyncList?) -> Unit,
-    onRemove: (String) -> Unit,
     onDelete: (String) -> Unit,
     onConnect: () -> Unit,
 ) {
@@ -558,18 +550,10 @@ private fun LazyListScope.syncItems(
         val paths = listed.orEmpty()
         item(key = "list") { ListHead(listing, paths.size) { onList(null) } }
         if (paths.isEmpty()) item(key = "list-empty") { EmptyRow(stringResource(R.string.sync_log_empty)) }
-        items(paths, key = { "l:${SyncPaths.key(it)}" }) { path -> ListRow(editor, listing, path, wide, onRemove, onDelete) }
+        items(paths, key = { "l:${SyncPaths.key(it)}" }) { path -> ListRow(editor, listing, path, wide, onDelete) }
         return
     }
     s.trouble?.let { t -> item(key = "trouble") { Trouble(t, onConnect) } }
-    s.block?.let { block ->
-        item(key = "block") {
-            Banner(pluralStringResource(if (block == LegacyBlock.GONE_HERE) R.plurals.sync_block_gone_here else R.plurals.sync_block_gone_there, s.blocked, s.blocked), danger = true) {
-                TextAction(stringResource(if (block == LegacyBlock.GONE_HERE) R.string.sync_block_download else R.string.sync_block_upload)) { SyncEngine.restoreBlocked() }
-                TextAction(stringResource(if (block == LegacyBlock.GONE_HERE) R.string.sync_block_delete_there else R.string.sync_block_trash_here), danger = true) { SyncEngine.allowBlockedDeletes() }
-            }
-        }
-    }
     if (s.syncthing) item(key = "syncthing") { Banner(stringResource(R.string.sync_syncthing), danger = false) }
     if (s.questions.isNotEmpty()) {
         item(key = "q") { SectionHead(stringResource(R.string.sync_needs_you), s.questions.size) }
@@ -680,7 +664,6 @@ private fun PlannedRow(q: Queued, wide: Boolean) {
 private fun WaitingRow(w: Waiting, status: SyncEngine.Status, prefs: Preferences, wide: Boolean) {
     val context = LocalContext.current
     val why = when {
-        prefs.syncPaused || status == SyncEngine.Status.PAUSED -> stringResource(R.string.sync_wait_paused_all)
         status == SyncEngine.Status.NO_WIFI -> stringResource(R.string.sync_wait_wifi)
         status == SyncEngine.Status.OFFLINE -> stringResource(R.string.sync_wait_offline)
         else -> stringResource(
@@ -689,7 +672,6 @@ private fun WaitingRow(w: Waiting, status: SyncEngine.Status, prefs: Preferences
                 WaitReason.OPEN -> R.string.sync_wait_open
                 WaitReason.SAVING -> R.string.sync_wait_saving
                 WaitReason.EXPORTING -> R.string.sync_wait_exporting
-                WaitReason.PAUSED -> R.string.sync_wait_paused
                 WaitReason.NEXT_CHECK -> if (prefs.syncInterval <= 0) R.string.sync_wait_sync_now else R.string.sync_wait_next
             },
         )
@@ -708,13 +690,11 @@ private fun LogRow(e: LogEntry, wide: Boolean) {
         LogKind.UPLOADED -> XnotesIcons.arrowUp to palette.accent
         LogKind.DOWNLOADED -> XnotesIcons.arrowDown to palette.accent
         LogKind.MOVED_HERE, LogKind.MOVED_THERE -> XnotesIcons.moveToFolder to palette.textDim
-        LogKind.TRASHED_HERE, LogKind.TRASHED_THERE, LogKind.DELETED_HERE, LogKind.DELETED_THERE -> XnotesIcons.trash to palette.textDim
+        LogKind.TRASHED_HERE, LogKind.DELETED_HERE, LogKind.DELETED_THERE -> XnotesIcons.trash to palette.textDim
         LogKind.ASKED -> XnotesIcons.alert to palette.danger
         LogKind.ANSWERED -> XnotesIcons.check to palette.textDim
         LogKind.MERGED, LogKind.SYNCED_AGAIN -> XnotesIcons.sync to palette.textDim
-        LogKind.PAUSED -> XnotesIcons.pause to palette.textDim
-        LogKind.RESUMED -> XnotesIcons.play to palette.textDim
-        LogKind.KEPT_HERE, LogKind.IGNORED -> XnotesIcons.thisDevice to palette.textDim
+        LogKind.IGNORED -> XnotesIcons.thisDevice to palette.textDim
     }
     TableRow(icon, tint.toComposeColor(), e.path, wide, lead = {
         Text(clockOf(context, e.at), color = palette.textDim.toComposeColor(), fontSize = 12.5.sp, maxLines = 1, modifier = Modifier.width(56.dp))
@@ -746,7 +726,6 @@ private fun logText(e: LogEntry): String {
             )
         }
         LogKind.TRASHED_HERE -> stringResource(R.string.sync_log_trashed_here)
-        LogKind.TRASHED_THERE -> stringResource(R.string.sync_log_trashed_there)
         LogKind.DELETED_HERE -> stringResource(R.string.sync_log_deleted_here)
         LogKind.ASKED -> when (e.detail) {
             Question.DELETED_THERE.name -> stringResource(R.string.sync_log_asked_deleted)
@@ -756,16 +735,13 @@ private fun logText(e: LogEntry): String {
         LogKind.MERGED -> stringResource(R.string.sync_log_merged)
         LogKind.ANSWERED -> stringResource(
             when (e.detail) {
-                SyncEngine.Answer.MINE.name -> R.string.sync_log_kept_mine
-                SyncEngine.Answer.THEIRS.name -> R.string.sync_log_kept_theirs
-                SyncEngine.Answer.BOTH.name -> R.string.sync_log_kept_both
-                SyncEngine.Answer.DELETE.name -> R.string.sync_log_deleted
+                Answer.MINE.name -> R.string.sync_log_kept_mine
+                Answer.THEIRS.name -> R.string.sync_log_kept_theirs
+                Answer.BOTH.name -> R.string.sync_log_kept_both
+                Answer.DELETE.name -> R.string.sync_log_deleted
                 else -> R.string.sync_log_kept
             },
         )
-        LogKind.PAUSED -> stringResource(R.string.sync_log_paused)
-        LogKind.RESUMED -> stringResource(R.string.sync_log_resumed)
-        LogKind.KEPT_HERE -> stringResource(R.string.sync_log_kept_here)
         LogKind.DELETED_THERE -> stringResource(R.string.sync_log_deleted_there)
         LogKind.SYNCED_AGAIN -> stringResource(R.string.sync_log_synced_again)
         LogKind.IGNORED -> stringResource(R.string.sync_log_ignored)
@@ -792,34 +768,30 @@ private fun listTitle(listing: SyncList): String = stringResource(
     when (listing) {
         SyncList.SYNCED -> R.string.sync_count_synced
         SyncList.DRIVE_ONLY -> R.string.sync_count_drive
-        SyncList.LOCAL_ONLY -> R.string.sync_count_local
-        SyncList.PAUSED -> R.string.sync_count_paused
+        SyncList.IGNORED -> R.string.sync_count_ignored
     },
 )
 
 /** A note or folder a count lists, with what can be done to it. */
 @Composable
-private fun ListRow(editor: Editor, listing: SyncList, path: String, wide: Boolean, onRemove: (String) -> Unit, onDelete: (String) -> Unit) {
+private fun ListRow(editor: Editor, listing: SyncList, path: String, wide: Boolean, onDelete: (String) -> Unit) {
     val dim = LocalPalette.current.textDim.toComposeColor()
     val icon = when (listing) {
         SyncList.SYNCED -> XnotesIcons.check
         SyncList.DRIVE_ONLY -> XnotesIcons.fromDrive
-        SyncList.LOCAL_ONLY -> XnotesIcons.thisDevice
-        SyncList.PAUSED -> XnotesIcons.pause
+        SyncList.IGNORED -> XnotesIcons.thisDevice
     }
     TableRow(icon, dim, path, wide) {
         val failed = { ok: Boolean -> if (!ok) editor.say(editor.string(R.string.sync_action_failed)) }
         when (listing) {
-            SyncList.SYNCED -> {
-                TextAction(stringResource(R.string.sync_pause)) { SyncEngine.setPaused(path, true, failed) }
-                TextAction(stringResource(R.string.sync_keep_here)) { onRemove(path) }
-            }
+            SyncList.SYNCED -> TextAction(stringResource(R.string.sync_dont_sync)) { SyncEngine.ignore(path, false, true, failed) }
             SyncList.DRIVE_ONLY -> {
                 TextAction(stringResource(R.string.sync_download)) { SyncEngine.fetch(path) { uri -> if (uri == null) editor.say(editor.string(R.string.sync_fetch_failed)) } }
                 TextAction(stringResource(R.string.delete), danger = true) { onDelete(path) }
             }
-            SyncList.LOCAL_ONLY -> TextAction(stringResource(R.string.sync_again)) { SyncEngine.syncAgain(path) }
-            SyncList.PAUSED -> TextAction(stringResource(R.string.sync_resume)) { SyncEngine.setPaused(path, false, failed) }
+            SyncList.IGNORED -> TextAction(stringResource(R.string.sync_do_sync)) {
+                SyncEngine.ignore(path, false, false) { ok -> if (!ok) editor.say(editor.string(R.string.sync_ignored_above)) }
+            }
         }
     }
 }
@@ -834,6 +806,7 @@ private fun troubleText(t: SyncEngine.Trouble): String = stringResource(
         SyncEngine.Trouble.NO_FOLDER -> R.string.sync_trouble_no_folder
         SyncEngine.Trouble.NO_CLIENT -> R.string.sync_no_client
         SyncEngine.Trouble.FAILED -> R.string.sync_trouble_failed
+        SyncEngine.Trouble.UNREADABLE -> R.string.sync_trouble_unreadable
     },
 )
 
@@ -878,18 +851,18 @@ private fun QuestionRow(editor: Editor, r: SyncRecord, wide: Boolean) {
 private fun Answers(editor: Editor, r: SyncRecord) {
     when (r.question) {
         Question.CONFLICT -> {
-            TextAction(stringResource(R.string.sync_mine)) { answer(editor, r.path, SyncEngine.Answer.MINE) }
-            TextAction(stringResource(R.string.sync_theirs)) { answer(editor, r.path, SyncEngine.Answer.THEIRS) }
-            TextAction(stringResource(R.string.sync_both)) { answer(editor, r.path, SyncEngine.Answer.BOTH) }
+            TextAction(stringResource(R.string.sync_mine)) { answer(editor, r.path, Answer.MINE) }
+            TextAction(stringResource(R.string.sync_theirs)) { answer(editor, r.path, Answer.THEIRS) }
+            TextAction(stringResource(R.string.sync_both)) { answer(editor, r.path, Answer.BOTH) }
             TextAction(stringResource(R.string.sync_compare)) { editor.compareSync(r.path) }
         }
         Question.DELETED_THERE -> {
-            TextAction(stringResource(R.string.sync_keep)) { answer(editor, r.path, SyncEngine.Answer.KEEP) }
-            TextAction(stringResource(R.string.delete), danger = true) { answer(editor, r.path, SyncEngine.Answer.DELETE) }
+            TextAction(stringResource(R.string.sync_keep)) { answer(editor, r.path, Answer.KEEP) }
+            TextAction(stringResource(R.string.delete), danger = true) { answer(editor, r.path, Answer.DELETE) }
         }
         Question.EDITED_THERE -> {
-            TextAction(stringResource(R.string.sync_keep_theirs)) { answer(editor, r.path, SyncEngine.Answer.KEEP) }
-            TextAction(stringResource(R.string.delete), danger = true) { answer(editor, r.path, SyncEngine.Answer.DELETE) }
+            TextAction(stringResource(R.string.sync_keep_theirs)) { answer(editor, r.path, Answer.KEEP) }
+            TextAction(stringResource(R.string.delete), danger = true) { answer(editor, r.path, Answer.DELETE) }
         }
         null -> Unit
     }
@@ -903,7 +876,7 @@ private fun questionTitle(r: SyncRecord): String = when (r.question) {
     null -> ""
 }
 
-private fun answer(editor: Editor, path: String, a: SyncEngine.Answer) {
+private fun answer(editor: Editor, path: String, a: Answer) {
     SyncEngine.answer(path, a) { ok -> if (!ok) editor.say(editor.string(R.string.sync_action_failed)) }
 }
 
@@ -934,21 +907,21 @@ internal fun SyncQuestionSheet(editor: Editor, path: String, onDismiss: () -> Un
             when (r.question) {
                 Question.CONFLICT -> {
                     DialogButtons {
-                        DialogButton(stringResource(R.string.sync_mine), ButtonKind.CHOICE) { onDismiss(); answer(editor, r.path, SyncEngine.Answer.MINE) }
-                        DialogButton(stringResource(R.string.sync_theirs), ButtonKind.CHOICE) { onDismiss(); answer(editor, r.path, SyncEngine.Answer.THEIRS) }
+                        DialogButton(stringResource(R.string.sync_mine), ButtonKind.CHOICE) { onDismiss(); answer(editor, r.path, Answer.MINE) }
+                        DialogButton(stringResource(R.string.sync_theirs), ButtonKind.CHOICE) { onDismiss(); answer(editor, r.path, Answer.THEIRS) }
                     }
                     DialogButtons {
-                        DialogButton(stringResource(R.string.sync_both)) { onDismiss(); answer(editor, r.path, SyncEngine.Answer.BOTH) }
+                        DialogButton(stringResource(R.string.sync_both)) { onDismiss(); answer(editor, r.path, Answer.BOTH) }
                         DialogButton(stringResource(R.string.sync_compare)) { onDismiss(); editor.compareSync(r.path) }
                     }
                 }
                 Question.DELETED_THERE -> DialogButtons {
-                    DialogButton(stringResource(R.string.delete), ButtonKind.DISCARD) { onDismiss(); answer(editor, r.path, SyncEngine.Answer.DELETE) }
-                    DialogButton(stringResource(R.string.sync_keep), ButtonKind.CONFIRM) { onDismiss(); answer(editor, r.path, SyncEngine.Answer.KEEP) }
+                    DialogButton(stringResource(R.string.delete), ButtonKind.DISCARD) { onDismiss(); answer(editor, r.path, Answer.DELETE) }
+                    DialogButton(stringResource(R.string.sync_keep), ButtonKind.CONFIRM) { onDismiss(); answer(editor, r.path, Answer.KEEP) }
                 }
                 Question.EDITED_THERE -> DialogButtons {
-                    DialogButton(stringResource(R.string.delete), ButtonKind.DISCARD) { onDismiss(); answer(editor, r.path, SyncEngine.Answer.DELETE) }
-                    DialogButton(stringResource(R.string.sync_keep_theirs), ButtonKind.CONFIRM) { onDismiss(); answer(editor, r.path, SyncEngine.Answer.KEEP) }
+                    DialogButton(stringResource(R.string.delete), ButtonKind.DISCARD) { onDismiss(); answer(editor, r.path, Answer.DELETE) }
+                    DialogButton(stringResource(R.string.sync_keep_theirs), ButtonKind.CONFIRM) { onDismiss(); answer(editor, r.path, Answer.KEEP) }
                 }
                 null -> Unit
             }
@@ -961,23 +934,7 @@ internal fun SyncQuestionSheet(editor: Editor, path: String, onDismiss: () -> Un
     }
 }
 
-/** Asks before a note or folder leaves Drive while staying here. */
-@Composable
-internal fun RemoveFromDriveDialog(editor: Editor, path: String, onDone: () -> Unit) {
-    SheetDialog(
-        title = stringResource(R.string.sync_remove_title),
-        onDismiss = onDone,
-        text = stringResource(R.string.sync_remove_body, shownName(path)),
-        foot = {
-            ConfirmButtons(stringResource(R.string.sync_remove_from_drive), onDone, ButtonKind.DESTROY) {
-                onDone()
-                SyncEngine.removeFromDrive(path) { ok -> if (!ok) editor.say(editor.string(R.string.sync_action_failed)) }
-            }
-        },
-    )
-}
-
-/** Asks before a note that is only on Drive goes to Drive's trash. */
+/** Asks before a note that is only on Drive is deleted from it, on every device; a copy goes to this device's Trash. */
 @Composable
 internal fun DeleteFromDriveDialog(editor: Editor, path: String, onDone: () -> Unit) {
     SheetDialog(
@@ -987,7 +944,7 @@ internal fun DeleteFromDriveDialog(editor: Editor, path: String, onDone: () -> U
         foot = {
             ConfirmButtons(stringResource(R.string.sync_delete_from_drive), onDone, ButtonKind.DESTROY) {
                 onDone()
-                SyncEngine.deleteFromDrive(path) { ok -> if (!ok) editor.say(editor.string(R.string.sync_action_failed)) }
+                SyncEngine.deleteCloudOnly(path) { ok -> if (!ok) editor.say(editor.string(R.string.sync_action_failed)) }
             }
         },
     )
@@ -1102,7 +1059,6 @@ internal fun syncMarkIcon(mark: Mark): Pair<ImageVector, String>? = when (mark) 
     Mark.BEHIND -> XnotesIcons.arrowDown to stringResource(R.string.sync_mark_behind)
     Mark.SENDING -> XnotesIcons.arrowUp to stringResource(R.string.sync_mark_sending)
     Mark.FETCHING -> XnotesIcons.arrowDown to stringResource(R.string.sync_mark_fetching)
-    Mark.PAUSED -> XnotesIcons.pause to stringResource(R.string.sync_mark_paused)
-    Mark.LOCAL_ONLY -> XnotesIcons.thisDevice to stringResource(R.string.sync_mark_local)
+    Mark.IGNORED -> XnotesIcons.thisDevice to stringResource(R.string.sync_mark_ignored)
     Mark.PROBLEM -> XnotesIcons.exclaim to stringResource(R.string.sync_mark_problem)
 }
