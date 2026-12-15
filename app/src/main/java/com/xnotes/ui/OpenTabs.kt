@@ -585,10 +585,10 @@ class OpenTabs internal constructor(private val app: Editor) {
     /** The files of the tabs held from sync, by tab. */
     private val heldDocs = HashMap<Long, String>()
 
-    private fun holdDoc(id: Long, uri: String) {
+    private fun holdDoc(id: Long, uri: String, opened: Boolean = false) {
         val was = heldDocs.put(id, uri)
         if (was != null && was != uri) com.xnotes.platform.sync.SyncEngine.release(was)
-        com.xnotes.platform.sync.SyncEngine.hold(uri)
+        com.xnotes.platform.sync.SyncEngine.hold(uri, opened)
     }
 
     private fun releaseDocs(uris: Collection<String>) {
@@ -639,7 +639,7 @@ class OpenTabs internal constructor(private val app: Editor) {
         tab.name = name
         tab.seen = true
         inPane[pane.pane] = tab.id
-        uri?.let { holdDoc(tab.id, it) }
+        uri?.let { holdDoc(tab.id, it, opened = true) }
         if (expected != null) return
         // Opened from somewhere other than the strip, a new note say: the strip takes it where it landed, over Home.
         resting = false

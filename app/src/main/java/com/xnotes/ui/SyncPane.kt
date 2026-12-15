@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xnotes.R
 import com.xnotes.core.sync.Answer
+import com.xnotes.core.sync.Direction
 import com.xnotes.core.sync.LogEntry
 import com.xnotes.core.sync.LogKind
 import com.xnotes.core.sync.Mark
@@ -147,8 +148,8 @@ internal fun SyncPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () ->
             Spacer(Modifier.weight(1f))
             if (s.connected) {
                 val busy = s.status == SyncEngine.Status.CHECKING || s.status == SyncEngine.Status.SIGNING_IN
-                OutlineButton(XnotesIcons.sync, stringResource(R.string.sync_now), enabled = !busy) {
-                    SyncEngine.check(asked = true)
+                OutlineButton(XnotesIcons.sync, stringResource(R.string.sync), enabled = !busy) {
+                    SyncEngine.run(Direction.SYNC)
                 }
                 SyncOverflow(onDisconnect = { confirmDisconnect = true })
             }
@@ -157,7 +158,7 @@ internal fun SyncPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () ->
             NotConnected(s, connect, Modifier.weight(1f).fillMaxWidth())
         } else {
             // Worked out again when a list changes, not on every step of a transfer.
-            val rows = remember(s.queue, s.waiting, s.transfers.keys) { queueRows(s) }
+            val rows = remember(s.queue, s.waiting, s.behind, s.transfers.keys) { queueRows(s) }
             val listed = remember(listing, s.synced, s.driveOnly, s.ignored) { listing?.let { listedPaths(s, it) } }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val wide = maxWidth >= TWO_PANES
@@ -236,6 +237,10 @@ private fun SyncOverflow(onDisconnect: () -> Unit) {
             }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            MenuItem(stringResource(R.string.sync_fetch), XnotesIcons.eye, onClick = { open = false; SyncEngine.run(Direction.FETCH) })
+            MenuItem(stringResource(R.string.sync_pull), XnotesIcons.arrowDown, onClick = { open = false; SyncEngine.run(Direction.PULL) })
+            MenuItem(stringResource(R.string.sync_push), XnotesIcons.arrowUp, onClick = { open = false; SyncEngine.run(Direction.PUSH) })
+            MenuDivider()
             MenuItem(stringResource(R.string.sync_read_all), XnotesIcons.sync, onClick = { open = false; SyncEngine.check(full = true) })
             MenuDivider()
             MenuItem(stringResource(R.string.sync_disconnect), XnotesIcons.close, danger = true, onClick = { open = false; onDisconnect() })
@@ -307,13 +312,21 @@ private fun Figures(editor: Editor, s: SyncEngine.State, prefs: Preferences, lis
                 if (last != null) Text(summaryText(last), color = palette.textDim.toComposeColor(), fontSize = 12.sp, maxLines = 2, textAlign = TextAlign.End)
             }
         }
-        if (s.driveUsed >= 0L) {
+        if (s.driveUsed >= 0L || s.notesSize >= 0L) {
             Figure(stringResource(R.string.sync_space)) {
-                Text(
-                    if (s.driveLimit > 0L) stringResource(R.string.sync_space_of, Formatter.formatShortFileSize(context, s.driveUsed), Formatter.formatShortFileSize(context, s.driveLimit))
-                    else stringResource(R.string.sync_space_used, Formatter.formatShortFileSize(context, s.driveUsed)),
-                    color = palette.text.toComposeColor(), fontSize = 13.sp, maxLines = 1,
-                )
+                Column(horizontalAlignment = Alignment.End) {
+                    if (s.notesSize >= 0L) {
+                        Text(stringResource(R.string.sync_space_notes, Formatter.formatShortFileSize(context, s.notesSize)), color = palette.text.toComposeColor(), fontSize = 13.sp, maxLines = 1)
+                    }
+                    if (s.driveUsed >= 0L) {
+                        val used = Formatter.formatShortFileSize(context, s.driveUsed)
+                        Text(
+                            if (s.driveLimit > 0L) stringResource(R.string.sync_space_account_of, used, Formatter.formatShortFileSize(context, s.driveLimit))
+                            else stringResource(R.string.sync_space_account, used),
+                            color = palette.textDim.toComposeColor(), fontSize = 12.sp, maxLines = 1,
+                        )
+                    }
+                }
             }
         }
         Caption(stringResource(R.string.sync_notes))
@@ -516,14 +529,15 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 
 // --- the lists ---
 
-/** The queue below what moves now: what this pass moves next, then what waits here; each note once. */
-private class QueueRows(val planned: List<Queued>, val waiting: List<Waiting>)
+/** Below what moves now, each way: what this pass moves next, then what waits and why; each note once. */
+private class QueueRows(val pushNext: List<Queued>, val pushWaits: List<Waiting>, val pullNext: List<Queued>, val pullWaits: List<Waiting>)
 
 private fun queueRows(s: SyncEngine.State): QueueRows {
     val seen = HashSet(s.transfers.keys)
-    val planned = s.queue.filter { seen.add(SyncPaths.key(it.path)) }
-    val waiting = s.waiting.filter { seen.add(SyncPaths.key(it.path)) }
-    return QueueRows(planned, waiting)
+    val next = s.queue.filter { seen.add(SyncPaths.key(it.path)) }
+    val pushWaits = s.waiting.filter { seen.add(SyncPaths.key(it.path)) }
+    val pullWaits = s.behind.filter { seen.add(SyncPaths.key(it.path)) }
+    return QueueRows(next.filter { it.up }, pushWaits, next.filter { !it.up }, pullWaits)
 }
 
 /** The notes a count lists, each once. */
@@ -559,15 +573,19 @@ private fun LazyListScope.syncItems(
         item(key = "q") { SectionHead(stringResource(R.string.sync_needs_you), s.questions.size) }
         items(s.questions.distinctBy { SyncPaths.key(it.path) }, key = { "q:${SyncPaths.key(it.path)}" }) { r -> QuestionRow(editor, r, wide) }
     }
-    // The queue: what moves now, what this pass will move next, and what waits here and why.
+    // Each way: what moves now, what this pass moves next, and what waits and why.
     val running = s.transfers.values.sortedBy { it.path.lowercase() }
-    val planned = rows.planned
-    val waiting = rows.waiting
-    item(key = "queue") { SectionHead(stringResource(R.string.sync_queue), running.size + planned.size + waiting.size) }
-    if (running.isEmpty() && planned.isEmpty() && waiting.isEmpty()) item(key = "queue-empty") { EmptyRow(stringResource(R.string.sync_queue_empty)) }
-    items(running, key = { "t:${SyncPaths.key(it.path)}" }) { t -> TransferRow(t, wide) }
-    items(planned, key = { "p:${SyncPaths.key(it.path)}" }) { q -> PlannedRow(q, wide) }
-    items(waiting, key = { "w:${SyncPaths.key(it.path)}" }) { w -> WaitingRow(w, s.status, prefs, wide) }
+    for (up in listOf(true, false)) {
+        val moving = running.filter { it.up == up }
+        val next = if (up) rows.pushNext else rows.pullNext
+        val waits = if (up) rows.pushWaits else rows.pullWaits
+        val tag = if (up) "u" else "d"
+        item(key = "$tag-head") { SectionHead(stringResource(if (up) R.string.sync_to_push else R.string.sync_to_pull), moving.size + next.size + waits.size) }
+        if (moving.isEmpty() && next.isEmpty() && waits.isEmpty()) item(key = "$tag-empty") { EmptyRow(stringResource(if (up) R.string.sync_push_empty else R.string.sync_pull_empty)) }
+        items(moving, key = { "$tag-t:${SyncPaths.key(it.path)}" }) { t -> TransferRow(t, wide) }
+        items(next, key = { "$tag-p:${SyncPaths.key(it.path)}" }) { q -> PlannedRow(q, wide) }
+        items(waits, key = { "$tag-w:${SyncPaths.key(it.path)}" }) { w -> WaitingRow(w, up, s.status, prefs, wide) }
+    }
     item(key = "log") {
         SectionHead(stringResource(R.string.sync_recent), null) {
             if (s.log.isNotEmpty()) TextAction(stringResource(R.string.sync_clear)) { SyncEngine.clearLog() }
@@ -659,9 +677,9 @@ private fun PlannedRow(q: Queued, wide: Boolean) {
     }
 }
 
-/** A note changed here that has not gone up, with why. */
+/** A note that has not moved yet, either way, with why. */
 @Composable
-private fun WaitingRow(w: Waiting, status: SyncEngine.Status, prefs: Preferences, wide: Boolean) {
+private fun WaitingRow(w: Waiting, up: Boolean, status: SyncEngine.Status, prefs: Preferences, wide: Boolean) {
     val context = LocalContext.current
     val why = when {
         status == SyncEngine.Status.NO_WIFI -> stringResource(R.string.sync_wait_wifi)
@@ -676,8 +694,8 @@ private fun WaitingRow(w: Waiting, status: SyncEngine.Status, prefs: Preferences
             },
         )
     }
-    TableRow(XnotesIcons.arrowUp, LocalPalette.current.textDim.toComposeColor(), w.path, wide) {
-        DetailText((if (w.size >= 0L) Formatter.formatShortFileSize(context, w.size) + " · " else "") + why)
+    TableRow(if (up) XnotesIcons.arrowUp else XnotesIcons.arrowDown, LocalPalette.current.textDim.toComposeColor(), w.path, wide) {
+        DetailText((if (w.size > 0L) Formatter.formatShortFileSize(context, w.size) + " · " else "") + why)
     }
 }
 
@@ -880,10 +898,7 @@ private fun answer(editor: Editor, path: String, a: Answer) {
     SyncEngine.answer(path, a) { ok -> if (!ok) editor.say(editor.string(R.string.sync_action_failed)) }
 }
 
-/**
- * The question waiting on the note at [path], put when the user leaves that note: never while it is
- * on screen. Later keeps the red mark for the Sync page.
- */
+/** The question waiting on the note at [path], put as the user opens or leaves it; Later keeps the red mark for the Sync page. */
 @Composable
 internal fun SyncQuestionSheet(editor: Editor, path: String, onDismiss: () -> Unit) {
     val s by SyncEngine.state.collectAsState()
@@ -1053,7 +1068,7 @@ internal fun syncMarkTint(mark: Mark): Color {
 @Composable
 internal fun syncMarkIcon(mark: Mark): Pair<ImageVector, String>? = when (mark) {
     Mark.NONE -> null
-    Mark.SYNCED -> XnotesIcons.check to stringResource(R.string.sync_mark_synced)
+    Mark.SYNCED -> null
     Mark.CLOUD -> XnotesIcons.fromDrive to stringResource(R.string.sync_mark_cloud)
     Mark.WAITING -> XnotesIcons.arrowUp to stringResource(R.string.sync_mark_waiting)
     Mark.BEHIND -> XnotesIcons.arrowDown to stringResource(R.string.sync_mark_behind)

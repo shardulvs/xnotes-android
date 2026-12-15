@@ -1637,7 +1637,7 @@ private fun ExplorerSection(
                     enabled = syncConnected && layout != ExplorerLayout.COLUMNS,
                     onRefresh = {
                         pulling = true
-                        com.xnotes.platform.sync.SyncEngine.check(full = true)
+                        com.xnotes.platform.sync.SyncEngine.run(com.xnotes.core.sync.Direction.SYNC)
                     },
                 )
                 // Pinching the tiles steps their size, a step each time the fingers spread or close far enough.

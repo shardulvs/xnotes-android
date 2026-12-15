@@ -138,7 +138,7 @@ object SyncEngine {
         /** Notes to push, and why they wait. */
         val waiting: List<Waiting> = emptyList(),
         /** Notes to pull: newer on Drive, moved or deleted there. With Drive not read yet, none. */
-        val behind: List<String> = emptyList(),
+        val behind: List<Waiting> = emptyList(),
         /** Notes level with Drive, notes on Drive only, and notes the ignore file keeps out. */
         val synced: List<String> = emptyList(),
         val driveOnly: List<String> = emptyList(),
@@ -529,11 +529,15 @@ object SyncEngine {
 
     // --- holding what is on screen ---
 
-    /** The document at [uri] is on screen or set aside in a tab: nothing is done to it until it is let go. */
-    fun hold(uri: String) {
+    /** The document at [uri] is on screen or set aside in a tab: nothing is done to it until it is let go. [opened] asks a question waiting on it. */
+    fun hold(uri: String, opened: Boolean = false) {
         val key = PdfExports.keyOf(uri)
         held.putIfAbsent(key, SystemClock.elapsedRealtime())
         notBefore.remove(key)
+        if (!connected) return
+        val path = tree()?.pathOf(uri) ?: return
+        left.remove(path)
+        if (opened && store[path]?.question != null) edit { it.copy(ask = path) }
     }
 
     /** The document at [uri] is let go: what changed in it may be sent once [afterMs] have passed. */
@@ -542,10 +546,11 @@ object SyncEngine {
         held.remove(key)
         if (afterMs > 0L) notBefore[key] = SystemClock.elapsedRealtime() + afterMs else notBefore.remove(key)
         if (!connected) return
-        // A question waiting on a note is asked as it is left, never while it is on screen.
+        // A question waiting on a note, or found by the pass its leaving starts, is asked as it is left.
         if (afterMs == 0L) {
             val path = tree()?.pathOf(uri)
             if (path != null && store[path]?.question != null) edit { it.copy(ask = path) }
+            else if (path != null) left[path] = SystemClock.elapsedRealtime()
         }
         if (foreground) checkSoon(afterMs + SETTLE_MS)
     }
@@ -565,6 +570,9 @@ object SyncEngine {
         val key = PdfExports.keyOf(uri)
         if (!held.containsKey(key)) checkSoon(SETTLE_MS)
     }
+
+    /** Notes let go from the screen, by path, with when: a question the next pass finds on one is asked at once. */
+    private val left = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     private fun isHeld(uri: String): Boolean {
         val key = PdfExports.keyOf(uri)
@@ -692,10 +700,14 @@ object SyncEngine {
             saveLog()
             val found = seen(out, local, syncer)
             val syncthing = local.tree.hasTopFolder(".stfolder")
+            val judged = left.filterValues { it <= started }.keys
+            val asked = judged.firstOrNull { store[it]?.question != null }
+            left.keys.removeAll(judged)
             edit {
                 withRecords(
                     found(it).copy(
                         status = Status.IDLE, trouble = null, lastChecked = store.lastChecked, lastPass = store.lastPass, syncthing = syncthing, tick = it.tick + 1,
+                        ask = it.ask ?: asked,
                     ),
                 )
             }
@@ -759,23 +771,26 @@ object SyncEngine {
         val rules = SyncIgnore(local.readText(SyncPaths.IGNORE_PATH).orEmpty())
         ignoredFolders = if (rules.empty) emptySet() else out.scan.items.filter { it.folder && rules.ignored(it.path, true) }.mapTo(HashSet()) { SyncPaths.key(it.path) }
         val waiting = ArrayList<Waiting>()
-        val behind = ArrayList<String>()
+        val behind = ArrayList<Waiting>()
+        val far = out.remote.associateBy { SyncPaths.key(it.path) }
         fun shown(path: String) = SyncPaths.kind(path, false) == SyncPaths.Kind.DOCUMENT
         fun size(path: String) = scanned[SyncPaths.key(path)]?.size ?: -1L
+        fun farSize(path: String) = far[SyncPaths.key(path)]?.size ?: -1L
         for (s in plan.steps) {
             when (s) {
                 is Step.Upload, is Step.DeleteThere, is Step.MoveThere -> if (shown(s.path)) waiting += Waiting(s.path, if (s is Step.Upload) size(s.path) else 0L, reasonOf(local.tree, s.path))
-                is Step.Download, is Step.MoveHere, is Step.DeleteHere, is Step.Merge -> if (shown(s.path)) behind += s.path
-                is Step.TrashHere -> if (s.folder || shown(s.path)) behind += s.path
+                is Step.Download, is Step.Merge -> if (shown(s.path)) behind += Waiting(s.path, farSize(s.path), reasonOf(local.tree, s.path))
+                is Step.MoveHere, is Step.DeleteHere -> if (shown(s.path)) behind += Waiting(s.path, 0L, reasonOf(local.tree, s.path))
+                is Step.TrashHere -> if (s.folder || shown(s.path)) behind += Waiting(s.path, 0L, reasonOf(local.tree, s.path))
                 else -> Unit
             }
         }
         for (w in plan.waits) {
             if (!shown(w.path)) continue
-            if (w.up) waiting += Waiting(w.path, size(w.path), reasonOf(local.tree, w.path)) else behind += w.path
+            if (w.up) waiting += Waiting(w.path, size(w.path), reasonOf(local.tree, w.path)) else behind += Waiting(w.path, farSize(w.path), reasonOf(local.tree, w.path))
         }
         val sorted = waiting.distinctBy { SyncPaths.key(it.path) }.sortedBy { it.path.lowercase() }
-        val pulls = behind.distinctBy { SyncPaths.key(it) }.sortedBy { it.lowercase() }
+        val pulls = behind.distinctBy { SyncPaths.key(it.path) }.sortedBy { it.path.lowercase() }
         val driveOnly = plan.cloudOnly.filter { shown(it.path) }.map { it.path }.sortedBy { it.lowercase() }
         val ignored = plan.ignored.sortedBy { it.lowercase() }
         val size = if (read) out.remote.filter { !it.folder }.sumOf { it.size } else -1L
@@ -1128,7 +1143,7 @@ object SyncEngine {
     }
 
     private val waitingKeys = Keys<Waiting> { it.path }
-    private val behindKeys = Keys<String> { it }
+    private val behindKeys = Keys<Waiting> { it.path }
     private val ignoredKeys = Keys<String> { it }
 
     /** [s] with the questions and what is level that the records hold now, and each folder's most pressing state. */
@@ -1136,7 +1151,7 @@ object SyncEngine {
         if (!ready) return s
         val all = store.all()
         val pressing = HashMap<String, Mark>()
-        for (b in s.behind) pressing[b] = Mark.BEHIND
+        for (b in s.behind) pressing[b.path] = Mark.BEHIND
         for (w in s.waiting) pressing[w.path] = Mark.WAITING
         for (r in all) if (r.question != null) pressing[r.path] = Mark.PROBLEM
         rolled = SyncMarks.rollUp(pressing)
@@ -1214,7 +1229,7 @@ object SyncEngine {
                 transfers = it.transfers - key,
                 queue = it.queue.without(key) { q -> q.path },
                 waiting = if (sent >= 0L) it.waiting.without(key) { w -> w.path } else it.waiting,
-                behind = if (sent < 0L) it.behind.without(key) { b -> b } else it.behind,
+                behind = if (sent < 0L) it.behind.without(key) { b -> b.path } else it.behind,
                 upSent = if (sent >= 0L) it.upSent + sent else it.upSent,
                 tick = it.tick + 1,
             )

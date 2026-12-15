@@ -1362,6 +1362,9 @@ private fun EditorScreen(
             },
         )
     }
+    // A conflict on the note just opened or just left is asked about there; Later leaves it on the Sync page.
+    val syncAsk by remember { com.xnotes.platform.sync.SyncEngine.state.map { it.ask }.distinctUntilChanged() }.collectAsState(null)
+    syncAsk?.let { path -> com.xnotes.ui.SyncQuestionSheet(editor, path) { com.xnotes.platform.sync.SyncEngine.later() } }
     // The memory budget would unload a tab whose edits nothing else keeps: Discard or Save, and no Cancel.
     tabs.unloadAsk?.let { id ->
         val title = tabs.titleOf(id)

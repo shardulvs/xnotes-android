@@ -1298,7 +1298,7 @@
     <string name="sync_signin_failed_body">Go back to xnotes and try again.</string>
     <string name="sync_signin_back">Back to xnotes</string>
     <string name="sync_intro">Keep the notes in this folder on Google Drive, and on every device that syncs with it.</string>
-    <string name="sync_point_upload">A note uploads when you leave it, and every 15 minutes while you write in it. Set to Manual only, nothing moves until you tap Sync now.</string>
+    <string name="sync_point_upload">A note uploads when you leave it, and every 15 minutes while you write in it. Set to Manual only, nothing moves until you tap Sync.</string>
     <string name="sync_point_cloud">Notes that are only on Drive show dimmed. Tap one to download it.</string>
     <string name="sync_point_conflict">A note changed on two devices is never overwritten: you choose which version to keep.</string>
     <string name="sync_point_scope">xnotes sees only the files it puts on Drive, in a folder named xnotes.</string>
@@ -1363,8 +1363,10 @@
     <string name="sync_continue">Continue</string>
     <string name="newer_format_read_only">This note was saved by a newer xnotes. Update xnotes to edit it.</string>
     <string name="sync_folder_top">the top folder</string>
-    <string name="sync_now">Sync now</string>
     <string name="sync_read_all">Read all of Drive again</string>
+    <string name="sync_fetch">Fetch</string>
+    <string name="sync_pull">Pull</string>
+    <string name="sync_push">Push</string>
     <string name="sync_about">How sync works</string>
     <string name="sync_lead">Sync this folder with Google Drive</string>
     <string name="sync_state_up_to_date">Up to date</string>
@@ -1376,12 +1378,12 @@
     <string name="sync_state_stopped">Stopped</string>
     <string name="sync_state_signing_in">Signing in</string>
     <plurals name="sync_state_to_send">
-        <item quantity="one">%d to send</item>
-        <item quantity="other">%d to send</item>
+        <item quantity="one">%d to push</item>
+        <item quantity="other">%d to push</item>
     </plurals>
     <plurals name="sync_state_to_fetch">
-        <item quantity="one">%d to fetch</item>
-        <item quantity="other">%d to fetch</item>
+        <item quantity="one">%d to pull</item>
+        <item quantity="other">%d to pull</item>
     </plurals>
     <string name="sync_state_send_fetch">%1$s, %2$s</string>
     <string name="sync_up_left">Left to upload</string>
@@ -1401,9 +1403,10 @@
         <item quantity="one">%d question</item>
         <item quantity="other">%d questions</item>
     </plurals>
-    <string name="sync_space">Drive</string>
-    <string name="sync_space_of">%1$s of %2$s</string>
-    <string name="sync_space_used">%1$s used</string>
+    <string name="sync_space">Space</string>
+    <string name="sync_space_notes">Notes %1$s</string>
+    <string name="sync_space_account_of">Account %1$s of %2$s</string>
+    <string name="sync_space_account">Account %1$s used</string>
     <string name="sync_notes">Notes</string>
     <string name="sync_count_synced">Synced</string>
     <string name="sync_count_drive">On Drive only</string>
@@ -1415,10 +1418,12 @@
     </plurals>
     <string name="sync_interval_manual">Manual only</string>
     <string name="sync_wifi_only">Wi-Fi only</string>
-    <string name="sync_queue">Queue</string>
     <string name="sync_recent">Recent</string>
     <string name="sync_clear">Clear</string>
-    <string name="sync_queue_empty">Nothing to send</string>
+    <string name="sync_to_push">To push</string>
+    <string name="sync_to_pull">To pull</string>
+    <string name="sync_push_empty">Nothing to push</string>
+    <string name="sync_pull_empty">Nothing to pull</string>
     <string name="sync_log_empty">Nothing yet</string>
     <string name="sync_progress_of">%1$s of %2$s</string>
     <string name="sync_speed">%1$s/s</string>
@@ -1427,7 +1432,7 @@
     <string name="sync_wait_saving">saving</string>
     <string name="sync_wait_exporting">PDF pages drawing</string>
     <string name="sync_wait_next">next check</string>
-    <string name="sync_wait_sync_now">waits for Sync now</string>
+    <string name="sync_wait_sync_now">waits for Sync</string>
     <string name="sync_wait_offline">offline</string>
     <string name="sync_wait_wifi">waits for Wi-Fi</string>
     <string name="sync_log_uploaded">uploaded</string>
@@ -1453,7 +1458,6 @@
     <string name="sync_log_deleted_there">deleted from Drive</string>
     <string name="sync_log_synced_again">synced again</string>
     <string name="sync_log_ignored">ignored, kept on each device</string>
-    <string name="sync_mark_synced">Synced</string>
     <string name="sync_mark_behind">Newer on Drive</string>
     <plurals name="sync_moving_left">
         <item quantity="one">Syncing, %d note left</item>
