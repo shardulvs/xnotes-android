@@ -61,11 +61,13 @@ class ImageShader(contextGen: Int) {
                 else if (gl_VertexID == 2) { p = uP2; uv = vec2(0.0, 1.0); }
                 else if (gl_VertexID == 3) { p = uP3; uv = vec2(1.0, 1.0); }
                 // A quarter-turn orientation is a rotation of the texture coordinates about the
-                // middle, so the image itself needs no re-decoding to be turned.
+                // middle, so the image itself needs no re-decoding to be turned. It is clockwise, as
+                // the page renderer and export turn a picture: the corner shown top-left samples the
+                // picture's bottom-left.
                 vec2 c = uv - vec2(0.5);
-                if (uRotation == 1) c = vec2(-c.y, c.x);
+                if (uRotation == 1) c = vec2(c.y, -c.x);
                 else if (uRotation == 2) c = -c;
-                else if (uRotation == 3) c = vec2(c.y, -c.x);
+                else if (uRotation == 3) c = vec2(-c.y, c.x);
                 // A sliced picture shows only its part of the image, so the corners sample just that.
                 vUv = mix(uPartFrom, uPartTo, c + vec2(0.5));
                 gl_Position = vec4(p, 0.0, 1.0);
