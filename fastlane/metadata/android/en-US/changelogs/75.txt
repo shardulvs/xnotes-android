@@ -1,0 +1,11 @@
+- Google Drive sync
+  - Automatic, or manual only
+  - Notes only on Drive download when opened
+  - Choose what not to sync
+  - A note changed on two devices is never overwritten
+- Preferences in categories, with search
+- Finer ink widths for thin pens
+- Fix the eraser not switching back after some tools
+- Fix the scrollbar grabbing touches along the whole edge
+- Fix pulling the status bar down dragging a tab into split view
+- Fix arrow keys and shortcuts stopping after switching tabs or apps
