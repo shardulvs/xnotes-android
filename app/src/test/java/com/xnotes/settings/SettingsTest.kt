@@ -168,7 +168,7 @@ class SettingsTest {
 
     @Test fun theTapeToolsModeAndPatternRoundTrip() {
         val d = Settings().configFor(Tool.TAPE)
-        assertEquals(com.xnotes.core.model.TapeItem.DEFAULT_WIDTH, d.baseWidth, 0.0)
+        assertEquals("new tape starts on a width stop", 35.0, d.baseWidth, 0.0)
         assertEquals("new tape is striped", com.xnotes.core.model.TapePattern.STRIPES, d.tapePattern)
         val tape = d.copy(tapeMode = com.xnotes.core.model.TapeMode.FREEHAND, tapePattern = com.xnotes.core.model.TapePattern.DOTS, baseWidth = 64.0)
         val json = Settings(tools = mapOf(Tool.TAPE to tape)).toJson()

@@ -83,8 +83,8 @@ fun ShapeConfigPopup(editor: ToolPopupHost, onDismiss: () -> Unit) {
                 }
             }
             add {
-                MenuSlider(stringResource(R.string.caption_width), config.strokeWidth.toFloat(), 1f..20f, step = ToolConversions.WIDTH_STEP.toFloat()) {
-                    emit(config.copy(strokeWidth = it.toDouble()))
+                WidthSlider(stringResource(R.string.caption_width), config.strokeWidth, ToolConversions.widthStops(1.0..20.0)) {
+                    emit(config.copy(strokeWidth = it))
                 }
             }
             if (!connecting && chip.kind.isClosed) {

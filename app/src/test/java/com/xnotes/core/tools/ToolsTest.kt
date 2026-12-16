@@ -2,6 +2,7 @@ package com.xnotes.core.tools
 
 import com.xnotes.core.model.Rgba
 import com.xnotes.core.shapes.ShapeKind
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -90,18 +91,52 @@ class ToolsTest {
         assertEquals(1.0..20.0, ToolConversions.widthRange(Tool.PEN))
     }
 
-    @Test fun widthSnapsToWholePixels() {
+    @Test fun widthStopsLookAlike() {
+        val stops = ToolConversions.WIDTH_STOPS
+        assertEquals(1.0, stops.first(), 0.0)
+        assertEquals(120.0, stops.last(), 0.0)
+        for (i in 1 until stops.size) {
+            val ratio = stops[i] / stops[i - 1]
+            assertTrue("${stops[i - 1]} to ${stops[i]}", ratio in 1.1..1.26)
+        }
+    }
+
+    @Test fun widthStopsPerTool() {
+        assertArrayEquals(
+            doubleArrayOf(1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 7.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0),
+            ToolConversions.widthStops(Tool.PEN), 0.0,
+        )
+        assertArrayEquals(
+            doubleArrayOf(4.0, 5.0, 6.0, 7.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 25.0, 30.0, 35.0, 40.0, 50.0, 60.0, 70.0, 80.0, 100.0, 120.0),
+            ToolConversions.widthStops(Tool.HIGHLIGHTER), 0.0,
+        )
+        assertEquals(8.0, ToolConversions.widthStops(Tool.TAPE).first(), 0.0)
+        assertEquals(80.0, ToolConversions.widthStops(1.0..80.0).last(), 0.0)
+    }
+
+    @Test fun widthSnapsToTheNearestStop() {
         // The label shows the width drawn, so two strokes labelled alike are alike.
         assertEquals(2.0, ToolConversions.snapWidth(Tool.PEN, 2.2), 0.0)
-        assertEquals(2.0, ToolConversions.snapWidth(Tool.PEN, 2.4), 0.0)
-        assertEquals(3.0, ToolConversions.snapWidth(Tool.PEN, 2.6), 0.0)
-        assertEquals(3.0, ToolConversions.snapWidth(Tool.PEN, 2.8), 0.0)
-        assertEquals(2.0, ToolConversions.snapWidth(Tool.PEN, 2.0), 0.0)
+        assertEquals(2.5, ToolConversions.snapWidth(Tool.PEN, 2.3), 0.0)
+        assertEquals(1.2, ToolConversions.snapWidth(Tool.PEN, 1.2f.toDouble()), 0.0)
+        assertEquals(1.6, ToolConversions.snapWidth(Tool.PEN, 1.5), 0.0)
+        assertEquals(35.0, ToolConversions.snapWidth(Tool.TAPE, 36.0), 0.0)
         // and stays inside the tool's own range
         assertEquals(20.0, ToolConversions.snapWidth(Tool.PEN, 20.7), 0.0)
         assertEquals(1.0, ToolConversions.snapWidth(Tool.PEN, 0.2), 0.0)
+        assertEquals(1.0, ToolConversions.snapWidth(Tool.PEN, Double.NaN), 0.0)
         assertEquals(4.0, ToolConversions.snapWidth(Tool.HIGHLIGHTER, 1.0), 0.0)
         assertEquals(120.0, ToolConversions.snapWidth(Tool.HIGHLIGHTER, 500.0), 0.0)
+        assertEquals(120.0, ToolConversions.snapWidth(Double.POSITIVE_INFINITY), 0.0)
+    }
+
+    @Test fun defaultWidthsSitOnStops() {
+        for (tool in listOf(Tool.PEN, Tool.DASHED, Tool.CALLIGRAPHY, Tool.SPEED, Tool.TAPER, Tool.HIGHLIGHTER, Tool.TAPE)) {
+            val w = ToolDefaults.configFor(tool).baseWidth
+            assertEquals(tool.name, w, ToolConversions.snapWidth(tool, w), 0.0)
+        }
+        val shape = ShapeConfig().strokeWidth
+        assertEquals(shape, ToolConversions.snapWidth(1.0..20.0, shape), 0.0)
     }
 
     @Test fun strokeToolsAndAlpha() {

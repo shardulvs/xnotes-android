@@ -5469,12 +5469,10 @@ class InteractionController(
         /** Hold-to-snap: minimum samples before recognition is even attempted (mirrors the recognizer). */
         const val SHAPE_MIN_SAMPLES = 8
 
-        /** How thick a shape snapped from [stroke] is: the width it drew, on the width slider's steps. */
+        /** How thick a shape snapped from [stroke] is: the width it drew, on the width sliders' stops. */
         fun snappedShapeWidth(stroke: Stroke): Double {
             val c = stroke.config
-            val w = StrokeEngine.meanWidth(stroke.samples, c.baseWidth, c.pressureEnabled, c.pressureMinFactor)
-            val step = ToolConversions.WIDTH_STEP
-            return (round(w / step) * step).coerceAtLeast(step)
+            return ToolConversions.snapWidth(StrokeEngine.meanWidth(stroke.samples, c.baseWidth, c.pressureEnabled, c.pressureMinFactor))
         }
 
         /** A line/arrow drawn with the shape tool snaps flat when within this angle (deg) of an axis.

@@ -6,6 +6,7 @@ import com.xnotes.core.model.TapeMode
 import com.xnotes.core.model.TapePattern
 import com.xnotes.core.stroke.Stabilizer
 import com.xnotes.core.stroke.StrokeEngine
+import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -146,7 +147,7 @@ object ToolDefaults {
         Tool.ERASER -> ToolConfig(baseWidth = 24.0, pressureEnabled = false, pressureMinFactor = 1.0, directionStrength = 0.0)
         Tool.LASSO -> ToolConfig(baseWidth = 2.0, pressureEnabled = false, pressureMinFactor = 1.0, directionStrength = 0.0)
         Tool.TAPE -> ToolConfig(
-            baseWidth = TapeItem.DEFAULT_WIDTH, pressureEnabled = false, pressureMinFactor = 1.0, directionStrength = 0.0,
+            baseWidth = 35.0, pressureEnabled = false, pressureMinFactor = 1.0, directionStrength = 0.0,
             tapePattern = TapePattern.STRIPES,
         )
         else -> ToolConfig()
@@ -227,12 +228,32 @@ object ToolConversions {
         else -> 1.0..20.0
     }
 
-    /** Every ink width slider moves in these steps, so the width its label shows is the width drawn. */
-    const val WIDTH_STEP = 1.0
+    /** Tenths of the ink width stops in one decade, each 11-25% past the last, so every step looks alike. */
+    private val DECADE_TENTHS = intArrayOf(10, 12, 14, 16, 18, 20, 25, 30, 35, 40, 50, 60, 70, 80)
 
-    /** [value] on the [WIDTH_STEP] grid, held inside the tool's own range. */
-    fun snapWidth(tool: Tool, value: Double): Double {
-        val range = widthRange(tool)
-        return ((value / WIDTH_STEP).roundToInt() * WIDTH_STEP).coerceIn(range.start, range.endInclusive)
+    /** Every width an ink width slider can land on, 1 to 120, so the width its label shows is the width drawn. */
+    val WIDTH_STOPS: DoubleArray = (0..2).flatMap { d -> DECADE_TENTHS.map { it * 10.0.pow(d) / 10.0 } }
+        .filter { it <= 120.0 }.toDoubleArray()
+
+    /** The [WIDTH_STOPS] inside [range], its ends included. */
+    fun widthStops(range: ClosedFloatingPointRange<Double>): DoubleArray =
+        (listOf(range.start) + WIDTH_STOPS.filter { it > range.start && it < range.endInclusive } + range.endInclusive).toDoubleArray()
+
+    fun widthStops(tool: Tool): DoubleArray = widthStops(widthRange(tool))
+
+    /** The index of the stop nearest [value], nearest by ratio, as the eye judges widths. */
+    fun nearestStop(stops: DoubleArray, value: Double): Int {
+        if (value.isNaN()) return 0
+        val v = value.coerceIn(stops.first(), stops.last())
+        return stops.indices.minBy { abs(ln(v / stops[it])) }
     }
+
+    /** [value] at the nearest width stop inside [range]. */
+    fun snapWidth(range: ClosedFloatingPointRange<Double>, value: Double): Double =
+        widthStops(range).let { it[nearestStop(it, value)] }
+
+    fun snapWidth(tool: Tool, value: Double): Double = snapWidth(widthRange(tool), value)
+
+    /** [value] at the nearest of all the [WIDTH_STOPS]. */
+    fun snapWidth(value: Double): Double = WIDTH_STOPS[nearestStop(WIDTH_STOPS, value)]
 }

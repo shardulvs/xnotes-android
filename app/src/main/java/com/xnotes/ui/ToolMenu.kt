@@ -47,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.xnotes.R
+import com.xnotes.core.tools.ToolConversions
 import com.xnotes.core.model.Rgba
 import com.xnotes.settings.SwatchRole
 import com.xnotes.ui.icons.XnotesIcons
@@ -189,6 +190,34 @@ internal fun MenuSlider(
             steps = if (step > 0f) (((range.endInclusive - range.start) / step).roundToInt() - 1).coerceAtLeast(0) else 0,
             // Stops this fine would draw as a speckled track; the value already names each one.
             colors = if (step > 0f) NoTicks else SliderDefaults.colors(),
+            modifier = Modifier.fillMaxWidth().height(32.dp),
+        )
+    }
+}
+
+/** An ink width slider: it lands only on [stops], spread evenly along the track, and names the width drawn. */
+@Composable
+internal fun WidthSlider(
+    label: String,
+    value: Double,
+    stops: DoubleArray,
+    onChangeFinished: (() -> Unit)? = null,
+    onChange: (Double) -> Unit,
+) {
+    val at = ToolConversions.nearestStop(stops, value)
+    val number = "%.1f".format(stops[at]).trimEnd('0').trimEnd('.', ',')
+    Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 8.dp)) {
+        PanelCaption(label) { CaptionValue(number) }
+        Slider(
+            value = at.toFloat(),
+            onValueChange = { i ->
+                val next = i.roundToInt().coerceIn(0, stops.lastIndex)
+                if (next != at) onChange(stops[next])
+            },
+            onValueChangeFinished = onChangeFinished,
+            valueRange = 0f..stops.lastIndex.toFloat(),
+            steps = (stops.size - 2).coerceAtLeast(0),
+            colors = NoTicks,
             modifier = Modifier.fillMaxWidth().height(32.dp),
         )
     }

@@ -457,15 +457,14 @@ private fun SelectionStylePopup(host: SelectionMenuHost, onDismiss: () -> Unit) 
             }
             // The drag previews live and commits on release, so it is one undo step, not fifty.
             if (!fillsOnly) add {
-                MenuSlider(
+                WidthSlider(
                     stringResource(R.string.caption_thickness),
-                    width,
-                    DrawStyle.MIN_WIDTH.toFloat()..DrawStyle.MAX_WIDTH.toFloat(),
-                    step = ToolConversions.WIDTH_STEP.toFloat(),
+                    width.toDouble(),
+                    ToolConversions.widthStops(DrawStyle.MIN_WIDTH..DrawStyle.MAX_WIDTH),
                     onChangeFinished = { host.restyleSelection(null, null) },
                 ) { w ->
-                    width = w
-                    host.restyleSelection(null, w.toDouble(), preview = true)
+                    width = w.toFloat()
+                    host.restyleSelection(null, w, preview = true)
                 }
             }
         })
