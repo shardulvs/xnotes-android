@@ -5117,12 +5117,15 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     fun cachedRootName(treeUri: String): String? = rootNameCache[treeUri]
 
     /** Creates a subfolder [name] under [parentDocId] in tree [treeUri]; IO, call off-thread. */
-    fun createFolder(treeUri: String, parentDocId: String, name: String): Boolean = runCatching {
+    fun createFolder(treeUri: String, parentDocId: String, name: String): Boolean = newFolder(treeUri, parentDocId, name) != null
+
+    /** Creates a subfolder [name] under [parentDocId] in tree [treeUri] and gives its uri, or null; IO, call off-thread. */
+    fun newFolder(treeUri: String, parentDocId: String, name: String): String? = runCatching {
         val parent = android.provider.DocumentsContract.buildDocumentUriUsingTree(android.net.Uri.parse(treeUri), parentDocId)
         android.provider.DocumentsContract.createDocument(
             appContext.contentResolver, parent, android.provider.DocumentsContract.Document.MIME_TYPE_DIR, name,
-        ) != null
-    }.getOrDefault(false)
+        )?.toString()
+    }.getOrNull()
 
     /**
      * The stem a new note gets from the filename template, expanded against the current moment.

@@ -1190,8 +1190,8 @@ private fun ExplorerSection(
     val entries by produceState(editor.cachedChildren(root, currentDocId), root, currentDocId, refreshKey, editor.tabs.homeEpoch, editor.treeVersion) {
         value = withContext(Dispatchers.IO) { editor.browseChildren(root, currentDocId) }
     }
-    // Notes only on Google Drive join the folder's own, dimmed, until they are downloaded. Only what the
-    // listing needs is read, so a transfer's progress never recomposes the explorer.
+    // Notes only on Google Drive, and the folders holding them, join the folder's own, dimmed, until they
+    // are here. Only what the listing needs is read, so a transfer's progress never recomposes the explorer.
     val syncConnected by remember { com.xnotes.platform.sync.SyncEngine.state.map { it.connected }.distinctUntilChanged().flowOn(Dispatchers.Default) }
         .collectAsState(com.xnotes.platform.sync.SyncEngine.state.value.connected)
     val syncTick = remember { com.xnotes.platform.sync.SyncEngine.state.map { it.tick }.distinctUntilChanged().flowOn(Dispatchers.Default) }
@@ -1204,7 +1204,7 @@ private fun ExplorerSection(
             syncTick.value
             if (!syncConnected) emptyList() else com.xnotes.platform.sync.SyncEngine.cloudOnly(syncFolder, here).map { d ->
                 BrowseEntry(
-                    com.xnotes.core.sync.SyncPaths.name(d.path), BrowseEntry.CLOUD_URI + d.path, false, d.size, d.modified,
+                    com.xnotes.core.sync.SyncPaths.name(d.path), BrowseEntry.CLOUD_URI + d.path, d.folder, if (d.folder) 0L else d.size, d.modified,
                     d.created.takeIf { it > 0 } ?: d.modified, parentDocId = currentDocId, cloud = true,
                 )
             }
@@ -1304,7 +1304,7 @@ private fun ExplorerSection(
     }
     val metas = remember(arranged, metaTick) { arranged.orEmpty().filter { !it.isDir }.associate { it.documentUri to editor.cachedMeta(it) } }
     val counts by produceState(emptyMap<String, Int>(), root, arranged, prefs.showFolderCounts) {
-        val folders = arranged.orEmpty().filter { it.isDir }
+        val folders = arranged.orEmpty().filter { it.isDir && !it.cloud }
         value = if (!prefs.showFolderCounts || folders.isEmpty()) emptyMap()
         else withContext(Dispatchers.IO) { folders.associate { it.documentUri to editor.folderItemCount(root, it) } }
     }
@@ -1429,6 +1429,19 @@ private fun ExplorerSection(
             else if (open) callsNow.value.openFile(uri)
         }
     }
+    // A folder only on Drive is made here, empty, and opened; the notes in it stay on Drive until each is opened.
+    var makingFolder by remember(root) { mutableStateOf(false) }
+    fun openCloudFolder(e: BrowseEntry) {
+        if (makingFolder) return
+        makingFolder = true
+        scope.launch {
+            val uri = withContext(Dispatchers.IO) { editor.newFolder(root, e.parentDocId, e.name) }
+            makingFolder = false
+            refreshKey++
+            if (uri == null) opError = context.getString(R.string.err_create_folder)
+            else if ((stack.lastOrNull()?.first ?: rootDocId) == e.parentDocId) openFolder(e.copy(documentUri = uri, cloud = false))
+        }
+    }
     fun syncPathOf(e: BrowseEntry): String? = com.xnotes.platform.sync.SyncEngine.pathOf(e.documentUri)
     val host = remember(root) {
         TileHost(
@@ -1443,7 +1456,7 @@ private fun ExplorerSection(
             onClick = { e ->
                 opError = null
                 when {
-                    e.cloud -> if (selection.isEmpty()) fetchCloud(e, open = true)
+                    e.cloud -> if (selection.isEmpty()) { if (e.isDir) openCloudFolder(e) else fetchCloud(e, open = true) }
                     selection.isNotEmpty() -> toggleSelect(e)
                     e.isDir -> openFolder(e)
                     prefsNow.value.tapPreviews -> previewing = e
@@ -1457,8 +1470,9 @@ private fun ExplorerSection(
                 }
             },
             onPlaced = { e, c ->
-                val spots = if (e.isDir) folderSpots else fileSpots
-                if (c == null) spots.remove(e.documentUri) else spots[e.documentUri] = c
+                // A folder only on Drive takes no drop: nothing moves into it before it is here.
+                val spots = if (!e.isDir) fileSpots else if (e.cloud) null else folderSpots
+                if (spots != null) { if (c == null) spots.remove(e.documentUri) else spots[e.documentUri] = c }
             },
             menu = EntryActions(
                 rename = { renaming = it },

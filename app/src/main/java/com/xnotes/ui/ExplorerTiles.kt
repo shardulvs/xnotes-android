@@ -195,7 +195,7 @@ internal class ExplorerBody(
 
     fun colorOf(e: BrowseEntry): Rgba? = e.color.takeIf { view.showColour }
 
-    /** How faint [e] draws: a cut item faint, a note only on Drive dimmed. */
+    /** How faint [e] draws: a cut item faint, a note or folder only on Drive dimmed. */
     fun dim(e: BrowseEntry): Float = when {
         host.isCut(e) -> 0.4f
         e.cloud -> 0.55f
@@ -451,6 +451,8 @@ private fun ProblemDot(said: String, size: Dp, modifier: Modifier = Modifier) {
 
 @Composable
 private fun EntryMenuButton(b: ExplorerBody, e: BrowseEntry, tint: Color, size: Dp = 32.dp) {
+    // A folder only on Drive has nothing to do but open; its slot stays so rows keep their columns.
+    if (e.cloud && e.isDir) return Spacer(Modifier.size(width = size, height = 36.dp))
     var open by remember { mutableStateOf(false) }
     Box {
         Tooltip(stringResource(R.string.more)) {
@@ -923,6 +925,7 @@ internal fun GalleryFolderChip(b: ExplorerBody, e: BrowseEntry) {
                 onClick = { b.host.onClick(e) },
                 onLongClick = { b.host.onLongClick(e) },
             )
+            .alpha(b.dim(e))
             .padding(start = 12.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),

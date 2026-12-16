@@ -245,6 +245,16 @@ object SyncEngine {
         val notesIn: Map<String, List<RemoteItem>> = cloudOnly
             .filter { SyncPaths.kind(it.path, false) == SyncPaths.Kind.DOCUMENT }
             .groupBy { SyncPaths.key(SyncPaths.parent(it.path)) }
+
+        /** The folders above those notes in each folder, by the folder's key: listed dimmed too, so the notes can be reached. */
+        val foldersIn: Map<String, List<RemoteItem>> = HashMap<String, LinkedHashMap<String, RemoteItem>>().also { m ->
+            for (d in notesIn.values.flatten()) {
+                for (f in SyncPaths.ancestors(d.path)) {
+                    m.getOrPut(SyncPaths.key(SyncPaths.parent(f))) { LinkedHashMap() }
+                        .getOrPut(SyncPaths.key(f)) { byPath[SyncPaths.key(f)]?.takeIf { it.folder } ?: RemoteItem("", f, true, modified = d.modified, created = d.created) }
+                }
+            }
+        }.mapValues { it.value.values.toList() }
     }
 
     /** Drive as the last pass read it; null before it was read in this run. */
@@ -1066,11 +1076,13 @@ object SyncEngine {
     /** The document at [path] in the synced folder. IO. */
     fun uriOf(path: String): String? = tree()?.uriOf(path)
 
-    /** Notes on Drive in [folder] that are not here: the explorer shows them dimmed. [here] holds the folder's names, lowercased. */
+    /** Notes on Drive in [folder] that are not here, and the folders holding such notes deeper: the explorer shows them dimmed. [here] holds the folder's names, lowercased. */
     fun cloudOnly(folder: String, here: Set<String>): List<RemoteItem> {
         if (!connected || state.value.trouble == Trouble.OTHER_FOLDER) return emptyList()
         val rem = remote ?: return emptyList()
-        return rem.notesIn[SyncPaths.key(folder)].orEmpty().filter { d -> SyncPaths.name(d.path).lowercase() !in here && store[d.path] == null }
+        val k = SyncPaths.key(folder)
+        val folders = rem.foldersIn[k].orEmpty().filter { SyncPaths.name(it.path).lowercase() !in here }
+        return folders + rem.notesIn[k].orEmpty().filter { d -> SyncPaths.name(d.path).lowercase() !in here && store[d.path] == null }
     }
 
     /** The cover Drive keeps for the cloud-only note at [path], as image bytes, or null. IO. */
