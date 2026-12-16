@@ -2,7 +2,6 @@ package com.xnotes.core.sync
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -632,20 +631,28 @@ class SyncerTest {
         assertEquals(listOf(SyncPaths.IGNORE_PATH, "a.xnote"), cloud.paths())
     }
 
-    @Test fun aNoteUnderAnIgnoredFolderCannotBeSyncedAgain() {
-        a.syncer.ignore("Private", isFolder = true, on = true)
-        assertFalse(a.syncer.ignore("Private/p.xnote", isFolder = false, on = false))
+    @Test fun eachToggleIsItsOwnLineAndTheFolderAboveStillCovers() {
+        a.write("Private/p.xnote", "P")
+        assertTrue(a.syncer.ignore("Private", isFolder = true, on = true))
+        assertTrue(a.syncer.ignore("Private/p.xnote", isFolder = false, on = true))
+        assertTrue(a.syncer.ignore("Private", isFolder = true, on = false))
+        assertEquals("/Private/p.xnote\n", a.read(SyncPaths.IGNORE_PATH))
+        assertTrue(a.syncer.ignore("Private", isFolder = true, on = true))
+        assertTrue(a.syncer.ignore("Private/p.xnote", isFolder = false, on = false))
+        assertEquals("/Private/\n", a.read(SyncPaths.IGNORE_PATH))
+        a.sync()
+        assertEquals(listOf(SyncPaths.IGNORE_PATH), cloud.paths())
     }
 
-    @Test fun anOwnPatternIsOverriddenWithAnExclamation() {
-        a.write(SyncPaths.IGNORE_PATH, "*.xnote\n")
-        assertTrue(a.syncer.ignore("keep.xnote", isFolder = false, on = false))
-        assertEquals("*.xnote\n!/keep.xnote\n", a.read(SyncPaths.IGNORE_PATH))
-        a.write("keep.xnote", "K")
-        a.write("other.xnote", "O")
+    @Test fun aHandPatternStillCoversANoteWhoseToggleIsOff() {
+        a.write(SyncPaths.IGNORE_PATH, "*.pdf\n")
+        assertTrue(a.syncer.ignore("a.pdf", isFolder = false, on = true))
+        assertEquals("*.pdf\n/a.pdf\n", a.read(SyncPaths.IGNORE_PATH))
+        assertTrue(a.syncer.ignore("a.pdf", isFolder = false, on = false))
+        assertEquals("*.pdf\n", a.read(SyncPaths.IGNORE_PATH))
+        a.write("a.pdf", "P")
         a.sync()
-        assertEquals(listOf(SyncPaths.IGNORE_PATH, "keep.xnote"), cloud.paths())
-        assertNotNull(a.records["keep.xnote"])
+        assertEquals(listOf(SyncPaths.IGNORE_PATH), cloud.paths())
     }
 
     @Test fun dontSyncAnythingEmptiesDriveAndEveryDeviceKeepsItsNotes() {
@@ -693,16 +700,17 @@ class SyncerTest {
         assertEquals("S", a.read("same.xnote"))
     }
 
-    @Test fun syncEverythingUndoesDontSyncAnything() {
-        a.write(SyncPaths.IGNORE_PATH, "!/keep.xnote\n")
-        a.write("keep.xnote", "K")
+    @Test fun undoingDontSyncAnythingKeepsEveryOtherToggle() {
+        a.write("Private/p.xnote", "P")
+        a.write("a.xnote", "1")
+        assertTrue(a.syncer.ignore("Private", isFolder = true, on = true))
         assertTrue(a.syncer.ignore("", isFolder = true, on = true))
-        assertEquals("!/keep.xnote\n/*\n", a.read(SyncPaths.IGNORE_PATH))
+        assertEquals("/Private/\n/*\n", a.read(SyncPaths.IGNORE_PATH))
         a.sync()
         assertEquals(listOf(SyncPaths.IGNORE_PATH), cloud.paths())
         assertTrue(a.syncer.ignore("", isFolder = true, on = false))
-        assertEquals("!/keep.xnote\n", a.read(SyncPaths.IGNORE_PATH))
+        assertEquals("/Private/\n", a.read(SyncPaths.IGNORE_PATH))
         a.sync()
-        assertEquals(listOf(SyncPaths.IGNORE_PATH, "keep.xnote"), cloud.paths())
+        assertEquals(listOf(SyncPaths.IGNORE_PATH, "a.xnote"), cloud.paths())
     }
 }

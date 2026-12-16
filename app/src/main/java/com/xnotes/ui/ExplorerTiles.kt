@@ -481,12 +481,13 @@ internal fun EntryMenuFor(b: ExplorerBody, e: BrowseEntry, expanded: Boolean, on
         return
     }
     val mark = if (b.syncing && expanded) com.xnotes.platform.sync.SyncEngine.markOf(e.documentUri, e.isDir) else com.xnotes.core.sync.Mark.NONE
+    // The toggle is the entry's own line only: a folder above or the top folder's Don't sync leaves it as it is.
+    val own = b.syncing && expanded && com.xnotes.platform.sync.SyncEngine.ownIgnore(e.documentUri, e.isDir)
     val syncRows: (@Composable (() -> Unit) -> Unit)? = if (!b.syncing) null else ({ dismiss ->
-        when (mark) {
-            com.xnotes.core.sync.Mark.PROBLEM ->
+        when {
+            mark == com.xnotes.core.sync.Mark.PROBLEM ->
                 MenuItem(stringResource(R.string.sync_choose_version), XnotesIcons.alert, onClick = { dismiss(); m.resolve(e) })
-            com.xnotes.core.sync.Mark.IGNORED ->
-                MenuItem(stringResource(R.string.sync_do_sync), XnotesIcons.sync, onClick = { dismiss(); m.dontSync(e, false) })
+            own -> MenuItem(stringResource(R.string.sync_do_sync), XnotesIcons.sync, onClick = { dismiss(); m.dontSync(e, false) })
             else -> MenuItem(stringResource(R.string.sync_dont_sync), XnotesIcons.thisDevice, onClick = { dismiss(); m.dontSync(e, true) })
         }
     })

@@ -43,8 +43,8 @@ class SyncIgnore(text: String) {
         /** The line Don't sync writes for the top folder: everything in it but the ignore file. */
         const val EVERYTHING = "/*"
 
-        /** Whether [text] holds the top folder's line. */
-        fun ignoresAll(text: String): Boolean = text.split('\n').any { it.removeSuffix("\r") == EVERYTHING }
+        /** The lines of [text] as they are, for seeing which notes and folders have their own. */
+        fun lines(text: String): Set<String> = text.split('\n').mapTo(HashSet()) { it.removeSuffix("\r") }
 
         private fun parse(text: String): List<Rule> {
             val out = ArrayList<Rule>()

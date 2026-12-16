@@ -153,7 +153,7 @@ class SyncIgnoreTest {
         assertTrue(i.ignored("Maths/m.xnote", false))
         assertTrue(i.ignored(".xnote/pins.json", false))
         assertFalse(i.ignored(SyncPaths.IGNORE_PATH, false))
-        assertTrue(SyncIgnore.ignoresAll("x\r\n/*\r\n"))
-        assertFalse(SyncIgnore.ignoresAll("/*.xnote\n"))
+        assertTrue(SyncIgnore.EVERYTHING in SyncIgnore.lines("x\r\n/*\r\n"))
+        assertFalse(SyncIgnore.EVERYTHING in SyncIgnore.lines("/*.xnote\n"))
     }
 }

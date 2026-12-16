@@ -1436,7 +1436,7 @@ private fun ExplorerSection(
                 dontSync = { e, on ->
                     syncPathOf(e)?.let { p ->
                         com.xnotes.platform.sync.SyncEngine.ignore(p, e.isDir, on) { ok ->
-                            if (!ok) opError = context.getString(if (on) R.string.sync_action_failed else R.string.sync_ignored_above)
+                            if (!ok) opError = context.getString(R.string.sync_action_failed)
                             refreshKey++
                         }
                     }

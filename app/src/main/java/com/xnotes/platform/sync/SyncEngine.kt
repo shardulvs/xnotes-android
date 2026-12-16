@@ -143,8 +143,8 @@ object SyncEngine {
         val synced: List<String> = emptyList(),
         val driveOnly: List<String> = emptyList(),
         val ignored: List<String> = emptyList(),
-        /** Whether the ignore file keeps the whole top folder out. */
-        val allIgnored: Boolean = false,
+        /** The ignore file's lines, for the Don't sync toggles: each note's and folder's own line. */
+        val ignoreLines: Set<String> = emptySet(),
         /** What sync did, newest first. */
         val log: List<LogEntry> = emptyList(),
         /** Bytes still to go up: the rest of what moves now, what this pass sends next, and what waits here. */
@@ -154,6 +154,9 @@ object SyncEngine {
     ) {
         /** Whether something needs the user: the red dot. */
         val needsYou: Boolean get() = trouble != null || questions.isNotEmpty()
+
+        /** Whether the top folder's own line is in the ignore file. */
+        val allIgnored: Boolean get() = SyncIgnore.EVERYTHING in ignoreLines
 
         /** Bytes gone up of all that is on its way, counting what moves now: with [upLeft], the whole upload bar. */
         val upDone: Long get() = upSent + transfers.values.sumOf { if (it.up) it.done else 0L }
@@ -772,7 +775,7 @@ object SyncEngine {
         if (read) remote = Remote(out.remote, plan.cloudOnly)
         val ignoreText = local.readText(SyncPaths.IGNORE_PATH).orEmpty()
         val rules = SyncIgnore(ignoreText)
-        val allIgnored = SyncIgnore.ignoresAll(ignoreText)
+        val ignoreLines = SyncIgnore.lines(ignoreText)
         ignoredFolders = if (rules.empty) emptySet() else out.scan.items.filter { it.folder && rules.ignored(it.path, true) }.mapTo(HashSet()) { SyncPaths.key(it.path) }
         val waiting = ArrayList<Waiting>()
         val behind = ArrayList<Waiting>()
@@ -802,7 +805,7 @@ object SyncEngine {
         return { s ->
             s.copy(
                 waiting = sorted, behind = if (read) pulls else emptyList(), driveOnly = if (read) driveOnly else s.driveOnly, ignored = ignored,
-                allIgnored = allIgnored, notesSize = if (read) size else s.notesSize,
+                ignoreLines = ignoreLines, notesSize = if (read) size else s.notesSize,
             )
         }
     }
@@ -1027,6 +1030,13 @@ object SyncEngine {
         val folders = ignoredFolders
         if (folders.isEmpty()) return false
         return SyncPaths.key(path) in folders || SyncPaths.ancestors(path).any { SyncPaths.key(it) in folders }
+    }
+
+    /** Whether the document or folder at [uri] has its own line in the ignore file: its Don't sync toggle. */
+    fun ownIgnore(uri: String, folder: Boolean): Boolean {
+        if (!connected) return false
+        val path = tree()?.pathOf(uri)?.takeIf { it.isNotEmpty() } ?: return false
+        return SyncIgnore.lineFor(path, folder) in state.value.ignoreLines
     }
 
     /** Whether the note at [path] is one the ignore file keeps out, itself or by a folder above it. */

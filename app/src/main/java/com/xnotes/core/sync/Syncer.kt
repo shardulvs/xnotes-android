@@ -236,23 +236,15 @@ class Syncer(
     }
 
     /**
-     * Don't sync, or Sync again, for the note or folder at [path]: the ignore file gets the line for
-     * it, or loses it, or gets a `!` line when a pattern of the user's own covers it. False when a
-     * folder above it is ignored, which nothing below can undo. An empty [path] is the top folder:
-     * its line goes last, so no line above it brings a note back.
+     * Don't sync ([on]), or Sync again, for the note or folder at [path], or with an empty one the
+     * top folder: only its own line is added, last, or taken out. Whether a note syncs is every
+     * line together, so lines for folders above it and patterns of the user's own stay as they are.
      */
     fun ignore(path: String, isFolder: Boolean, on: Boolean): Boolean {
         val text = folder.readText(SyncPaths.IGNORE_PATH).orEmpty()
-        val next = if (path.isEmpty()) {
-            val without = SyncIgnore.removing(text, SyncIgnore.EVERYTHING)
-            if (on) SyncIgnore.adding(without, SyncIgnore.EVERYTHING) else without
-        } else {
-            val line = SyncIgnore.lineFor(path, isFolder)
-            var next = SyncIgnore.removing(text, if (on) "!$line" else line)
-            if (SyncIgnore(next).ignored(path, isFolder) != on) next = SyncIgnore.adding(next, if (on) line else "!$line")
-            if (SyncIgnore(next).ignored(path, isFolder) != on) return false
-            next
-        }
+        val line = if (path.isEmpty()) SyncIgnore.EVERYTHING else SyncIgnore.lineFor(path, isFolder)
+        val without = SyncIgnore.removing(text, line)
+        val next = if (on) SyncIgnore.adding(without, line) else without
         if (next == text) return true
         val temp = temp("ignore")
         try {

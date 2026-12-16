@@ -74,6 +74,7 @@ import com.xnotes.core.sync.LogKind
 import com.xnotes.core.sync.Mark
 import com.xnotes.core.sync.Queued
 import com.xnotes.core.sync.Question
+import com.xnotes.core.sync.SyncIgnore
 import com.xnotes.core.sync.SyncPaths
 import com.xnotes.core.sync.SyncRecord
 import com.xnotes.core.sync.WaitReason
@@ -583,7 +584,9 @@ private fun LazyListScope.syncItems(
         val paths = listed.orEmpty()
         item(key = "list") { ListHead(listing, paths.size) { onList(null) } }
         if (paths.isEmpty()) item(key = "list-empty") { EmptyRow(stringResource(R.string.sync_log_empty)) }
-        items(paths, key = { "l:${SyncPaths.key(it)}" }) { path -> ListRow(editor, listing, path, wide, onDelete) }
+        items(paths, key = { "l:${SyncPaths.key(it)}" }) { path ->
+            ListRow(editor, listing, path, SyncIgnore.lineFor(path, false) in s.ignoreLines, wide, onDelete)
+        }
         return
     }
     s.trouble?.let { t -> item(key = "trouble") { Trouble(t, onConnect) } }
@@ -813,7 +816,7 @@ private fun listTitle(listing: SyncList): String = stringResource(
 
 /** A note or folder a count lists, with what can be done to it. */
 @Composable
-private fun ListRow(editor: Editor, listing: SyncList, path: String, wide: Boolean, onDelete: (String) -> Unit) {
+private fun ListRow(editor: Editor, listing: SyncList, path: String, own: Boolean, wide: Boolean, onDelete: (String) -> Unit) {
     val dim = LocalPalette.current.textDim.toComposeColor()
     val icon = when (listing) {
         SyncList.SYNCED -> XnotesIcons.check
@@ -828,9 +831,8 @@ private fun ListRow(editor: Editor, listing: SyncList, path: String, wide: Boole
                 TextAction(stringResource(R.string.sync_download)) { SyncEngine.fetch(path) { uri -> if (uri == null) editor.say(editor.string(R.string.sync_fetch_failed)) } }
                 TextAction(stringResource(R.string.delete), danger = true) { onDelete(path) }
             }
-            SyncList.IGNORED -> TextAction(stringResource(R.string.sync_do_sync)) {
-                SyncEngine.ignore(path, false, false) { ok -> if (!ok) editor.say(editor.string(R.string.sync_ignored_above)) }
-            }
+            // Only a note's own line can be taken out here; a folder's or a pattern's covers it still.
+            SyncList.IGNORED -> if (own) TextAction(stringResource(R.string.sync_do_sync)) { SyncEngine.ignore(path, false, false, failed) }
         }
     }
 }
