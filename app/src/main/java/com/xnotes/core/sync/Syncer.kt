@@ -140,9 +140,10 @@ class Syncer(
         )
     }
 
-    /** The steps [direction] takes; a move it leaves out keeps out what was planned on top of it. */
+    /** The steps [direction] takes; a move or fetch it leaves out keeps out what was planned on top of it. */
     private fun chosen(steps: List<Step>, direction: Direction): List<Step> {
         val dropped = HashSet<String>()
+        val unfetched = HashSet<String>()
         val out = ArrayList<Step>()
         for (s in steps) {
             val ok = when (s) {
@@ -155,8 +156,12 @@ class Syncer(
             } else if (s is Step.MoveThere || s is Step.MoveHere) {
                 dropped += key(s.path)
                 fromOf(s)?.let { dropped += key(it) }
+            } else if (s is Step.Download) {
+                unfetched += s.remote.id
             }
         }
+        // A file fetched before it leaves Drive never leaves unfetched.
+        if (unfetched.isNotEmpty()) out.removeAll { it is Step.DeleteThere && it.remote.id in unfetched }
         if (dropped.isEmpty()) return out
         return out.filter { s -> key(s.path) !in dropped && fromOf(s)?.let { key(it) in dropped } != true }
     }
@@ -233,14 +238,21 @@ class Syncer(
     /**
      * Don't sync, or Sync again, for the note or folder at [path]: the ignore file gets the line for
      * it, or loses it, or gets a `!` line when a pattern of the user's own covers it. False when a
-     * folder above it is ignored, which nothing below can undo.
+     * folder above it is ignored, which nothing below can undo. An empty [path] is the top folder:
+     * its line goes last, so no line above it brings a note back.
      */
     fun ignore(path: String, isFolder: Boolean, on: Boolean): Boolean {
         val text = folder.readText(SyncPaths.IGNORE_PATH).orEmpty()
-        val line = SyncIgnore.lineFor(path, isFolder)
-        var next = SyncIgnore.removing(text, if (on) "!$line" else line)
-        if (SyncIgnore(next).ignored(path, isFolder) != on) next = SyncIgnore.adding(next, if (on) line else "!$line")
-        if (SyncIgnore(next).ignored(path, isFolder) != on) return false
+        val next = if (path.isEmpty()) {
+            val without = SyncIgnore.removing(text, SyncIgnore.EVERYTHING)
+            if (on) SyncIgnore.adding(without, SyncIgnore.EVERYTHING) else without
+        } else {
+            val line = SyncIgnore.lineFor(path, isFolder)
+            var next = SyncIgnore.removing(text, if (on) "!$line" else line)
+            if (SyncIgnore(next).ignored(path, isFolder) != on) next = SyncIgnore.adding(next, if (on) line else "!$line")
+            if (SyncIgnore(next).ignored(path, isFolder) != on) return false
+            next
+        }
         if (next == text) return true
         val temp = temp("ignore")
         try {

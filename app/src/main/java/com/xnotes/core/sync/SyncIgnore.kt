@@ -40,6 +40,12 @@ class SyncIgnore(text: String) {
 
     companion object {
 
+        /** The line Don't sync writes for the top folder: everything in it but the ignore file. */
+        const val EVERYTHING = "/*"
+
+        /** Whether [text] holds the top folder's line. */
+        fun ignoresAll(text: String): Boolean = text.split('\n').any { it.removeSuffix("\r") == EVERYTHING }
+
         private fun parse(text: String): List<Rule> {
             val out = ArrayList<Rule>()
             for (raw in text.removePrefix("﻿").split('\n')) {

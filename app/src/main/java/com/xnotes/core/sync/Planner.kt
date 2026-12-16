@@ -253,6 +253,7 @@ object Planner {
                 if (l != null && kind == Kind.DOCUMENT) ignored += path
                 // A synced note that is ignored now leaves Drive; every device keeps its own copy. The record goes with Drive's file.
                 if (r != null) steps += if (d != null) Step.DeleteThere(path, d) else Step.Forget(r.path)
+                else if (d != null && kind == Kind.DOCUMENT) takeOff(path, l, d)
                 return
             }
             // Missing here in a folder that could not be read: not known to be gone.
@@ -275,6 +276,21 @@ object Planner {
                 d == null -> goneThere(p, r, l)
                 else -> both(p, r, l, d)
             }
+        }
+
+        /** Ignored on Drive but never synced here: Drive's copy comes here first, so leaving Drive loses nothing. */
+        private fun takeOff(p: String, l: LocalItem?, d: RemoteItem) {
+            if (l != null) {
+                if (i.held(p)) return
+                val md5 = md5(p) ?: return
+                if (md5 != d.md5) {
+                    steps += Step.Rename(numbered(p), p)
+                    steps += Step.Download(p, d)
+                }
+            } else {
+                steps += Step.Download(p, d)
+            }
+            steps += Step.DeleteThere(p, d)
         }
 
         /** Added here only: sent, unless it is open. */

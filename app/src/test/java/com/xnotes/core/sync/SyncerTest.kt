@@ -647,4 +647,62 @@ class SyncerTest {
         assertEquals(listOf(SyncPaths.IGNORE_PATH, "keep.xnote"), cloud.paths())
         assertNotNull(a.records["keep.xnote"])
     }
+
+    @Test fun dontSyncAnythingEmptiesDriveAndEveryDeviceKeepsItsNotes() {
+        synced("Maths/m.xnote", "M")
+        a.write("a.xnote", "1")
+        a.sync()
+        b.sync()
+        assertTrue(a.syncer.ignore("", isFolder = true, on = true))
+        assertEquals("/*\n", a.read(SyncPaths.IGNORE_PATH))
+        a.sync()
+        assertEquals(listOf(SyncPaths.IGNORE_PATH), cloud.paths())
+        b.sync()
+        assertEquals("M", b.read("Maths/m.xnote"))
+        assertEquals("1", b.read("a.xnote"))
+        assertTrue(b.folder.trash.isEmpty())
+        assertTrue(b.sync().status.steps.isEmpty())
+        assertTrue(a.sync().status.steps.isEmpty())
+    }
+
+    @Test fun dontSyncAnythingFetchesWhatOnlyDriveHoldsFirst() {
+        val c = Device("Laptop", fetchAll = false)
+        a.write("a.xnote", "1")
+        a.sync()
+        c.sync()
+        assertNull(c.read("a.xnote"))
+        c.syncer.ignore("", isFolder = true, on = true)
+        c.sync(Direction.PUSH)
+        assertEquals(listOf(SyncPaths.IGNORE_PATH, "a.xnote"), cloud.paths())
+        c.sync()
+        assertEquals("1", c.read("a.xnote"))
+        assertEquals(listOf(SyncPaths.IGNORE_PATH), cloud.paths())
+    }
+
+    @Test fun dontSyncAnythingKeepsBothWhenDriveHoldsOtherBytes() {
+        b.write("a.xnote", "B")
+        b.write("same.xnote", "S")
+        b.sync()
+        a.write("a.xnote", "A")
+        a.write("same.xnote", "S")
+        a.syncer.ignore("", isFolder = true, on = true)
+        a.sync()
+        assertEquals(listOf(SyncPaths.IGNORE_PATH), cloud.paths())
+        assertEquals("B", a.read("a.xnote"))
+        assertEquals("A", a.read("a_1.xnote"))
+        assertEquals("S", a.read("same.xnote"))
+    }
+
+    @Test fun syncEverythingUndoesDontSyncAnything() {
+        a.write(SyncPaths.IGNORE_PATH, "!/keep.xnote\n")
+        a.write("keep.xnote", "K")
+        assertTrue(a.syncer.ignore("", isFolder = true, on = true))
+        assertEquals("!/keep.xnote\n/*\n", a.read(SyncPaths.IGNORE_PATH))
+        a.sync()
+        assertEquals(listOf(SyncPaths.IGNORE_PATH), cloud.paths())
+        assertTrue(a.syncer.ignore("", isFolder = true, on = false))
+        assertEquals("!/keep.xnote\n", a.read(SyncPaths.IGNORE_PATH))
+        a.sync()
+        assertEquals(listOf(SyncPaths.IGNORE_PATH, "keep.xnote"), cloud.paths())
+    }
 }

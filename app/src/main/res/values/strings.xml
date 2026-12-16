@@ -1318,6 +1318,10 @@
     <string name="sync_delete_from_drive_body">%1$s is deleted from Google Drive and from every device. A copy goes to this device\'s Trash.</string>
     <string name="sync_dont_sync">Don\'t sync</string>
     <string name="sync_do_sync">Sync</string>
+    <string name="sync_dont_sync_all">Don\'t sync anything</string>
+    <string name="sync_sync_all">Sync everything</string>
+    <string name="sync_dont_sync_all_title">Don\'t sync anything?</string>
+    <string name="sync_dont_sync_all_body">At the next Sync, every note is deleted from Google Drive and every device stops syncing. Each device keeps its own notes, and notes only on Drive download here first.</string>
     <string name="sync_ignored_above">A folder above it is not synced</string>
     <string name="sync_count_ignored">Not synced</string>
     <string name="sync_mark_ignored">Not synced</string>

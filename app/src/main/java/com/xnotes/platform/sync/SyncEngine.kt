@@ -143,6 +143,8 @@ object SyncEngine {
         val synced: List<String> = emptyList(),
         val driveOnly: List<String> = emptyList(),
         val ignored: List<String> = emptyList(),
+        /** Whether the ignore file keeps the whole top folder out. */
+        val allIgnored: Boolean = false,
         /** What sync did, newest first. */
         val log: List<LogEntry> = emptyList(),
         /** Bytes still to go up: the rest of what moves now, what this pass sends next, and what waits here. */
@@ -768,7 +770,9 @@ object SyncEngine {
         val read = syncer.known != null
         val plan = out.status
         if (read) remote = Remote(out.remote, plan.cloudOnly)
-        val rules = SyncIgnore(local.readText(SyncPaths.IGNORE_PATH).orEmpty())
+        val ignoreText = local.readText(SyncPaths.IGNORE_PATH).orEmpty()
+        val rules = SyncIgnore(ignoreText)
+        val allIgnored = SyncIgnore.ignoresAll(ignoreText)
         ignoredFolders = if (rules.empty) emptySet() else out.scan.items.filter { it.folder && rules.ignored(it.path, true) }.mapTo(HashSet()) { SyncPaths.key(it.path) }
         val waiting = ArrayList<Waiting>()
         val behind = ArrayList<Waiting>()
@@ -797,7 +801,7 @@ object SyncEngine {
         return { s ->
             s.copy(
                 waiting = sorted, behind = if (read) pulls else emptyList(), driveOnly = if (read) driveOnly else s.driveOnly, ignored = ignored,
-                notesSize = if (read) size else s.notesSize,
+                allIgnored = allIgnored, notesSize = if (read) size else s.notesSize,
             )
         }
     }
@@ -942,7 +946,7 @@ object SyncEngine {
         }
     }
 
-    /** Don't sync ([on]) or Sync again, for the note or folder at [path]: the ignore file says so, and the next check acts on it. */
+    /** Don't sync ([on]) or Sync again, for the note or folder at [path], or with none the top folder: the ignore file says so, and the next check acts on it. */
     fun ignore(path: String, folder: Boolean, on: Boolean, done: (Boolean) -> Unit = {}) {
         if (!connected) return done(false)
         submit(demand) {

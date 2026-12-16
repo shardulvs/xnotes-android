@@ -342,10 +342,16 @@ class PlannerTest {
     // --- the ignore file ---
 
     @Test fun anIgnoredNoteNeverSyncs() {
-        val p = plan(local = listOf(here("Private/a.xnote")), remote = listOf(there("Private/b.xnote", "B")), ignore = "/Private/", fetchAll = true)
+        val p = plan(local = listOf(here("Private/a.xnote")), ignore = "/Private/", fetchAll = true)
         assertTrue(p.steps.isEmpty())
-        assertTrue(p.cloudOnly.isEmpty())
         assertEquals(listOf("Private/a.xnote"), p.ignored)
+    }
+
+    @Test fun anIgnoredNoteOnlyDriveHoldsComesHereBeforeItLeaves() {
+        val b = there("Private/b.xnote", "B")
+        val p = plan(remote = listOf(b), ignore = "/Private/", fetchAll = false)
+        assertEquals(listOf(Step.Download(b.path, b), Step.DeleteThere(b.path, b)), p.steps)
+        assertTrue(p.cloudOnly.isEmpty())
     }
 
     @Test fun ignoringASyncedNoteTakesItOffDriveAndKeepsItHere() {

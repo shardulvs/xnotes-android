@@ -128,6 +128,10 @@ internal fun SyncPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () ->
     val prefs = remember(editor.prefsVersion) { editor.preferences }
     var listing by remember { mutableStateOf<SyncList?>(null) }
     var confirmDisconnect by remember { mutableStateOf(false) }
+    var confirmIgnoreAll by remember { mutableStateOf(false) }
+    val ignoreAll = { on: Boolean ->
+        SyncEngine.ignore("", folder = true, on = on) { ok -> if (!ok) editor.say(editor.string(R.string.sync_action_failed)) }
+    }
     var deleting by remember { mutableStateOf<String?>(null) }
     val connect = {
         SyncEngine.connect { url -> if (!openSignIn(context, url)) SyncEngine.cancelSignIn() }
@@ -151,7 +155,7 @@ internal fun SyncPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () ->
                 OutlineButton(XnotesIcons.sync, stringResource(R.string.sync), enabled = !busy) {
                     SyncEngine.run(Direction.SYNC)
                 }
-                SyncOverflow(onDisconnect = { confirmDisconnect = true })
+                SyncOverflow(s.allIgnored, onIgnoreAll = { if (s.allIgnored) ignoreAll(false) else confirmIgnoreAll = true }, onDisconnect = { confirmDisconnect = true })
             }
         }
         if (!s.connected) {
@@ -196,6 +200,19 @@ internal fun SyncPane(editor: Editor, sidebarOpen: Boolean, onShowSidebar: () ->
             },
         )
     }
+    if (confirmIgnoreAll) {
+        SheetDialog(
+            title = stringResource(R.string.sync_dont_sync_all_title),
+            onDismiss = { confirmIgnoreAll = false },
+            text = stringResource(R.string.sync_dont_sync_all_body),
+            foot = {
+                ConfirmButtons(stringResource(R.string.sync_dont_sync), { confirmIgnoreAll = false }, ButtonKind.DESTROY) {
+                    confirmIgnoreAll = false
+                    ignoreAll(true)
+                }
+            },
+        )
+    }
     deleting?.let { DeleteFromDriveDialog(editor, it) { deleting = null } }
 }
 
@@ -225,9 +242,9 @@ private fun AboutSync() {
     }
 }
 
-/** The header's ⋮: reading all of Drive again, and disconnecting. */
+/** The header's ⋮: one-way passes, reading all of Drive again, the whole folder's Don't sync, and disconnecting. */
 @Composable
-private fun SyncOverflow(onDisconnect: () -> Unit) {
+private fun SyncOverflow(allIgnored: Boolean, onIgnoreAll: () -> Unit, onDisconnect: () -> Unit) {
     val palette = LocalPalette.current
     var open by remember { mutableStateOf(false) }
     Box {
@@ -243,6 +260,8 @@ private fun SyncOverflow(onDisconnect: () -> Unit) {
             MenuDivider()
             MenuItem(stringResource(R.string.sync_read_all), XnotesIcons.sync, onClick = { open = false; SyncEngine.check(full = true) })
             MenuDivider()
+            if (allIgnored) MenuItem(stringResource(R.string.sync_sync_all), XnotesIcons.sync, onClick = { open = false; onIgnoreAll() })
+            else MenuItem(stringResource(R.string.sync_dont_sync_all), XnotesIcons.thisDevice, danger = true, onClick = { open = false; onIgnoreAll() })
             MenuItem(stringResource(R.string.sync_disconnect), XnotesIcons.close, danger = true, onClick = { open = false; onDisconnect() })
         }
     }

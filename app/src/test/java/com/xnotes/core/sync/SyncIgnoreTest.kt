@@ -146,4 +146,14 @@ class SyncIgnoreTest {
         assertEquals("/a.xnote\n", SyncIgnore.adding("", "/a.xnote"))
         assertEquals("b\r\n", SyncIgnore.removing("/a.xnote\r\nb\r\n", "/a.xnote"))
     }
+
+    @Test fun everythingKeepsAllButTheIgnoreFileOut() {
+        val i = SyncIgnore(SyncIgnore.EVERYTHING + "\n")
+        assertTrue(i.ignored("a.xnote", false))
+        assertTrue(i.ignored("Maths/m.xnote", false))
+        assertTrue(i.ignored(".xnote/pins.json", false))
+        assertFalse(i.ignored(SyncPaths.IGNORE_PATH, false))
+        assertTrue(SyncIgnore.ignoresAll("x\r\n/*\r\n"))
+        assertFalse(SyncIgnore.ignoresAll("/*.xnote\n"))
+    }
 }
