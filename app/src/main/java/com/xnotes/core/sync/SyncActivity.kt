@@ -89,6 +89,46 @@ enum class LogKind {
  */
 data class LogEntry(val at: Long, val kind: LogKind, val path: String, val detail: String = "", val device: String = "")
 
+/** A run of the log read as one thing: what one pass did, or one kind of change the user made in a row; newest first. */
+class LogBlock(val entries: List<LogEntry>) {
+    val newest: LogEntry get() = entries.first()
+    val startedAt: Long get() = entries.last().at
+    val byUser: Boolean get() = newest.kind in USER_KINDS
+
+    fun count(vararg kinds: LogKind): Int = entries.count { it.kind in kinds }
+
+    companion object {
+        /** How far apart two lines of one block may be. */
+        const val GAP_MS = 120_000L
+
+        /** What the user does by hand; the rest is what a pass did. */
+        val USER_KINDS = setOf(LogKind.ANSWERED, LogKind.IGNORED, LogKind.SYNCED_AGAIN)
+
+        /** [log], newest first, cut into blocks: a pass's lines, or the user's of one kind, each within [gapMs] of the next. */
+        fun of(log: List<LogEntry>, gapMs: Long = GAP_MS): List<LogBlock> {
+            val out = ArrayList<LogBlock>()
+            var run = ArrayList<LogEntry>()
+            for (e in log) {
+                val last = run.lastOrNull()
+                if (last != null && !(last.at - e.at in 0..gapMs && together(last, e))) {
+                    out += LogBlock(run)
+                    run = ArrayList()
+                }
+                run += e
+            }
+            if (run.isNotEmpty()) out += LogBlock(run)
+            return out
+        }
+
+        private fun together(a: LogEntry, b: LogEntry): Boolean {
+            val user = a.kind in USER_KINDS
+            if (user != b.kind in USER_KINDS) return false
+            // The top folder's toggle stands alone, apart from a note's or a folder's.
+            return !user || a.kind == b.kind && a.path.isEmpty() == b.path.isEmpty()
+        }
+    }
+}
+
 /** What one check did and how long it took. */
 data class PassSummary(
     val at: Long,

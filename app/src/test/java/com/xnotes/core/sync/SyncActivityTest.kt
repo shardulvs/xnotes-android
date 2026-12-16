@@ -86,4 +86,22 @@ class SyncActivityTest {
         assertEquals(Mark.FETCHING, SyncMarks.worse(Mark.FETCHING, Mark.WAITING))
         assertEquals(Mark.WAITING, SyncMarks.worse(null, Mark.WAITING))
     }
+
+    @Test fun theLogReadsAsOneBlockAPassAndOneAKindOfToggle() {
+        fun e(at: Long, kind: LogKind, path: String = "a.xnote") = LogEntry(at * 1000L, kind, path)
+        val log = listOf(
+            e(1000, LogKind.IGNORED, ""),
+            e(900, LogKind.DELETED_THERE), e(890, LogKind.DELETED_THERE), e(880, LogKind.UPLOADED, ".xnote/syncignore"),
+            e(860, LogKind.IGNORED, ""),
+            e(850, LogKind.SYNCED_AGAIN, "DEBUG"),
+            e(840, LogKind.IGNORED, "guide"), e(835, LogKind.IGNORED, "daily"),
+            e(100, LogKind.UPLOADED), e(90, LogKind.DOWNLOADED),
+        )
+        val blocks = LogBlock.of(log)
+        assertEquals(listOf(1, 3, 1, 1, 2, 2), blocks.map { it.entries.size })
+        assertEquals(listOf(true, false, true, true, true, false), blocks.map { it.byUser })
+        assertEquals(2, blocks[1].count(LogKind.DELETED_THERE))
+        assertEquals(880_000L, blocks[1].startedAt)
+        assertTrue(LogBlock.of(emptyList()).isEmpty())
+    }
 }

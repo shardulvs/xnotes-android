@@ -377,6 +377,17 @@ object XnotesIcons {
     val sync = icon("M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", "M21 3v5h-5", "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", "M8 16H3v5")
     val fromDrive = icon("M12 3v12", "M7 10l5 5 5-5", "M5 21h14")
     val thisDevice = icon(roundRect(5.0, 2.0, 14.0, 20.0, 2.5), "M12 18h.01")
+    // The Sync page's set: where a note lives, which way it moves, and what sync did.
+    val synced = icon(roundRect(2.5, 8.0, 8.5, 12.5, 1.6), "M5.5 17.8h2.5", "M13.2 15.5h5.3a3.3 3.3 0 0 0 .5-6.55 4.6 4.6 0 0 0-8.6-.9")
+    val cloud = icon("M7.5 18.5h10a4 4 0 0 0 .6-7.95 6 6 0 0 0-11.5 1.5A3.25 3.25 0 0 0 7.5 18.5z")
+    val push = icon("M12 15.5V4.5", "M7.5 9L12 4.5L16.5 9", "M4.5 15v3.25c0 .97.78 1.75 1.75 1.75h11.5c.97 0 1.75-.78 1.75-1.75V15")
+    val pull = icon("M12 4.5v11", "M7.5 11L12 15.5L16.5 11", "M4.5 15v3.25c0 .97.78 1.75 1.75 1.75h11.5c.97 0 1.75-.78 1.75-1.75V15")
+    val conflict = icon(circle(6.5, 5.5, 2.0), circle(17.5, 5.5, 2.0), circle(12.0, 18.5, 2.0), "M6.5 7.5v1.5a3 3 0 0 0 3 3h5a3 3 0 0 0 3-3V7.5", "M12 12v4.5")
+    val history = icon("M3.75 12a8.25 8.25 0 1 0 2.4-5.83", "M3.5 3.75v3.5H7", "M12 7.75V12l3 2")
+    val fetch = icon("M20 12a8 8 0 1 1-2.35-5.65", "M20 4v4h-4")
+    val space = icon(circle(12.0, 12.0, 8.25), "M12 3.75V12l5.85 5.85")
+    val wifi = icon("M2.75 9.25a13 13 0 0 1 18.5 0", "M5.9 12.6a8.5 8.5 0 0 1 12.2 0", "M9.1 15.9a4 4 0 0 1 5.8 0", "M12 19.25h.01")
+    val dot = solid(circle(12.0, 12.0, 3.5))
     val exclaim = icon("M12 6v8", "M12 18h.01")
     val alert = icon(circle(12.0, 12.0, 10.0), "M12 8v4", "M12 16h.01")
     val moveToFolder = icon(
