@@ -763,6 +763,8 @@ class InteractionController(
     private fun takeBackTouch() {
         tapCandidate = false
         val movedView = movingView()
+        // An erase a palm cut short still switches back once it has taken something.
+        if (mode == PointerMode.ERASE && endErase()) maybeSwitchBackAfterErase()
         abortGesture()
         if (movedView) downView?.let { state.restoreView(it); onViewChanged() }
         requestRender()
@@ -1927,7 +1929,8 @@ class InteractionController(
         return dirty
     }
 
-    private fun endErase() {
+    /** Commits the erase as one undo step; true when it took anything. */
+    private fun endErase(): Boolean {
         val cmds = ArrayList<Command>()
         // A fill came off before any cut or removal of its shape, so it goes back after them.
         if (eraseUnfilled.isNotEmpty()) cmds += RefillShapes(eraseUnfilled.toList())
@@ -1954,18 +1957,17 @@ class InteractionController(
         eraserCursor = null
         mode = PointerMode.IDLE
         requestRender()
+        return cmds.isNotEmpty()
     }
 
     /**
-     * "Switch back after erasing": once a toolbar-eraser drag lifts, re-arm the pen/highlighter
-     * that was active before the eraser. Only when the armed tool is the eraser (so a stylus-tip or
-     * side-button erase, which never changed the armed tool, is left alone) and the remembered tool
-     * is a stroke tool (a pen or the highlighter).
+     * "Switch back after erasing": once a toolbar-eraser drag lifts, re-arm whatever tool was active
+     * before the eraser. Only when the armed tool is the eraser, so a stylus-tip or side-button
+     * erase, which never changed the armed tool, is left alone.
      */
     private fun maybeSwitchBackAfterErase() {
         if (tool != Tool.ERASER || !configFor(Tool.ERASER).switchBackAfterErase) return
-        val back = toolBeforeEraser ?: return
-        if (back.isStroke) setTool(back)
+        toolBeforeEraser?.let { setTool(it) }
     }
 
     /**

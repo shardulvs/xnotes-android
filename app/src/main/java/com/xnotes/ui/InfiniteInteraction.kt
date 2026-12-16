@@ -378,7 +378,10 @@ class InfiniteInteraction(
     private fun takeBackTouch() {
         tapCandidate = false
         val movedView = movingView()
+        // An erase a palm cut short still switches back once it has taken something.
+        val erased = mode == CanvasPointerMode.ERASE && eraseSession?.isEmpty == false
         abortGesture()
+        if (erased) onEraseLifted()
         if (movedView) {
             viewport.zoom = downZoom
             viewport.scrollX = downScroll.x

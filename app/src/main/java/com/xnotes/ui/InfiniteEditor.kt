@@ -440,12 +440,12 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
     }
 
     /**
-     * "Switch back after erasing", as on a note: a lifted drag of the armed eraser re-arms the pen
+     * "Switch back after erasing", as on a note: a lifted drag of the armed eraser re-arms the tool
      * it replaced. A stylus-tip or side-button erase never armed the eraser, so it is left alone.
      */
     private fun maybeSwitchBackAfterErase() {
         if (tool != Tool.ERASER || !toolConfig(Tool.ERASER).switchBackAfterErase) return
-        toolBeforeEraser?.takeIf { it.isStroke }?.let { armTool(it) }
+        toolBeforeEraser?.let { armTool(it) }
     }
 
     /**
