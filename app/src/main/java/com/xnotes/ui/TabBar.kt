@@ -61,6 +61,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import com.xnotes.R
 import com.xnotes.core.tabs.StripLayout
+import com.xnotes.core.tabs.TabPickup
 import com.xnotes.core.tabs.TabStrip
 import com.xnotes.core.util.DocumentKind
 import com.xnotes.ui.icons.XnotesIcons
@@ -266,7 +267,8 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                         down.consume()
                         val onCross = f.closable && hasCross(hit.id == f.strip.current, hit.w) && x0 >= hit.x + hit.w - CLOSE_W.value - 2f
                         val slop = viewConfiguration.touchSlop
-                        val first = withTimeoutOrNull(LONG_PRESS_MS) { pressOutcome(down.id, down.position, slop) }
+                        var movedTo = down.position
+                        val first = withTimeoutOrNull(LONG_PRESS_MS) { pressOutcome(down.id, down.position, slop) { movedTo = it } }
                         var longed = false
                         var outcome = first
                         if (first == null) {
@@ -281,6 +283,8 @@ internal fun TabBar(editor: Editor, bar: TabBarState, onClose: (List<Long>) -> U
                             }
                             PRESS_MOVED -> {
                                 bar.menuFor = null
+                                val pull = movedTo - down.position
+                                if (!longed && !TabPickup.plainDragPicksUp(pull.x, pull.y)) return@awaitEachGesture
                                 val paired = f.strip.mateOf(hit.id) != null
                                 val kind = when {
                                     !paired -> DragKind.TAB
@@ -517,7 +521,7 @@ private const val PRESS_MOVED = 2
 private const val PRESS_GONE = 3
 
 /** Waits out a press: whether it lifted, moved past [slop] from [start], or was taken away. */
-private suspend fun AwaitPointerEventScope.pressOutcome(id: PointerId, start: Offset, slop: Float): Int {
+private suspend fun AwaitPointerEventScope.pressOutcome(id: PointerId, start: Offset, slop: Float, onMoved: (Offset) -> Unit = {}): Int {
     while (true) {
         val e = awaitPointerEvent()
         val c = e.changes.firstOrNull { it.id == id } ?: return PRESS_GONE
@@ -525,7 +529,10 @@ private suspend fun AwaitPointerEventScope.pressOutcome(id: PointerId, start: Of
             c.consume()
             return PRESS_UP
         }
-        if ((c.position - start).getDistance() > slop) return PRESS_MOVED
+        if ((c.position - start).getDistance() > slop) {
+            onMoved(c.position)
+            return PRESS_MOVED
+        }
     }
 }
 
