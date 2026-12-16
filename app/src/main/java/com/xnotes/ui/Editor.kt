@@ -3042,6 +3042,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         toolbarLook = p.toolbarLook
         glassLook = com.xnotes.ui.glass.GlassLook.of(p)
         state.palette = palette
+        view.cornerScale = p.cornerStyle.scale
         textMeasurer.autoTextColor = { defaultTextColor() }
         // Boxes following the theme take its text colour afresh.
         for (page in state.document.pages) for (item in page.items) if (item is TextItem) item.reflow()
