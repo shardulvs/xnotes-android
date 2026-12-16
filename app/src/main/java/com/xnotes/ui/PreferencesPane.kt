@@ -93,6 +93,7 @@ internal enum class PrefCategory(@StringRes val title: Int, @StringRes val subti
     NEW_NOTES(R.string.prefcat_new_notes, R.string.prefcat_new_notes_sub),
     TEXT(R.string.prefcat_text, R.string.prefcat_text_sub),
     HOME(R.string.prefcat_home, R.string.prefcat_home_sub),
+    SYNC(R.string.prefcat_sync, R.string.prefcat_sync_sub),
     DEVICE(R.string.prefcat_device, R.string.prefcat_device_sub),
 }
 
@@ -106,6 +107,7 @@ internal val PrefCategory.icon: ImageVector
         PrefCategory.NEW_NOTES -> XnotesIcons.filePlus
         PrefCategory.TEXT -> XnotesIcons.textCode
         PrefCategory.HOME -> XnotesIcons.folder
+        PrefCategory.SYNC -> XnotesIcons.sync
         PrefCategory.DEVICE -> XnotesIcons.tablet
     }
 
@@ -119,6 +121,7 @@ internal class PrefsState(
     val onImportCodeTheme: () -> Unit,
     val onImportFont: () -> Unit,
     val onBackup: (export: Boolean) -> Unit,
+    val onOpenSync: () -> Unit,
     val open: (PrefCategory, PrefSub?) -> Unit,
 ) {
     var prefs by mutableStateOf(editor.preferences)
@@ -163,6 +166,7 @@ fun PreferencesPane(
     onImportCodeTheme: () -> Unit = {},
     onImportFont: () -> Unit = {},
     onBackup: (export: Boolean) -> Unit = {},
+    onOpenSync: () -> Unit = {},
     onClose: (() -> Unit)? = null,
 ) {
     val focusManager = LocalFocusManager.current
@@ -170,7 +174,7 @@ fun PreferencesPane(
     var sub by rememberSaveable { mutableStateOf<PrefSub?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     val s = remember(editor) {
-        PrefsState(editor, onImportCodeTheme, onImportFont, onBackup) { c, p ->
+        PrefsState(editor, onImportCodeTheme, onImportFont, onBackup, onOpenSync) { c, p ->
             category = c
             sub = p
             query = ""

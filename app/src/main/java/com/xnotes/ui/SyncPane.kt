@@ -372,10 +372,10 @@ private fun RailDivider() {
 }
 
 /** The state in a few words, its mark (none while a pass runs, for the spinner) and whether it is trouble. */
-private class StateView(val icon: ImageVector?, val tint: Color, val text: String, val danger: Boolean = false)
+internal class StateView(val icon: ImageVector?, val tint: Color, val text: String, val danger: Boolean = false)
 
 @Composable
-private fun stateView(s: SyncEngine.State): StateView {
+internal fun stateView(s: SyncEngine.State): StateView {
     val palette = LocalPalette.current
     val danger = palette.danger.toComposeColor()
     val dim = palette.textDim.toComposeColor()
@@ -524,7 +524,7 @@ private fun clockOf(context: Context, at: Long): String =
     )
 
 @Composable
-private fun intervalLabel(minutes: Int): String =
+internal fun intervalLabel(minutes: Int): String =
     if (minutes <= 0) stringResource(R.string.sync_interval_manual) else pluralStringResource(R.plurals.sync_interval_minutes, minutes, minutes)
 
 /** A figure: its name dim at the start, its value at the end. */
@@ -1093,7 +1093,7 @@ private fun ListRow(editor: Editor, listing: SyncList, path: String, own: Boolea
 }
 
 @Composable
-private fun troubleText(t: SyncEngine.Trouble): String = stringResource(
+internal fun troubleText(t: SyncEngine.Trouble): String = stringResource(
     when (t) {
         SyncEngine.Trouble.SIGNED_OUT -> R.string.sync_trouble_signed_out
         SyncEngine.Trouble.FULL -> R.string.sync_trouble_full

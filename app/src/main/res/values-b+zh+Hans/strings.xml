@@ -1035,4 +1035,16 @@
     <string name="pref_reset_everything_row">全部</string>
     <string name="pref_reset_everything_desc">所有偏好设置恢复默认。笔记保持不变。</string>
     <string name="pref_reset_everything">全部重置</string>
+    <string name="prefcat_sync">同步</string>
+    <string name="prefcat_sync_sub">Google 云端硬盘、下载、检查</string>
+    <string name="pref_connect">连接</string>
+    <string name="pref_drive_folder">云端硬盘文件夹</string>
+    <string name="pref_drive_folder_desc">与首页的笔记文件夹保持一致。</string>
+    <string name="pref_drive_folder_value">我的云端硬盘中的 xnotes</string>
+    <string name="pref_on_this_device">在此设备上</string>
+    <string name="pref_on_this_device_info">设置备份不包含这些设置，因此每台设备各自保留。</string>
+    <string name="pref_sync_download_info">打开时：其他设备放到云端硬盘的笔记会显示在这里，第一次打开时下载。自动：同步一发现就下载。</string>
+    <string name="pref_wifi_only_desc">使用移动数据或其他按流量计费的网络时等待。</string>
+    <string name="pref_status">状态</string>
+    <string name="pref_sync_page">同步页面</string>
 </resources>

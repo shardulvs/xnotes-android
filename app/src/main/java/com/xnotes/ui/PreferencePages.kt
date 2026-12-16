@@ -27,6 +27,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import com.xnotes.platform.sync.SyncEngine
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.pluralStringResource
@@ -75,6 +78,7 @@ internal fun prefGroups(s: PrefsState, c: PrefCategory): List<PrefGroup> = when 
     PrefCategory.NEW_NOTES -> newNotesGroups(s)
     PrefCategory.TEXT -> textGroups(s)
     PrefCategory.HOME -> homeGroups(s)
+    PrefCategory.SYNC -> syncGroups(s)
     PrefCategory.DEVICE -> deviceGroups(s)
 }
 
@@ -187,6 +191,9 @@ private fun resetPage(s: PrefsState, c: PrefCategory) {
                 importPdfAs = d.importPdfAs,
                 pdfHeadingBookmarks = d.pdfHeadingBookmarks,
             ),
+        )
+        PrefCategory.SYNC -> s.updateHome(
+            p.copy(syncDownloads = d.syncDownloads, syncInterval = d.syncInterval, syncWifiOnly = d.syncWifiOnly),
         )
         PrefCategory.DEVICE -> s.update(
             p.copy(
@@ -957,4 +964,111 @@ private fun deviceGroups(s: PrefsState): List<PrefGroup> {
             caption = stringResource(R.string.reset),
         ),
     )
+}
+
+// Sync
+
+@Composable
+private fun syncGroups(s: PrefsState): List<PrefGroup> {
+    val p = s.prefs
+    val sync by SyncEngine.state.collectAsState()
+    val dim = LocalPalette.current.textDim.toComposeColor()
+    val downloads = listOf(
+        "open" to stringResource(R.string.sync_download_open),
+        "auto" to stringResource(R.string.sync_download_auto),
+    )
+    val intervals = Preferences.SYNC_INTERVALS.map { it to intervalLabel(it) }
+    val state = stateView(sync)
+    return listOf(
+        PrefGroup(
+            buildList {
+                add(PrefItem(stringResource(R.string.sync_account), stringResource(R.string.sync_drive)) { AccountRow(sync) })
+                if (sync.connected) {
+                    add(
+                        controlItem(stringResource(R.string.pref_drive_folder), stringResource(R.string.pref_drive_folder_desc)) {
+                            Text(stringResource(R.string.pref_drive_folder_value), color = dim, fontSize = 14.sp, maxLines = 1, modifier = Modifier.padding(end = 6.dp))
+                        },
+                    )
+                }
+            },
+        ),
+        PrefGroup(
+            listOf(
+                choiceItem(stringResource(R.string.sync_download_label), downloads, p.syncDownloads, info = stringResource(R.string.pref_sync_download_info)) {
+                    s.updateHome(p.copy(syncDownloads = it))
+                    if (it == "auto") SyncEngine.check()
+                },
+                choiceItem(stringResource(R.string.sync_interval), intervals, p.syncInterval) { s.updateHome(p.copy(syncInterval = it)) },
+                switchItem(stringResource(R.string.sync_wifi_only), p.syncWifiOnly, stringResource(R.string.pref_wifi_only_desc)) {
+                    s.updateHome(p.copy(syncWifiOnly = it))
+                },
+            ),
+            caption = stringResource(R.string.pref_on_this_device),
+            info = stringResource(R.string.pref_on_this_device_info),
+        ),
+        PrefGroup(
+            listOf(
+                navItem(
+                    stringResource(R.string.pref_sync_page),
+                    // Signed out, the Sync page's state would read Up to date over nothing.
+                    if (sync.connected) state.text else stringResource(R.string.sync_lead),
+                    icon = (if (sync.connected) state.icon else null) ?: XnotesIcons.sync,
+                ) { s.onOpenSync() },
+            ),
+            caption = stringResource(R.string.pref_status),
+        ),
+    )
+}
+
+/** The Google account sync uses, with a way out; signed out, a way in, as the Sync page offers. */
+@Composable
+private fun AccountRow(sync: SyncEngine.State) {
+    val palette = LocalPalette.current
+    val context = LocalContext.current
+    val accent = palette.accent.toComposeColor()
+    var confirm by remember { mutableStateOf(false) }
+    PrefRow {
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(accent.copy(alpha = 0.18f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            val letter = sync.email.firstOrNull()?.uppercaseChar()
+            if (sync.connected && letter != null) Text(letter.toString(), color = accent, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            else Icon(XnotesIcons.sync, null, tint = accent, modifier = Modifier.size(20.dp))
+        }
+        Spacer(Modifier.width(14.dp))
+        if (sync.connected) {
+            val email = sync.email.ifEmpty { null }
+            PrefLabel(email ?: stringResource(R.string.sync_drive), if (email != null) stringResource(R.string.sync_drive) else null, modifier = Modifier.weight(1f))
+            PrefTextButton(stringResource(R.string.sync_disconnect)) { confirm = true }
+        } else {
+            val trouble = sync.trouble?.takeIf { it == SyncEngine.Trouble.NOT_GRANTED || it == SyncEngine.Trouble.FAILED }
+            val desc = when {
+                !SyncEngine.configured -> stringResource(R.string.sync_no_client)
+                sync.status == SyncEngine.Status.SIGNING_IN -> stringResource(R.string.sync_signing_in)
+                trouble != null -> troubleText(trouble)
+                else -> stringResource(R.string.sync_connect_hint)
+            }
+            PrefLabel(stringResource(R.string.sync_drive), desc, modifier = Modifier.weight(1f))
+            when {
+                sync.status == SyncEngine.Status.SIGNING_IN -> PrefTextButton(stringResource(R.string.cancel)) { SyncEngine.cancelSignIn() }
+                SyncEngine.configured -> PrefTextButton(stringResource(R.string.pref_connect)) {
+                    SyncEngine.connect { url -> if (!openSignIn(context, url)) SyncEngine.cancelSignIn() }
+                }
+            }
+        }
+    }
+    if (confirm) {
+        SheetDialog(
+            title = stringResource(R.string.sync_disconnect_title),
+            onDismiss = { confirm = false },
+            text = stringResource(R.string.sync_disconnect_body),
+            foot = {
+                ConfirmButtons(stringResource(R.string.sync_disconnect), { confirm = false }, ButtonKind.DESTROY) {
+                    confirm = false
+                    SyncEngine.disconnect()
+                }
+            },
+        )
+    }
 }

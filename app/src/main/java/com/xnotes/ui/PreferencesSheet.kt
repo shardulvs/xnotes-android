@@ -29,6 +29,7 @@ internal fun PreferencesSheet(
     onImportCodeTheme: () -> Unit,
     onImportFont: () -> Unit,
     onBackup: (export: Boolean) -> Unit,
+    onOpenSync: () -> Unit,
 ) {
     val tray = editor.tray
     val close = { tray.preferencesOpen = false }
@@ -61,6 +62,7 @@ internal fun PreferencesSheet(
                 onImportCodeTheme = onImportCodeTheme,
                 onImportFont = onImportFont,
                 onBackup = onBackup,
+                onOpenSync = { close(); onOpenSync() },
                 onClose = close,
             )
         }

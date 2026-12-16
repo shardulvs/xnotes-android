@@ -1571,4 +1571,16 @@
     <string name="pref_reset_everything_row">Everything</string>
     <string name="pref_reset_everything_desc">Every preference goes back to its default. Notes stay as they are.</string>
     <string name="pref_reset_everything">Reset everything</string>
+    <string name="prefcat_sync">Sync</string>
+    <string name="prefcat_sync_sub">Google Drive, downloads, checks</string>
+    <string name="pref_connect">Connect</string>
+    <string name="pref_drive_folder">Drive folder</string>
+    <string name="pref_drive_folder_desc">Mirrors the notes folder on Home.</string>
+    <string name="pref_drive_folder_value">xnotes, in My Drive</string>
+    <string name="pref_on_this_device">On this device</string>
+    <string name="pref_on_this_device_info">A settings backup leaves these out, so each device keeps its own.</string>
+    <string name="pref_sync_download_info">When opened: notes another device put on Drive show here, and come down the first time you open one. Automatically: they come down as soon as sync sees them.</string>
+    <string name="pref_wifi_only_desc">Waits while on mobile data or another metered network.</string>
+    <string name="pref_status">Status</string>
+    <string name="pref_sync_page">Sync page</string>
 </resources>

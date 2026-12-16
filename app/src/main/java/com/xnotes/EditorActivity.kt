@@ -1285,6 +1285,7 @@ private fun EditorScreen(
                             onImportCodeTheme = importCodeTheme,
                             onImportFont = importFont,
                             onBackup = backup,
+                            onOpenSync = { backstageView = com.xnotes.ui.BackstageView.SYNC; goHome() },
                         )
                     }
                 }
