@@ -1,5 +1,11 @@
 package com.xnotes.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -50,7 +56,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -522,8 +527,13 @@ private fun BackstageSidebar(modifier: Modifier, nav: SidebarNav, onCollapse: ()
             }
         }
         RailDivider()
-        nav.sync?.let { alert ->
-            Command(XnotesIcons.sync, stringResource(R.string.sync), selected = nav.view == BackstageView.SYNC, dot = alert, trailing = { SyncProgress(rail = false, nav.syncLive) }) {
+        if (nav.sync != null) {
+            val selected = nav.view == BackstageView.SYNC
+            Command(
+                XnotesIcons.sync, stringResource(R.string.sync), selected = selected,
+                mark = { tint -> SyncArrows(tint, stringResource(R.string.sync), nav.syncLive) },
+                trailing = { SyncCount(rail = false, selected, nav.syncLive) },
+            ) {
                 nav.onSelectView(BackstageView.SYNC)
             }
         }
@@ -567,12 +577,14 @@ private fun BackstageRail(modifier: Modifier, nav: SidebarNav, onExpand: () -> U
                 }
             }
         }
-        nav.sync?.let { alert ->
-            Box {
-                RailItem(XnotesIcons.sync, stringResource(R.string.sync), selected = nav.view == BackstageView.SYNC) { nav.onSelectView(BackstageView.SYNC) }
-                if (alert) SyncAlertDot(Modifier.align(Alignment.TopCenter).padding(start = 26.dp, top = 8.dp))
-                SyncProgress(rail = true, nav.syncLive, Modifier.align(Alignment.BottomCenter).padding(start = 30.dp, bottom = 6.dp))
-            }
+        if (nav.sync != null) {
+            val selected = nav.view == BackstageView.SYNC
+            val label = stringResource(R.string.sync)
+            RailItem(XnotesIcons.sync, label, selected = selected, mark = { tint ->
+                SyncArrows(tint, label, nav.syncLive)
+                // At the arrows' top end, as Material places a badge; a long count runs past the pill.
+                SyncCount(rail = true, selected, nav.syncLive, Modifier.align(Alignment.TopStart).offset(x = 31.dp, y = 2.dp))
+            }) { nav.onSelectView(BackstageView.SYNC) }
         }
         if (nav.trashCount >= 0) RailItem(XnotesIcons.trash, stringResource(R.string.trash), selected = nav.view == BackstageView.TRASH) { nav.onSelectView(BackstageView.TRASH) }
         RailItem(XnotesIcons.sliders, stringResource(R.string.preferences), selected = nav.view == BackstageView.PREFERENCES) { nav.onSelectView(BackstageView.PREFERENCES) }
@@ -652,7 +664,15 @@ private fun Modifier.sidebarRow(selected: Boolean): Modifier {
 private val SIDEBAR_ROW_PADDING = PaddingValues(start = 12.dp, end = 16.dp)
 
 @Composable
-private fun Command(icon: ImageVector, label: String, selected: Boolean = false, count: String? = null, dot: Boolean = false, trailing: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+private fun Command(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean = false,
+    count: String? = null,
+    mark: (@Composable (tint: Color) -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     val palette = LocalPalette.current
     Row(
         Modifier
@@ -661,7 +681,8 @@ private fun Command(icon: ImageVector, label: String, selected: Boolean = false,
             .padding(SIDEBAR_ROW_PADDING),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = label, tint = (if (selected) palette.selectionForeground else palette.accent).toComposeColor(), modifier = Modifier.size(20.dp))
+        val tint = (if (selected) palette.selectionForeground else palette.accent).toComposeColor()
+        if (mark != null) mark(tint) else Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(14.dp))
         Text(
             label,
@@ -672,51 +693,77 @@ private fun Command(icon: ImageVector, label: String, selected: Boolean = false,
         )
         trailing?.invoke()
         if (count != null) Text(count, color = palette.textDim.toComposeColor(), fontSize = 13.sp)
-        if (dot) SyncAlertDot()
     }
 }
 
-/**
- * The ring on the Sync entry while notes move, as far round as the current one has got, and how many
- * are left: beside the name in the sidebar, at the icon's corner on the rail. It reads the engine
- * itself, so a transfer's progress redraws it and nothing around it.
- */
+/** What the Sync entry tells: how many questions wait, whether sync stopped, and how many notes are left to move. */
+private data class SyncTally(val asked: Int, val stopped: Boolean, val left: Int)
+
+private fun tallyOf(s: com.xnotes.platform.sync.SyncEngine.State) = SyncTally(
+    s.questions.distinctBy { com.xnotes.core.sync.SyncPaths.key(it.path) }.size,
+    s.trouble != null,
+    if (s.transfers.isEmpty()) 0 else maxOf(s.queue.size, s.transfers.size),
+)
+
+/** The engine's tally, read by the Sync entry's own pieces so a transfer redraws them and nothing around; still under a note. */
 @Composable
-private fun SyncProgress(rail: Boolean, live: () -> Boolean, modifier: Modifier = Modifier) {
+private fun rememberSyncTally(live: () -> Boolean): SyncTally {
     val on = live()
-    val moving by remember(on) {
-        if (!on) emptyFlow() else com.xnotes.platform.sync.SyncEngine.state.map { s ->
-            if (s.transfers.isEmpty()) null else (s.transfers.values.first().fraction) to maxOf(s.queue.size, s.transfers.size)
-        }.distinctUntilChanged().heldWhileMoving { it != null }
-    }.collectAsState(null)
-    val (fraction, left) = moving ?: return
+    val tally by remember(on) {
+        if (!on) emptyFlow() else com.xnotes.platform.sync.SyncEngine.state.map(::tallyOf).distinctUntilChanged().heldWhileMoving { it.left > 0 }.flowOn(Dispatchers.Default)
+    }.collectAsState(tallyOf(com.xnotes.platform.sync.SyncEngine.state.value))
+    return tally
+}
+
+/** The Sync entry's arrows, turning while notes move. */
+@Composable
+private fun SyncArrows(tint: Color, label: String, live: () -> Boolean) {
+    val turning = live() && rememberSyncTally(live).left > 0
+    val angle = if (turning) {
+        rememberInfiniteTransition(label = "syncTurn").animateFloat(0f, 360f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "syncAngle")
+    } else null
+    Icon(XnotesIcons.sync, label, tint = tint, modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = angle?.value ?: 0f })
+}
+
+/** The Sync entry's badge: the questions waiting in red, a red ! when sync stopped, else the notes left while they move. */
+@Composable
+private fun SyncCount(rail: Boolean, selected: Boolean, live: () -> Boolean, modifier: Modifier = Modifier) {
+    val t = rememberSyncTally(live)
     val palette = LocalPalette.current
-    val accent = palette.accent.toComposeColor()
-    val said = pluralStringResource(R.plurals.sync_moving_left, left, left)
-    if (rail) {
-        Box(
-            modifier.size(18.dp).clip(CircleShape).background(palette.bg.toComposeColor()).semantics { contentDescription = said },
-            contentAlignment = Alignment.Center,
-        ) {
-            CircularProgressIndicator(progress = { fraction }, modifier = Modifier.size(18.dp), color = accent, trackColor = palette.border.toComposeColor(), strokeWidth = 2.dp)
-            Text(if (left > 99) "99+" else "$left", color = palette.text.toComposeColor(), fontSize = 8.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
-        }
-    } else {
-        Row(
-            modifier.padding(end = 8.dp).semantics(mergeDescendants = true) { contentDescription = said },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            CircularProgressIndicator(progress = { fraction }, modifier = Modifier.size(14.dp), color = accent, trackColor = palette.border.toComposeColor(), strokeWidth = 2.dp)
-            Text("$left", color = palette.textDim.toComposeColor(), fontSize = 13.sp)
-        }
+    val danger = palette.danger.toComposeColor()
+    val onDanger = palette.materialColors.onError.toComposeColor()
+    val shown = { n: Int -> if (n > 99) "99+" else "$n" }
+    val (text, said) = when {
+        t.asked > 0 -> shown(t.asked) to pluralStringResource(R.plurals.sync_last_asked, t.asked, t.asked)
+        t.stopped -> "!" to stringResource(R.string.sync_state_stopped)
+        t.left > 0 -> shown(t.left) to pluralStringResource(R.plurals.sync_moving_left, t.left, t.left)
+        else -> return
+    }
+    val red = t.asked > 0 || t.stopped
+    val fill = if (red) danger else (if (selected) palette.selectionForeground else palette.accent).toComposeColor()
+    val ink = if (red) onDanger else (if (selected) palette.selectionBackground else palette.onAccent).toComposeColor()
+    val height = if (rail) 16.dp else 20.dp
+    Box(
+        modifier.height(height).widthIn(min = height).clip(CircleShape).background(fill)
+            .padding(horizontal = if (rail) 4.dp else 6.dp).semantics { contentDescription = said },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = ink, fontSize = if (rail) 11.sp else 12.sp, lineHeight = if (rail) 11.sp else 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 
 /** One rail destination: an icon in a pill that fills when selected. Only [labelled] ones show their name beneath; the rest name themselves in a tip. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RailItem(icon: ImageVector, label: String, selected: Boolean = false, labelled: Boolean = false, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+private fun RailItem(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean = false,
+    labelled: Boolean = false,
+    mark: (@Composable BoxScope.(tint: Color) -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     val palette = LocalPalette.current
     val pill = MaterialTheme.shapes.large
     val item = @Composable {
@@ -724,12 +771,14 @@ private fun RailItem(icon: ImageVector, label: String, selected: Boolean = false
             Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onLongClick).padding(top = if (labelled) 6.dp else 8.dp, bottom = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            // Painted, not clipped, so a badge in [mark] may run past the pill.
             Box(
-                Modifier.size(width = 56.dp, height = 32.dp).clip(pill)
-                    .background(if (selected) palette.selectionBackground.toComposeColor() else Color.Transparent),
+                Modifier.size(width = 56.dp, height = 32.dp)
+                    .background(if (selected) palette.selectionBackground.toComposeColor() else Color.Transparent, pill),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, if (labelled) null else label, tint = (if (selected) palette.selectionForeground else palette.accent).toComposeColor(), modifier = Modifier.size(20.dp))
+                val tint = (if (selected) palette.selectionForeground else palette.accent).toComposeColor()
+                if (mark != null) mark(tint) else Icon(icon, if (labelled) null else label, tint = tint, modifier = Modifier.size(20.dp))
             }
             if (labelled) {
                 Spacer(Modifier.height(4.dp))

@@ -1315,12 +1315,6 @@ private fun OutlineButton(icon: ImageVector?, label: String, enabled: Boolean = 
     }
 }
 
-/** The small red dot beside the Sync row while something there needs the user. */
-@Composable
-internal fun SyncAlertDot(modifier: Modifier = Modifier) {
-    Box(modifier.size(8.dp).clip(CircleShape).background(LocalPalette.current.danger.toComposeColor()))
-}
-
 /** The colour a sync mark is drawn in. */
 @Composable
 internal fun syncMarkTint(mark: Mark): Color {
