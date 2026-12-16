@@ -1436,6 +1436,8 @@
     <string name="sync_wait_saving">saving</string>
     <string name="sync_wait_exporting">PDF pages drawing</string>
     <string name="sync_wait_next">next check</string>
+    <string name="sync_wait_delete_there">deletes from Drive</string>
+    <string name="sync_wait_trash_here">goes to Trash here</string>
     <string name="sync_wait_sync_now">waits for Sync</string>
     <string name="sync_wait_offline">offline</string>
     <string name="sync_wait_wifi">waits for Wi-Fi</string>

@@ -713,8 +713,10 @@ private fun WaitingRow(w: Waiting, up: Boolean, status: SyncEngine.Status, prefs
             },
         )
     }
-    TableRow(if (up) XnotesIcons.arrowUp else XnotesIcons.arrowDown, LocalPalette.current.textDim.toComposeColor(), w.path, wide) {
-        DetailText((if (w.size > 0L) Formatter.formatShortFileSize(context, w.size) + " · " else "") + why)
+    val icon = if (w.delete) XnotesIcons.trash else if (up) XnotesIcons.arrowUp else XnotesIcons.arrowDown
+    val what = if (!w.delete) "" else stringResource(if (up) R.string.sync_wait_delete_there else R.string.sync_wait_trash_here) + " · "
+    TableRow(icon, LocalPalette.current.textDim.toComposeColor(), w.path, wide) {
+        DetailText((if (w.size > 0L) Formatter.formatShortFileSize(context, w.size) + " · " else "") + what + why)
     }
 }
 

@@ -29,7 +29,7 @@ enum class Mark {
 enum class WaitReason { QUEUED, OPEN, SAVING, EXPORTING, NEXT_CHECK }
 
 /** A note changed here that waits, and why. */
-data class Waiting(val path: String, val size: Long, val reason: WaitReason)
+data class Waiting(val path: String, val size: Long, val reason: WaitReason, val delete: Boolean = false)
 
 /** A transfer a pass has planned, in the order it will run. */
 data class Queued(val path: String, val up: Boolean, val size: Long)

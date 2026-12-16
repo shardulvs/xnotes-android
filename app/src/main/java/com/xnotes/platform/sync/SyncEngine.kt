@@ -782,10 +782,11 @@ object SyncEngine {
         fun farSize(path: String) = far[SyncPaths.key(path)]?.size ?: -1L
         for (s in plan.steps) {
             when (s) {
-                is Step.Upload, is Step.DeleteThere, is Step.MoveThere -> if (shown(s.path)) waiting += Waiting(s.path, if (s is Step.Upload) size(s.path) else 0L, reasonOf(local.tree, s.path))
+                is Step.Upload, is Step.MoveThere -> if (shown(s.path)) waiting += Waiting(s.path, if (s is Step.Upload) size(s.path) else 0L, reasonOf(local.tree, s.path))
+                is Step.DeleteThere -> if (shown(s.path)) waiting += Waiting(s.path, 0L, reasonOf(local.tree, s.path), delete = true)
                 is Step.Download, is Step.Merge -> if (shown(s.path)) behind += Waiting(s.path, farSize(s.path), reasonOf(local.tree, s.path))
                 is Step.MoveHere, is Step.DeleteHere -> if (shown(s.path)) behind += Waiting(s.path, 0L, reasonOf(local.tree, s.path))
-                is Step.TrashHere -> if (s.folder || shown(s.path)) behind += Waiting(s.path, 0L, reasonOf(local.tree, s.path))
+                is Step.TrashHere -> if (s.folder || shown(s.path)) behind += Waiting(s.path, 0L, reasonOf(local.tree, s.path), delete = true)
                 else -> Unit
             }
         }
