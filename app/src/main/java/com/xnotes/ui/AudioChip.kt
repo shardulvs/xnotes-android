@@ -125,7 +125,8 @@ internal fun PlaybackChip(session: AudioPlayback.Session, onOpenChange: (Boolean
 
 /**
  * Beside Insert while this pane records: a red chip with the recorded time and a beating dot,
- * calmer when paused. A tap opens Pause or Resume, Stop and place, and Discard. Down a side rail
+ * calmer when paused. Its menu of Pause or Resume, Stop and place, and Discard opens as the
+ * recording starts and stays open through a pause; a tap brings it back once closed. Down a side rail
  * the time stacks, as the player's does.
  */
 @Composable
@@ -133,7 +134,10 @@ internal fun RecordingChip(session: AudioRecording.Session) {
     val palette = LocalPalette.current
     val m = palette.materialColors
     val bar = LocalBar.current
-    var open by remember { mutableStateOf(false) }
+    // Open as the recording starts, so its controls are at hand without a second tap; only once,
+    // so a chip drawn again later (another pane, a rotation) does not pop it back up.
+    var open by remember(session) { mutableStateOf(!session.menuShown) }
+    session.menuShown = true
     val time = AudioTime.format(session.seconds * 1000)
     val label = stringResource(R.string.recording_chip, time)
     val fg = (if (session.paused) m.error else m.onErrorContainer).toComposeColor()
@@ -198,9 +202,9 @@ internal fun RecordingChip(session: AudioRecording.Session) {
                     LevelMeter(session, m.error.toComposeColor(), palette.border.toComposeColor())
                 }
                 if (session.paused) {
-                    InsertMenuRow(XnotesIcons.mic, stringResource(R.string.recording_resume)) { open = false; AudioRecording.resume() }
+                    InsertMenuRow(XnotesIcons.mic, stringResource(R.string.recording_resume)) { AudioRecording.resume() }
                 } else {
-                    InsertMenuRow(XnotesIcons.pause, stringResource(R.string.recording_pause)) { open = false; AudioRecording.pause() }
+                    InsertMenuRow(XnotesIcons.pause, stringResource(R.string.recording_pause)) { AudioRecording.pause() }
                 }
                 InsertMenuRow(XnotesIcons.stop, stringResource(R.string.recording_stop_place)) { open = false; AudioRecording.stop() }
                 MenuDivider()
