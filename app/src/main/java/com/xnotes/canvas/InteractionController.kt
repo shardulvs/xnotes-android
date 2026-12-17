@@ -100,12 +100,13 @@ import kotlin.math.min
 import kotlin.math.round
 import kotlin.math.sin
 import com.xnotes.core.model.sourcePoint
+import com.xnotes.core.model.ImageFit
 
 /** The pointer state machine modes (spec 06 §1). */
 enum class PointerMode {
     IDLE, DRAW, ERASE, BAND, LASSO_DRAW, SHOT, SHAPE, MOVE, RESIZE, TRANSFORM, PAN, PINCH, FLOW_TEXT,
     TEXT_DRAG, RULER_MOVE, RULER_TRANSFORM, RULER_ROTATE, PDF_TEXT, VERTEX, POLYGON, CONNECT, JOINT, SLIDE, TAPE, ROOM,
-    ROOM_BUTTON, SHOT_RESIZE, SHOT_MOVE,
+    ROOM_BUTTON, SHOT_RESIZE, SHOT_MOVE, PLACE,
 }
 
 /**
@@ -257,6 +258,7 @@ class InteractionController(
         set(value) {
             if (value == state.readOnly) return
             if (value) {
+                cancelImagePlacement()
                 if (hoverActionTool != null) endHoverAction()
                 if (tool == Tool.INSERT_SPACE) insertSpace.hoverAt(null)
                 commitTextEdit()
@@ -421,6 +423,23 @@ class InteractionController(
     private var fadeTimerRunnable: Runnable? = null
 
     private class FadingStroke(val stroke: Stroke, val pageIndex: Int)
+
+    // PLACE IMAGE (an image waiting for the area it fills)
+    /**
+     * An image of [w] by [h] (page space, as it stands) waiting to be placed. [place] gets the page
+     * and the page-space rect it fills, or a null rect for a tap, with the content point it ended at;
+     * [cancel] runs when it is dropped instead.
+     */
+    private class PendingPlacement(
+        val w: Double,
+        val h: Double,
+        val place: (pageIndex: Int, rect: Rect?, at: Pt) -> Unit,
+        val cancel: () -> Unit,
+    )
+    private var placement: PendingPlacement? = null
+    private var placePage = -1
+    private var placeOrigin = Pt.ZERO // page space, where the drag began
+    private var placeArea: Rect? = null // page space, swept out so far
 
     // SELECTION
     private val selection = mutableListOf<Selected>()
@@ -673,6 +692,7 @@ class InteractionController(
         if (t == Tool.SELECT) toolBeforeSelect = tool
         if (t == Tool.SCREENSHOT) toolBeforeScreenshot = tool
         if (tool == Tool.INSERT_SPACE) insertSpace.hoverAt(null)
+        cancelImagePlacement()
         commitTextEdit()
         if (t != Tool.TEXT) flowText?.endSession()
         abortGesture()
@@ -931,6 +951,12 @@ class InteractionController(
             }
         }
 
+        // An image waiting for its area takes the next press from a pen or a finger alike.
+        if (placement != null && !readOnly && toolType != MotionEvent.TOOL_TYPE_ERASER) {
+            beginPlace(content)
+            return
+        }
+
         // A room's close button takes a press from a pen or a finger alike, and acts once it lifts there.
         if (tool == Tool.INSERT_SPACE && toolType != MotionEvent.TOOL_TYPE_ERASER && !readOnly) {
             insertSpace.buttonAt(Pt(vx, vy))?.let { button ->
@@ -1104,6 +1130,8 @@ class InteractionController(
         }
         if (mode == PointerMode.RULER_ROTATE) return // handle-drag rotation ignores extra fingers
         if (mode == PointerMode.DRAW && drawingIsStylus) return
+        // An image's area swept out with the pen ignores a resting hand too; with a finger it yields to the pinch.
+        if (mode == PointerMode.PLACE && drawingIsStylus) return
         // Tape laid with the pen ignores a resting hand as its ink does; laid with a finger, it yields to the pinch.
         if (mode == PointerMode.TAPE && drawingIsStylus) return
         // So does room opened with the pen; with a finger it gives way to the pinch, nothing changed.
@@ -1146,6 +1174,7 @@ class InteractionController(
             PointerMode.SHOT -> extendScreenshot(content)
             PointerMode.SHOT_RESIZE -> extendScreenshotResize(content)
             PointerMode.SHOT_MOVE -> extendScreenshotMove(content)
+            PointerMode.PLACE -> extendPlace(content)
             PointerMode.MOVE -> extendMove(content)
             PointerMode.RESIZE -> extendResize(content)
             PointerMode.TRANSFORM -> extendTransform(content)
@@ -1233,6 +1262,7 @@ class InteractionController(
             PointerMode.SHOT -> endScreenshot()
             PointerMode.SHOT_RESIZE -> endScreenshotAdjust()
             PointerMode.SHOT_MOVE -> endScreenshotAdjust()
+            PointerMode.PLACE -> endPlace(content)
             PointerMode.MOVE -> endMove(content)
             PointerMode.RESIZE -> endResize()
             PointerMode.TRANSFORM -> endTransform()
@@ -2361,6 +2391,73 @@ class InteractionController(
         val tl = state.contentToViewport(rect.topLeft)
         val br = state.contentToViewport(Pt(rect.right, rect.bottom))
         return Rect.fromPoints(tl, br)
+    }
+
+    // --- PLACE IMAGE ---
+
+    /** Whether an image is waiting for the area it fills. */
+    val placingImage: Boolean get() = placement != null
+
+    /**
+     * Hold an image of [w] by [h] until the next drag sweeps out the area it fills, keeping its shape;
+     * a tap drops it where it lands instead. One placement waits at a time: an earlier one is dropped.
+     */
+    fun armImagePlacement(w: Double, h: Double, place: (pageIndex: Int, rect: Rect?, at: Pt) -> Unit, cancel: () -> Unit) {
+        cancelImagePlacement()
+        commitTextEdit()
+        flowText?.endSession()
+        abortGesture()
+        clearSelection()
+        clearScreenshot()
+        placement = PendingPlacement(w, h, place, cancel)
+        requestRender()
+    }
+
+    /** Drop the image waiting for its area, if any. */
+    fun cancelImagePlacement() {
+        val p = placement ?: return
+        placement = null
+        placeArea = null
+        if (mode == PointerMode.PLACE) mode = PointerMode.IDLE
+        p.cancel()
+        requestRender()
+    }
+
+    private fun beginPlace(content: Pt) {
+        val (index, local) = state.pagePointAt(content) ?: return
+        val cover = state.footprint(state.document.pages[index])
+        placePage = index
+        placeOrigin = Pt(local.x.coerceIn(cover.left, cover.right), local.y.coerceIn(cover.top, cover.bottom))
+        placeArea = Rect.fromPoints(placeOrigin, placeOrigin)
+        mode = PointerMode.PLACE
+        requestRender()
+    }
+
+    /** The area follows the pen, kept on the page the drag began on. */
+    private fun extendPlace(content: Pt) {
+        val page = state.document.pages.getOrNull(placePage) ?: return
+        val cover = state.footprint(page)
+        val local = state.toPageSpace(placePage, content)
+        placeArea = Rect.fromPoints(placeOrigin, Pt(local.x.coerceIn(cover.left, cover.right), local.y.coerceIn(cover.top, cover.bottom)))
+        requestRender()
+    }
+
+    /** The pen lifted: the image fills the area it swept out, or, after a tap, lands where it was pressed. */
+    private fun endPlace(content: Pt) {
+        mode = PointerMode.IDLE
+        val p = placement
+        val area = placeArea
+        placeArea = null
+        if (p == null || area == null || placePage !in state.document.pages.indices) {
+            requestRender()
+            return
+        }
+        placement = null
+        val minSide = PLACE_MIN / state.zoom
+        val fitted = if (area.w < minSide || area.h < minSide) null else ImageFit.into(area, p.w, p.h, placeOrigin)
+        val at = if (fitted == null) state.fromPageSpace(placePage, placeOrigin) else content
+        p.place(placePage, fitted, at)
+        requestRender()
     }
 
     // --- MOVE ---
@@ -4759,6 +4856,7 @@ class InteractionController(
         lassoPoints.clear()
         if (mode == PointerMode.SHOT) clearScreenshot() // a second finger turns the drag into a zoom
         if (mode == PointerMode.SHOT_RESIZE || mode == PointerMode.SHOT_MOVE) abandonScreenshotAdjust()
+        placeArea = null // ...and an area being swept out; the image still waits for one
         clearOverscroll() // a second finger ends any bottom-pull; the elastic snaps away
         clearFlipPull() // ...and any paginated edge-pull folds back into the scroll
         mode = PointerMode.PINCH
@@ -4904,6 +5002,7 @@ class InteractionController(
         bandRect = null
         lassoPoints.clear()
         textDragRect = null
+        placeArea = null // the image still waits for its area
         // Cancel an in-progress capture drag; a frozen capture (mode IDLE) survives.
         if (mode == PointerMode.SHOT) { screenshotRect = null; onScreenshotMenu(null) }
         // A cancelled adjust puts the frozen capture back where it was.
@@ -5007,6 +5106,16 @@ class InteractionController(
                     for (h in ResizeMath.boxHandles(shot)) {
                         r.fillRect(Rect(h.content.x - side / 2, h.content.y - side / 2, side, side), chrome)
                     }
+                }
+            }
+
+            // The area an image is being fitted into, and where the image will land inside it.
+            placeArea?.let { area ->
+                val p = placement ?: return@let
+                if (placePage !in state.pageRects.indices) return@let
+                r.strokeRect(state.fromPageSpaceRect(placePage, area), chromePen(1.3))
+                ImageFit.into(area, p.w, p.h, placeOrigin)?.let { fit ->
+                    r.strokeRect(state.fromPageSpaceRect(placePage, fit), Pen(chrome, 2.0, cosmetic = true))
                 }
             }
 
@@ -5439,6 +5548,9 @@ class InteractionController(
 
         /** Min capture size (content px, both axes) for the screenshot tool; below it a drag is a tap. */
         const val SHOT_MIN = 6.0
+
+        /** On-screen px an image's area must span each way to fill it; less is a tap. */
+        const val PLACE_MIN = 24.0
 
         /** Min drag (viewport px, either axis) for a text-box gesture to size a box rather than tap-create. */
         const val TEXT_DRAG_SLOP = 14.0
