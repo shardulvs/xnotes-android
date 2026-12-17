@@ -75,6 +75,7 @@ internal fun layoutIcon(l: ExplorerLayout): ImageVector = when (l) {
     ExplorerLayout.GALLERY -> XnotesIcons.gallery
     ExplorerLayout.LIST -> XnotesIcons.list
     ExplorerLayout.COLUMNS -> XnotesIcons.columns
+    ExplorerLayout.TREE -> XnotesIcons.folderTree
     ExplorerLayout.TIMELINE -> XnotesIcons.timeline
 }
 
@@ -427,6 +428,9 @@ internal fun ViewOptionsMenu(
                     }
                 }
             }
+            if (layout == ExplorerLayout.TREE) {
+                add { MenuSwitch(stringResource(R.string.tree_show_files), view.treeShowFiles) { onChange(view.copy(treeShowFiles = it)) } }
+            }
             if (layout == ExplorerLayout.LIST) {
                 add { MenuSwitch(stringResource(R.string.opt_compact_rows), view.compactRows) { onChange(view.copy(compactRows = it)) } }
             }
@@ -443,14 +447,14 @@ internal fun ViewOptionsMenu(
                     }
                 }
             }
-            if (layout == ExplorerLayout.GRID) {
+            if (layout == ExplorerLayout.GRID || layout == ExplorerLayout.TREE) {
                 add {
                     MenuSwitch(stringResource(R.string.opt_whole_page_thumbs), view.thumb == ThumbShape.PAGE) {
                         onChange(view.copy(thumb = if (it) ThumbShape.PAGE else ThumbShape.TOP))
                     }
                 }
             }
-            if (layout == ExplorerLayout.GRID || layout == ExplorerLayout.GALLERY || layout == ExplorerLayout.TIMELINE) {
+            if (layout == ExplorerLayout.GRID || layout == ExplorerLayout.TREE || layout == ExplorerLayout.GALLERY || layout == ExplorerLayout.TIMELINE) {
                 add {
                     // The Timeline's cards carry only the kind and the colour code.
                     val full = layout != ExplorerLayout.TIMELINE
