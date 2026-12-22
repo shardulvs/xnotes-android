@@ -333,7 +333,7 @@ private fun Rail(s: SyncEngine.State, prefs: Preferences, rows: QueueRows, shown
             RailRow(XnotesIcons.thisDevice, stringResource(R.string.sync_count_ignored), shown == SyncView.IGNORED, s.ignored.size) { onOpen(SyncView.IGNORED) }
             RailDivider()
             RailRow(XnotesIcons.history, stringResource(R.string.sync_recent), shown == SyncView.RECENT) { onOpen(SyncView.RECENT) }
-            RailRow(XnotesIcons.tune, stringResource(R.string.sync_settings), shown == SyncView.SETTINGS) { onOpen(SyncView.SETTINGS) }
+            RailRow(XnotesIcons.settings, stringResource(R.string.sync_settings), shown == SyncView.SETTINGS) { onOpen(SyncView.SETTINGS) }
             Spacer(Modifier.weight(1f))
             SpaceBlock(s)
         }

@@ -111,7 +111,7 @@ internal fun TrayCells(editor: Editor) {
                         CellIcon(XnotesIcons.toolbarHide, lit = tray.toolbarHidden)
                     }
                     TrayItem.PREFERENCES -> Cell(stringResource(R.string.preferences), lit = tray.preferencesOpen, onClick = { tray.preferencesOpen = true }) {
-                        CellIcon(XnotesIcons.tune, lit = tray.preferencesOpen)
+                        CellIcon(XnotesIcons.settings, lit = tray.preferencesOpen)
                     }
                 }
             }
@@ -369,7 +369,7 @@ private fun trayIcon(item: TrayItem): ImageVector = when (item) {
     TrayItem.STOPWATCH -> XnotesIcons.stopwatch
     TrayItem.CLOCK -> XnotesIcons.clock
     TrayItem.HIDE_TOOLBAR -> XnotesIcons.toolbarHide
-    TrayItem.PREFERENCES -> XnotesIcons.tune
+    TrayItem.PREFERENCES -> XnotesIcons.settings
 }
 
 // --- the popovers under the cells ---
