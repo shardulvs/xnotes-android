@@ -161,8 +161,8 @@ object XnotesIcons {
     val scissors = icon(circle(6.0, 6.0, 3.0), circle(6.0, 18.0, 3.0), "M20 4 8.12 15.88", "M14.47 14.48 20 20", "M8.12 8.12 12 12")
 
     // Shape-kind glyphs for the shape tool's kind picker (line / arrow / rect / ellipse / circle / triangle).
-    val undo = icon("M9 14 4 9l5-5", "M20 20v-7a4 4 0 0 0-4-4H4")
-    val redo = icon("M15 14l5-5-5-5", "M4 20v-7a4 4 0 0 1 4-4h12")
+    val undo = icon("M9 14 4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5 5.5 5.5 0 0 1-5.5 5.5H11")
+    val redo = icon("M15 14l5-5-5-5", "M20 9H9.5A5.5 5.5 0 0 0 4 14.5 5.5 5.5 0 0 0 9.5 20H13")
     val zoomIn = icon(circle(11.0, 11.0, 8.0), "M21 21l-4.35-4.35", "M11 8v6", "M8 11h6")
     val zoomOut = icon(circle(11.0, 11.0, 8.0), "M21 21l-4.35-4.35", "M8 11h6")
     val fit = icon("M8 3H5a2 2 0 0 0-2 2v3", "M21 8V5a2 2 0 0 0-2-2h-3", "M3 16v3a2 2 0 0 0 2 2h3", "M16 21h3a2 2 0 0 0 2-2v-3")
@@ -203,7 +203,7 @@ object XnotesIcons {
     val close = icon("M18 6 6 18", "M6 6l12 12")
     val bookmark = icon("M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z")
     val bookmarkFilled = solid("M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2Z")
-    val contents = icon("M8 6h13", "M8 12h13", "M8 18h13", "M3 6h.01", "M3 12h.01", "M3 18h.01")
+    val contents = icon("M16 5H3", "M16 12H3", "M16 19H3", "M21 5h.01", "M21 12h.01", "M21 19h.01")
     val thumbnails = icon(rect(3.0, 3.0, 7.0, 7.0), rect(14.0, 3.0, 7.0, 7.0), rect(3.0, 14.0, 7.0, 7.0), rect(14.0, 14.0, 7.0, 7.0))
     val lock = icon(rect(3.0, 11.0, 18.0, 11.0), "M7 11V7a5 5 0 0 1 10 0v4")
     val unlock = icon(rect(3.0, 11.0, 18.0, 11.0), "M7 11V7a5 5 0 0 1 9.9-1")
@@ -281,11 +281,14 @@ object XnotesIcons {
     val folder = icon("M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2Z")
     val save = icon("M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z", "M17 21v-8H7v8", "M7 3v5h8")
     val database = icon(ellipse(12.0, 5.0, 9.0, 3.0), "M3 5V19A9 3 0 0 0 21 19V5", "M3 12A9 3 0 0 0 21 12")
-    val importDoc = icon("M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "M7 10l5 5 5-5", "M12 15V3")
+    val importDoc = icon(
+        "M14 2v5a1 1 0 0 0 1 1h5",
+        "M4 11V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706 .706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-1",
+        "M4 15h8", "M9 18l3-3-3-3",
+    )
     val exportDoc = icon("M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "M17 8l-5-5-5 5", "M12 3v12")
-    // "Save as" / save-to-device uses the download glyph (a tray with a down arrow) so it reads
-    // distinctly from Share's up-and-out arrow; same picture as importDoc, named for the action.
-    val download = importDoc
+    // Save as and save to device (Lucide "download"); importing has its own file-input.
+    val download = icon("M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "M7 10l5 5 5-5", "M12 15V3")
     val sliders = icon("M4 21v-7", "M4 10V3", "M12 21v-9", "M12 8V3", "M20 21v-5", "M20 12V3", "M1 14h6", "M9 8h6", "M17 16h6")
     // Page margins: the sheet, with L brackets marking where the content area starts on each edge.
     val margins = icon(
@@ -294,7 +297,10 @@ object XnotesIcons {
     )
     val view = icon("M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8Z", circle(12.0, 12.0, 3.0))
     val home = icon("M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z", "M9 22V12h6v10")
-    val share = icon("M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8", "M16 6l-4-4-4 4", "M12 2v13")
+    val share = icon(
+        circle(18.0, 5.0, 3.0), circle(6.0, 12.0, 3.0), circle(18.0, 19.0, 3.0), "M8.59 13.51 15.42 17.49",
+        "M15.41 6.51 8.59 10.49",
+    )
     val check = icon("M20 6 9 17l-5-5")
     /** A page with an arrow leaving it: pages taken out into a note of their own. */
     val extract = icon(
@@ -306,9 +312,11 @@ object XnotesIcons {
     /** A sheet standing and the same sheet lying down: a page's size and which way round it is. */
     val pageSize = icon(roundRect(6.0, 2.0, 12.0, 20.0, 2.0), roundRect(2.0, 6.0, 20.0, 12.0, 2.0))
     /** A quarter turn clockwise. */
-    val rotateRight = icon("M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8", "M21 3v5h-5")
+    val rotateRight = icon("M12 5H6a2 2 0 0 0-2 2v3", "M9 8l3-3-3-3", "M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2")
     /** A quarter turn anticlockwise. */
-    val rotateLeft = icon("M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5")
+    val rotateLeft = icon(
+        "M20 9V7a2 2 0 0 0-2-2h-6", "M15 2l-3 3 3 3", "M20 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2",
+    )
     /** A half turn: two arrows chasing each other round. */
     val rotateHalf = icon(
         "M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", "M21 3v5h-5",
@@ -328,7 +336,10 @@ object XnotesIcons {
         "M12 17v5",
         "M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z",
     )
-    val paste = icon("M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2", "M9 2h6a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Z")
+    val paste = icon(
+        "M12 14h8", "M16 4h2a2 2 0 0 1 2 2v2.37", "M17 17l3-3-3-3",
+        "M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-.37", roundRect(8.0, 2.0, 8.0, 4.0, 1.0),
+    )
     val more = icon(circle(12.0, 5.0, 1.0), circle(12.0, 12.0, 1.0), circle(12.0, 19.0, 1.0))
     val camera = icon(
         "M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z",
@@ -350,7 +361,7 @@ object XnotesIcons {
         roundRect(3.0, 4.0, 18.0, 18.0, 2.0), "M16 2v4", "M8 2v4", "M3 10h18",
         "M8 14h.01", "M12 14h.01", "M16 14h.01", "M8 18h.01", "M12 18h.01",
     )
-    val sort = icon("M21 16l-4 4-4-4", "M17 20V4", "M3 8l4-4 4 4", "M7 4v16")
+    val sort = icon("M3 16l4 4 4-4", "M7 20V4", "M11 4h10", "M11 8h7", "M11 12h4")
     val layers = icon(
         "M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z",
         "M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12",
@@ -374,8 +385,12 @@ object XnotesIcons {
 
     // Google Drive sync: the circular arrows, and the marks a note carries.
     val sync = icon("M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8", "M21 3v5h-5", "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", "M8 16H3v5")
-    val fromDrive = icon("M12 3v12", "M7 10l5 5 5-5", "M5 21h14")
-    val thisDevice = icon(roundRect(5.0, 2.0, 14.0, 20.0, 2.5), "M12 18h.01")
+    val fromDrive = icon("M12 21v-8", "M5 16.748A7 7 0 1 1 15.71 9h1.79a4.5 4.5 0 0 1 1.5 8.742", "M9 18l3 3 3-3")
+    // Kept off Drive, and ignored by sync (Lucide "cloud-off").
+    val thisDevice = icon(
+        "M10.94 5.274A7 7 0 0 1 15.71 10h1.79a4.5 4.5 0 0 1 4.222 6.057",
+        "M18.796 18.81A4.5 4.5 0 0 1 17.5 19H9A7 7 0 0 1 5.79 5.78", "M2 2l20 20",
+    )
     // The Sync page's set: where a note lives, which way it moves, and what sync did.
     val synced = icon(roundRect(2.5, 8.0, 8.5, 12.5, 1.6), "M5.5 17.8h2.5", "M13.2 15.5h5.3a3.3 3.3 0 0 0 .5-6.55 4.6 4.6 0 0 0-8.6-.9")
     val cloud = icon("M7.5 18.5h10a4 4 0 0 0 .6-7.95 6 6 0 0 0-11.5 1.5A3.25 3.25 0 0 0 7.5 18.5z")
@@ -393,9 +408,10 @@ object XnotesIcons {
         "M2 9V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-1",
         "M2 13h10", "M9 16l3-3-3-3",
     )
+    // Colour codes, box styles and covers (Lucide "swatch-book").
     val palette = icon(
-        "M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.65-.75 1.65-1.69 0-.44-.18-.83-.44-1.12-.29-.29-.44-.65-.44-1.13a1.64 1.64 0 0 1 1.67-1.67h2c3.05 0 5.55-2.5 5.55-5.55C21.97 6.01 17.46 2 12 2Z",
-        circle(13.5, 6.5, 0.5), circle(17.5, 10.5, 0.5), circle(8.5, 7.5, 0.5), circle(6.5, 12.5, 0.5),
+        "M11 17a4 4 0 0 1-8 0V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2Z", "M16.7 13H19a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H7",
+        "M7 17h.01", "M11 8l2.3-2.3a2.4 2.4 0 0 1 3.404 .004L18.6 7.6a2.4 2.4 0 0 1 .026 3.434L9.9 19.8",
     )
     /** A stack of pages, for a note's page count. */
     val pages = icon(
@@ -434,6 +450,11 @@ object XnotesIcons {
     val heart = icon("M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78Z")
 
     // The Preferences categories.
+    // Notes: a notebook being written in, not a book being read.
+    val notebook = icon(
+        "M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4", "M2 6h4", "M2 10h4", "M2 14h4", "M2 18h4",
+        "M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506 .854l-.837 2.87a.5 .5 0 0 0 .62 .62l2.87-.837a2 2 0 0 0 .854-.506z",
+    )
     /** Light and dark: a circle, its right half filled. */
     val theme: ImageVector = ImageVector.Builder(name = "xn", defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
         .addPath(

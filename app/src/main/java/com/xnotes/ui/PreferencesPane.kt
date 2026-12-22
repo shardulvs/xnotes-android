@@ -103,7 +103,7 @@ internal val PrefCategory.icon: ImageVector
         PrefCategory.TOOLBAR -> XnotesIcons.toolbarPrefs
         PrefCategory.PEN -> XnotesIcons.stylus
         PrefCategory.TOUCH -> XnotesIcons.touch
-        PrefCategory.NOTES -> XnotesIcons.bookOpen
+        PrefCategory.NOTES -> XnotesIcons.notebook
         PrefCategory.NEW_NOTES -> XnotesIcons.filePlus
         PrefCategory.TEXT -> XnotesIcons.textCode
         PrefCategory.HOME -> XnotesIcons.folder
