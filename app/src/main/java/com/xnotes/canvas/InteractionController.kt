@@ -772,6 +772,10 @@ class InteractionController(
 
     fun onHover(e: MotionEvent): Boolean {
         if (readOnly) return false
+        // A hover release can arrive as an empty buttonState with no ACTION_BUTTON_RELEASE (Samsung
+        // S Pen). Keep the latch current before handleHoverAction reads it: a handled hover never
+        // reaches onGenericMotionEvent, so this is its only chance to see the release.
+        stylusButtons.onGenericMotion(e)
         if (handleHoverAction(e)) return true
         if (hoverConnect(e)) return true
         if (tool == Tool.INSERT_SPACE && mode == PointerMode.IDLE) {

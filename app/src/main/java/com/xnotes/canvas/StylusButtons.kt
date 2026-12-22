@@ -33,6 +33,14 @@ class StylusButtonLatch {
 
     private var motionHeld = 0
 
+    /**
+     * True once a pen has put a button in a hover event's `buttonState`. Such a pen reports the
+     * release there too, as an empty `buttonState`, while pens that send the button only as
+     * ACTION_BUTTON_PRESS/RELEASE (or as a key) never set this and must keep their latch across
+     * hover moves with an empty `buttonState`.
+     */
+    private var hoverReportsButtons = false
+
     /** The buttons held, from whichever stream reported them, as [BUTTON_1] and [BUTTON_2] bits. */
     val pressed: Int
         get() = keyHeld or motionHeld
@@ -42,14 +50,33 @@ class StylusButtonLatch {
         get() = pressed != 0
 
     /**
-     * Latch the button off the generic-motion (hover) stream. Returns true when a stylus event
-     * leaves the button up, so a caller can end a hovering gesture.
+     * Latch the button off the generic-motion stream. Returns true when a stylus event leaves the
+     * button up, so a caller can end a hovering gesture.
      */
-    fun onGenericMotion(e: MotionEvent): Boolean =
-        e.getToolType(0) == MotionEvent.TOOL_TYPE_STYLUS && onStylusMotion(e.buttonState)
+    fun onGenericMotion(e: MotionEvent): Boolean {
+        if (e.getToolType(0) != MotionEvent.TOOL_TYPE_STYLUS) return false
+        return when (e.actionMasked) {
+            MotionEvent.ACTION_HOVER_ENTER,
+            MotionEvent.ACTION_HOVER_MOVE,
+            MotionEvent.ACTION_HOVER_EXIT -> onHoverMotion(e.buttonState)
+            else -> onStylusMotion(e.buttonState)
+        }
+    }
 
     internal fun onStylusMotion(buttonState: Int): Boolean {
         motionHeld = buttonsIn(buttonState)
+        return !held
+    }
+
+    /**
+     * Latch the button off a hover event. Unlike a touch, a hover may carry no button even while
+     * one is down, so only a pen that has already shown a button in a hover `buttonState` is
+     * trusted to report its release as an empty one.
+     */
+    internal fun onHoverMotion(buttonState: Int): Boolean {
+        val buttons = buttonsIn(buttonState)
+        if (buttons != 0) hoverReportsButtons = true
+        if (buttons != 0 || hoverReportsButtons) motionHeld = buttons
         return !held
     }
 
