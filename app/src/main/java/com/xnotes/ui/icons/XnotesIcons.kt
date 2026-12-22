@@ -176,8 +176,8 @@ object XnotesIcons {
     val zoomOut = icon(circle(11.0, 11.0, 8.0), "M21 21l-4.35-4.35", "M8 11h6")
     val fit = icon("M8 3H5a2 2 0 0 0-2 2v3", "M21 8V5a2 2 0 0 0-2-2h-3", "M3 16v3a2 2 0 0 0 2 2h3", "M16 21h3a2 2 0 0 0 2-2v-3")
     val page = icon(rect(3.0, 3.0, 18.0, 18.0), "M12 8v8", "M8 12h8")
-    // The infinite canvas: a ruled field running past its own edges.
-    val canvas = icon(rect(3.0, 3.0, 18.0, 18.0), "M3 9h18", "M3 15h18", "M9 3v18", "M15 3v18")
+    // The infinite canvas (Lucide "infinity").
+    val canvas = icon("M6 16c5 0 7-8 12-8a4 4 0 0 1 0 8c-5 0-7-8-12-8a4 4 0 1 0 0 8")
     // The minimap (Lucide "map").
     val map = icon(
         "M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553 .894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z",
@@ -257,7 +257,10 @@ object XnotesIcons {
     private const val COPY_BACK_SHEET = "M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"
     val copy = icon(roundRect(8.0, 8.0, 14.0, 14.0, 2.0), COPY_BACK_SHEET)
     val cut = icon(circle(6.0, 6.0, 3.0), circle(6.0, 18.0, 3.0), "M20 4 8.12 15.88", "M14.47 14.48 20 20", "M8.12 8.12 12 12")
-    val duplicate = icon(roundRect(8.0, 8.0, 14.0, 14.0, 2.0), COPY_BACK_SHEET, "M15 12v6", "M12 15h6")
+    val duplicate = icon(
+        "M15 12v6", "M12 15h6", roundRect(8.0, 8.0, 14.0, 14.0, 2.0),
+        "M4 16c-1.1 0-2-.9-2-2V4c0-1.1 .9-2 2-2h10c1.1 0 2 .9 2 2",
+    )
     /** Bring to front: a stack of plates seen in three-quarter view. The stack is the z-order
      *  itself and the top plate is where the selection is going, with no arrow over it. */
     val front = icon(
@@ -279,14 +282,14 @@ object XnotesIcons {
         "M8 2v3", "M2 8h3", "M16 19v3", "M19 16h3",
     )
     /** Two panes with a divider down the middle: opening a pair of files side by side. */
-    val split = icon(rect(3.0, 3.0, 18.0, 18.0), "M12 3v18")
+    val split = icon(roundRect(3.0, 3.0, 18.0, 18.0, 2.0), "M12 3v18")
 
     // The tab menu: close every other tab, close those to the right, part a split pair, swap its sides.
-    val closeOthers = icon(rect(3.0, 3.0, 18.0, 18.0), "M9 9l6 6", "M15 9l-6 6")
-    val closeRight = icon("M3 12h12", "M10 7l5 5-5 5", "M20 4v16")
+    val closeOthers = icon(roundRect(3.0, 3.0, 18.0, 18.0, 2.0), "M15 9l-6 6", "M9 9l6 6")
+    val closeRight = icon("M17 12H3", "M11 18l6-6-6-6", "M21 5v14")
     val separate = icon(rect(2.0, 4.0, 8.0, 16.0), rect(14.0, 4.0, 8.0, 16.0))
     val tabs = icon(roundRect(2.0, 4.0, 20.0, 16.0, 2.0), "M2 9h20", "M9 4v5")
-    val swapSides = icon("M7 7h13", "M16 3l4 4-4 4", "M17 17H4", "M8 13l-4 4 4 4")
+    val swapSides = icon("M8 3 4 7l4 4", "M4 7h16", "M16 21l4-4-4-4", "M20 17H4")
 
     // Backstage (File area) commands.
     val folder = icon("M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2Z")
@@ -300,7 +303,8 @@ object XnotesIcons {
     val exportDoc = icon("M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "M17 8l-5-5-5 5", "M12 3v12")
     // Save as and save to device (Lucide "download"); importing has its own file-input.
     val download = icon("M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4", "M7 10l5 5 5-5", "M12 15V3")
-    val sliders = icon("M4 21v-7", "M4 10V3", "M12 21v-9", "M12 8V3", "M20 21v-5", "M20 12V3", "M1 14h6", "M9 8h6", "M17 16h6")
+    // View options and Customize (Lucide "sliders-horizontal").
+    val sliders = icon("M10 5H3", "M12 19H3", "M14 3v4", "M16 17v4", "M21 12h-9", "M21 19h-5", "M21 5h-7", "M8 10v4", "M8 12H3")
     // Page margins: the sheet, with L brackets marking where the content area starts on each edge.
     val margins = icon(
         roundRect(3.0, 2.0, 18.0, 20.0, 2.0),
@@ -365,8 +369,8 @@ object XnotesIcons {
         roundRect(3.0, 3.0, 7.0, 7.0, 1.0), roundRect(14.0, 3.0, 7.0, 7.0, 1.0),
         roundRect(14.0, 14.0, 7.0, 7.0, 1.0), roundRect(3.0, 14.0, 7.0, 7.0, 1.0),
     )
-    /** Two whole pages standing on a shelf. */
-    val gallery = icon(roundRect(3.0, 3.0, 8.0, 14.0, 1.0), roundRect(13.0, 3.0, 8.0, 14.0, 1.0), "M2 21h20")
+    // The gallery layout (Lucide "gallery-horizontal-end").
+    val gallery = icon("M2 7v10", "M6 5v14", roundRect(10.0, 3.0, 12.0, 18.0, 2.0))
     val list = icon("M8 6h13", "M8 12h13", "M8 18h13", "M3 6h.01", "M3 12h.01", "M3 18h.01")
     val columns = icon(roundRect(3.0, 3.0, 18.0, 18.0, 2.0), "M9 3v18", "M15 3v18")
     val timeline = icon(
@@ -379,7 +383,7 @@ object XnotesIcons {
         "M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12",
         "M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17",
     )
-    val filter = icon("M3 6h18", "M7 12h10", "M10 18h4")
+    val filter = icon("M2 5h20", "M6 12h12", "M9 19h6")
     val chevronDown = icon("M6 9l6 6 6-6")
     val chevronUp = icon("M18 15l-6-6-6 6")
     val chevronRight = icon("M9 6l6 6-6 6")
