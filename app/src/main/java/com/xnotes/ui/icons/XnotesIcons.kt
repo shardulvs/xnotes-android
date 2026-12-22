@@ -122,21 +122,30 @@ object XnotesIcons {
         "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71",
     )
 
-    // The flow format bar's glyphs (Lucide: bold/italic/underline/strikethrough, lists,
-    // square-check, aligns, indents).
+    // The flow format bar's glyphs (Lucide: bold/italic/underline/strikethrough, lists, list-todo,
+    // aligns, indents, sigma, table, code-xml), and the table bar's delete (Lucide "grid-2x2-x").
     val bold = icon("M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8")
     val italic = icon("M19 4h-9", "M14 20H5", "M15 4 9 20")
     val underline = icon("M6 4v6a6 6 0 0 0 12 0V4", "M4 20h16")
     val strikethrough = icon("M16 4H9a3 3 0 0 0-2.83 4", "M14 12a4 4 0 0 1 0 8H6", "M4 12h16")
     val listBullet = icon("M3 12h.01", "M3 18h.01", "M3 6h.01", "M8 12h13", "M8 18h13", "M8 6h13")
     val listOrdered = icon("M10 12h11", "M10 18h11", "M10 6h11", "M4 10h2", "M4 6h1v4", "M6 18H4c0-1 2-2 2-3s-1-1.5-2-1")
-    val checkboxItem = icon(rect(4.0, 4.0, 16.0, 16.0), "M9 12 11 14 15 10")
+    val checklist = icon("M13 5h8", "M13 12h8", "M13 19h8", "M3 17l2 2 4-4", roundRect(3.0, 4.0, 6.0, 6.0, 1.0))
     val alignLeft = icon("M15 12H3", "M17 18H3", "M21 6H3")
     val alignCenter = icon("M17 12H7", "M19 18H5", "M21 6H3")
     val alignRight = icon("M21 12H9", "M21 18H7", "M21 6H3")
     val alignJustify = icon("M3 12h18", "M3 18h18", "M3 6h18")
     val indentIncrease = icon("M21 12H11", "M21 18H11", "M21 6H11", "M3 8 7 12 3 16")
     val indentDecrease = icon("M21 12H11", "M21 18H11", "M21 6H11", "M7 8 3 12 7 16")
+    val sigma = icon(
+        "M18 7V5a1 1 0 0 0-1-1H6.5a.5 .5 0 0 0-.4 .8l4.5 6a2 2 0 0 1 0 2.4l-4.5 6a.5 .5 0 0 0 .4 .8H17a1 1 0 0 0 1-1v-2",
+    )
+    val table = icon("M12 3v18", roundRect(3.0, 3.0, 18.0, 18.0, 2.0), "M3 9h18", "M3 15h18")
+    val code = icon("M18 16l4-4-4-4", "M6 8l-4 4 4 4", "M14.5 4l-5 16")
+    val deleteTable = icon(
+        "M12 3v17a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1H3", "M16.5 16.5l5 5",
+        "M16.5 21.5l5-5",
+    )
     val image = icon(rect(3.0, 3.0, 18.0, 18.0), circle(8.5, 8.5, 1.5), "M21 15l-5-5L5 21")
 
     // The Insert button (Feather "paperclip"), and its menu's sticker, microphone and music rows (Lucide).

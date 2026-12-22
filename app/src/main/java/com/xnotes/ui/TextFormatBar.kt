@@ -20,23 +20,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.FormatIndentDecrease
-import androidx.compose.material.icons.automirrored.filled.FormatIndentIncrease
-import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.FormatAlignCenter
-import androidx.compose.material.icons.filled.FormatAlignJustify
-import androidx.compose.material.icons.filled.FormatAlignLeft
-import androidx.compose.material.icons.filled.FormatAlignRight
-import androidx.compose.material.icons.filled.FormatBold
-import androidx.compose.material.icons.filled.FormatItalic
-import androidx.compose.material.icons.filled.FormatListNumbered
-import androidx.compose.material.icons.filled.Functions
-import androidx.compose.material.icons.filled.FormatStrikethrough
-import androidx.compose.material.icons.filled.FormatUnderlined
-import androidx.compose.material.icons.outlined.CheckBox
-import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -113,7 +96,7 @@ fun TextFormatBar(editor: Editor) {
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            BarIcon(Icons.Outlined.CheckBox, stringResource(R.string.checkbox_item), active = para?.list == ListKind.CHECK, enabled = !inCell) {
+            BarIcon(XnotesIcons.checklist, stringResource(R.string.checkbox_item), active = para?.list == ListKind.CHECK, enabled = !inCell) {
                 editor.flowToggleList(ListKind.CHECK)
             }
             BarDivider()
@@ -123,24 +106,24 @@ fun TextFormatBar(editor: Editor) {
             FontFaceButton(editor, style.face)
             SizeStepper(editor.flowShownSizePt()) { editor.flowAdjustSize(it) }
             BarDivider()
-            BarIcon(Icons.Filled.FormatBold, stringResource(R.string.bold), active = style.bold, shortcut = Keys.BOLD) { editor.flowToggleBold() }
-            BarIcon(Icons.Filled.FormatItalic, stringResource(R.string.italic), active = style.italic, shortcut = Keys.ITALIC) { editor.flowToggleItalic() }
-            BarIcon(Icons.Filled.FormatUnderlined, stringResource(R.string.underline), active = style.underline, shortcut = Keys.UNDERLINE) { editor.flowToggleUnderline() }
-            BarIcon(Icons.Filled.FormatStrikethrough, stringResource(R.string.strikethrough), active = style.strike, shortcut = Keys.STRIKE) { editor.flowToggleStrike() }
+            BarIcon(XnotesIcons.bold, stringResource(R.string.bold), active = style.bold, shortcut = Keys.BOLD) { editor.flowToggleBold() }
+            BarIcon(XnotesIcons.italic, stringResource(R.string.italic), active = style.italic, shortcut = Keys.ITALIC) { editor.flowToggleItalic() }
+            BarIcon(XnotesIcons.underline, stringResource(R.string.underline), active = style.underline, shortcut = Keys.UNDERLINE) { editor.flowToggleUnderline() }
+            BarIcon(XnotesIcons.strikethrough, stringResource(R.string.strikethrough), active = style.strike, shortcut = Keys.STRIKE) { editor.flowToggleStrike() }
             BarDivider()
             HeadingButton(editor, para?.headingLevel ?: 0, enabled = !inCell)
-            BarIcon(Icons.Filled.FormatListNumbered, stringResource(R.string.ordered_list), active = para?.list == ListKind.ORDERED, enabled = !inCell) {
+            BarIcon(XnotesIcons.listOrdered, stringResource(R.string.ordered_list), active = para?.list == ListKind.ORDERED, enabled = !inCell) {
                 editor.flowToggleList(ListKind.ORDERED)
             }
-            BarIcon(Icons.AutoMirrored.Filled.FormatListBulleted, stringResource(R.string.bullet_list), active = para?.list == ListKind.BULLET, enabled = !inCell) {
+            BarIcon(XnotesIcons.listBullet, stringResource(R.string.bullet_list), active = para?.list == ListKind.BULLET, enabled = !inCell) {
                 editor.flowToggleList(ListKind.BULLET)
             }
             if (!box) CodeBlockButton(editor, para?.codeLang, enabled = !inCell)
-            BarIcon(Icons.Filled.Functions, stringResource(R.string.equation), active = style.math, enabled = editor.flowEditingActive) {
+            BarIcon(XnotesIcons.sigma, stringResource(R.string.equation), active = style.math, enabled = editor.flowEditingActive) {
                 editor.flowToggleMath()
             }
             if (!box) {
-                BarIcon(Icons.Outlined.TableChart, stringResource(R.string.insert_table), enabled = editor.flowEditingActive && !inCell) {
+                BarIcon(XnotesIcons.table, stringResource(R.string.insert_table), enabled = editor.flowEditingActive && !inCell) {
                     tableDialog = true
                 }
             }
@@ -148,8 +131,8 @@ fun TextFormatBar(editor: Editor) {
             BarIcon(alignIcon(para?.align ?: ParaAlign.LEFT), stringResource(R.string.alignment), active = para != null && para.align != ParaAlign.LEFT) {
                 editor.flowCycleAlign()
             }
-            BarIcon(Icons.AutoMirrored.Filled.FormatIndentIncrease, stringResource(R.string.indent), enabled = !inCell, shortcut = Keys.INDENT) { editor.flowIndent(1) }
-            BarIcon(Icons.AutoMirrored.Filled.FormatIndentDecrease, stringResource(R.string.outdent), enabled = (para?.indent ?: 0) > 0, shortcut = Keys.OUTDENT) {
+            BarIcon(XnotesIcons.indentIncrease, stringResource(R.string.indent), enabled = !inCell, shortcut = Keys.INDENT) { editor.flowIndent(1) }
+            BarIcon(XnotesIcons.indentDecrease, stringResource(R.string.outdent), enabled = (para?.indent ?: 0) > 0, shortcut = Keys.OUTDENT) {
                 editor.flowIndent(-1)
             }
         }
@@ -158,10 +141,10 @@ fun TextFormatBar(editor: Editor) {
 }
 
 private fun alignIcon(align: ParaAlign): ImageVector = when (align) {
-    ParaAlign.LEFT -> Icons.Filled.FormatAlignLeft
-    ParaAlign.CENTER -> Icons.Filled.FormatAlignCenter
-    ParaAlign.RIGHT -> Icons.Filled.FormatAlignRight
-    ParaAlign.JUSTIFY -> Icons.Filled.FormatAlignJustify
+    ParaAlign.LEFT -> XnotesIcons.alignLeft
+    ParaAlign.CENTER -> XnotesIcons.alignCenter
+    ParaAlign.RIGHT -> XnotesIcons.alignRight
+    ParaAlign.JUSTIFY -> XnotesIcons.alignJustify
 }
 
 /** Short form shown on the active code toggle; "" is plain/unhighlighted code. */
@@ -274,7 +257,7 @@ private fun CodeBlockButton(editor: Editor, lang: String?, enabled: Boolean) {
                     )
                 } else {
                     Icon(
-                        Icons.Filled.Code,
+                        XnotesIcons.code,
                         contentDescription = stringResource(R.string.code_block),
                         tint = if (enabled) palette.textDim.toComposeColor() else palette.disabled.toComposeColor(),
                         modifier = Modifier.size(22.dp),

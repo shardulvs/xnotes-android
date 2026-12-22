@@ -20,11 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,6 +53,7 @@ import com.xnotes.core.text.TableDefaults
 import com.xnotes.core.text.TableFrag
 import com.xnotes.core.text.TableSnapshot
 import com.xnotes.core.text.TableStyle
+import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.LocalPalette
 import com.xnotes.ui.theme.toComposeColor
 import kotlin.math.abs
@@ -409,7 +405,7 @@ private fun TableEditOverlay(editor: Editor, table: FlowTable) {
             if (fi == 0) {
                 key("done") {
                     Centered((p.vp.right + px(30.dp)).toFloat(), plusY, 30.dp, 30.dp, Modifier.clip(CircleShape).background(accent).clickable { editor.endTableEdit() }, tip = stringResource(R.string.done)) {
-                        Icon(Icons.Filled.Check, stringResource(R.string.done), tint = palette.bg.toComposeColor(), modifier = Modifier.size(18.dp))
+                        Icon(XnotesIcons.check, stringResource(R.string.done), tint = palette.bg.toComposeColor(), modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -474,7 +470,7 @@ private fun Centered(
 private fun PlusButton(x: Float, y: Float, onClick: () -> Unit) {
     val palette = LocalPalette.current
     Centered(x, y, 22.dp, 22.dp, Modifier.clip(CircleShape).background(palette.accent.toComposeColor()).clickable(onClick = onClick), tip = stringResource(R.string.insert)) {
-        Icon(Icons.Filled.Add, stringResource(R.string.insert), tint = palette.bg.toComposeColor(), modifier = Modifier.size(16.dp))
+        Icon(XnotesIcons.plus, stringResource(R.string.insert), tint = palette.bg.toComposeColor(), modifier = Modifier.size(16.dp))
     }
 }
 
@@ -521,7 +517,7 @@ private fun Grip(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        Icons.Filled.DragIndicator,
+                        XnotesIcons.grip,
                         stringResource(R.string.move),
                         tint = palette.textDim.toComposeColor(),
                         modifier = Modifier.size(16.dp).rotate(if (vertical) 0f else 90f),
@@ -530,7 +526,7 @@ private fun Grip(
             }
             Tooltip(stringResource(R.string.delete)) {
                 Box(Modifier.size(24.dp, 22.dp).clickable(onClick = onDelete), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Filled.Close, stringResource(R.string.delete), tint = palette.text.toComposeColor(), modifier = Modifier.size(14.dp))
+                    Icon(XnotesIcons.close, stringResource(R.string.delete), tint = palette.text.toComposeColor(), modifier = Modifier.size(14.dp))
                 }
             }
         }
