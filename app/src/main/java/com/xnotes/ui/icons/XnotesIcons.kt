@@ -178,12 +178,10 @@ object XnotesIcons {
     val page = icon(rect(3.0, 3.0, 18.0, 18.0), "M12 8v8", "M8 12h8")
     // The infinite canvas: a ruled field running past its own edges.
     val canvas = icon(rect(3.0, 3.0, 18.0, 18.0), "M3 9h18", "M3 15h18", "M9 3v18", "M15 3v18")
-    // The overview map: the canvas frame opening at its corner for the panel that rests there,
-    // which is where the minimap itself sits. Two bare squares one inside the other read as a
-    // stacking order instead, and the inner one had no room to breathe.
+    // The minimap (Lucide "map").
     val map = icon(
-        "M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4",
-        roundRect(12.0, 13.0, 10.0, 7.0, 2.0),
+        "M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553 .894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z",
+        "M15 5.764v15", "M9 3.236v15",
     )
     val prev = icon("M15 18l-6-6 6-6")
     val next = icon("M9 18l6-6-6-6")
@@ -196,7 +194,7 @@ object XnotesIcons {
         circle(12.0, 12.0, 3.0),
     )
     val autoscroll = icon("M12 3v12", "M7 10l5 5 5-5", "M5 21h14")
-    val contrast = icon(circle(12.0, 12.0, 9.0), "M12 3v18", "M12 7.5h4.5", "M12 12h6", "M12 16.5h4.5")
+    val contrast = icon(circle(12.0, 12.0, 10.0), "M12 18a6 6 0 0 0 0-12z")
     val fullscreen = icon("M15 3h6v6", "M9 21H3v-6", "M21 3l-7 7", "M3 21l7-7")
     // The fit tiles: what is fitted, held in corner brackets, or an arrow run out to two walls.
     private val brackets = arrayOf("M5 7V5a2 2 0 0 1 2-2h2", "M19 3h2a2 2 0 0 1 2 2v2", "M23 17v2a2 2 0 0 1-2 2h-2", "M9 21H7a2 2 0 0 1-2-2v-2")
@@ -245,9 +243,13 @@ object XnotesIcons {
         "M4.53 5.42L9.89 2.72",
         "M7.84 18.67L16.3 21.67L18.22 21.58L18.08 20.77L20.01 20.68L19.87 19.87L21.8 19.78L21.66 18.97L15.03 16.62",
     )
-    // Editing a table's structure, drawn as the mode itself looks: a grid with the width rail
-    // under it and the height rail beside it, each running the whole side it resizes.
-    val tableEdit = icon(rect(4.0, 4.0, 12.0, 12.0), "M4 10h12", "M10 4v12", "M20 4v12", "M4 20h12")
+    // Editing a table's structure (Lucide "table-config").
+    val tableEdit = icon(
+        "M10.6 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5.6", "M14.305 19.53l.923-.382", "M15 3v7.6",
+        "M15.229 16.852l-.924-.383", "M16.852 15.228l-.383-.923", "M16.852 20.772l-.383 .924", "M19.148 15.228l.383-.923",
+        "M19.53 21.696l-.382-.924", "M20.773 16.852l.922-.383", "M20.773 19.148l.922 .383", "M9 3v18",
+        circle(18.0, 18.0, 3.0),
+    )
 
     // Two sheets, the front one rounded and clear of the viewBox edge. Duplicate is the same
     // picture plus a "+", so the pair reads as one family; bring-to-front is deliberately not a
@@ -311,10 +313,11 @@ object XnotesIcons {
         "M15.41 6.51 8.59 10.49",
     )
     val check = icon("M20 6 9 17l-5-5")
-    /** A page with an arrow leaving it: pages taken out into a note of their own. */
+    // Pages taken out into a note of their own (Lucide "file-output").
     val extract = icon(
-        "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h7", "M14 3v4a1 1 0 0 0 1 1h4", "M14 3l5 5v4",
-        "M15 18h7", "M19 15l3 3-3 3",
+        "M14 2v5a1 1 0 0 0 1 1h5",
+        "M4 9.344V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.706 .706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2H6a2 2 0 0 1-1.821-1.172",
+        "M7 12l-3 3", "M7 18l-3-3h8",
     )
     /** Two corner brackets crossing: cutting a picture down. */
     val crop = icon("M6 2v14a2 2 0 0 0 2 2h14", "M18 22V8a2 2 0 0 0-2-2H2")
@@ -401,14 +404,18 @@ object XnotesIcons {
         "M18.796 18.81A4.5 4.5 0 0 1 17.5 19H9A7 7 0 0 1 5.79 5.78", "M2 2l20 20",
     )
     // The Sync page's set: where a note lives, which way it moves, and what sync did.
-    val synced = icon(roundRect(2.5, 8.0, 8.5, 12.5, 1.6), "M5.5 17.8h2.5", "M13.2 15.5h5.3a3.3 3.3 0 0 0 .5-6.55 4.6 4.6 0 0 0-8.6-.9")
+    val synced = icon("M17 15l-5.5 5.5L9 18", "M5.516 16.07A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 3.501 7.327")
     val cloud = icon("M7.5 18.5h10a4 4 0 0 0 .6-7.95 6 6 0 0 0-11.5 1.5A3.25 3.25 0 0 0 7.5 18.5z")
-    val push = icon("M12 15.5V4.5", "M7.5 9L12 4.5L16.5 9", "M4.5 15v3.25c0 .97.78 1.75 1.75 1.75h11.5c.97 0 1.75-.78 1.75-1.75V15")
-    val pull = icon("M12 4.5v11", "M7.5 11L12 15.5L16.5 11", "M4.5 15v3.25c0 .97.78 1.75 1.75 1.75h11.5c.97 0 1.75-.78 1.75-1.75V15")
-    val conflict = icon(circle(6.5, 5.5, 2.0), circle(17.5, 5.5, 2.0), circle(12.0, 18.5, 2.0), "M6.5 7.5v1.5a3 3 0 0 0 3 3h5a3 3 0 0 0 3-3V7.5", "M12 12v4.5")
-    val history = icon("M3.75 12a8.25 8.25 0 1 0 2.4-5.83", "M3.5 3.75v3.5H7", "M12 7.75V12l3 2")
+    val push = icon("M12 13v8", "M5 16.75A7 7 0 1 1 15.71 9h1.79a4.5 4.5 0 0 1 1.5 8.742", "M9 16l3-3 3 3")
+    val pull = fromDrive
+    val conflict = icon("M12 6h4a2 2 0 0 1 2 2v7", "M6 12v9", "M8.5 3.5l-5 5", "M8.5 8.5l-5-5", circle(18.0, 18.0, 3.0))
+    val history = icon("M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", "M3 3v5h5", "M12 7v5l4 2")
     val fetch = icon("M20 12a8 8 0 1 1-2.35-5.65", "M20 4v4h-4")
-    val space = icon(circle(12.0, 12.0, 8.25), "M12 3.75V12l5.85 5.85")
+    val space = icon(
+        "M10 16h.01",
+        "M2.212 11.577a2 2 0 0 0-.212 .896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z",
+        "M21.946 12.013H2.054", "M6 16h.01",
+    )
     val wifi = icon("M2.75 9.25a13 13 0 0 1 18.5 0", "M5.9 12.6a8.5 8.5 0 0 1 12.2 0", "M9.1 15.9a4 4 0 0 1 5.8 0", "M12 19.25h.01")
     val dot = solid(circle(12.0, 12.0, 3.5))
     val exclaim = icon("M12 6v8", "M12 18h.01")
@@ -475,10 +482,22 @@ object XnotesIcons {
         .build()
     /** A floating bar of tools over the lines of a page. */
     val toolbarPrefs = icon("M5 4h14a3 3 0 0 1 0 6H5a3 3 0 0 1 0-6Z", "M8 7h.01", "M12 7h.01", "M16 7h.01", "M5 15h14", "M5 19h9")
-    val stylus = icon("M15 4l5 5L9 20H4v-5Z", "M13 6l5 5")
-    val touch = icon("M10 15V5.5a1.5 1.5 0 0 1 3 0V11l4.6 1.1a2 2 0 0 1 1.5 2.3L18 20h-7.5l-4.2-4.6a1.6 1.6 0 0 1 2.4-2.1Z")
-    val filePlus = icon("M6 3h9l4 4v14H6Z", "M12.5 11v6", "M9.5 14h6")
-    /** A letter A beside the angle brackets of code. */
-    val textCode = icon("M3 19 8 5l5 14", "M5 14h6", "M17 9l-2.5 3 2.5 3", "M20 9l2.5 3-2.5 3")
-    val tablet = icon(roundRect(4.0, 3.0, 16.0, 18.0, 2.0), "M11 18h2")
+    val stylus = icon(
+        "M13 21h8",
+        "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5 .83l-1.321 4.352a.5 .5 0 0 0 .623 .622l4.353-1.32a2 2 0 0 0 .83-.497z",
+    )
+    val touch = icon(
+        "M22 14a8 8 0 0 1-8 8", "M18 11v-1a2 2 0 0 0-2-2 2 2 0 0 0-2 2", "M14 10V9a2 2 0 0 0-2-2 2 2 0 0 0-2 2v1",
+        "M10 9.5V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v10",
+        "M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15",
+    )
+    val filePlus = icon(
+        "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704 .706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z",
+        "M14 2v5a1 1 0 0 0 1 1h5", "M9 15h6", "M12 18v-6",
+    )
+    // Text and code (Lucide "case-sensitive").
+    val textCode = icon("M2 16l4.039-9.69a.5 .5 0 0 1 .923 0L11 16", "M22 9v7", "M3.304 13h6.392", circle(18.5, 12.5, 3.5))
+    val tablet = icon(
+        "M5 4a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2h-4.4", "M7 18h.01", roundRect(3.0, 8.0, 8.0, 14.0, 2.0),
+    )
 }
