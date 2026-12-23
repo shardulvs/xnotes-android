@@ -1012,12 +1012,13 @@ internal fun HomeShelves(
         if (pins.isNotEmpty()) {
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 pins.forEach { pin ->
+                    val code = pin.color?.takeIf { b.view.showColour }?.let { palette.code(it) }
                     Row(
-                        Modifier.height(44.dp).folderChip(code = null).clickable { onOpenPin(pin) }.padding(start = 12.dp, end = 16.dp),
+                        Modifier.height(44.dp).folderChip(code).clickable { onOpenPin(pin) }.padding(start = 12.dp, end = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        EntryIcon(EntryKind.FOLDER, code = null, 20.dp)
+                        EntryIcon(EntryKind.FOLDER, code, 20.dp)
                         Text(pin.name, color = palette.text.toComposeColor(), fontSize = 14.sp, maxLines = 1)
                     }
                 }

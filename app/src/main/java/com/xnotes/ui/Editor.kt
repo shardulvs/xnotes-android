@@ -4938,8 +4938,8 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return pinnedFolders.any { documentKey(it.uri) == key }
     }
 
-    fun pinFolder(uri: String, name: String) {
-        if (!isPinned(uri)) savePins(pinnedFolders + com.xnotes.settings.PinnedFolder(uri, name))
+    fun pinFolder(uri: String, name: String, color: Rgba?) {
+        if (!isPinned(uri)) savePins(pinnedFolders + com.xnotes.settings.PinnedFolder(uri, name, color))
     }
 
     fun unpinFolder(uri: String) {
@@ -4952,6 +4952,33 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         pinnedFolders = pins
         settings = settings.copy(pinnedFolders = pins)
         settingsRepo.save(settings)
+    }
+
+    /** The folder of [treeUri] that [pin] lies in, whose sidecar holds its colour. */
+    private fun holderOf(pin: com.xnotes.settings.PinnedFolder, treeUri: String): String = parentDocIdOf(pin.uri) ?: browseRootDocId(treeUri)
+
+    /** Re-reads the sidebar pins' colour codes, which another device may have changed. Main; the files are read on IO. */
+    suspend fun loadPinColors() {
+        val root = browseRoot ?: return
+        val read = withContext(Dispatchers.IO) {
+            val tree = android.net.Uri.parse(root)
+            val sidecars = HashMap<String, Map<String, Rgba>>()
+            sidebarPins.associateWith { pin ->
+                val holder = holderOf(pin, root)
+                sidecars.getOrPut(holder) { sidecarDir(tree, holder, create = false)?.let { readSidecarColors(tree, it) }.orEmpty() }[pin.name]
+            }
+        }
+        // Keyed by the pin as it was read, so one moved or recoloured since then keeps what it has.
+        savePins(pinnedFolders.map { if (it in read) it.copy(color = read[it]) else it })
+    }
+
+    /** Gives the pins among [changes], items just recoloured in folder [parentDocId], their new colours. */
+    private fun recolorPins(treeUri: String, parentDocId: String, changes: Map<String, Rgba?>) {
+        autosaveScope.launch {
+            savePins(pinnedFolders.map { pin ->
+                if (pin.name in changes && isUnderTree(pin.uri, treeUri) && holderOf(pin, treeUri) == parentDocId) pin.copy(color = changes[pin.name]) else pin
+            })
+        }
     }
 
     /** The explorer's (doc id, name) stack from [treeUri]'s root down to [folderUri], or null when it can't be reached. IO. */
@@ -5706,7 +5733,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                 val key = com.xnotes.core.util.DocKeys.moved(documentKey(pin.uri), from, to) ?: return@map pin
                 val uri = if (key == documentKey(pin.uri)) pin.uri
                 else android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, key.substringAfter('|')).toString()
-                com.xnotes.settings.PinnedFolder(uri, if (key == to && newName != null) newName else pin.name)
+                pin.copy(uri = uri, name = if (key == to && newName != null) newName else pin.name)
             })
         }
     }
@@ -7113,7 +7140,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
             ?: return@runCatching true // nothing stored, nothing to clear
         val map = readSidecarColors(tree, sidecarId).toMutableMap()
         for ((name, c) in changes) if (c == null) map.remove(name) else map[name] = c
-        writeSidecarColors(tree, sidecarId, map)
+        writeSidecarColors(tree, sidecarId, map).also { if (it) recolorPins(treeUri, parentDocId, changes) }
     }.getOrDefault(false)
 
     /** Doc id of [parentDocId]'s hidden sidecar dir, made on demand when [create]; null when absent or on failure. */
@@ -11324,6 +11351,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
                     loadColorNames()
                     loadNotePins()
                 }
+                loadPinColors()
                 treeVersion++
             }
         }

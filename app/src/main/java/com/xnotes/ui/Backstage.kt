@@ -316,12 +316,13 @@ private fun BackstageContent(
     }
     val scope = rememberCoroutineScope()
     var renamingColor by remember { mutableStateOf<Rgba?>(null) }
-    // Colour names live in the notes folder, so pick up another device's edits whenever Home comes back.
+    // Colours and their names live in the notes folder, so pick up another device's edits whenever Home comes back.
     LaunchedEffect(editor.browseRoot, editor.tabs.homeEpoch) {
         withContext(Dispatchers.IO) {
             editor.loadColorNames()
             editor.loadNotePins()
         }
+        editor.loadPinColors()
     }
     val colors = editor.colorNames.entries.sortedBy { it.value.lowercase() }.map { it.key to it.value }
     val activeColor = if (view == BackstageView.HOME) explorerColor else null
@@ -520,7 +521,7 @@ private fun BackstageSidebar(modifier: Modifier, nav: SidebarNav, onCollapse: ()
                 SidebarLabel(stringResource(R.string.pinned))
                 nav.pins.forEachIndexed { i, pin ->
                     key(pin.uri) {
-                        PinnedCommand(pin.name, selected = i == nav.activePin, onClick = { nav.onOpenPin(pin) }, onUnpin = { nav.onUnpin(pin) })
+                        PinnedCommand(pin, selected = i == nav.activePin, onClick = { nav.onOpenPin(pin) }, onUnpin = { nav.onUnpin(pin) })
                     }
                 }
             }
@@ -567,8 +568,12 @@ private fun BackstageRail(modifier: Modifier, nav: SidebarNav, onExpand: () -> U
             nav.pins.forEachIndexed { i, pin ->
                 key(pin.uri) {
                     var menuOpen by remember { mutableStateOf(false) }
+                    val selected = i == nav.activePin
                     Box {
-                        RailItem(XnotesIcons.folder, pin.name, selected = i == nav.activePin, labelled = true, onLongClick = { menuOpen = true }) { nav.onOpenPin(pin) }
+                        RailItem(
+                            XnotesIcons.folder, pin.name, selected = selected, labelled = true,
+                            mark = { tint -> PinIcon(pin, selected, tint) }, onLongClick = { menuOpen = true },
+                        ) { nav.onOpenPin(pin) }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             MenuItem(stringResource(R.string.unpin_from_sidebar), XnotesIcons.pin, onClick = { menuOpen = false; nav.onUnpin(pin) })
                         }
@@ -863,10 +868,17 @@ internal fun ColorNameDialog(editor: Editor, color: Rgba, onDone: () -> Unit) {
     )
 }
 
+/** A pinned folder's icon, filled with its colour code; in [tint] like the entries around it when [selected] or without one. */
+@Composable
+private fun PinIcon(pin: PinnedFolder, selected: Boolean, tint: Color) {
+    val palette = LocalPalette.current
+    EntryIcon(EntryKind.FOLDER, pin.color?.let { palette.code(it) }, 20.dp, ink = tint.takeIf { selected || pin.color == null })
+}
+
 /** A pinned folder in the sidebar; long-press offers to unpin it. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun PinnedCommand(label: String, selected: Boolean, onClick: () -> Unit, onUnpin: () -> Unit) {
+private fun PinnedCommand(pin: PinnedFolder, selected: Boolean, onClick: () -> Unit, onUnpin: () -> Unit) {
     val palette = LocalPalette.current
     var menuOpen by remember { mutableStateOf(false) }
     Box {
@@ -877,10 +889,10 @@ private fun PinnedCommand(label: String, selected: Boolean, onClick: () -> Unit,
                 .padding(SIDEBAR_ROW_PADDING),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(XnotesIcons.folder, null, tint = (if (selected) palette.selectionForeground else palette.accent).toComposeColor(), modifier = Modifier.size(20.dp))
+            PinIcon(pin, selected, tint = (if (selected) palette.selectionForeground else palette.accent).toComposeColor())
             Spacer(Modifier.width(14.dp))
             Text(
-                label,
+                pin.name,
                 color = (if (selected) palette.selectionForeground else palette.text).toComposeColor(),
                 fontSize = 15.sp,
                 fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
@@ -1482,7 +1494,7 @@ private fun ExplorerSection(
                 delete = { remove(listOf(it)) },
                 color = { e, c -> recolor(listOf(e), c) },
                 nameColor = { namingColor = it },
-                togglePin = { e -> if (editor.isPinned(e.documentUri)) editor.unpinFolder(e.documentUri) else editor.pinFolder(e.documentUri, e.name) },
+                togglePin = { e -> if (editor.isPinned(e.documentUri)) editor.unpinFolder(e.documentUri) else editor.pinFolder(e.documentUri, e.name, e.color) },
                 toggleNotePin = { e ->
                     scope.launch {
                         val ok = withContext(Dispatchers.IO) { editor.setNotePinned(e.documentUri, !editor.isNotePinned(e.documentUri)) }

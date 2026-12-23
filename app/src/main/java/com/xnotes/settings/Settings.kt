@@ -42,8 +42,8 @@ enum class ExplorerSortKey(val id: String) {
     }
 }
 
-/** A folder pinned to the home sidebar: its tree document uri and the name to show. */
-data class PinnedFolder(val uri: String, val name: String)
+/** A folder pinned to the home sidebar: its tree document uri, the name to show and its colour code as last read. */
+data class PinnedFolder(val uri: String, val name: String, val color: Rgba? = null)
 
 /** All persistent non-document state (spec 09 §2). */
 data class Settings(
@@ -150,7 +150,9 @@ data class Settings(
             .put("start_on_home", startOnHome)
             .put("sidebar_visible", sidebarVisible)
             .put("backstage_rail", backstageRail)
-            .put("pinned_folders", JSONArray().apply { pinnedFolders.forEach { put(JSONObject().put("uri", it.uri).put("name", it.name)) } })
+            .put("pinned_folders", JSONArray().apply {
+                pinnedFolders.forEach { pin -> put(JSONObject().put("uri", pin.uri).put("name", pin.name).apply { pin.color?.let { put("color", rgbaArr(it)) } }) }
+            })
             .put("explorer_view", explorerView.toJson())
             .put("folder_views", JSONObject().apply { folderViews.forEach { (k, v) -> put(k, v.toJson()) } })
             .put("recent_docs", JSONArray().apply { recentDocs.forEach { put(JSONObject().put("uri", it.uri).put("name", it.name).put("opened", it.opened)) } })
@@ -251,7 +253,7 @@ data class Settings(
             return (0 until a.length()).mapNotNull { i ->
                 val o = a.optJSONObject(i) ?: return@mapNotNull null
                 val uri = o.optString("uri", "").ifEmpty { return@mapNotNull null }
-                PinnedFolder(uri, o.optString("name", ""))
+                PinnedFolder(uri, o.optString("name", ""), rgba(o.optJSONArray("color")))
             }
         }
 

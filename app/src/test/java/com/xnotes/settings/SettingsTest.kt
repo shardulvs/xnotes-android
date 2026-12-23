@@ -29,6 +29,19 @@ class SettingsTest {
         assertEquals(com.xnotes.canvas.ViewSettings(invert = 95, keepImages = true), s.viewDefaultsDark)
     }
 
+    @Test fun aPinnedFolderKeepsItsColour() {
+        val pins = listOf(
+            PinnedFolder("content://tree/physics", "Physics", Rgba(0x47, 0xd4, 0xff)),
+            PinnedFolder("content://tree/plain", "Plain"),
+        )
+        assertEquals(pins, Settings.fromJson(Settings(pinnedFolders = pins).toJson()).pinnedFolders)
+    }
+
+    @Test fun pinsFromBeforeTheyHadColoursStillLoad() {
+        val old = JSONObject("""{"pinned_folders": [{"uri": "content://tree/physics", "name": "Physics"}]}""")
+        assertEquals(listOf(PinnedFolder("content://tree/physics", "Physics")), Settings.fromJson(old).pinnedFolders)
+    }
+
     @Test fun scrollMomentumIsOnUntilTurnedOff() {
         assertTrue(Settings.fromJson(JSONObject()).prefs.scrollMomentum)
         val off = Settings(prefs = Preferences(scrollMomentum = false))
