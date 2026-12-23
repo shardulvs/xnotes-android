@@ -466,6 +466,8 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
             "toggle_pan" -> toggleTool(Tool.PAN)
             "toggle_eraser" -> toggleTool(Tool.ERASER)
             "toggle_lasso" -> toggleTool(Tool.LASSO)
+            // Infinite canvases have no screenshot tool; ignore cleanly.
+            "toggle_screenshot" -> Unit
             "toggle_previous" -> previousTool?.let { armTool(it) }
         }
     }

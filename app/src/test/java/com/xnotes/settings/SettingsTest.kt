@@ -754,4 +754,18 @@ class SettingsTest {
         // Unset, it stays the factory's and is not written.
         assertEquals(null, Settings.fromJson(Settings().toJson()).textBox)
     }
+
+    @Test fun toggleScreenshotTapGestureRoundTrips() {
+        val original = Settings(
+            prefs = Preferences(
+                twoFingerTap = "toggle_screenshot",
+                threeFingerTap = "toggle_screenshot",
+                fourFingerTap = "toggle_screenshot",
+            ),
+        )
+        val back = Settings.fromJson(original.toJson())
+        assertEquals("toggle_screenshot", back.prefs.twoFingerTap)
+        assertEquals("toggle_screenshot", back.prefs.threeFingerTap)
+        assertEquals("toggle_screenshot", back.prefs.fourFingerTap)
+    }
 }

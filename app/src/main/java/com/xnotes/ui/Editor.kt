@@ -7881,6 +7881,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         action == "toggle_pan" -> toggleTool(Tool.PAN)
         action == "toggle_eraser" -> toggleTool(Tool.ERASER)
         action == "toggle_lasso" -> toggleTool(Tool.LASSO)
+        action == "toggle_screenshot" -> toggleTool(Tool.SCREENSHOT)
         action == "toggle_previous" -> toggleToPreviousTool()
         else -> Unit
     }
