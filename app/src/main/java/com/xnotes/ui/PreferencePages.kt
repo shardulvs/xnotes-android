@@ -836,10 +836,7 @@ private fun homeGroups(s: PrefsState): List<PrefGroup> {
 /** A few named colours in a row, as the Colour names row's preview. */
 @Composable
 private fun ColourDots(colours: List<Rgba>) {
-    val palette = LocalPalette.current
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        colours.forEach { c -> Box(Modifier.size(12.dp).clip(CircleShape).background(codeTint(c, palette))) }
-    }
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) { colours.forEach { CodeDot(it, 12.dp) } }
 }
 
 /** The colours files are marked with, each with its name; a tap renames or forgets one. */
@@ -855,7 +852,7 @@ private fun ColourNamesPage(e: Editor, onBack: () -> Unit) {
             val rows = e.colorNames.entries.sortedBy { it.value.lowercase() }.map { (c, name) ->
                 PrefItem(name) {
                     PrefRow(onClick = { naming = c }, role = Role.Button) {
-                        Box(Modifier.size(16.dp).clip(CircleShape).background(codeTint(c, palette)))
+                        CodeDot(c, 16.dp)
                         Spacer(Modifier.width(14.dp))
                         PrefLabel(name, modifier = Modifier.weight(1f))
                         Icon(XnotesIcons.edit, null, tint = palette.textDim.toComposeColor(), modifier = Modifier.size(18.dp))

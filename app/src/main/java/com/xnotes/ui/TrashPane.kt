@@ -53,6 +53,7 @@ import com.xnotes.settings.Preferences
 import com.xnotes.settings.ThumbShape
 import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.LocalPalette
+import com.xnotes.ui.theme.code
 import com.xnotes.ui.theme.toComposeColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -261,8 +262,9 @@ private fun TrashRow(
     Row(Modifier.fillMaxWidth().height(60.dp).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         val shape = MaterialTheme.shapes.small
         if (e.isDir) {
-            Box(Modifier.size(40.dp).clip(shape).background(palette.surface.toComposeColor()), contentAlignment = Alignment.Center) {
-                Icon(XnotesIcons.folder, null, tint = e.color?.let { codeTint(it, palette) } ?: dim, modifier = Modifier.size(22.dp))
+            val code = e.color?.let { palette.code(it) }
+            Box(Modifier.size(40.dp).clip(shape).background((code?.wash ?: palette.surface).toComposeColor()), contentAlignment = Alignment.Center) {
+                EntryIcon(EntryKind.FOLDER, code, 22.dp)
             }
         } else {
             EntryThumb(editor, e, ThumbShape.TOP, Modifier.size(40.dp).clip(shape).border(1.dp, palette.border.toComposeColor(), shape))

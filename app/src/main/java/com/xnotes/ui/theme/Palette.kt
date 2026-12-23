@@ -31,7 +31,7 @@ data class Palette(
     /** What lies behind the pages and the home screen: Material's near-white surface in light, the darkest fill in dark. */
     val desk: Rgba get() = if (isDark) bg else materialColors.surface
 
-    /** The inside of a folder chip: white in light, so it stands off the desk; none in dark, where the desk shows through. */
+    /** The inside of a folder chip with no colour code: white in light, so it stands off the desk; none in dark, where the desk shows through. */
     val chipFill: Rgba get() = if (isDark) Rgba(0, 0, 0, 0) else surface
 
     /** Material's disabled content: onSurface at 38%. */
@@ -111,20 +111,6 @@ fun Palette.audioLook(): AudioLook = with(materialColors) {
 
 /** Small pure colour math for accent derivations (spec 11 §1). */
 object ColorMath {
-
-    /**
-     * Cap an accent's perceived luminance for the light theme. Colours brighter
-     * than [maxLuminance] are scaled down in place (hue and saturation kept),
-     * so a bright yellow deepens to gold; colours already dark enough pass through.
-     */
-    fun darkenForLight(c: Rgba, maxLuminance: Double = 0.35): Rgba {
-        val lum = (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) / 255.0
-        if (lum <= maxLuminance) return c
-        val k = maxLuminance / lum
-        fun ch(v: Int) = (v * k).toInt().coerceIn(0, 255)
-        return Rgba(ch(c.r), ch(c.g), ch(c.b), c.a)
-    }
-
 
     /** Darken toward black by [amount] (0..1). */
     fun darken(c: Rgba, amount: Double): Rgba {

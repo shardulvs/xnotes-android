@@ -95,7 +95,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -164,8 +163,8 @@ import androidx.compose.ui.input.pointer.positionChanged
 import com.xnotes.settings.ExplorerSortKey
 import com.xnotes.settings.PinnedFolder
 import com.xnotes.ui.icons.XnotesIcons
-import com.xnotes.ui.theme.ColorMath
 import com.xnotes.ui.theme.LocalPalette
+import com.xnotes.ui.theme.code
 import com.xnotes.ui.theme.nested
 import com.xnotes.ui.theme.toComposeColor
 import kotlinx.coroutines.Dispatchers
@@ -826,7 +825,8 @@ private fun ColorCommand(color: Rgba, name: String, selected: Boolean, onClick: 
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(12.dp).clip(CircleShape).background(codeOutline(color, palette.isDark).toComposeColor()))
+                val ring = if (selected) palette.selectionForeground else palette.code(color).edge
+                CodeDot(color, 12.dp, ring.toComposeColor())
             }
             Spacer(Modifier.width(14.dp))
             Text(
@@ -1932,7 +1932,7 @@ private fun ExplorerSection(
                                     )
                                 }
                             } else if (filter != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(12.dp).clip(CircleShape).background(codeTint(filter, palette)))
+                                CodeDot(filter, 12.dp)
                                 Spacer(Modifier.width(8.dp))
                                 Text(editor.colorNames[filter] ?: hueName(words, filter), color = palette.text.toComposeColor(), fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1)
                                 Spacer(Modifier.width(6.dp))
@@ -2441,9 +2441,6 @@ private fun entryDate(entry: BrowseEntry): String =
         ).toString()
     else ""
 
-/** A colour-coded outline, deepened in the light theme like the accent (dark/oled keep it as stored). */
-private fun codeOutline(c: Rgba, isDark: Boolean): Rgba = if (isDark) c else ColorMath.darkenForLight(c)
-
 /** The per-entry overflow menu. Files get the extra Share/Save-a-copy/Export block (pass [onShare]); folders don't. */
 @Composable
 internal fun EntryMenu(
@@ -2502,18 +2499,6 @@ internal fun EntryMenu(
                 if (convertLabel != null) MenuItem(stringResource(convertLabel), XnotesIcons.exportDoc, onClick = { onDismiss(); onConvert?.invoke() })
             }
         }
-    }
-}
-
-/** Slanted parallel lines that shade a colour-coded card without hiding what's on it. */
-internal fun Modifier.colorHatch(color: Color): Modifier = drawBehind {
-    val step = 10.dp.toPx()
-    val stroke = 1.5.dp.toPx()
-    val faint = color.copy(alpha = 0.28f)
-    var x = -size.height
-    while (x < size.width) {
-        drawLine(faint, Offset(x, size.height), Offset(x + size.height, 0f), stroke)
-        x += step
     }
 }
 

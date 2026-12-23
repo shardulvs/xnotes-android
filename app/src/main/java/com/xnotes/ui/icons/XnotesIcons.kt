@@ -25,10 +25,13 @@ object XnotesIcons {
     /** An [icon] filled in as well as outlined, for a mark that is on. */
     private fun solid(vararg pathData: String): ImageVector = build(24f, pathData, filled = true)
 
+    /** Only the inside of an [icon], to lie under its outline in a colour of its own. */
+    private fun inside(vararg pathData: String): ImageVector = build(24f, pathData, filled = true, outlined = false)
+
     /** An icon 28 across: room for an arrow between two walls at the set's stroke. */
     private fun wide(vararg pathData: String): ImageVector = build(28f, pathData)
 
-    private fun build(width: Float, pathData: Array<out String>, filled: Boolean = false): ImageVector {
+    private fun build(width: Float, pathData: Array<out String>, filled: Boolean = false, outlined: Boolean = true): ImageVector {
         val nodes = PathParser().parsePathString(pathData.joinToString(" ")).toNodes()
         return ImageVector.Builder(
             name = "xn",
@@ -39,7 +42,7 @@ object XnotesIcons {
         ).addPath(
             pathData = nodes,
             fill = if (filled) SolidColor(Color.White) else null,
-            stroke = SolidColor(Color.White),
+            stroke = if (outlined) SolidColor(Color.White) else null,
             strokeLineWidth = 2f,
             strokeLineCap = StrokeCap.Round,
             strokeLineJoin = StrokeJoin.Round,
@@ -292,7 +295,9 @@ object XnotesIcons {
     val swapSides = icon("M8 3 4 7l4 4", "M4 7h16", "M16 21l4-4-4-4", "M20 17H4")
 
     // Backstage (File area) commands.
-    val folder = icon("M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2Z")
+    private const val FOLDER = "M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2Z"
+    val folder = icon(FOLDER)
+    val folderInside = inside(FOLDER)
     val save = icon("M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z", "M17 21v-8H7v8", "M7 3v5h8")
     val database = icon(ellipse(12.0, 5.0, 9.0, 3.0), "M3 5V19A9 3 0 0 0 21 19V5", "M3 12A9 3 0 0 0 21 12")
     val importDoc = icon(

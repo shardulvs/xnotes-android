@@ -66,7 +66,7 @@ import com.xnotes.settings.ThumbShape
 import com.xnotes.settings.TileSize
 import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.LocalPalette
-import com.xnotes.ui.theme.Palette
+import com.xnotes.ui.theme.code
 import com.xnotes.ui.theme.toComposeColor
 import kotlin.math.roundToInt
 
@@ -242,15 +242,18 @@ internal fun ExplorerIcon(icon: ImageVector, desc: String, tint: Color? = null, 
 internal fun GroupHeader(label: String, count: Int, color: Rgba? = null, modifier: Modifier = Modifier) {
     val palette = LocalPalette.current
     Row(modifier.height(30.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (color != null) Box(Modifier.size(10.dp).clip(CircleShape).background(codeTint(color, palette)))
+        if (color != null) CodeDot(color, 10.dp)
         Text(label, color = palette.text.toComposeColor(), fontSize = 13.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.2.sp)
         Text("$count", color = palette.textDim.toComposeColor(), fontSize = 13.sp)
     }
 }
 
-/** A colour code as drawn on the explorer's chrome: as stored in the dark themes, deepened in the light one. */
-internal fun codeTint(c: Rgba, palette: Palette): Color =
-    (if (palette.isDark) c else com.xnotes.ui.theme.ColorMath.darkenForLight(c)).toComposeColor()
+/** A colour code as a dot: the colour as picked, in a [ring] that shows where the colour alone would not. */
+@Composable
+internal fun CodeDot(color: Rgba, size: Dp, ring: Color = LocalPalette.current.code(color).edge.toComposeColor()) {
+    // Laid over the ring rather than under it, so none of the colour shows past the ring's edge.
+    Box(Modifier.size(size).background(ring, CircleShape).padding(1.5.dp).background(color.toComposeColor(), CircleShape))
+}
 
 /** The bar that replaces the chip row while items are selected. */
 @Composable

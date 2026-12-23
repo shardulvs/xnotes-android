@@ -69,6 +69,7 @@ import com.xnotes.settings.ThumbShape
 import com.xnotes.settings.TileSize
 import com.xnotes.ui.icons.XnotesIcons
 import com.xnotes.ui.theme.LocalPalette
+import com.xnotes.ui.theme.code
 import com.xnotes.ui.theme.toComposeColor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -255,7 +256,7 @@ private fun SectionHeader(label: String, count: Int, color: com.xnotes.core.mode
     val palette = LocalPalette.current
     Row(Modifier.height(28.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (icon != null) Icon(icon, null, tint = palette.accent.toComposeColor(), modifier = Modifier.size(16.dp))
-        if (color != null) Box(Modifier.size(10.dp).clip(CircleShape).background(codeTint(color, palette)))
+        if (color != null) CodeDot(color, 10.dp)
         Text(label, color = palette.text.toComposeColor(), fontSize = 15.sp, fontWeight = FontWeight.Medium)
         Text("$count", color = palette.textDim.toComposeColor(), fontSize = 13.sp)
         Hairline(Modifier.weight(1f).padding(start = 6.dp))
@@ -326,7 +327,7 @@ internal fun ColumnsBody(
                                     val onPath = e.isDir && next != null && b.editor.browseDocId(e.documentUri) == next
                                     val on = !e.isDir && picked?.documentUri == e.documentUri
                                     val sel = on || b.host.isSelected(e)
-                                    val code = b.colorOf(e)?.let { codeTint(it, palette) }
+                                    val code = b.colorOf(e)?.let { palette.code(it) }
                                     val shape = MaterialTheme.shapes.small
                                     Row(
                                         Modifier
@@ -352,11 +353,7 @@ internal fun ColumnsBody(
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
                                         val fg = (if (sel) palette.selectionForeground else palette.text).toComposeColor()
-                                        Icon(
-                                            kindIcon(b.kind(e)), null,
-                                            tint = if (sel) fg else (code ?: palette.textDim.toComposeColor()),
-                                            modifier = Modifier.size(18.dp),
-                                        )
+                                        EntryIcon(b.kind(e), code, 18.dp, ink = fg.takeIf { sel })
                                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                                             OpenMark(b, e)
                                             Text(b.label(e), color = fg, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
