@@ -465,6 +465,7 @@
     <string name="toggle_pan">Toggle pan</string>
     <string name="toggle_eraser">Toggle eraser</string>
     <string name="toggle_lasso">Toggle lasso</string>
+    <string name="toggle_screenshot">Toggle screenshot</string>
     <string name="toggle_previous">Toggle previous tool</string>
     <string name="hide_tabs">Hide tabs</string>
     <string name="tray_add">Add to the bar</string>
