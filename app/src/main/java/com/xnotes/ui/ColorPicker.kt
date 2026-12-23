@@ -102,7 +102,7 @@ private const val CELL = 18 // swatch cell size outside the picker, dp
 private const val COLUMNS = 13
 
 /** The matrix's colours row by row: the twelve shades of each hue, then the greys. */
-private val SWATCHES: List<List<Rgba>> =
+internal val SWATCHES: List<List<Rgba>> =
     SWATCH_SHADES.map { (s, v) -> SWATCH_HUES.map { ColorMath.hsvToRgb(it, s, v) } } +
         listOf((0 until COLUMNS).map { val g = ((1.0 - it / 12.0) * 255).roundToInt(); Rgba(g, g, g) })
 

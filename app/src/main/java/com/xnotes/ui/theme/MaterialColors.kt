@@ -198,7 +198,7 @@ data class MaterialColors(
         private const val LIGHT_ACCENT_TONE = 48.0
 
         /** How colourful [c] is in HCT; a grey's HCT hue is rounding noise, so it counts as none. */
-        private fun seedChroma(c: Rgba): Double {
+        internal fun seedChroma(c: Rgba): Double {
             val argb = c.copy(a = 255).toArgb()
             val lab = ColorUtils.labFromArgb(argb)
             return if (hypot(lab[1], lab[2]) < 1.0) 0.0 else Hct.fromInt(argb).chroma
