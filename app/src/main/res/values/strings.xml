@@ -352,6 +352,29 @@
     <string name="tab_unload_body">To free memory, xnotes unloads the tabs used least recently. “%1$s” is next, and its changes are not saved to its file.</string>
     <string name="paste_image">Paste image</string>
     <string name="insert_image_ellipsis">Insert image…</string>
+    <plurals name="insert_images_selected">
+        <item quantity="one">%d image selected</item>
+        <item quantity="other">%d images selected</item>
+    </plurals>
+    <string name="insert_image_size">Size</string>
+    <string name="insert_image_fit">Fit</string>
+    <string name="insert_image_fit_detail">Scaled to sit comfortably on the page or canvas.</string>
+    <string name="insert_image_original">Original size</string>
+    <string name="insert_image_original_detail">Placed at the image’s own pixel size, shrunk only where it would not fit.</string>
+    <string name="insert_image_layout">Layout</string>
+    <string name="insert_image_grid">Arrange in a grid</string>
+    <string name="insert_image_grid_detail">Tiled together, in the order picked.</string>
+    <string name="insert_image_page_each">One per page</string>
+    <string name="insert_image_page_each_detail">Each image gets its own page, after this one.</string>
+    <string name="insert_image_original_note">Either way the original file is kept as it is, never recompressed.</string>
+    <plurals name="inserted_images">
+        <item quantity="one">Inserted %d image.</item>
+        <item quantity="other">Inserted %d images.</item>
+    </plurals>
+    <plurals name="err_read_images">
+        <item quantity="one">Could not read %d image.</item>
+        <item quantity="other">Could not read %d images.</item>
+    </plurals>
     <string name="stickers">Stickers</string>
     <string name="add_stickers">Add stickers…</string>
     <string name="no_stickers">No stickers yet.</string>

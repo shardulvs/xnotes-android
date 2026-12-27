@@ -28,6 +28,7 @@ import com.xnotes.core.fill.FillGrid
 import com.xnotes.core.geometry.Pt
 import com.xnotes.core.geometry.Rect
 import com.xnotes.core.history.AddItem
+import com.xnotes.core.history.AddItems
 import com.xnotes.core.history.AddPage
 import com.xnotes.core.history.Command
 import com.xnotes.core.history.AddMarkups
@@ -2717,46 +2718,175 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     fun insertImage(bytes: ByteArray) = insertImageAt(bytes, null)
 
     /** Insert an image, centred on [atContent] (or on the current page when null). */
-    fun insertImageAt(bytes: ByteArray, atContent: com.xnotes.core.geometry.Pt?) {
-        val file = runCatching {
-            java.io.File.createTempFile("img", null, imageDir).apply { writeBytes(bytes) }
-        }.getOrNull()
-        val size = file?.let { imageCodec.probeFile(it.path) }
-        if (file == null || size == null || size.width <= 0 || size.height <= 0) {
-            file?.delete()
+    fun insertImageAt(
+        bytes: ByteArray,
+        atContent: com.xnotes.core.geometry.Pt?,
+        size: ImageInsertSize = ImageInsertSize.FIT,
+    ) {
+        val staged = stageImageBytes(bytes)
+        if (staged == null) {
             message = appContext.getString(R.string.err_read_image)
             return
         }
+        placeImages(listOf(staged), atContent, ImageInsertOptions(size))
+    }
+
+    /** Copy [bytes] into the image folder as they are and probe them; null when unreadable. */
+    private fun stageImageBytes(bytes: ByteArray): StagedImage? {
+        val file = runCatching {
+            imageDir.mkdirs()
+            java.io.File.createTempFile("img", null, imageDir).apply { writeBytes(bytes) }
+        }.getOrNull() ?: return null
+        return stageImageFile(file)
+    }
+
+    /** Probe a file already in the image folder; an unreadable one is deleted, not left behind. */
+    private fun stageImageFile(file: java.io.File): StagedImage? {
+        val size = imageCodec.probeFile(file.path)
+        if (size == null || size.width <= 0 || size.height <= 0) {
+            file.delete()
+            return null
+        }
+        // A photo stands the way its camera's EXIF data says, turned in place rather than re-encoded.
+        val turn = com.xnotes.platform.ImageDecoder.exifTurn(file.path)
+        return StagedImage(file, size.width, size.height, turn)
+    }
+
+    /**
+     * Insert every image picked at once, in the order picked, as one undoable edit. Each file is
+     * copied into the image folder byte for byte off the main thread — a batch of photographs is
+     * never held in memory — then placed together under [options], on the canvas when [canvas].
+     */
+    suspend fun insertPickedImages(
+        uris: List<android.net.Uri>,
+        atContent: com.xnotes.core.geometry.Pt?,
+        options: ImageInsertOptions,
+        canvas: Boolean,
+    ) {
+        if (uris.isEmpty()) return
+        val doc = state.document
+        val canvasDoc = if (canvas) infinite.document else null
+        val staged = withContext(Dispatchers.IO) {
+            uris.mapNotNull { uri ->
+                val file = runCatching {
+                    imageDir.mkdirs()
+                    val tmp = java.io.File.createTempFile("img", null, imageDir)
+                    val copied = appContext.contentResolver.openInputStream(uri)?.use { input ->
+                        tmp.outputStream().use { input.copyTo(it) }
+                    }
+                    if (copied == null) { tmp.delete(); null } else tmp
+                }.getOrNull()
+                file?.let { stageImageFile(it) }
+            }
+        }
+        // The pane moved to another note while the files copied: they were picked for this one.
+        if (state.document !== doc || (canvas && infinite.document !== canvasDoc)) {
+            staged.forEach { it.file.delete() }
+            return
+        }
+        val inserted = if (canvas) infinite.placeImages(staged, atContent, options)
+        else placeImages(staged, atContent, options)
+        val failed = uris.size - inserted
+        message = when {
+            failed > 0 -> appContext.resources.getQuantityString(R.plurals.err_read_images, failed, failed)
+            inserted > 1 -> appContext.resources.getQuantityString(R.plurals.inserted_images, inserted, inserted)
+            else -> message
+        }
+    }
+
+    /** Place staged images on the current page under [options]; how many landed. */
+    private fun placeImages(
+        images: List<StagedImage>,
+        atContent: com.xnotes.core.geometry.Pt?,
+        options: ImageInsertOptions,
+    ): Int {
+        if (images.isEmpty()) return 0
         val index = (atContent?.let { state.pageIndexAtContent(it) } ?: state.currentPageIndex())
             .coerceIn(0, state.document.pages.lastIndex)
         val page = state.document.pages[index]
-        val pr = state.pageRects.getOrNull(index)
-        // A photo stands the way its camera's EXIF data says, turned in place rather than re-encoded.
-        val turn = com.xnotes.platform.ImageDecoder.exifTurn(file.path)
-        val (iw, ih) = if (turn % 180 != 0) size.height to size.width else size.width to size.height
-        val maxW = page.width * 0.6
-        val maxH = page.height * 0.6
-        val scale = minOf(1.0, maxW / iw, maxH / ih)
-        val w = iw * scale
-        val h = ih * scale
-        // Placed anywhere on the paper, margins included, but never hanging off it.
-        val cover = state.footprint(page)
-        val rect = if (atContent != null && pr != null) {
-            Rect(
-                (atContent.x - pr.left - w / 2 + cover.left).coerceIn(cover.left, cover.right - w),
-                (atContent.y - pr.top - h / 2 + cover.top).coerceIn(cover.top, cover.bottom - h),
-                w, h,
+        if (options.layout == ImageInsertLayout.PAGE_EACH && images.size > 1) {
+            return placeImagesPageEach(images, index, options.size)
+        }
+        val rects = if (images.size == 1) {
+            val image = images[0]
+            val fraction = if (options.size == ImageInsertSize.ORIGINAL) 1.0 else 0.6
+            val scale = minOf(
+                1.0,
+                page.width * fraction / image.shownWidth,
+                page.height * fraction / image.shownHeight,
+            )
+            val w = image.shownWidth * scale
+            val h = image.shownHeight * scale
+            val pr = state.pageRects.getOrNull(index)
+            // Placed anywhere on the paper, margins included, but never hanging off it.
+            val cover = state.footprint(page)
+            listOf(
+                if (atContent != null && pr != null) {
+                    Rect(
+                        (atContent.x - pr.left - w / 2 + cover.left).coerceIn(cover.left, cover.right - w),
+                        (atContent.y - pr.top - h / 2 + cover.top).coerceIn(cover.top, cover.bottom - h),
+                        w, h,
+                    )
+                } else {
+                    Rect((page.width - w) / 2.0, (page.height - h) / 2.0, w, h)
+                },
             )
         } else {
-            Rect((page.width - w) / 2.0, (page.height - h) / 2.0, w, h)
+            val gap = minOf(page.width, page.height) * 0.02
+            imageGridRects(images, Rect(0.0, 0.0, page.width, page.height), gap, options.size)
         }
-        val item = ImageItem(ImageData(file, size.width, size.height), rect, orientation = turn)
-        page.items.add(item)
-        state.appendToCache(page, item)
-        history.push(AddItem(page, item))
+        val items = images.zip(rects).map { (image, rect) ->
+            ImageItem(ImageData(image.file, image.width, image.height), rect, orientation = image.turn)
+        }
+        page.items.addAll(items)
+        items.forEach { state.appendToCache(page, it) }
+        history.push(if (items.size == 1) AddItem(page, items[0]) else AddItems(page, items))
+        // A tiled batch stays selected, so the whole grid can be moved or scaled at once.
+        if (items.size > 1) controller.selectPlaced(index, items)
         state.document.dirty = true
         refreshContent()
         view.requestRender()
+        return items.size
+    }
+
+    /**
+     * One image to a page: the first takes the current page when it is still empty, the rest
+     * follow on new pages after it, the whole batch one undoable edit.
+     */
+    private fun placeImagesPageEach(images: List<StagedImage>, index: Int, size: ImageInsertSize): Int {
+        val doc = state.document
+        val current = doc.pages[index]
+        val firstOnCurrent = current.items.isEmpty()
+        val cmds = mutableListOf<Command>()
+        var at = index
+        images.forEachIndexed { i, image ->
+            val page = if (i == 0 && firstOnCurrent) {
+                current
+            } else {
+                val (w, h) = doc.blankPageSize(current)
+                Page(w, h).also { cmds += AddPage(doc, it, ++at).also { cmd -> cmd.redo() } }
+            }
+            val fraction = if (size == ImageInsertSize.ORIGINAL) 1.0 else 0.6
+            val scale = minOf(
+                1.0,
+                page.width * fraction / image.shownWidth,
+                page.height * fraction / image.shownHeight,
+            )
+            val w = image.shownWidth * scale
+            val h = image.shownHeight * scale
+            val item = ImageItem(
+                ImageData(image.file, image.width, image.height),
+                Rect((page.width - w) / 2.0, (page.height - h) / 2.0, w, h),
+                orientation = image.turn,
+            )
+            page.items.add(item)
+            state.appendToCache(page, item)
+            cmds += AddItems(page, listOf(item))
+        }
+        history.push(CompositeCommand(cmds))
+        afterPageEdit()
+        goToPage(if (firstOnCurrent) index else index + 1)
+        return images.size
     }
 
     /**
