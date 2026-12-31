@@ -10675,6 +10675,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
      *  swallows the key. */
     fun onStylusButtonKey(e: android.view.KeyEvent): Boolean {
         if (e.keyCode == penDoubleTapKeycode) return onPenDoubleTapKey(e)
+        if (isHonorMagicPencil3DoubleTap(e)) return onHonorMagicPencil3DoubleTapKey(e)
         if (e.keyCode in penButtonTapKeycodes) return onPenButtonTapKey(e)
         val down = when (e.action) {
             android.view.KeyEvent.ACTION_DOWN -> true
@@ -10692,6 +10693,22 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
     // code with no standard mapping (718). One physical double-tap arrives as two quick presses, so
     // a pair within the window fires the mapped gesture once. Consumed only when the gesture is set.
     private val penDoubleTapKeycode = 718
+    // HONOR Magic-Pencil 3 reports its barrel double-tap as vendor keycode 755 from a separate
+    // "HONOR Magic-Pencil 3 Mouse" input device; guard on the device so other pens/keys are untouched.
+    private fun isHonorMagicPencil3DoubleTap(e: android.view.KeyEvent): Boolean =
+        e.keyCode == 755 && e.device?.let {
+            it.name == "HONOR Magic-Pencil 3 Mouse" ||
+                (it.vendorId == 0x09c6 && it.productId == 0x2502)
+        } == true
+    // Unlike the Huawei 718 above, the pen itself has already recognised the double-tap: one
+    // physical double-tap arrives as a single key down/up pair, so fire once per down.
+    private fun onHonorMagicPencil3DoubleTapKey(e: android.view.KeyEvent): Boolean {
+        if (preferences.stylusDoubleTap == "none") return false
+        if (e.action == android.view.KeyEvent.ACTION_DOWN && e.repeatCount == 0) {
+            dispatchTapGesture(preferences.stylusDoubleTap)
+        }
+        return true
+    }
     private val penDoubleTapMs = 600L
     private var lastPenTapMs = 0L
     private fun onPenDoubleTapKey(e: android.view.KeyEvent): Boolean {
