@@ -20,6 +20,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- The barrel double-tap of a OnePlus or OPPO pen, which their system announces as a broadcast. -->
+    <uses-permission android:name="com.oplus.ipemanager.permission.receiver.DOUBLE_CLICK" />
+
     <!-- The apps that act on selected text ("Translate", "Search"), listed in a PDF text
          selection's menu; Android 11 and later hide them from apps that do not ask. -->
     <queries>

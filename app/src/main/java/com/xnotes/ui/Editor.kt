@@ -10708,6 +10708,9 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         return true
     }
 
+    /** A double-tap the pen itself recognised and reported once, rather than as two presses. */
+    fun onPenDoubleTap() = dispatchTapGesture(preferences.stylusDoubleTap)
+
     // Some pens report the side button as a momentary vendor key click, not a held state, so it can't
     // drive the hold latch; fire the mapped gesture once per click, on the down, or on the up when
     // no down came. HONOR Magic-Pencil 4s -> 333. Lenovo Tab Pen Plus has one button whose firmware

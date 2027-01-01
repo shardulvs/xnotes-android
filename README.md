@@ -74,6 +74,7 @@ How a pen's button behaves depends on what the pen reports to Android:
 |---|---|---|
 | Samsung S Pen | Hold | A tool while held |
 | OnePlus Stylo | Hold and click | A tool while held, an action on a click |
+| OnePlus Stylo 2 | Double-tap on the barrel | An action on a double-tap |
 | Xiaomi Focus Pen Pro | Pinch, as hold and click | A tool while pinched, an action on a quick pinch. Double-tap and slides need Xiaomi's own software ([#378](https://github.com/shardulvs/xnotes-android/issues/378)). |
 | Redmi Smart Pen | Two buttons, click | An action for each button |
 | Positivo Vision Pen | Two buttons, hold | A tool for each button |
