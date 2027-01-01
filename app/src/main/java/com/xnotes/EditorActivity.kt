@@ -317,8 +317,17 @@ class EditorActivity : ComponentActivity() {
         if (hasFocus && editor?.fullscreen == true) applyFullscreen(true) // re-hide transient bars after they swipe in
     }
 
+    // The broadcast reaches every app listening, so only the one in front may act on it.
+    private val oplusPenTaps = com.xnotes.platform.OplusPenTaps { editor?.active?.onPenDoubleTap() }
+
+    override fun onResume() {
+        super.onResume()
+        oplusPenTaps.start(this)
+    }
+
     override fun onPause() {
         super.onPause()
+        oplusPenTaps.stop(this)
         editor?.persist()
     }
 
