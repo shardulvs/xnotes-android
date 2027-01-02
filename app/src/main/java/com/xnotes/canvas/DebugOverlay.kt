@@ -9,7 +9,7 @@ import com.xnotes.platform.AndroidText
 import com.xnotes.platform.PdfiumDocument
 
 /**
- * A translucent, non-interactive debug HUD pinned to the top-right of the canvas,
+ * A translucent, non-interactive debug HUD at the top right of what the toolbar leaves clear,
  * toggled by the Show debug menu gesture (four fingers unless changed). It reports the live frame
  * rate, what the page caches hold and memory use.
  *
@@ -149,21 +149,21 @@ class DebugOverlay {
                 add(" saf copy  ${state.lastSaveCopyMs} ms")
             }
         }
-        drawPanel(r, lines, state.viewportW.toDouble())
+        drawPanel(r, lines, state.viewportW - state.insetRight, state.insetTop)
     }
 
     companion object {
-        /** Draw [lines] as the HUD panel at the top right of a view [viewportW] px wide; the canvas's HUD shares it. */
-        fun drawPanel(r: AndroidRenderer, lines: List<String>, viewportW: Double) {
+        /** Draw [lines] as the HUD panel in the corner where [right] meets [top], in px; the canvas's HUD shares it. */
+        fun drawPanel(r: AndroidRenderer, lines: List<String>, right: Double, top: Double) {
             // Measure each row as it will actually be laid out, not as one line: [Renderer.drawText]
             // wraps to the rect's width, so a row too long for the panel used to be drawn over the one
             // below it. Advancing by the wrapped height pushes the rest down instead.
             val textW = PANEL_W - PAD_X * 2
             val rowH = lines.map { AndroidText.blockHeight(it, textW.toInt(), FONT) }
-            val hintH = AndroidText.lineHeight(HINT_FONT)
+            val hintH = AndroidText.blockHeight(HINT, textW.toInt(), HINT_FONT)
             val panelH = PAD_Y * 2 + rowH.sum() + HINT_GAP + hintH
-            val x = viewportW - PANEL_W - MARGIN
-            val y = MARGIN
+            val x = right - PANEL_W - MARGIN
+            val y = top + MARGIN
 
             r.fillRect(Rect(x, y, PANEL_W, panelH), PANEL_BG)
 

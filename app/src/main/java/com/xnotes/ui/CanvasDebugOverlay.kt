@@ -61,7 +61,8 @@ fun CanvasDebugOverlay(editor: InfiniteEditor) {
 
     Spacer(
         Modifier.fillMaxSize().drawBehind {
-            drawIntoCanvas { DebugOverlay.drawPanel(AndroidRenderer(it.nativeCanvas), lines, size.width.toDouble()) }
+            val view = editor.viewport
+            drawIntoCanvas { DebugOverlay.drawPanel(AndroidRenderer(it.nativeCanvas), lines, size.width - view.insetRight, view.insetTop) }
         },
     )
 }
