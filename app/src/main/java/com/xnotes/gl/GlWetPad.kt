@@ -33,9 +33,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * This is a real front buffer, not a layer the compositor latches: `EGL_KHR_mutable_render_buffer`
  * lets an ordinary window surface be switched to `EGL_SINGLE_BUFFER` at run time, after which GL
- * commands land in the buffer being displayed and a `glFlush` is the whole publish step. There is
- * no queue, no fence handed to SurfaceFlinger and no waiting for a refresh boundary, which is what
- * separates this from every "low latency" wrapper that still posts and latches.
+ * commands land in the buffer being displayed and a `glFlush` is the whole publish step. The flush
+ * also tells SurfaceFlinger there is a new frame, but the ink never waits for it or for a refresh
+ * boundary, which is what separates this from every "low latency" wrapper that posts and latches.
  *
  * It has to be a surface of its own because no multisampled config on this device carries the
  * mutable bit, and the canvas is not giving up its antialiasing. Ink quality comes back in
@@ -138,7 +138,7 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
     @Volatile
     private var refreshMs = DEFAULT_REFRESH_MS
 
-    /** Whether the surface is live and switched to the front buffer, for the debug readout. */
+    /** Whether a stroke has the front buffer, for the debug readout. */
     @Volatile
     var frontBuffered = false
         private set
@@ -304,7 +304,7 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
             releaseGen++
             covered = false
             clearSurface()
-            setAutoRefresh(true)
+            frontBuffered = single
             // Shown before there is ink rather than after: the compositor latches this at the next
             // refresh, and the first present has landed in the buffer well before that.
             setLayerVisible(true)
@@ -433,7 +433,7 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
             if (gen != releaseGen) return@postDelayed
             covered = false
             clearSurface()
-            setAutoRefresh(false)
+            frontBuffered = false
         }, refreshMs * 8)
     }
 
@@ -563,10 +563,8 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         val on = if (layer != null) "its own layer" else "the SurfaceView"
         Log.i(TAG, "wet pad surface up on $on: ${GLES30.glGetString(GLES30.GL_RENDERER)}")
         // Once, and for the life of the surface. Going back to the back buffer and forward again
-        // leaves the compositor showing a buffer this is no longer writing to, so the mode stays
-        // and only the refresh is switched.
+        // leaves the compositor showing a buffer this is no longer writing to, so the mode stays.
         enterSingleBuffer()
-        setAutoRefresh(false)
         measureSurface()
         ready = single
     }
@@ -677,9 +675,9 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
             return
         }
         samplePresent()
-        // The whole publish step: nothing is queued and nobody is waited on. Some devices only
-        // composite this layer when another one queues a buffer, so the host keeps posting frames
-        // under it while a stroke is live.
+        // The whole publish step: nobody is waited on, and the driver reports a new frame of the same
+        // buffer. Some devices only composite this layer when another one queues a buffer, so the
+        // host keeps posting frames under it while a stroke is live.
         if (ink.drawnReads.isEmpty()) GLES30.glFlush() else flushTimed(ink.drawnReads.toList())
     }
 
@@ -708,8 +706,12 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
      *
      * The transition is deferred: the spec says the surface changes over on the next
      * `eglSwapBuffers`, so one swap follows the attribute, and the mode is read back rather than
-     * assumed. Auto refresh is what keeps the compositor showing the layer while nothing is being
-     * posted, since in this mode nothing ever is.
+     * assumed.
+     *
+     * Auto refresh is on for that swap only. While it is on Android drops every flush but the first,
+     * so a compositor drawing this layer with the GPU sees the same frame each refresh and shows its
+     * last picture of it again: the ink stands still until the pen lifts. Turning it off reaches the
+     * compositor with the next flush, so a driver that never reports one keeps being refreshed.
      */
     private fun enterSingleBuffer() {
         if (eglSurface == EGL14.EGL_NO_SURFACE || single) return
@@ -722,6 +724,7 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         GLES30.glClearColor(0f, 0f, 0f, 0f)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
         EGL14.eglSwapBuffers(eglDisplay, eglSurface)
+        EGL14.eglSurfaceAttrib(eglDisplay, eglSurface, EGL_FRONT_BUFFER_AUTO_REFRESH, 0)
         val mode = IntArray(1)
         EGL14.eglQuerySurface(eglDisplay, eglSurface, EGL_RENDER_BUFFER, mode, 0)
         single = mode[0] == EGL_SINGLE_BUFFER
@@ -730,18 +733,6 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
             "wet pad front buffer: asked single, got " +
                 if (single) "SINGLE" else "BACK (0x%x)".format(mode[0]),
         )
-    }
-
-    /**
-     * Whether the compositor keeps reading the layer while nothing is posted.
-     *
-     * On is what makes a front buffer visible at all; off is what lets the display pipeline idle
-     * between strokes, since a shared buffer nobody refreshes is a layer nobody composites.
-     */
-    private fun setAutoRefresh(on: Boolean) {
-        if (eglSurface == EGL14.EGL_NO_SURFACE || !single) return
-        EGL14.eglSurfaceAttrib(eglDisplay, eglSurface, EGL_FRONT_BUFFER_AUTO_REFRESH, if (on) 1 else 0)
-        frontBuffered = on
     }
 
     private fun destroyEgl() {
@@ -765,8 +756,8 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
 
     /**
      * What the front buffer is doing, for the debug readout: whether the surface is single
-     * buffered at all, whether the compositor is currently reading it, the last damage, and how
-     * many presents a second the pen is getting.
+     * buffered at all, whether a stroke has it, the last damage, and how many presents a second
+     * the pen is getting.
      */
     val hud: String
         get() = buildString {
