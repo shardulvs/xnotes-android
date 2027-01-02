@@ -1822,6 +1822,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         com.xnotes.platform.MathRendering.addListener(mathLanded)
         if (pane == Pane.PRIMARY) reloadTemplateLibrary()
         view.input = { ev ->
+            if (view.debugOverlay.enabled) pad.heard(ev)
             // Any fresh canvas touch quietly retires the flow action bar and still does its job.
             when (ev.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> {
@@ -1848,6 +1849,7 @@ class Editor(context: Context, val pane: Pane = Pane.PRIMARY) : ToolPopupHost, S
         controller.frontInk = com.xnotes.canvas.FrontInk(state, view, pad)
         pad.onSurfaceLost = { controller.frontInk?.surfaceLost() }
         view.debugOverlay.frontHud = { controller.frontInk?.hud }
+        view.debugOverlay.latencyHud = { pad.latencyHud }
         view.debugOverlay.autoScrollHud = { if (autoScrollOn) autoScroll.secondsToEnd() else null }
         view.debugOverlay.tabsHud = { tabsHud() }
         view.afterLayout = { refreshView() }

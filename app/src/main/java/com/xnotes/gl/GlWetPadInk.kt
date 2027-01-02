@@ -5,6 +5,7 @@ import android.util.Log
 import com.xnotes.core.geometry.Rect
 import com.xnotes.core.infinite.InkPass
 import com.xnotes.core.infinite.MeshPart
+import com.xnotes.core.infinite.PenReads
 import com.xnotes.core.infinite.PixelRect
 import com.xnotes.core.infinite.WetDamage
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -47,7 +48,7 @@ class GlWetPadInk {
     )
 
     /** Triangles handed over, already meshed. A run is appended once; the tail replaces the last. */
-    private class Batch(val serial: Long, val parts: List<MeshPart>, val settled: Boolean)
+    private class Batch(val serial: Long, val parts: List<MeshPart>, val settled: Boolean, val reads: PenReads? = null)
 
     /** An uploaded slice with the pixels it can reach, so a present that misses it can skip it. */
     private class Piece(val slice: BufferSlice, val bounds: PixelRect?)
@@ -99,6 +100,9 @@ class GlWetPadInk {
 
     /** The union of every damage this stroke has had, which is what the handover captures. */
     private val strokeBox = PixelRect()
+
+    /** The pen samples the last present was the first to draw, when they are being timed. */
+    val drawnReads = ArrayList<PenReads>()
 
     /** What the last present drew, in view pixels, for the debug readout. */
     @Volatile
@@ -196,10 +200,10 @@ class GlWetPadInk {
         pending.add(Batch(s.serial, parts, settled = true))
     }
 
-    /** The points still in play, replacing whatever was there. */
-    fun setTail(parts: List<MeshPart>) {
+    /** The points still in play, replacing whatever was there, and when the pen was read for them. */
+    fun setTail(parts: List<MeshPart>, reads: PenReads? = null) {
         val s = session ?: return
-        pending.add(Batch(s.serial, parts, settled = false))
+        pending.add(Batch(s.serial, parts, settled = false, reads))
     }
 
     fun end() {
@@ -252,6 +256,7 @@ class GlWetPadInk {
      * standard as the ink it will become.
      */
     fun draw(surfaceW: Int, surfaceH: Int, samples: Int): Boolean {
+        drawnReads.clear()
         val s = session ?: run { why = "no session"; return false }
         val program = ink ?: run { why = "no shader"; return false }
         if (program.contextGen != contextGen) { why = "stale shader"; return false }
@@ -379,6 +384,7 @@ class GlWetPadInk {
                 if (added.isNotEmpty()) runPieces = runPieces + added
                 for (piece in added) piece.bounds?.let { damage.union(it) }
             } else {
+                batch.reads?.let { drawnReads.add(it) }
                 tail.clear()
                 tailPieces = upload(batch.parts, tail, s)
                 // The tail is rebuilt from scratch and can retract, so where it *was* has to be

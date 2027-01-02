@@ -3,10 +3,13 @@ package com.xnotes.gl
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Rect
+import android.hardware.SyncFence
 import android.opengl.EGL14
+import android.opengl.EGL15
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
 import android.opengl.EGLDisplay
+import android.opengl.EGLExt
 import android.opengl.EGLSurface
 import android.opengl.GLES30
 import android.opengl.GLUtils
@@ -14,11 +17,15 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
 import android.view.Choreographer
+import android.view.MotionEvent
 import android.view.Surface
 import android.view.SurfaceControl
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import com.xnotes.core.infinite.InkLatency
 import com.xnotes.core.infinite.MeshPart
+import com.xnotes.core.infinite.PenReads
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -285,6 +292,7 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         // Nor is it turned again after a rotation, and this stroke waits for that the same way.
         if (turned()) return false
         if (!ink.begin(scrollX, scrollY, zoom, width, height, clip)) return false
+        strokes++
         // Read here, on the main thread, because the delay the handover needs is one of these and
         // the pad's own thread has no display.
         val hz = display?.refreshRate ?: 0f
@@ -321,6 +329,7 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
     ): Boolean {
         if (!frontBuffering || !ready || covered) return false
         if (!ink.extend(scrollX, scrollY, zoom, width, height, clip)) return false
+        strokes++
         // Cancels a handover still waiting to wipe the pad this stroke has just taken over.
         post { releaseGen++ }
         return true
@@ -334,7 +343,10 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
 
     /** The points still under the nib, replacing whatever was there. */
     fun setTail(parts: List<MeshPart>) {
-        ink.setTail(parts)
+        // An empty tail is a joining stroke clearing the way, so the samples wait for the ink they made.
+        val read = if (parts.isEmpty()) null else reads?.let { PenReads(strokes, it) }
+        if (read != null) reads = null
+        ink.setTail(parts, read)
         offer()
     }
 
@@ -668,7 +680,7 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         // The whole publish step: nothing is queued and nobody is waited on. Some devices only
         // composite this layer when another one queues a buffer, so the host keeps posting frames
         // under it while a stroke is live.
-        GLES30.glFlush()
+        if (ink.drawnReads.isEmpty()) GLES30.glFlush() else flushTimed(ink.drawnReads.toList())
     }
 
     private fun samplePresent() {
@@ -765,6 +777,60 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
             append(" %.0f/s".format(rate))
         }
 
+    // --- latency, for the debug readout ---
+
+    /** Strokes the pad has taken, and when the samples of the event being handled were read. Main thread only. */
+    private var strokes = 0
+    private var reads: LongArray? = null
+
+    /** A present and the fence the GPU signals once it has drawn it. */
+    private class Timed(val fence: SyncFence, val reads: List<PenReads>)
+
+    private val timed = ConcurrentLinkedQueue<Timed>()
+    private val latency = InkLatency()
+
+    /** Note when each of [e]'s samples was read, so the ink they make can be timed. Only the debug readout asks. */
+    fun heard(e: MotionEvent) {
+        if (android.os.Build.VERSION.SDK_INT < 33) return
+        val exact = android.os.Build.VERSION.SDK_INT >= 34
+        val past = e.historySize
+        reads = LongArray(past + 1) { h ->
+            when {
+                h == past -> if (exact) e.eventTimeNanos else e.eventTime * NS_PER_MS
+                else -> if (exact) e.getHistoricalEventTimeNanos(h) else e.getHistoricalEventTime(h) * NS_PER_MS
+            }
+        }
+    }
+
+    /** [render]'s flush with a fence in it, which is how the GPU says when it drew the ink made from [reads]. */
+    private fun flushTimed(reads: List<PenReads>) {
+        if (android.os.Build.VERSION.SDK_INT < 33) return GLES30.glFlush()
+        val sync = EGL15.eglCreateSync(
+            eglDisplay, EGLExt.EGL_SYNC_NATIVE_FENCE_ANDROID, longArrayOf(EGL14.EGL_NONE.toLong()), 0,
+        )
+        GLES30.glFlush()
+        timed.add(Timed(EGLExt.eglDupNativeFenceFDANDROID(eglDisplay, sync), reads))
+        EGL15.eglDestroySync(eglDisplay, sync)
+    }
+
+    /**
+     * Pen read to ink drawn, averaged over the last stroke the pad had, for the debug readout; the
+     * screen's refresh comes after it. A dash before the first, and null where it cannot be timed.
+     */
+    val latencyHud: String?
+        get() {
+            if (android.os.Build.VERSION.SDK_INT < 33 || !ready) return null
+            while (true) {
+                val next = timed.peek() ?: break
+                val at = next.fence.signalTime
+                if (at == SyncFence.SIGNAL_TIME_PENDING) break
+                timed.poll()
+                next.fence.close()
+                if (at != SyncFence.SIGNAL_TIME_INVALID) next.reads.forEach { latency.drawn(it, at) }
+            }
+            return latency.averageMs?.let { "%.1f ms".format(it) } ?: "-"
+        }
+
     /** Presents a second, over the last window, so the pen's cadence is readable. */
     @Volatile
     private var rate = 0.0
@@ -786,6 +852,7 @@ class GlWetPad(context: Context, onTop: Boolean = false) : SurfaceView(context),
         const val EGL_FRONT_BUFFER_AUTO_REFRESH = 0x314C
 
         const val RATE_WINDOW_NS = 500_000_000L
+        private const val NS_PER_MS = 1_000_000L
 
         /** Stands in for a refresh until a eglDisplay says otherwise. */
         const val DEFAULT_REFRESH_MS = 17L

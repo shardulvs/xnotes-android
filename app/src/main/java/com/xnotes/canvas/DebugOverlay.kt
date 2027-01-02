@@ -25,6 +25,9 @@ class DebugOverlay {
     /** What the front buffer is doing, when there is one; installed by the host. */
     var frontHud: () -> String? = { null }
 
+    /** How long the last front-buffered stroke took from pen to ink, or null where it is not timed; installed by the host. */
+    var latencyHud: () -> String? = { null }
+
     /** Seconds autoscroll needs to reach the end of the note, or null while it is off; installed by the host. */
     var autoScrollHud: () -> Double? = { null }
 
@@ -110,6 +113,7 @@ class DebugOverlay {
         val lines = buildList {
             autoScrollHud()?.let { add("end in     ${fmtDuration(it)}") }
             add("%.0f fps   %.1f ms".format(fps, frameMs))
+            latencyHud()?.let { add("latency   $it") }
             add("cache  %.0f / %.0f MB".format(snap.bytes / MB, snap.budget / MB))
             add(layerRow("ink", snap.ink))
             tabsHud()?.let { add("tabs  $it") }

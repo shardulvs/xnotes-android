@@ -43,6 +43,7 @@ fun CanvasDebugOverlay(editor: InfiniteEditor) {
 
     val lines = buildList {
         add("%.0f fps   %.1f ms".format(stats.fps, stats.frameMs))
+        editor.pad.latencyHud?.let { add("latency   $it") }
         add("visible    ${stats.visibleItems} / ${stats.items}")
         add("draws      ${stats.drawCalls}")
         add("geometry   %.0f / %.0f MB".format(stats.liveGeometryBytes / MB, stats.geometryBytes / MB))
