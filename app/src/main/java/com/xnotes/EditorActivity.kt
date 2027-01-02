@@ -413,6 +413,9 @@ private fun EditorScreen(
     var pendingInsert by remember { mutableStateOf<PendingInsert?>(null) }
     // The same, for the infinite canvas.
     var pendingCanvasInsert by remember { mutableStateOf<PendingInsert?>(null) }
+    // Images picked and waiting on the size/layout dialog, and the last choices it was answered with.
+    var pendingImageChoice by remember { mutableStateOf<PendingImageChoice?>(null) }
+    var imageInsertOptions by remember { mutableStateOf(com.xnotes.ui.ImageInsertOptions()) }
     // The pane and page a side-panel "Insert PDF" picked a file for.
     var pendingPdfInsert by remember { mutableStateOf<PendingPdfInsert?>(null) }
     var pendingShareUri by remember { mutableStateOf<String?>(null) }
@@ -568,12 +571,11 @@ private fun EditorScreen(
         }
     }
 
-    val insertImageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    // Images for a page, as many as the picker is given; the dialog asks how they land.
+    val insertImageLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         val pending = pendingInsert; pendingInsert = null
-        if (uri != null && pending != null) {
-            runCatching {
-                resolver.openInputStream(uri)?.use { s -> pending.editor.insertImageAt(s.readBytes(), pending.at) }
-            }.onFailure { editor.message = context.getString(R.string.err_read_image) }
+        if (uris.isNotEmpty() && pending != null) {
+            pendingImageChoice = PendingImageChoice(pending.editor, pending.at, uris, canvas = false)
         }
     }
 
@@ -778,17 +780,13 @@ private fun EditorScreen(
         }
     }
 
-    // An image picked for the infinite canvas: read the bytes and hand them straight over.
+    // Images picked for the infinite canvas, as many as the picker is given.
     val insertCanvasImageLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
+        ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
         val pending = pendingCanvasInsert; pendingCanvasInsert = null
-        if (uri == null || pending == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { resolver.openInputStream(uri)?.use { input -> input.readBytes() } }.getOrNull()
-            }
-            if (bytes != null) pending.editor.infinite.insertImage(bytes, pending.at)
+        if (uris.isNotEmpty() && pending != null) {
+            pendingImageChoice = PendingImageChoice(pending.editor, pending.at, uris, canvas = true)
         }
     }
 
@@ -1366,6 +1364,19 @@ private fun EditorScreen(
             },
         )
     }
+    // Picked images waiting on how large they land, and how several of them are arranged.
+    pendingImageChoice?.let { choice ->
+        com.xnotes.ui.ImageInsertDialog(
+            count = choice.uris.size,
+            allowPageEach = !choice.canvas,
+            initial = imageInsertOptions,
+            onDismiss = { pendingImageChoice = null },
+        ) { options ->
+            imageInsertOptions = options
+            pendingImageChoice = null
+            scope.launch { choice.editor.insertPickedImages(choice.uris, choice.at, options, choice.canvas) }
+        }
+    }
     // A conflict on the note just opened or just left is asked about there; Later leaves it on the Sync page.
     val syncAsk by remember { com.xnotes.platform.sync.SyncEngine.state.map { it.ask }.distinctUntilChanged() }.collectAsState(null)
     syncAsk?.let { path -> com.xnotes.ui.SyncQuestionSheet(editor, path) { com.xnotes.platform.sync.SyncEngine.later() } }
@@ -1461,6 +1472,14 @@ private class GuardRequest(val editor: Editor, val action: () -> Unit)
 
 /** A picked image on its way into [editor], at [at] when a long-press chose the spot. */
 private class PendingInsert(val editor: Editor, val at: com.xnotes.core.geometry.Pt?)
+
+/** Images picked for [editor] — its canvas when [canvas] — waiting on the size/layout dialog. */
+private class PendingImageChoice(
+    val editor: Editor,
+    val at: com.xnotes.core.geometry.Pt?,
+    val uris: List<Uri>,
+    val canvas: Boolean,
+)
 
 /** Side-panel pages of [editor] waiting on a SAF "Save as" destination. */
 private class PendingPages(val editor: Editor, val pages: List<Int>)

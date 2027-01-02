@@ -1719,20 +1719,61 @@ class InfiniteEditor(context: Context) : ToolPopupHost, SelectionMenuHost, LongP
             file?.delete()
             return false
         }
-        // Land it at a comfortable size for the current view rather than at its pixel size, which
-        // on an unbounded canvas would be arbitrary.
         val turn = com.xnotes.platform.ImageDecoder.exifTurn(file.path)
-        val (iw, ih) = if (turn % 180 != 0) size.height to size.width else size.width to size.height
-        val visible = viewport.visibleContentRect()
-        val maxW = visible.w * 0.6
-        val maxH = visible.h * 0.6
-        val scale = minOf(1.0, maxW / iw, maxH / ih)
-        val w = iw * scale
-        val h = ih * scale
-        val centre = atContent ?: viewport.centerContent
-        val rect = Rect(centre.x - w / 2.0, centre.y - h / 2.0, w, h)
-        commitItem(ImageItem(ImageData(file, size.width, size.height), rect, orientation = turn))
+        placeImages(listOf(StagedImage(file, size.width, size.height, turn)), atContent, ImageInsertOptions())
         return true
+    }
+
+    /**
+     * Place staged images centred on [atContent] or on the middle of the view, as one undoable
+     * edit: one at a comfortable size for the current view (or its pixel size, when that was
+     * asked for), several tiled in a grid across the view. How many landed.
+     */
+    fun placeImages(
+        images: List<StagedImage>,
+        atContent: com.xnotes.core.geometry.Pt?,
+        options: ImageInsertOptions,
+    ): Int {
+        if (images.isEmpty()) return 0
+        val visible = viewport.visibleContentRect()
+        val centre = atContent ?: viewport.centerContent
+        val rects = if (images.size == 1) {
+            val image = images[0]
+            // A fitted image lands at a comfortable size for the current view rather than at its
+            // pixel size, which on an unbounded canvas would be arbitrary; an original-size one
+            // lands at exactly its pixels, however far that reaches past the view.
+            val scale = if (options.size == ImageInsertSize.ORIGINAL) {
+                1.0
+            } else {
+                minOf(1.0, visible.w * 0.6 / image.shownWidth, visible.h * 0.6 / image.shownHeight)
+            }
+            val w = image.shownWidth * scale
+            val h = image.shownHeight * scale
+            listOf(Rect(centre.x - w / 2.0, centre.y - h / 2.0, w, h))
+        } else {
+            val area = Rect(
+                centre.x - visible.w * 0.45,
+                centre.y - visible.h * 0.45,
+                visible.w * 0.9,
+                visible.h * 0.9,
+            )
+            imageGridRects(images, area, minOf(visible.w, visible.h) * 0.02, options.size)
+        }
+        val items = images.zip(rects).map { (image, rect) ->
+            ImageItem(ImageData(image.file, image.width, image.height), rect, orientation = image.turn)
+        }
+        if (items.size == 1) {
+            commitItem(items[0])
+        } else {
+            document.addAll(items)
+            history.push(AddCanvasItems(document, items))
+            // A tiled batch stays selected, so the whole grid can be moved or scaled at once.
+            selection.select(items)
+            markDirty()
+            refresh()
+            publishOverlay()
+        }
+        return items.size
     }
 
     /** Place [audio] as a pill in the middle of the view, sized for this zoom, selected so it can be dragged at once. */

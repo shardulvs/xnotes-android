@@ -287,6 +287,26 @@
     <string name="close_pane">关闭此窗格</string>
     <string name="paste_image">粘贴图片</string>
     <string name="insert_image_ellipsis">插入图片…</string>
+    <plurals name="insert_images_selected">
+        <item quantity="other">已选 %d 张图片</item>
+    </plurals>
+    <string name="insert_image_size">图片尺寸</string>
+    <string name="insert_image_fit">适应画布</string>
+    <string name="insert_image_fit_detail">缩放到适合页面或画布的大小。</string>
+    <string name="insert_image_original">原图尺寸</string>
+    <string name="insert_image_original_detail">按图片自身的像素尺寸放入，放不下时才缩小。</string>
+    <string name="insert_image_layout">排布方式</string>
+    <string name="insert_image_grid">平铺成网格</string>
+    <string name="insert_image_grid_detail">按选择顺序平铺在一起。</string>
+    <string name="insert_image_page_each">每张一页</string>
+    <string name="insert_image_page_each_detail">每张图片单独一页，排在当前页之后。</string>
+    <string name="insert_image_original_note">两种方式都原样保留图片文件，不压缩。</string>
+    <plurals name="inserted_images">
+        <item quantity="other">已插入 %d 张图片。</item>
+    </plurals>
+    <plurals name="err_read_images">
+        <item quantity="other">有 %d 张图片无法读取。</item>
+    </plurals>
     <string name="take_photo">拍照</string>
     <string name="stickers">贴纸</string>
     <string name="add_stickers">添加贴纸…</string>
