@@ -47,6 +47,27 @@ class StylusButtonLatchTest {
     }
 
     @Test
+    fun aHoverReleaseClearsAButtonLatchedOnTouch() {
+        // Samsung S-Pen: pressing the button while the tip is down latches it off generic motion;
+        // lifting the pen with the button still down and releasing it in the air then arrives as a
+        // hover move with an empty buttonState, with no ACTION_BUTTON_RELEASE to clear the latch.
+        assertFalse(latch.onStylusMotion(MotionEvent.BUTTON_STYLUS_PRIMARY))
+        assertFalse(latch.onHoverMotion(MotionEvent.BUTTON_STYLUS_PRIMARY))
+        assertTrue(latch.onHoverMotion(0))
+        assertEquals(0, latch.buttonWith(0))
+    }
+
+    @Test
+    fun aHoverWithNoButtonKeepsAPressOnlyPenHeld() {
+        // A pen that reports the button only as ACTION_BUTTON_PRESS/RELEASE sends hover moves with
+        // an empty buttonState while it is down; those must not clear the latched press.
+        assertFalse(latch.onStylusMotion(MotionEvent.BUTTON_STYLUS_PRIMARY))
+        assertFalse(latch.onHoverMotion(0))
+        assertEquals(BUTTON_1, latch.buttonWith(0))
+        assertTrue(latch.onStylusMotion(0))
+    }
+
+    @Test
     fun aSecondButtonInButtonStateIsTheSecondButton() {
         // Positivo Vision Pen: its upper button rides on the stylus secondary line, hovering and touching.
         assertEquals(BUTTON_2, latch.buttonWith(MotionEvent.BUTTON_STYLUS_SECONDARY))

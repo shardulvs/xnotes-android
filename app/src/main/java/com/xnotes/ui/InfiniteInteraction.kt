@@ -1751,6 +1751,9 @@ class InfiniteInteraction(
 
     /** A hovering pen lights the connection point under it while a connector is armed. */
     fun onHover(e: MotionEvent): Boolean {
+        // As on the paginated canvas, a handled hover never reaches onGenericMotionEvent, so keep
+        // the side-button latch current before deciding whether to consume it.
+        stylusButtons.onGenericMotion(e)
         val hovering = connecting && mode == CanvasPointerMode.IDLE && e.actionMasked != MotionEvent.ACTION_HOVER_EXIT
         val hot = if (hovering) listOfNotNull(glueHitAt(viewport.viewportToContent(Pt(e.x.toDouble(), e.y.toDouble())))?.point?.at) else emptyList()
         if (hot != connectHot) {
