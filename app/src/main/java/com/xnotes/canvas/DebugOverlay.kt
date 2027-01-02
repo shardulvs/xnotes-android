@@ -7,6 +7,7 @@ import com.xnotes.core.pal.FontSpec
 import com.xnotes.platform.AndroidRenderer
 import com.xnotes.platform.AndroidText
 import com.xnotes.platform.PdfiumDocument
+import kotlin.concurrent.thread
 
 /**
  * A translucent, non-interactive debug HUD at the top right of what the toolbar leaves clear,
@@ -43,13 +44,11 @@ class DebugOverlay {
     private var fps = 0.0
     private var frameMs = 0.0
 
-    // Process memory in MB (total PSS / native heap / graphics), re-sampled at most once a second in
-    // [draw]: Debug.getMemoryInfo walks /proc/self/smaps and is far too costly to read every frame.
-    private val memInfo = Debug.MemoryInfo()
+    // Process memory in MB (total PSS / native heap / graphics), re-sampled at most once a second.
     private var lastMemSampleNs = 0L
-    private var pssMb = 0.0
-    private var nativeMb = 0.0
-    private var gfxMb = 0.0
+    @Volatile private var pssMb = 0.0
+    @Volatile private var nativeMb = 0.0
+    @Volatile private var gfxMb = 0.0
 
     /**
      * Record one painted frame. A gap longer than [IDLE_GAP_NS] means the canvas stopped
@@ -75,19 +74,20 @@ class DebugOverlay {
 
     /**
      * Re-read total PSS, native-heap and graphics memory from the OS, throttled to [MEM_SAMPLE_NS]
-     * (~1s). These come from [Debug.getMemoryInfo], which walks /proc/self/smaps and is too heavy to
-     * call per frame; the idle ticker keeps [draw] running so the values still refresh while idle.
+     * (~1s) and on a thread of its own: [Debug.getMemoryInfo] walks /proc/self/smaps, long enough to
+     * hold up the pen being timed. The idle ticker keeps [draw] running so the values refresh while idle.
      */
     private fun sampleMemory(nowNs: Long) {
         if (lastMemSampleNs != 0L && nowNs - lastMemSampleNs < MEM_SAMPLE_NS) return
         lastMemSampleNs = nowNs
-        Debug.getMemoryInfo(memInfo)
-        pssMb = memStat("summary.total-pss") / 1024.0 // getMemoryStat reports KB
-        nativeMb = memStat("summary.native-heap") / 1024.0
-        gfxMb = memStat("summary.graphics") / 1024.0
+        thread(name = "hud-memory") {
+            val info = Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }
+            fun stat(key: String) = (info.getMemoryStat(key)?.toLongOrNull() ?: 0L) / 1024.0 // reported in KB
+            pssMb = stat("summary.total-pss")
+            nativeMb = stat("summary.native-heap")
+            gfxMb = stat("summary.graphics")
+        }
     }
-
-    private fun memStat(key: String): Long = memInfo.getMemoryStat(key)?.toLongOrNull() ?: 0L
 
     private fun fmtDuration(seconds: Double): String {
         val s = seconds.toLong()
@@ -155,24 +155,18 @@ class DebugOverlay {
     companion object {
         /** Draw [lines] as the HUD panel in the corner where [right] meets [top], in px; the canvas's HUD shares it. */
         fun drawPanel(r: AndroidRenderer, lines: List<String>, right: Double, top: Double) {
-            // Measure each row as it will actually be laid out, not as one line: [Renderer.drawText]
-            // wraps to the rect's width, so a row too long for the panel used to be drawn over the one
-            // below it. Advancing by the wrapped height pushes the rest down instead.
+            // All the rows in one layout, which is quick; a row too long for the panel pushes the rest down.
+            val rows = lines.joinToString("\n")
             val textW = PANEL_W - PAD_X * 2
-            val rowH = lines.map { AndroidText.blockHeight(it, textW.toInt(), FONT) }
+            val rowsH = AndroidText.blockHeight(rows, textW.toInt(), FONT)
             val hintH = AndroidText.blockHeight(HINT, textW.toInt(), HINT_FONT)
-            val panelH = PAD_Y * 2 + rowH.sum() + HINT_GAP + hintH
+            val panelH = PAD_Y * 2 + rowsH + HINT_GAP + hintH
             val x = right - PANEL_W - MARGIN
             val y = top + MARGIN
 
             r.fillRect(Rect(x, y, PANEL_W, panelH), PANEL_BG)
-
-            var ty = y + PAD_Y
-            for (i in lines.indices) {
-                r.drawText(lines[i], Rect(x + PAD_X, ty, textW, rowH[i]), FONT, TEXT)
-                ty += rowH[i]
-            }
-            r.drawText(HINT, Rect(x + PAD_X, ty + HINT_GAP, textW, hintH), HINT_FONT, TEXT_DIM)
+            r.drawText(rows, Rect(x + PAD_X, y + PAD_Y, textW, rowsH), FONT, TEXT)
+            r.drawText(HINT, Rect(x + PAD_X, y + PAD_Y + rowsH + HINT_GAP, textW, hintH), HINT_FONT, TEXT_DIM)
         }
 
         private const val MB = 1024.0 * 1024.0

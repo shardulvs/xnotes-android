@@ -16,7 +16,9 @@ import androidx.compose.ui.graphics.nativeCanvas
 import com.xnotes.canvas.DebugOverlay
 import com.xnotes.gl.GlStats
 import com.xnotes.platform.AndroidRenderer
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * The GL canvas's debug HUD, toggled by the Show debug menu gesture and drawn with the paged HUD's panel.
@@ -34,7 +36,7 @@ fun CanvasDebugOverlay(editor: InfiniteEditor) {
     LaunchedEffect(Unit) {
         while (true) {
             stats = editor.view.stats
-            if (tick % 4 == 0) memory = sampleMemory()
+            if (tick % 4 == 0) memory = withContext(Dispatchers.Default) { sampleMemory() }
             tick++
             editor.requestRender()
             delay(REFRESH_MS)
@@ -77,7 +79,7 @@ private data class MemorySample(
 
 /**
  * Total, native and graphics memory. [Debug.getMemoryInfo] walks `/proc/self/smaps`, so it is far
- * too heavy to read every refresh and is sampled a quarter as often as the rest.
+ * too heavy for the main thread and is sampled a quarter as often as the rest.
  */
 private fun sampleMemory(): MemorySample {
     val info = Debug.MemoryInfo()
